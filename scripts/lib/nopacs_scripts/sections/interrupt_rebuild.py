@@ -72,7 +72,7 @@ def group_rebuild(p):
     try:
         p.m("setting", "set", "sender.destinations", "127.0.0.1 ports=%d" % peer.port)
         p.m("sender", "add", "lab", "peer", "--type", "dimse", "--host", "127.0.0.1", "--port", str(peer.port), "--called-aet", "PEER",
-            "--calling-aet", "NOPACS", "--max-bytes-per-second", "64KiB", "--enabled")
+            "--calling-aet", "NOPACS", "--max-bytes-per-second", "64KiB", "--enabled", "--allow-identified")
         sends = [p.mj("job", "create", "lab", "--sender", "peer", s)["job"]["id"] for s in old_subjects]
         sent_uids = {r["uid"] for r in p.held() if r["subject"] in old_subjects}
         job, deaths, sends_state = rebuild_across_kills(p, subjects, qido, reads, sends)

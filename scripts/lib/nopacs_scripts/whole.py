@@ -166,6 +166,9 @@ class Proof(Reporting, Programs):
         self.key = self.m("key", "create", "--holder", "whole proof", "--no-expiry").splitlines()[0].strip()
         self.key_id = self.key.split("_")[1]
         self.m("setting", "set", "storage.directory-roots", "fast=" + self.roots)
+        # The default reserve (10% free) would stop the receivers on a disk
+        # that is nearly full, which says nothing about what is proved here.
+        self.m("setting", "set", "storage.reserve", "1%,1GiB")
         self.m("tenant", "create", tenant)
         self.m("setting", "set", "receiver.ports", "%d,%d" % (self.raw_port, self.deid_port), "--tenant", tenant)
         self.m("setting", "set", "receiver.allow-as-received", "true", "--tenant", tenant)

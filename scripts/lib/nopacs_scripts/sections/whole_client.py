@@ -79,7 +79,7 @@ def send_to_peer(p, subject):
         if first:
             p.m("setting", "set", "sender.destinations", "127.0.0.1 ports=%d" % peer.port)
             p.m("sender", "add", "lab", "peer", "--type", "dimse", "--host", "127.0.0.1", "--port", str(peer.port), "--called-aet", "PEER",
-                "--calling-aet", "NOPACS", "--enabled")
+                "--calling-aet", "NOPACS", "--enabled", "--allow-identified")
         jid = p.mj("job", "create", "lab", "--sender", "peer", subject)["job"]["id"]
         job = wait_job(p, "lab", jid, timeout=170)
         return job, failures(p, "lab", jid), set(peer.bytes)

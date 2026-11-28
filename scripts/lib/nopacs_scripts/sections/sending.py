@@ -418,7 +418,8 @@ def deidentified(p, orthanc, port):
             if named and len(v) >= 6 and not v.startswith("1.2.840.10008."):
                 originals.add(v)
     orthanc.clear()
-    j = p.wait_job(p.job("orthanc", "%s/%s" % labels))
+    # The sender not marked for identified data: de-identified data needs no mark.
+    j = p.wait_job(p.job("plain", "%s/%s" % labels))
     missing, byte_diff, elem_diff, _, _ = compare(p, orthanc, held)
     have, _ = orthanc.instances()
     found = []
@@ -479,6 +480,9 @@ def main(argv):
         p.serve()
         os.makedirs(p.roots)
         p.m("setting", "set", "storage.directory-roots", "fast=" + p.roots)
+        # The default reserve (10% free) would stop the receivers on a disk
+        # that is nearly full, which says nothing about sending.
+        p.m("setting", "set", "storage.reserve", "1%,1GiB")
         p.m("tenant", "create", "lab")
         p.m("setting", "set", "receiver.ports", "%d,%d,%d" % (scan_port, fwd_port, deid_port), "--tenant", "lab")
         # A server started again (by p.serve) listens on the network too, for
@@ -492,14 +496,19 @@ def main(argv):
             else "%s ports=%s,%s\n127.0.0.1 ports=%s" % (o_host, o_port, rest_port, local))
         p.m("setting", "set", "sender.allow-plain-http", "true")
         dimse = ["--type", "dimse", "--host", o_host, "--port", o_port, "--called-aet", aet, "--calling-aet", "NOPACS", "--enabled"]
-        p.m("sender", "add", "lab", "orthanc", *dimse)
-        p.m("sender", "add", "lab", "slow", *dimse, "--max-associations", "1", "--max-bytes-per-second", "64KiB")
+        # The proof archives its data as received, which a sender sends only
+        # when it is marked to allow identified data; "plain" is the one left
+        # unmarked, for the step that shows the refusal.
+        ident = ["--allow-identified"]
+        p.m("sender", "add", "lab", "orthanc", *dimse, *ident)
+        p.m("sender", "add", "lab", "plain", *dimse)
+        p.m("sender", "add", "lab", "slow", *dimse, *ident, "--max-associations", "1", "--max-bytes-per-second", "64KiB")
         p.m("sender", "add", "lab", "web", "--type", "stow", "--url", args.orthanc.rstrip("/") + "/dicom-web",
-            "--authentication", "none", "--enabled")
+            "--authentication", "none", "--enabled", *ident)
         for n in (1, 2, 4):
-            p.m("sender", "add", "lab", "o%d" % n, *dimse, "--max-associations", str(n))
+            p.m("sender", "add", "lab", "o%d" % n, *dimse, *ident, "--max-associations", str(n))
             p.m("sender", "add", "lab", "w%d" % n, "--type", "stow", "--url", args.orthanc.rstrip("/") + "/dicom-web",
-                "--authentication", "none", "--max-associations", str(n), "--enabled")
+                "--authentication", "none", "--max-associations", str(n), "--enabled", *ident)
         # A stow sender with a bearer token (Orthanc ignores it), whose
         # credential is searched for everywhere at the end.
         token = "prove-token-%d-not-a-real-secret" % os.getpid()
@@ -507,9 +516,9 @@ def main(argv):
         with open(os.open(token_file, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
             f.write(token + "\n")
         p.m("sender", "add", "lab", "webauth", "--type", "stow", "--url", args.orthanc.rstrip("/") + "/dicom-web",
-            "--authentication", "bearer", "--credential-file", token_file, "--enabled")
+            "--authentication", "bearer", "--credential-file", token_file, "--enabled", *ident)
         p.m("sender", "add", "lab", "peer", "--type", "dimse", "--host", "127.0.0.1", "--port", str(peer_port),
-            "--called-aet", "PEER", "--calling-aet", "NOPACS", "--enabled")
+            "--called-aet", "PEER", "--calling-aet", "NOPACS", "--enabled", *ident)
         for s in ("orthanc", "web"):
             print("     nopacs sender test lab %s: %s" % (s, p.m("sender", "test", "lab", s).strip().splitlines()[-1]), flush=True)
         p.m("receiver", "add", "lab", "scanner", "--storage", "main", "--port", str(scan_port), "--aet", "ARCHIVE",
@@ -537,6 +546,7 @@ def main(argv):
         p.result("12 a stow sender with a bearer token sends", j["state"] == "JOB_STATE_DONE", "job %s (%s)" % (j["state"], counts(j)))
         sending_faults.secrets(p, token)
         sending_faults.refusals(p, p.api_port, fwd_labels)
+        sending_faults.identified_refused(p, orthanc, fwd_held, fwd_labels)
         sending_faults.on_postgres(p, orthanc, pg_port, aet, o_host, o_port)
     finally:
         p.stop()

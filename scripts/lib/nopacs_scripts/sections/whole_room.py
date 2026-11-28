@@ -100,7 +100,8 @@ def group_room(p):
         f.write('{"bases": ["annex-e/basic:2026d"], "rules": [{"name": "shift-dates", "selector": {"keyword": "StudyDate"}, "action": {"shift": {}}, '
                 '"reason": "keep the intervals, not the dates"}]}')
     p.m("profile", "create", "lab", "shift", "--document", doc, "--note", "dates shifted")
-    p.m("receiver", "set", "lab", "deid", "--profile", "shift@1")
+    p.m("receiver", "set", "lab", "deid", "--profile", "shift@1", "--force", "--force-reason",
+        "the proof's receiver has received nothing to try the profile over")
     shifted = make_study(p.args.pydicom_corpus, sd, "Clock^Ten", "CL-10", ["CT_small.dcm"])
     old = make_study(p.args.pydicom_corpus, sd, "Clock^Eleven", "CL-11", ["MR_small.dcm"])
     ds = dcmread(old[0])

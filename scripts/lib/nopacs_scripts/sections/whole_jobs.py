@@ -39,7 +39,7 @@ def group_jobs(p):
     p.m("setting", "set", "sender.destinations", "127.0.0.1 ports=%d" % peer.port)
     # About 40 KB an instance at 128 KiB a second: a scan of fifty takes about fifteen seconds.
     p.m("sender", "add", "lab", "peer", "--type", "dimse", "--host", "127.0.0.1", "--port", str(peer.port), "--called-aet", "PEER",
-        "--calling-aet", "NOPACS", "--max-associations", "1", "--max-bytes-per-second", "128KiB", "--enabled")
+        "--calling-aet", "NOPACS", "--max-associations", "1", "--max-bytes-per-second", "128KiB", "--enabled", "--allow-identified")
     jid = p.mj("job", "create", "lab", "--sender", "peer", subject)["job"]["id"]
     deadline = time.time() + 60
     while time.time() < deadline and not peer.bytes:

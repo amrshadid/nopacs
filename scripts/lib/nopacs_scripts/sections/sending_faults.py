@@ -81,7 +81,7 @@ def over_tls(p, port, held, labels):
     try:
         time.sleep(0.5)
         p.m("sender", "add", "lab", "tls", "--type", "dimse", "--host", "127.0.0.1", "--port", str(port), "--called-aet", "TLSPEER",
-            "--calling-aet", "NOPACS", "--tls-ca-file", "proof-ca.pem", "--enabled")
+            "--calling-aet", "NOPACS", "--tls-ca-file", "proof-ca.pem", "--enabled", "--allow-identified")
         test = p.m("sender", "test", "lab", "tls").strip().splitlines()[-1]
         j = p.wait_job(p.job("tls", "%s/%s" % labels))
         got = {}
@@ -120,7 +120,7 @@ def down_then_up(p, port, held, labels):
     and once the peer listens the next try brings the sender up and the job
     ends done, with no attempt spent while it was down."""
     p.m("sender", "add", "lab", "later", "--type", "dimse", "--host", "127.0.0.1", "--port", str(port), "--called-aet", "PEER",
-        "--calling-aet", "NOPACS", "--enabled")
+        "--calling-aet", "NOPACS", "--enabled", "--allow-identified")
     job = p.job("later", "%s/%s" % labels)
     deadline = time.time() + 180
     while sender_state(p, "later") != "SENDER_STATE_DOWN" and time.time() < deadline:
@@ -167,7 +167,7 @@ def damaged(p, port, scan_port):
     peer = sendkit.Peer(port)
     try:
         p.m("sender", "add", "lab", "dmg", "--type", "dimse", "--host", "127.0.0.1", "--port", str(port), "--called-aet", "PEER",
-            "--calling-aet", "NOPACS", "--enabled")
+            "--calling-aet", "NOPACS", "--enabled", "--allow-identified")
         j = p.wait_job(p.job("dmg", "%s/%s" % labels))
         fails = p.mj("job", "failures", "lab", j["id"], "--all")["failures"]
         received = set(peer.received)
@@ -260,6 +260,34 @@ def refusals(p, api_port, labels):
              % (listed.returncode, made.returncode, made.stderr.strip()[:90], added.returncode, methods))
 
 
+# ---- as-received data and a sender not marked for it ----
+
+def identified_refused(p, orthanc, held, labels):
+    """13b: a sender not marked to allow identified data, asked to send a
+    session archived as received, refuses every instance as received and
+    Orthanc gets none; marked, the same send arrives complete."""
+    orthanc.clear()
+    j = p.wait_job(p.job("plain", "%s/%s" % labels))
+    fails = p.mj("job", "failures", "lab", j["id"], "--all")["failures"]
+    codes = sorted({f.get("code") for f in fails})
+    on_orthanc = orthanc.count()
+    good = (j["state"] == "JOB_STATE_PARTIAL" and int(j["counts"]["instancesSent"]) == 0
+            and int(j["counts"]["instancesRefused"]) == len(held) and len(fails) == len(held)
+            and codes == ["JOB_FAILURE_CODE_AS_RECEIVED"] and on_orthanc == 0)
+    p.result("13b an unmarked sender refuses every as-received instance, and none reaches Orthanc", good,
+             "job %s (%s); %d failures listed, codes %s; Orthanc's REST API holds %d instances"
+             % (j["state"], p.counts_of(j), len(fails), codes, on_orthanc))
+    p.m("sender", "set", "lab", "plain", "--allow-identified")
+    j = p.wait_job(p.job("plain", "%s/%s" % labels))
+    have, listed = orthanc.instances()
+    missing = [u for u in held if u not in have]
+    good = j["state"] == "JOB_STATE_DONE" and not missing and listed == len(held)
+    p.result("13b the same sender, marked with --allow-identified, sends the session complete", good,
+             "job %s (%s); Orthanc holds %d of %d, lists %d" % (j["state"], p.counts_of(j), len(have), len(held), listed),
+             ["missing: %s" % missing[:5]])
+    orthanc.clear()
+
+
 # ---- a kill on Postgres ----
 
 def on_postgres(p, orthanc, port, aet, o_host, o_port):
@@ -290,7 +318,7 @@ def on_postgres(p, orthanc, port, aet, o_host, o_port):
         p.m("receiver", "add", "pg", "scanner", "--storage", "main", "--port", str(port), "--aet", "ARCHIVE",
             "--quiet-period", "5s", "--allow-aet", "STORESCU", "--as-received", "--enabled")
         p.m("sender", "add", "pg", "slow", "--type", "dimse", "--host", o_host, "--port", o_port, "--called-aet", aet,
-            "--calling-aet", "NOPACS", "--max-associations", "1", "--max-bytes-per-second", "64KiB", "--enabled")
+            "--calling-aet", "NOPACS", "--max-associations", "1", "--max-bytes-per-second", "64KiB", "--enabled", "--allow-identified")
         deadline = time.time() + 30
         while time.time() < deadline:
             r = p.mj("receiver", "show", "pg", "scanner")
