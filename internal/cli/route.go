@@ -99,8 +99,8 @@ func (a *app) readRuleSetFile(from string) (*v1.RuleSet, error) {
 
 // newRouteCreate builds "route create".
 func (a *app) newRouteCreate() *cobra.Command {
-	var activate bool
-	var comment string
+	var activate, force bool
+	var comment, forceReason string
 	cmd := &cobra.Command{
 		Use:   "create <tenant> <receiver> FILE|- [--activate] [--comment TEXT]",
 		Short: "Make a receiver's next rule set version from a file, and activate it",
@@ -109,7 +109,11 @@ archiveRules, quarantineUnmatched, forwardRules, comment), as "route export"
 writes one. With --activate the receiver runs it at once, in the same change;
 an activation is refused (exit 5, nothing stored) when a rule names a storage,
 sender or profile version the tenant does not have, or a destination profile
-would keep more of a file than the archive does. --comment replaces the file's.`,
+would keep more of a file than the archive does. An archive rule's profile
+version that the receiver does not already run needs a trial first ("receiver
+try-profile") with no file it would hold; --force with --force-reason TEXT
+activates without one, and the reason is audited. --comment replaces the
+file's.`,
 		Example: `  nopacs route create lab1 scanner1 rules.json --activate --comment "MR to the research storage"
   nopacs route create lab1 scanner2 scanner1-rules.json`,
 		Args: exactArgs(3),
@@ -127,7 +131,8 @@ would keep more of a file than the archive does. --comment replaces the file's.`
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateRuleSetResponse, error) {
-				return c.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{Tenant: args[0], Receiver: args[1], RuleSet: rs, Activate: activate})
+				return c.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{Tenant: args[0], Receiver: args[1], RuleSet: rs, Activate: activate,
+					Force: force, ForceReason: forceReason})
 			})
 			if err != nil {
 				return err
@@ -135,6 +140,8 @@ would keep more of a file than the archive does. --comment replaces the file's.`
 			return a.ruleSetOut(res.GetRuleSet())
 		}),
 	}
+	cmd.Flags().BoolVar(&force, "force", false, "with --activate, run a profile version that was not tried or whose trial held files; needs --force-reason")
+	cmd.Flags().StringVar(&forceReason, "force-reason", "", "why the activation is forced; audited")
 	cmd.Flags().BoolVar(&activate, "activate", false, "make the receiver run the new version at once")
 	cmd.Flags().StringVar(&comment, "comment", "", "why the version is made, at most 1024 bytes on one line")
 	return cmd
@@ -295,13 +302,16 @@ receiver runs.`,
 
 // newRouteActivate builds "route activate".
 func (a *app) newRouteActivate() *cobra.Command {
-	return &cobra.Command{
+	var force bool
+	var forceReason string
+	cmd := &cobra.Command{
 		Use:   "activate <tenant> <receiver> <version>",
 		Short: "Make a receiver run one of its rule set versions, or none (0)",
 		Long: `Make a receiver run one of its rule set versions: an older one to go back to
 it, or 0 to run none, every study then going as the receiver says. It applies
 to receptions identified from then on; a session already made keeps where it
-went. The activation is checked as "route create --activate" checks one.`,
+went. The activation is checked as "route create --activate" checks one,
+--force and --force-reason included.`,
 		Example: `  nopacs route activate lab1 scanner1 2
   nopacs route activate lab1 scanner1 0`,
 		Args: exactArgs(3),
@@ -320,7 +330,8 @@ went. The activation is checked as "route create --activate" checks one.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ActivateRuleSetResponse, error) {
-				return c.Routes.ActivateRuleSet(ctx, &v1.ActivateRuleSetRequest{Tenant: args[0], Receiver: args[1], Version: v})
+				return c.Routes.ActivateRuleSet(ctx, &v1.ActivateRuleSetRequest{Tenant: args[0], Receiver: args[1], Version: v,
+					Force: force, ForceReason: forceReason})
 			})
 			if err != nil {
 				return err
@@ -334,6 +345,9 @@ went. The activation is checked as "route create --activate" checks one.`,
 			return a.ruleSetOut(res.GetRuleSet())
 		}),
 	}
+	cmd.Flags().BoolVar(&force, "force", false, "run a profile version that was not tried or whose trial held files; needs --force-reason")
+	cmd.Flags().StringVar(&forceReason, "force-reason", "", "why the activation is forced; audited")
+	return cmd
 }
 
 // newRouteExport builds "route export".

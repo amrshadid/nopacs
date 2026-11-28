@@ -29,7 +29,14 @@ routed by. A rule set has two phases:
   refused with `loosens_lower_layer`. The same holds for an archive rule's
   profile over the receiver's: a rule naming a profile that would keep more
   than the receiver's profile removes is refused, when the version is made, when
-  it is activated and when the receiver's profile is changed.
+  it is activated and when the receiver's profile is changed. Only the
+  element rules are compared, never the pixel rules: a route's or a
+  destination's own pixel rules decide its images, so a profile with weaker
+  pixel rules than the receiver's is accepted like any receiver's profile
+  (an image at risk of burned-in text that it does not fill is held, never
+  archived unfilled), and a rule may name the receiver's own profile version.
+  The tenant base's pixel rules are the floor: they decide first for every
+  receiver and route.
 
 The receiver's own `--forward-to` senders still receive every reception.
 
@@ -96,6 +103,13 @@ profile on a receiver that archives as received, or a destination profile that
 loosens. A storage or a sender the running version names cannot be removed.
 Making and activating need admin, and are refused to a masked key when they
 could forward.
+
+An archive rule's profile version that the receiver does not already run is
+also refused until it has been tried over the receiver's last receptions
+(`nopacs receiver try-profile`) with no file it would hold. `--force` with
+`--force-reason TEXT`, on `create --activate` or `activate`, activates without
+a trial (a receiver that has received nothing has none to try over); the
+reason is audited.
 
 ## Trying a rule set
 

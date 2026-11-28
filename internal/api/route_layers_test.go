@@ -97,6 +97,49 @@ func TestArchiveRuleProfileCannotLoosenReceiver(t *testing.T) {
 	}
 }
 
+// TestArchiveRuleProfileWithPixelRules guards that pixel rules are not judged
+// as a layer: an archive rule may name the receiver's own profile version,
+// which fills a rectangle of an image, since a route's profile runs in place
+// of the receiver's and its pixel rules decide its images.
+func TestArchiveRuleProfileWithPixelRules(t *testing.T) {
+	f := newPlaceFixture(t)
+	mustCall[*v1.AddStorageResponse](t, "add main", addStorage("lab1", dirStorage("main", "fast", "main"))(f.as(local)))
+	pixels := func() *v1.ProfileDocument {
+		doc := basicDocument()
+		doc.Rules = []*v1.ProfileRule{removeRule("inst", "InstitutionName")}
+		doc.PixelRules = []*v1.PixelRule{{Name: "banner", Rows: 480, Columns: 640, Action: &v1.PixelRule_Redact{Redact: &v1.RedactPixels{
+			Rectangles: []*v1.PixelRectangle{{X: 0, Y: 0, Width: 640, Height: 40}}}}}}
+		return doc
+	}
+	storeVersion(t, f.env, "research", pixels())
+	r := dimseReceiver("deid", "main", 11120)
+	r.Deidentification = &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: "research", Version: 1}}
+	mustCall[*v1.AddReceiverResponse](t, "add", addReceiver("lab1", r)(f.as(local)))
+	rs := &v1.RuleSet{ArchiveRules: []*v1.ArchiveRule{
+		{Name: "same", Storage: "main", When: `calling_ae == "A"`, Profile: &v1.ProfileVersionRef{Name: "research", Version: 1}}}}
+	mustCall[*v1.CreateRuleSetResponse](t, "activate", createRuleSet("deid", rs, true)(f.as(f.lab1Admin)))
+
+	// A profile with the same element rules and no pixel rules is accepted as
+	// an archive rule's and as a destination's, like any receiver's profile:
+	// what keeps an image at risk of burned-in text from being archived
+	// unfilled is the check at reception, and a copy is made from the
+	// archived file, whose image is already filled.
+	if _, err := f.pipelineOf("lab1").AddSender(ctx, tenant.Sender{Name: "pacs", Type: tenant.SenderDIMSE, Enabled: true,
+		DIMSE: tenant.DIMSESender{Host: "pacs.example", Port: 4242, CalledAETitle: "PACS", CallingAETitle: "NOPACS"}},
+		f.now(), f.setupEntry(), nil); err != nil {
+		t.Fatal(err)
+	}
+	weak := basicDocument()
+	weak.Rules = []*v1.ProfileRule{removeRule("inst", "InstitutionName")}
+	storeVersion(t, f.env, "weak", weak)
+	weakRef := &v1.ProfileVersionRef{Name: "weak", Version: 1}
+	weaker := &v1.RuleSet{
+		ArchiveRules: []*v1.ArchiveRule{{Name: "weak", Storage: "main", When: `calling_ae == "B"`, Profile: weakRef}},
+		ForwardRules: []*v1.ForwardRule{{Name: "copy", Senders: []string{"pacs"}, DestinationProfile: weakRef}}}
+	mustCall[*v1.CreateRuleSetResponse](t, "weaker pixel rules", call(f.as(f.lab1Admin).routes.CreateRuleSet, &v1.CreateRuleSetRequest{
+		Tenant: "lab1", Receiver: "deid", RuleSet: weaker, Activate: true, Force: true, ForceReason: "the version is not tried: this test is about the layers"}))
+}
+
 // TestMaskedKeyDryRunRefusedOverAsReceived guards that a masked key is
 // never answered from headers archived as received: a dry run reads each
 // scan's first header, so it answers whether a condition held over the

@@ -1489,7 +1489,12 @@ Usage: `nopacs route`
 
 Make a receiver run one of its rule set versions, or none (0)
 
-Usage: `nopacs route activate <tenant> <receiver> <version>`
+Usage: `nopacs route activate <tenant> <receiver> <version> [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--force` | bool |  | run a profile version that was not tried or whose trial held files; needs --force-reason |
+| `--force-reason` | string |  | why the activation is forced; audited |
 
 #### `nopacs route create`
 
@@ -1501,6 +1506,8 @@ Usage: `nopacs route create <tenant> <receiver> FILE|- [--activate] [--comment T
 |---|---|---|---|
 | `--activate` | bool |  | make the receiver run the new version at once |
 | `--comment` | string |  | why the version is made, at most 1024 bytes on one line |
+| `--force` | bool |  | with --activate, run a profile version that was not tried or whose trial held files; needs --force-reason |
+| `--force-reason` | string |  | why the activation is forced; audited |
 
 #### `nopacs route dry-run`
 

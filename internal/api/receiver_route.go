@@ -40,7 +40,9 @@ func loadedProfile(ctx context.Context, p tenant.Pipeline, field string, ref ten
 // the receiver may be archived under (the receiver's, and each archive
 // rule's), as a destination layer over the layer below it
 // (profile.Stack): it may only tighten what that profile did, so a copy
-// never carries more of a file than the archive holds. A destination that
+// never carries more of a file than the archive holds. Only element rules
+// are compared (layerOf leaves pixel rules out): a profile runs alone for a
+// reception or a copy, so its own pixel rules decide its images. A destination that
 // would loosen one, or whose rule cannot be compared with the one below,
 // is a precondition failure carrying every problem (problemsError).
 func (c *core) checkRuleSetProfiles(ctx context.Context, p tenant.Pipeline, rcv tenant.Receiver, rs tenant.RuleSet) error {
@@ -86,8 +88,10 @@ func (c *core) checkRuleSetProfiles(ctx context.Context, p tenant.Pipeline, rcv 
 		if err != nil {
 			return err
 		}
-		if _, problems := profile.Stack(profile.Layer{Kind: profile.LayerReceiver, Name: rcv.Profile.String(), Expanded: below.Expanded()},
-			profile.Layer{Kind: profile.LayerRoute, Name: a.Profile.String(), Expanded: upper.Expanded()}); len(problems) > 0 {
+		// Pixel rules are left out of both layers (layerOf): a route's profile
+		// runs in place of the receiver's for a session, so its own pixel rules
+		// decide its images, and only the element rules are judged.
+		if _, problems := profile.Stack(layerOf(profile.LayerReceiver, rcv.Profile, below), layerOf(profile.LayerRoute, a.Profile, upper)); len(problems) > 0 {
 			return &layerRefusal{err: fault.New(fault.Precondition, field+": its profile "+a.Profile.String()+
 				" would loosen what the receiver's profile "+rcv.Profile.String()+" archives: "+problems[0].String()+problemsMore(len(problems))), problems: problems}
 		}
@@ -118,8 +122,9 @@ func (c *core) checkRuleSetProfiles(ctx context.Context, p tenant.Pipeline, rcv 
 			if err != nil {
 				return err
 			}
-			if _, problems := profile.Stack(profile.Layer{Kind: l.kind, Name: l.ref.String(), Expanded: below.Expanded()},
-				profile.Layer{Kind: profile.LayerDestination, Name: f.Profile.String(), Expanded: upper.Expanded()}); len(problems) > 0 {
+			// As above, pixel rules are not judged: a copy is de-identified by
+			// the destination profile, whose pixel rules decide its images.
+			if _, problems := profile.Stack(layerOf(l.kind, l.ref, below), layerOf(profile.LayerDestination, f.Profile, upper)); len(problems) > 0 {
 				return &layerRefusal{err: fault.New(fault.Precondition, field+": its destination profile "+f.Profile.String()+
 					" would loosen what "+l.ref.String()+" archives: "+problems[0].String()+problemsMore(len(problems))), problems: problems}
 			}

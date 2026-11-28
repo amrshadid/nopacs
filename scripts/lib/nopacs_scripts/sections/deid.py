@@ -323,7 +323,10 @@ def setup(p):
         json.dump({"quarantineUnmatched": True, "archiveRules": [
             {"name": "site-a", "when": 'calling_ae == "SITE_A"', "storage": "a", "profile": ref(research1)},
             {"name": "site-b", "when": 'calling_ae == "SITE_B"', "storage": "b", "profile": ref(basic1)}]}, f)
-    p.m("route", "create", "lab", "routed", rules, "--activate")
+    # basic@1 is a version the receiver does not run, so its activation needs a
+    # trial over the receiver's last receptions, and none has been received yet.
+    p.m("route", "create", "lab", "routed", rules, "--activate", "--force",
+        "--force-reason", "the proof's own setup: the receiver has received nothing to try the version over")
     for r in RECEIVERS:
         p.wait_up(r)
     p.note("the tenant: storages main, a, b; versions %s; receivers %s; the rule set of routed:\n%s"

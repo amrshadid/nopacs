@@ -16,6 +16,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // versions is a tenant's profile versions held in memory, by name.
@@ -112,5 +113,38 @@ func TestCopyRefused(t *testing.T) {
 	out, cause, err := c.Copy(context.Background(), tenant.ProfileRef{Name: "dest", Version: 1}, []byte("not a DICOM file"))
 	if err != nil || cause != string(tenant.QuarantineNotDICOM)+"/unreadable" || out != nil {
 		t.Errorf("a file that is not DICOM: %q %v %d bytes", cause, err, len(out))
+	}
+}
+
+// TestCopyOfAFilledImageUnderProfileWithoutPixelRules guards that a
+// destination profile with no pixel rules does not unfill an image: the copy
+// is made from the archived file, whose pixels a pixel rule already filled
+// and whose Burned In Annotation says NO, so the copy is neither held as at
+// risk nor given the original's pixels back.
+func TestCopyOfAFilledImageUnderProfileWithoutPixelRules(t *testing.T) {
+	original, err := os.ReadFile(filepath.Join("..", "receive", "testdata", testkit.PixelTemplateImage))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fill := &v1.ProfileDocument{Bases: []string{profile.AnnexE("basic")}, PixelRules: []*v1.PixelRule{{Name: "fill",
+		Action: &v1.PixelRule_Redact{Redact: &v1.RedactPixels{Rectangles: testkit.PixelTemplateRects()}}}}}
+	// The removals the public image needs to pass the check after.
+	fill.Rules = testkit.PixelTemplateProfile().Rules
+	plain := &v1.ProfileDocument{Bases: fill.Bases, Rules: fill.Rules}
+	c := copies(stored(t, "archive", fill), stored(t, "dest", plain))
+	ctx := context.Background()
+	archived, cause, err := c.Copy(ctx, tenant.ProfileRef{Name: "archive", Version: 1}, original)
+	if err != nil || cause != "" || !testkit.FilledByTemplate(t, original, archived) {
+		t.Fatalf("the archived file: cause %q, %v, filled %v", cause, err, archived != nil && testkit.FilledByTemplate(t, original, archived))
+	}
+	if _, cause, _ := c.Copy(ctx, tenant.ProfileRef{Name: "dest", Version: 1}, original); cause == "" {
+		t.Fatal("the original image was copied under a profile with no pixel rule, though it is at risk of burned-in text")
+	}
+	out, cause, err := c.Copy(ctx, tenant.ProfileRef{Name: "dest", Version: 1}, archived)
+	if err != nil || cause != "" {
+		t.Fatalf("the copy of the archived file: cause %q, %v", cause, err)
+	}
+	if !testkit.FilledByTemplate(t, original, out) {
+		t.Error("the copy holds the original's pixels, not the archived file's filled ones")
 	}
 }

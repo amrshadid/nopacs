@@ -89,6 +89,12 @@ type rerunState struct {
 // through more than the older decides, or that cannot be compared with it),
 // and "" when the newer is at least as strict everywhere. A looser version
 // would need the original, which de-identified data does not keep.
+//
+// Pixel rules stay in both layers on purpose: a newer version with pixel
+// rules is refused before this is asked (receive.TightenPixelRules), since a
+// rewrite cannot fill pixels again, so only the older version, the first
+// layer, can carry them, and the stack's rule that a layer above the first
+// has none is never reached.
 func (j *judge) loosens(older, newer tenant.ProfileRef) string {
 	key := [2]tenant.ProfileRef{older, newer}
 	if c, ok := j.rr.loosening[key]; ok {

@@ -82,10 +82,14 @@ func (r *run) noteUnnamed(t uint32, creator, vr string) {
 			given = creator
 		}
 	}
-	var code uint64
-	if len(vr) == 2 {
-		code = uint64(vr[0])<<8 | uint64(vr[1])
+	// A file in Implicit VR holds a standard element with the dictionary's
+	// VR, which for some is two ("US or SS", PS3.6 6.2); a record lists a VR of
+	// two upper case letters only, and the file does not say which of the two
+	// the element is, so it is listed as UN.
+	if len(vr) != 2 {
+		vr = "UN"
 	}
+	code := uint64(vr[0])<<8 | uint64(vr[1])
 	k := uint64(t)<<32 | id<<16 | code
 	if i, ok := r.unnamedAt[k]; ok {
 		r.record.Unnamed[i].Count++

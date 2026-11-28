@@ -227,7 +227,10 @@ def recorded_as_received(p, d):
     path = ct(p, d, "flipped", 1, "Flipped^Recorda", "PRV-FAULT-0011", deidkit.foreign)
     before = p.receptions("flip")
     st = p.send("flip", [path])
-    p.m("receiver", "set", "lab", "flip", "--profile", "research@1")
+    # Pointing a receiver at a version that was not tried over its receptions
+    # needs a reason; the step is about the switch itself, not the trial.
+    p.m("receiver", "set", "lab", "flip", "--profile", "research@1", "--force",
+        "--force-reason", "the proof switches the receiver at once; the trial is not what the step shows")
     p.wait_up("flip")
     recs = p.settle("flip", before, timeout=240)
     h = held_by_name(p, recs, {"flipped": path}).get("flipped")

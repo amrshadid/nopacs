@@ -164,10 +164,19 @@ scan, keeps it whole, and serves it through an API with keys.
 - An order of strictness of de-identification actions and a layer rule
   (tenant, receiver, route, destination) that refuses a layer loosening what
   is below it (loosens_lower_layer, incomparable_actions), with the effective
-  description per element.
+  description per element. A route's or a destination's profile is compared with
+  the profile below it by its element rules only: its own pixel rules decide
+  its images, so a profile with weaker pixel rules is accepted like any
+  receiver's profile, an image at risk of burned-in text that it does not
+  fill is held, never archived unfilled, and the tenant base's pixel rules
+  are the floor that decides first for every receiver and route. A route may
+  name the receiver's own profile version. `nopacs route create --activate`
+  and `nopacs route activate` take `--force` with `--force-reason` to activate
+  a profile version that was not tried over the receiver's last receptions.
 - Each file's de-identification record lists the public tags and (private
   creator, element) no rule named, with VR and count, no values; a creator
-  holding a removed value or a list term is withheld.
+  holding a removed value or a list term is withheld. A standard element a file in
+  Implicit VR holds with a dictionary VR of two choices is listed as UN.
 - A tenant may set a base profile (`deid.base-profile`). Every reception runs
   the receiver's profile stacked over it: an element both layers decide gets
   the stricter action, the base's pixel rules decide an image first, and the
