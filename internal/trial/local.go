@@ -62,7 +62,7 @@ func TryLocal(ctx context.Context, t LocalTrial) (*v1.TryProfileResponse, error)
 		}
 	}
 	unassigned := 0
-	en, keys, err := NewEngine(t.Expanded, t.Method, &unassigned)
+	en, keys, err := NewEngine(t.Expanded, t.Method, &unassigned, nil)
 	if err != nil {
 		return nil, err
 	}

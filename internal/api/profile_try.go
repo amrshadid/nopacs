@@ -123,10 +123,11 @@ func resolveTrial(ctx context.Context, p tenant.Profiles, tp *v1.TrialProfile) (
 }
 
 // trialEngine compiles the target under keys made for this request, its
-// lookups never reading a table. A version this server cannot run is a
-// precondition failure.
-func trialEngine(t trialTarget, unassigned *int) (*engine.Engine, engine.Keys, error) {
-	return trial.NewEngine(t.expanded, t.method, unassigned)
+// lookups never reading a table, its pixel templates the tenant's, as a
+// reception reads them. A version this server cannot run is a precondition
+// failure.
+func trialEngine(t trialTarget, unassigned *int, templates engine.PixelTemplates) (*engine.Engine, engine.Keys, error) {
+	return trial.NewEngine(t.expanded, t.method, unassigned, templates)
 }
 
 // enterTrial takes one of the server's places for a trial run, waiting a
@@ -356,7 +357,8 @@ func (c *core) tryProfile(ctx context.Context, req *v1.TryProfileRequest, pipe t
 	}
 	defer leave()
 	unassigned := 0
-	en, keys, err := trialEngine(target, &unassigned)
+	templates := receive.PixelTemplatesOf(pipe)
+	en, keys, err := trialEngine(target, &unassigned, templates)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -368,7 +370,7 @@ func (c *core) tryProfile(ctx context.Context, req *v1.TryProfileRequest, pipe t
 	budget := trial.AnswerBudget
 	newCheck := func(maxFileBytes int64) receive.Checker { return check.New(check.Options{MaxFileBytes: maxFileBytes}) }
 	routes := &trialRouting{p: p, catalog: pipe, target: target, en: en, keys: keys, unassigned: &unassigned, limit: limit,
-		routed: map[tenant.ProfileRef]routedEngine{}}
+		templates: templates, routed: map[tenant.ProfileRef]routedEngine{}}
 	try := func(in trialInput) error {
 		unassigned = 0
 		use, err := routes.of(ctx, in)
@@ -487,7 +489,7 @@ func (c *core) explainProfile(ctx context.Context, req *v1.ExplainProfileRequest
 		}
 	}
 	unassigned := 0
-	en, _, err := trialEngine(target, &unassigned)
+	en, _, err := trialEngine(target, &unassigned, receive.PixelTemplatesOf(pipe))
 	if err != nil {
 		return nil, "", err
 	}

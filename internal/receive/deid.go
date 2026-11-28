@@ -133,7 +133,7 @@ func (p *Pipeline) engineFor(ctx context.Context, ref, base tenant.ProfileRef) (
 			return nil, err
 		}
 	}
-	en, err = engine.New(expanded, keys, engine.Options{Lookups: lookups{store: store, now: p.now}, PixelTemplates: templatesFor(p.store), Method: ref.String()})
+	en, err = engine.New(expanded, keys, engine.Options{Lookups: lookups{store: store, now: p.now}, PixelTemplates: PixelTemplatesOf(p.store), Method: ref.String()})
 	if err != nil {
 		return nil, errProfileUnusable
 	}

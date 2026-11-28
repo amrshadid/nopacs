@@ -66,16 +66,18 @@ func (e *Engine) identityOf(ctx context.Context, storage string, p label.Path) (
 // archived identity is not the destination's is edited (Edit), one edit
 // per session, its Patient ID set to the destination's archived one and
 // its Issuer of Patient ID set to the destination's, or removed when the
-// destination has none. The decision is made per session, from what its
-// own metadata holds now, so a stop after some sessions' edits leaves the
-// rest owed, never forgotten. Each new revision is judged by the profile
+// destination has none. A session of more instances than one edit changes
+// is edited a scan at a time instead (identityUnits). Each edit is tied to
+// the move by its id (CorrectionPrepare.IdentityMove). The decision is made
+// per session, from what its own metadata holds now, so a stop after some
+// sessions' edits leaves the rest owed, never forgotten. Each new revision is judged by the profile
 // and its check after, as every edit's is. The destination's identity is
 // read from one of its own scans.
 //
 // The rewrite is recorded made (Moves.IdentityRewritten) only when no
 // session is owed: every one holds the destination's identity, or its edit
 // was refused for a reason that will not pass (the check after refused the
-// new revision, or its character set would not be kept, or the session
+// new revision, or its character set would not be kept, or one scan
 // holds more instances than one edit changes), which is logged
 // with the edit's id and, once nothing else is owed, recorded on the move
 // with a fixed reason (Moves.IdentityRefused), which the move's answer
@@ -124,21 +126,12 @@ func (e *Engine) RewriteIdentity(ctx context.Context, id string) ([]tenant.Corre
 	} else {
 		changes = append(changes, EditChange{Tag: tagIssuer, Remove: true})
 	}
-	// The first moved scan of each session, in order: the scan whose
-	// metadata says what the session holds.
-	var sessions []string
-	first := map[string]tenant.CorrectionScan{}
-	for _, s := range scans {
-		if _, ok := first[s.NewPath.Session]; !ok {
-			sessions = append(sessions, s.NewPath.Session)
-			first[s.NewPath.Session] = s
-		}
-	}
 	var made []tenant.Correction
 	var errs []error
 	refused := ""
-	for _, session := range sessions {
-		s := first[session]
+	bound := e.editBound()
+	for _, u := range identityUnits(scans, bound) {
+		s := u.first
 		moved, err := e.identityOf(ctx, s.Storage, s.NewPath)
 		if err != nil {
 			e.cfg.Log.Warn("a move's identity rewrite of a session is owed: its identity cannot be read", "correction", id,
@@ -149,24 +142,24 @@ func (e *Engine) RewriteIdentity(ctx context.Context, id string) ([]tenant.Corre
 		if moved == dest {
 			continue
 		}
-		// A session whose latest identity edit was refused for good is
+		// A unit whose latest identity edit was refused for good is
 		// settled: it keeps its identity and is not edited again at every
-		// pass while another session stays owed.
-		if why, err := e.identityRefusalOf(ctx, c, session); err != nil {
+		// pass while another stays owed.
+		if why, err := e.identityRefusalOf(ctx, c, u.session, u.scan); err != nil {
 			errs = append(errs, err)
 			continue
 		} else if why != "" {
 			refused = why
 			continue
 		}
-		if sessionTooLarge(scans, session) {
-			// No edit changes so many instances: the session keeps its identity.
+		if unitTooLarge(scans, u.session, u.scan, bound) {
+			// No edit changes so many instances: the unit keeps its identity.
 			e.cfg.Log.Warn("a move's identity rewrite of a session is refused: it holds more instances than one edit changes",
 				"correction", id)
 			refused = tenant.IdentityRefusedTooLarge
 			continue
 		}
-		target := tenant.CorrectionTarget{Subject: c.ToLabel, Session: session}
+		target := tenant.CorrectionTarget{Subject: c.ToLabel, Session: u.session, Scan: u.scan}
 		ed, err := e.editIdentity(ctx, c, target, changes)
 		if ed.ID != "" && ed.State == record.StateCommitted {
 			made = append(made, ed)
@@ -207,19 +200,70 @@ func refusedForGood(ed tenant.Correction) bool {
 	return ed.State == record.StateAbandoned && (ed.StateReason == reasonRefused || ed.StateReason == reasonCharset)
 }
 
-// sessionTooLarge reports whether the scans the move moved into session hold
-// more instances than one edit changes (tenant.MaxEditInstances); a scan on
-// several storages counts once.
-func sessionTooLarge(scans []tenant.CorrectionScan, session string) bool {
+// identityUnit is what one edit of a move's identity rewrite changes: a
+// session the move filed (scan empty), or, for a session of more instances
+// than one edit changes, one scan of it. first is the unit's first moved
+// scan, whose metadata says what the unit holds.
+type identityUnit struct {
+	session, scan string
+	first         tenant.CorrectionScan
+}
+
+// identityUnits splits the scans a move moved into the units its rewrite
+// edits, in order: a session whole while one edit can change it, else a scan
+// at a time, each its own edit tied to the move, so a session of many
+// thousand instances is rewritten in steps that each fit an edit's
+// transaction (tenant.MaxEditInstances) and that a stop leaves resumable:
+// each unit's identity is read from its own metadata, so those already
+// rewritten are left as they are.
+func identityUnits(scans []tenant.CorrectionScan, bound int64) []identityUnit {
+	var sessions []string
+	first := map[string]tenant.CorrectionScan{}
+	for _, s := range scans {
+		if _, ok := first[s.NewPath.Session]; !ok {
+			sessions = append(sessions, s.NewPath.Session)
+			first[s.NewPath.Session] = s
+		}
+	}
+	var out []identityUnit
+	for _, session := range sessions {
+		if !unitTooLarge(scans, session, "", bound) {
+			out = append(out, identityUnit{session: session, first: first[session]})
+			continue
+		}
+		seen := map[string]bool{}
+		for _, s := range scans {
+			if s.NewPath.Session == session && !seen[s.NewPath.Scan] {
+				seen[s.NewPath.Scan] = true
+				out = append(out, identityUnit{session: session, scan: s.NewPath.Scan, first: s})
+			}
+		}
+	}
+	return out
+}
+
+// unitTooLarge reports whether the scans the move moved into session (only
+// the scan named, when scan is not empty) hold more instances than one edit
+// changes; a scan on several storages counts once.
+func unitTooLarge(scans []tenant.CorrectionScan, session, scan string, bound int64) bool {
 	var n int64
 	seen := map[string]bool{}
 	for _, s := range scans {
-		if s.NewPath.Session == session && !seen[s.SeriesUID] {
+		if s.NewPath.Session == session && (scan == "" || s.NewPath.Scan == scan) && !seen[s.SeriesUID] {
 			seen[s.SeriesUID] = true
 			n += s.Instances
 		}
 	}
-	return n > tenant.MaxEditInstances
+	return n > bound
+}
+
+// editBound is the most instances one edit of the rewrite changes:
+// tenant.MaxEditInstances, unless a test lowered it.
+func (e *Engine) editBound() int64 {
+	if e.seams.editBound > 0 {
+		return e.seams.editBound
+	}
+	return tenant.MaxEditInstances
 }
 
 // identityRefusal returns the fixed phrase (tenant.IdentityRefusedProfile
@@ -272,40 +316,30 @@ func (e *Engine) editIdentity(ctx context.Context, c tenant.Correction, target t
 	audit.Object = ""
 	return e.Edit(ctx, EditRequest{Target: target, Changes: changes, Confirm: p.Confirm, KeyID: c.KeyID,
 		Reason: identityReason(c), Audit: *audit,
-		fromArchive: true})
+		fromArchive: true, identityMove: c.ID})
 }
 
 // identityReason is the reason of the edits that rewrite a move's
-// identity: it names the move, so the edits of a move's session are found
-// again by it.
+// identity, as a person reads it in the edit's record.
 func identityReason(c tenant.Correction) string {
 	return "the subject identity of " + c.ToLabel + ", under which move " + c.ID + " filed this session"
 }
 
-// identityRefusalOf answers, for a session of the move c, the fixed phrase
-// of a lasting refusal when the latest edit made for its identity rewrite
-// (the edit of the destination's session with identityReason as its
-// reason) was abandoned for a reason that will not pass; "" when there is
-// none, or a later edit was not so abandoned.
-func (e *Engine) identityRefusalOf(ctx context.Context, c tenant.Correction, session string) (string, error) {
-	var latest tenant.Correction
-	page := master.Page{Limit: 100}
-	for {
-		got, next, err := e.cfg.Store.ListCorrections(ctx, tenant.CorrectionFilter{Kinds: []record.Kind{record.KindEdit}}, page)
-		if err != nil {
-			return "", err
-		}
-		for _, ed := range got {
-			if ed.Reason == identityReason(c) && ed.Target.Subject == c.ToLabel && ed.Target.Session == session && ed.ID > latest.ID {
-				latest = ed
-			}
-		}
-		if next == "" {
-			break
-		}
-		page.Cursor = next
+// identityRefusalOf answers, for a session (or one scan of it) of the move c,
+// the fixed phrase of a lasting refusal when the latest edit made for the
+// move's identity rewrite of it, found by the move's id
+// (tenant.Moves.IdentityEdit), was abandoned for a reason that will not
+// pass; "" when there is none, or a later edit was not so abandoned.
+func (e *Engine) identityRefusalOf(ctx context.Context, c tenant.Correction, session, scan string) (string, error) {
+	m, err := e.moves()
+	if err != nil {
+		return "", err
 	}
-	if !refusedForGood(latest) {
+	latest, found, err := m.IdentityEdit(ctx, c.ID, session, scan)
+	if err != nil {
+		return "", err
+	}
+	if !found || !refusedForGood(latest) {
 		return "", nil
 	}
 	return identityRefusal(latest), nil

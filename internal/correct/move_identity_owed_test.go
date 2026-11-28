@@ -299,14 +299,17 @@ func TestSessionTooLargeCountsASeriesOnce(t *testing.T) {
 		{NewPath: label.Path{Subject: "s", Session: "a", Scan: "1"}, SeriesUID: "1", Instances: half, Storage: "replica"},
 		{NewPath: label.Path{Subject: "s", Session: "b", Scan: "2"}, SeriesUID: "2", Instances: half},
 	}
-	if sessionTooLarge(scans, "a") {
+	if unitTooLarge(scans, "a", "", tenant.MaxEditInstances) {
 		t.Fatal("a scan held twice was counted twice")
 	}
 	scans = append(scans, tenant.CorrectionScan{NewPath: label.Path{Subject: "s", Session: "a", Scan: "3"}, SeriesUID: "3", Instances: half})
-	if !sessionTooLarge(scans, "a") {
+	if !unitTooLarge(scans, "a", "", tenant.MaxEditInstances) {
 		t.Fatal("a session of more instances than one edit changes was not refused")
 	}
-	if sessionTooLarge(scans, "b") {
+	if unitTooLarge(scans, "a", "3", tenant.MaxEditInstances) {
+		t.Fatal("one scan of a large session was counted with its siblings")
+	}
+	if unitTooLarge(scans, "b", "", tenant.MaxEditInstances) {
 		t.Fatal("another session's scans were counted")
 	}
 }

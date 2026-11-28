@@ -81,6 +81,13 @@ type Moves interface {
 	// limit committed moves whose identity rewrite is asked and not yet
 	// made: what the pass tries again.
 	OwedIdentityRewrites(ctx context.Context, after string, limit int) ([]Correction, error)
+	// IdentityEdit answers the latest edit made for the move's identity
+	// rewrite (CorrectionPrepare.IdentityMove) of the session and scan given
+	// (the scan empty for an edit of the whole session), in any state, and
+	// false when none was made. It is found by the move's id and the labels,
+	// by an index, never by reading the tenant's other corrections; an edit
+	// made for another move is never answered.
+	IdentityEdit(ctx context.Context, move, session, scan string) (Correction, bool, error)
 }
 
 // The fixed phrases a refused identity rewrite is recorded with: never a
@@ -95,9 +102,10 @@ const (
 	// IdentityRefusedNoID is a rewrite whose destination's files hold no
 	// Patient ID to give.
 	IdentityRefusedNoID = "the destination's files hold no Patient ID"
-	// IdentityRefusedTooLarge is a rewrite of a session that holds more
-	// instances than one edit changes (MaxEditInstances).
-	IdentityRefusedTooLarge = "a session holds more instances than one edit changes"
+	// IdentityRefusedTooLarge is a rewrite of a scan that holds more
+	// instances than one edit changes (MaxEditInstances); a session of
+	// several scans is rewritten a scan at a time.
+	IdentityRefusedTooLarge = "a scan holds more instances than one edit changes"
 )
 
 // MovePreview is what a move would do.

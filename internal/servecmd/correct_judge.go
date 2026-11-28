@@ -74,7 +74,7 @@ func editJudge(ctx context.Context, values settingvalue.Reader, src settingvalue
 			if err != nil {
 				return nil, nil
 			}
-			en, err := engine.New(version.Expanded(), keys, engine.Options{Lookups: correct.FixedLookups{}, Method: ref.String()})
+			en, err := engine.New(version.Expanded(), keys, engine.Options{Lookups: correct.FixedLookups{}, PixelTemplates: receive.PixelTemplatesOf(p), Method: ref.String()})
 			if err != nil {
 				return nil, nil
 			}

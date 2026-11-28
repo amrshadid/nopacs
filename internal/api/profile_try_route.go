@@ -26,6 +26,9 @@ type trialRouting struct {
 	keys       engine.Keys
 	unassigned *int
 	limit      int64
+	// templates reaches the tenant's pixel templates, which every engine of
+	// the trial judges an image by.
+	templates engine.PixelTemplates
 	// routed are the engines of the route's versions, made once each.
 	routed map[tenant.ProfileRef]routedEngine
 }
@@ -100,7 +103,7 @@ func (tr *trialRouting) of(ctx context.Context, in trialInput) (trialFile, error
 		if err != nil {
 			return out, err
 		}
-		if re.en, re.keys, err = trialEngine(target, tr.unassigned); err != nil {
+		if re.en, re.keys, err = trialEngine(target, tr.unassigned, tr.templates); err != nil {
 			return out, err
 		}
 		tr.routed[ref] = re

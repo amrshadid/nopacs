@@ -35,6 +35,10 @@ const (
 type Copies struct {
 	// Profiles reads the tenant's profile versions.
 	Profiles tenant.Profiles
+	// Templates reaches the tenant's pixel templates, read at each copy as
+	// a reception reads them (receive.PixelTemplatesOf); nil holds every
+	// image a template rule would have filled.
+	Templates engine.PixelTemplates
 	// Keys returns the tenant's keys of de-identification.
 	Keys func(ctx context.Context) (engine.Keys, error)
 	// Options returns the bounds a copy runs within, the reception's: the
@@ -106,7 +110,7 @@ func (c *Copies) engine(ctx context.Context, ref tenant.ProfileRef, keys engine.
 	if err != nil {
 		return nil, CauseNoProfile, nil
 	}
-	en, err = engine.New(version.Expanded(), keys, engine.Options{Lookups: noLookups{}, Method: ref.String()})
+	en, err = engine.New(version.Expanded(), keys, engine.Options{Lookups: noLookups{}, PixelTemplates: c.Templates, Method: ref.String()})
 	if err != nil {
 		return nil, CauseNoProfile, nil
 	}

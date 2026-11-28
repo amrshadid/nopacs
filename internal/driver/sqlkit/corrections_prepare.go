@@ -349,12 +349,13 @@ func (k Sending) insertCorrection(ctx context.Context, tx SendingTx, p tenant.Co
 	if len(p.RestoreLine) > 0 {
 		restore = p.RestoreLine
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO corrections (`+correctionColumns+`, confirm_token)
+	if _, err := tx.Exec(ctx, `INSERT INTO corrections (`+correctionColumns+`, confirm_token, identity_move)
 		VALUES (?, ?, ?, 'prepared', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?,
-			?, ?, ?, ?, 0, ?, ?)`,
+			?, ?, ?, ?, 0, ?, ?, ?)`,
 		p.ID, string(p.Kind), level, tenant.OriginPerson, t.Subject, t.Session, t.Scan, t.Instance, p.ToLabel, p.Quarantine,
 		p.Reason, p.KeyID, k.D.Time(p.Now), oldRev, newRev, oldSum, newSum, received, p.NewSize, key, size, restore,
-		k.D.Bool(false), k.D.Bool(false), c.Subjects, c.Sessions, c.Scans, c.Instances, c.Bytes, superseded(p.Kind, r, c), confirm); err != nil {
+		k.D.Bool(false), k.D.Bool(false), c.Subjects, c.Sessions, c.Scans, c.Instances, c.Bytes, superseded(p.Kind, r, c), confirm,
+		p.IdentityMove); err != nil {
 		return err
 	}
 	for _, s := range r.scans {

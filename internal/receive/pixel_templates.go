@@ -8,10 +8,14 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// templatesFor returns the engine's reach of the tenant's pixel templates:
-// the store's, or nil when the store keeps none, which holds every image a
-// template rule would have filled and that may carry burned-in text.
-func templatesFor(store any) engine.PixelTemplates {
+// PixelTemplatesOf returns the engine's reach of the tenant's pixel
+// templates: the store's, read at each file, or nil when the store keeps
+// none, which holds every image a template rule would have filled and that
+// may carry burned-in text. Every place that builds an engine to judge or
+// apply a profile (a reception, a trial, a job, a re-run, a forward, an
+// edit's check) passes it, so each reaches the verdict a reception would:
+// an image a template covers is cleaned, not held.
+func PixelTemplatesOf(store any) engine.PixelTemplates {
 	if t, ok := store.(tenant.PixelTemplates); ok {
 		return pixelTemplates{store: t}
 	}

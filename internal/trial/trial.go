@@ -68,16 +68,19 @@ func ThrowawayKeys() (engine.Keys, error) {
 }
 
 // NewEngine compiles the expanded profile under keys made for this run, its
-// lookups never reading a table. A profile this build cannot run is a
-// precondition failure.
-func NewEngine(expanded *v1.ExpandedProfile, method string, unassigned *int) (*engine.Engine, engine.Keys, error) {
+// lookups never reading a table. templates reaches the tenant's pixel
+// templates (receive.PixelTemplatesOf), so a template rule judges an image as
+// a reception would; nil for a run with no tenant, the command line's, which
+// holds an image a template rule would have filled. A profile this build
+// cannot run is a precondition failure.
+func NewEngine(expanded *v1.ExpandedProfile, method string, unassigned *int, templates engine.PixelTemplates) (*engine.Engine, engine.Keys, error) {
 	keys, err := ThrowawayKeys()
 	if err != nil {
 		return nil, keys, err
 	}
 	// A trial's engine is used once: its lists are not kept in the cache
 	// stored versions' engines share.
-	en, err := engine.New(expanded, keys, engine.Options{Lookups: Lookups{Unassigned: unassigned}, Method: method, OneOff: true})
+	en, err := engine.New(expanded, keys, engine.Options{Lookups: Lookups{Unassigned: unassigned}, PixelTemplates: templates, Method: method, OneOff: true})
 	if err != nil {
 		return nil, keys, fault.New(fault.Precondition, "profile: this server cannot run the profile: "+ReceptionRefusal(err))
 	}

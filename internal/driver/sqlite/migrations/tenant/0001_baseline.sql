@@ -1387,6 +1387,9 @@ CREATE TABLE corrections (
     rewrite_identity   INTEGER NOT NULL DEFAULT 0 CHECK (rewrite_identity IN (0, 1)),
     -- Why a move's identity rewrite was refused for good ('' for none): a fixed phrase, never a value.
     identity_refused   TEXT    NOT NULL DEFAULT '',
+    -- The move whose identity rewrite an edit was made for ('' for any other correction): how the rewrite finds its
+    -- own edits again by id.
+    identity_move      TEXT    NOT NULL DEFAULT '' CHECK (identity_move = '' OR (kind = 'edit' AND length(identity_move) = 26)),
     CHECK ((origin = 'retention') = (retention_rule <> '')),
     CHECK ((retention_rule = '') = (retention_due IS NULL)),
     CHECK ((override_retention = 1) = (override_reason <> '')),
@@ -1400,6 +1403,7 @@ CREATE TABLE corrections (
 CREATE UNIQUE INDEX corrections_by_confirm ON corrections (confirm_token) WHERE confirm_token IS NOT NULL;
 CREATE INDEX corrections_by_quarantine ON corrections (quarantine_id) WHERE quarantine_id <> '';
 CREATE INDEX corrections_by_state ON corrections (state, id);
+CREATE INDEX corrections_by_identity_move ON corrections (identity_move, session_label, scan_label, id) WHERE identity_move <> '';
 CREATE INDEX corrections_due ON corrections (purge_after, id) WHERE state = 'committed' AND unresolved = 0;
 
 -- The scans a correction touches, by the labels they had when it was

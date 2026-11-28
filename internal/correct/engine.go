@@ -222,6 +222,10 @@ type seams struct {
 	// its copies: an active hold covers the correction. New sets it to ask
 	// the store when it answers holds (holdAsker), false otherwise.
 	held func(ctx context.Context, c tenant.Correction) bool
+	// editBound, when above zero, replaces tenant.MaxEditInstances as the
+	// size past which a move's identity rewrite edits a session a scan at a
+	// time.
+	editBound int64
 }
 
 // reached marks the durable step name of c done: a server built for a

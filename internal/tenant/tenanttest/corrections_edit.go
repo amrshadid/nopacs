@@ -32,6 +32,13 @@ func editConfirm(s int) string {
 // EditTargets answers, each with a line to write back.
 func (e *cenv) prepareEdit(target tenant.CorrectionTarget, s int) (tenant.Correction, []tenant.EditTarget, error) {
 	e.Helper()
+	return e.prepareEditFor(target, "", s)
+}
+
+// prepareEditFor is prepareEdit for the identity rewrite of the move named
+// (none when empty).
+func (e *cenv) prepareEditFor(target tenant.CorrectionTarget, move string, s int) (tenant.Correction, []tenant.EditTarget, error) {
+	e.Helper()
 	targets, err := e.editsOf().EditTargets(e.ctx, target, tenant.MaxEditInstances+1)
 	e.ok("EditTargets", err)
 	edits := make([]tenant.EditPrepared, len(targets))
@@ -40,7 +47,7 @@ func (e *cenv) prepareEdit(target tenant.CorrectionTarget, s int) (tenant.Correc
 			RestoreLine: []byte(`{"sop_instance_uid":"` + t.UID + `"}`)}
 	}
 	c, _, err := e.p.PrepareCorrection(e.ctx, tenant.CorrectionPrepare{ID: e.newID(s), Kind: record.KindEdit, Target: target,
-		Confirm: editConfirm(s), Reason: "series named wrongly", Edits: edits, Now: at(s)}, e.audit(), nil)
+		Confirm: editConfirm(s), Reason: "series named wrongly", Edits: edits, IdentityMove: move, Now: at(s)}, e.audit(), nil)
 	return c, targets, err
 }
 

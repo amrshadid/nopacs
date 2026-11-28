@@ -194,6 +194,17 @@ func (p CorrectionPrepare) Validate() error {
 	if p.Kind != record.KindMove && p.RewriteIdentity {
 		return invalid("only a move rewrites the identity of what it moves")
 	}
+	if p.IdentityMove != "" {
+		if p.Kind != record.KindEdit {
+			return invalid("only an edit is made for a move's identity rewrite")
+		}
+		if err := ValidateCorrectionID(p.IdentityMove); err != nil {
+			return err
+		}
+		if p.Target.Instance != "" {
+			return invalid("an edit made for a move's identity rewrite names a subject, a session or a scan")
+		}
+	}
 	if b := p.Batch; b != nil {
 		if p.Kind != record.KindDelete || p.Retention != nil || p.OverrideRetention || p.Target.Instance != "" {
 			return invalid("a batch makes a person's delete of a subject, a session or a scan, never over retention")

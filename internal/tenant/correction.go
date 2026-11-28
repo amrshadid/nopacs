@@ -526,6 +526,12 @@ type CorrectionPrepare struct {
 	// destination's archived subject identity once it is published
 	// (Correction.RewriteIdentity). A move's only.
 	RewriteIdentity bool
+	// IdentityMove is, for an edit made for a committed move's identity
+	// rewrite, the move's id: the edit is then found again by it
+	// (Moves.IdentityEdit), not by paging every edit. The move must be
+	// committed and the edit's subject the one the move filed its sessions
+	// under; an edit's only (ValidateCorrectionPrepare).
+	IdentityMove string
 	// Now is when.
 	Now time.Time
 }
@@ -733,6 +739,10 @@ type Correction struct {
 	// good (Moves.IdentityRefused), one of the fixed phrases that says why;
 	// empty otherwise.
 	IdentityRefused string
+	// IdentityMove is, for an edit made for a move's identity rewrite, the
+	// move's id (CorrectionPrepare.IdentityMove); empty for every other
+	// correction.
+	IdentityMove string
 }
 
 // HasEnded reports whether the correction reached an end.

@@ -225,6 +225,19 @@ func (k Sending) OwedIdentityRewrites(ctx context.Context, after string, limit i
 		AND rewrite_identity = ? ORDER BY id LIMIT ?`, after, k.D.Bool(true), limit)
 }
 
+// IdentityEdit implements tenant.Moves.
+func (k Sending) IdentityEdit(ctx context.Context, move, session, scan string) (tenant.Correction, bool, error) {
+	if err := tenant.ValidateCorrectionID(move); err != nil {
+		return tenant.Correction{}, false, err
+	}
+	got, err := k.readCorrections(ctx, `SELECT `+correctionSelect+` FROM corrections
+		WHERE identity_move = ? AND session_label = ? AND scan_label = ? ORDER BY id DESC LIMIT 1`, move, session, scan)
+	if err != nil || len(got) == 0 {
+		return tenant.Correction{}, false, err
+	}
+	return got[0], true, nil
+}
+
 // moveHeld is the refusal of a move, or of its undo, an active hold covers.
 func moveHeld(hold string) error {
 	return fault.Wrap(fault.Precondition, &tenant.HeldRefusal{Hold: hold}, "a hold covers the data the move files elsewhere, or its destination (HELD)")

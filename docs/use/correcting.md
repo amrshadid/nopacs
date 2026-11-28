@@ -394,8 +394,13 @@ profile or its check after refuses for good (or whose character set would not be
 kept), or a destination whose files hold no Patient ID, ends the rewrite: the
 move stands, and `nopacs correction show` and the API's correction answer it
 with `Identity rewrite: refused` and the reason (a fixed phrase, never a value).
-An edit changes at most 2000 instances: for a larger session the rewrite is
-refused, and shown with that reason. Once the edit is made the move can no longer be undone,
+Each edit is recorded with the id of its move, so the rewrite finds it again
+directly, however many other edits the tenant holds. An edit changes at most
+2000 instances (a transaction's size), so a session of more is rewritten a scan
+at a time, each scan its own edit and each decided from its own files; a scan of
+more than 2000 instances is refused, and shown with that reason. A restore or a
+rebuild keeps the edits but not their link to the move, and no rewrite is owed
+after one, as before. Once the edit is made the move can no longer be undone,
 even after the edit's own undo: the way back is another move.
 
 The move changes which subject later files of the same study land under: a file

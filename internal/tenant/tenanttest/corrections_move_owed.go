@@ -53,3 +53,105 @@ func testMoveOwedIdentity(e *cenv) {
 	e.wantKind("a refusal of a correction the tenant lacks", m.IdentityRefused(e.ctx, "01jd5x7k2m3n4p5q6r7s8t9v0w",
 		tenant.IdentityRefusedProfile), fault.NotFound)
 }
+
+// testMoveIdentityEdit guards how a move's identity rewrite finds its own
+// edits (tenant.Moves.IdentityEdit): by the move's id and the session and
+// scan an edit changed, among any number of edits made for nothing to do
+// with it; the latest of them is answered in whatever state it is; an edit
+// is tied to a committed move only, and of the subject the move filed its
+// sessions under; only an edit of a subject, session or scan is.
+func testMoveIdentityEdit(e *cenv) {
+	e.setupMove()
+	m := e.p.(tenant.Moves)
+	c, made, err := e.prepareMove(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}, "sub-02", 500)
+	e.ok("PrepareCorrection of a move", err)
+	if !made {
+		e.Fatal("a new move was not made")
+	}
+	moved := tenant.CorrectionTarget{Subject: "sub-02", Session: "ses-1"}
+	e.commitMove(c, 510)
+
+	find := func(when, move, session, scan string) (tenant.Correction, bool) {
+		e.Helper()
+		got, found, err := m.IdentityEdit(e.ctx, move, session, scan)
+		e.ok("IdentityEdit "+when, err)
+		return got, found
+	}
+	if _, found := find("before any edit", c.ID, "ses-1", ""); found {
+		e.Fatal("an edit is answered for a move nothing was edited for")
+	}
+
+	// Many edits that are none of the move's: made and abandoned.
+	other := tenant.CorrectionTarget{Subject: "sub-02", Session: "ses-9"}
+	for i := 0; i < 30; i++ {
+		u, _, err := e.prepareEdit(other, 520+i)
+		e.ok("PrepareCorrection of an unrelated edit", err)
+		_, err = e.p.AbandonCorrection(e.ctx, u.ID, "left for the test", at(520+i))
+		e.ok("AbandonCorrection", err)
+	}
+	if _, found := find("among unrelated edits", c.ID, "ses-1", ""); found {
+		e.Fatal("an unrelated edit is answered as the move's")
+	}
+
+	first, _, err := e.prepareEditFor(moved, c.ID, 600)
+	e.ok("PrepareCorrection of an edit made for the move", err)
+	if first.IdentityMove != c.ID {
+		e.Fatalf("an edit made for a move answers IdentityMove %q, want %s", first.IdentityMove, c.ID)
+	}
+	got, found := find("of a prepared edit", c.ID, "ses-1", "")
+	if !found || got.ID != first.ID || got.State != record.StatePrepared || got.IdentityMove != c.ID {
+		e.Fatalf("the move's edit of its session is %+v (found %v), want %s prepared", got, found, first.ID)
+	}
+	if _, found := find("of another scan", c.ID, "ses-1", "scan-x"); found {
+		e.Fatal("an edit of a session is answered for one of its scans")
+	}
+	if _, found := find("of another session", c.ID, "ses-9", ""); found {
+		e.Fatal("an edit of one session is answered for another")
+	}
+	if _, found := find("of another move", e.newID(601), "ses-1", ""); found {
+		e.Fatal("an edit is answered for a move it was not made for")
+	}
+	_, _, err = m.IdentityEdit(e.ctx, "not-an-id", "ses-1", "")
+	e.wantKind("IdentityEdit of a malformed id", err, fault.Invalid)
+
+	// The latest, whatever its state: an abandoned edit, then its successor.
+	_, err = e.p.AbandonCorrection(e.ctx, first.ID, "the storage did not answer", at(605))
+	e.ok("AbandonCorrection", err)
+	if got, found := find("of an abandoned edit", c.ID, "ses-1", ""); !found || got.ID != first.ID || got.State != record.StateAbandoned ||
+		got.StateReason != "the storage did not answer" {
+		e.Fatalf("the move's abandoned edit is %+v (found %v)", got, found)
+	}
+	second, targets, err := e.prepareEditFor(moved, c.ID, 610)
+	e.ok("PrepareCorrection of the next edit", err)
+	if got, found := find("of the next edit", c.ID, "ses-1", ""); !found || got.ID != second.ID {
+		e.Fatalf("the move's latest edit is %+v (found %v), want %s", got, found, second.ID)
+	}
+	e.commitEdit(second, targets, 620)
+	if got, found := find("of a committed edit", c.ID, "ses-1", ""); !found || got.ID != second.ID || got.State != record.StateCommitted {
+		e.Fatalf("the move's committed edit is %+v (found %v)", got, found)
+	}
+
+	// An edit of one scan, as a session of many instances is rewritten.
+	scanLevel := tenant.CorrectionTarget{Subject: "sub-02", Session: "ses-9", Scan: "scan-a"}
+	scanEdit, _, err := e.prepareEditFor(scanLevel, c.ID, 630)
+	e.ok("PrepareCorrection of a scan's edit made for the move", err)
+	if got, found := find("of a scan's edit", c.ID, "ses-9", "scan-a"); !found || got.ID != scanEdit.ID {
+		e.Fatalf("the move's edit of a scan is %+v (found %v), want %s", got, found, scanEdit.ID)
+	}
+	if _, found := find("of the session of a scan's edit", c.ID, "ses-9", ""); found {
+		e.Fatal("an edit of a scan is answered for its session")
+	}
+	_, err = e.p.AbandonCorrection(e.ctx, scanEdit.ID, "left for the test", at(635))
+	e.ok("AbandonCorrection", err)
+
+	// What an edit made for a move may not be.
+	_, _, err = e.prepareEditFor(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-2"}, c.ID, 700)
+	e.wantKind("an edit of another subject than the move's destination", err, fault.Precondition)
+	_, _, err = e.prepareEditFor(tenant.CorrectionTarget{Subject: "sub-02", Session: "ses-9", Scan: "scan-a"}, e.newID(701), 702)
+	e.wantKind("an edit made for a move the tenant lacks", err, fault.NotFound)
+	_, _, err = e.prepareEditFor(tenant.CorrectionTarget{Subject: "sub-02", Session: "ses-9", Scan: "scan-a"}, second.ID, 703)
+	e.wantKind("an edit made for a correction that is no move", err, fault.Precondition)
+	_, _, err = e.p.PrepareCorrection(e.ctx, tenant.CorrectionPrepare{ID: e.newID(704), Kind: record.KindRelabel,
+		Target: tenant.CorrectionTarget{Subject: "sub-02"}, ToLabel: "sub-03", Reason: "r", IdentityMove: c.ID, Now: at(704)}, e.audit(), nil)
+	e.wantKind("a relabel made for a move's identity rewrite", err, fault.Invalid)
+}

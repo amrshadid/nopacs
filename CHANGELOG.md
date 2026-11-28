@@ -198,7 +198,10 @@ scan, keeps it whole, and serves it through an API with keys.
   `redact_by_template` fills them, and an image at risk of burned-in text that
   no template fits is held (`no_pixel_template`), never archived unfilled.
   Loaded by an admin with `nopacs deid template add|import|list|remove` (JSON
-  or CSV); none is shipped.
+  or CSV); none is shipped. A trial of a profile on the server, a
+  de-identification job and its dry run, the copies a forward rule sends and
+  the check of an edit read the tenant's templates as a reception does, so an
+  image a template covers is cleaned there too, not counted as held.
 
 #### Reading and sending
 
@@ -272,7 +275,7 @@ scan, keeps it whole, and serves it through an API with keys.
   the delete takes and each scan's manifest checksum, so sessions of the
   same size swapped by relabels, or an instance replaced or edited, never
   pass as the data a person previewed.
-- Move a session to another subject, or merge two subjects (`CorrectionService.Move` and `Merge`; `nopacs correction move <tenant> <subject>/<session> --to <subject>` and `nopacs correction merge <tenant> <subject> --into <subject>`, each `--reason TEXT [--preview] [--rewrite-identity]`): a correction of kind `move` built on the relabel's copy, every object copied under the other subject, read back and compared by SHA-256 on each primary and replica in step, the move switched at once with a `session_moved` or `subject_merged` event, the old tree kept until the purge; a merge hides the emptied subject and holds its label until it ends, and a lookup by old labels answers RELABELED. Its preview's token binds the rows and manifests that move and the destination; refused are a session label the destination holds, a hold on either subject, a correction on either not ended, a subject's last session and a masked key. It is undone until its purge (refused once what moved changed), and rebuild, restore and scrub read it from its records. With --rewrite-identity each moved session is edited after the publish to carry the destination's archived Patient ID and issuer, decided per session and tried again each pass until done or refused for good, a refusal recorded on the move and shown by `correction show`.
+- Move a session to another subject, or merge two subjects (`CorrectionService.Move` and `Merge`; `nopacs correction move <tenant> <subject>/<session> --to <subject>` and `nopacs correction merge <tenant> <subject> --into <subject>`, each `--reason TEXT [--preview] [--rewrite-identity]`): a correction of kind `move` built on the relabel's copy, every object copied under the other subject, read back and compared by SHA-256 on each primary and replica in step, the move switched at once with a `session_moved` or `subject_merged` event, the old tree kept until the purge; a merge hides the emptied subject and holds its label until it ends, and a lookup by old labels answers RELABELED. Its preview's token binds the rows and manifests that move and the destination; refused are a session label the destination holds, a hold on either subject, a correction on either not ended, a subject's last session and a masked key. It is undone until its purge (refused once what moved changed), and rebuild, restore and scrub read it from its records. With --rewrite-identity each moved session is edited after the publish to carry the destination's archived Patient ID and issuer, decided per session and tried again each pass until done or refused for good, a refusal recorded on the move and shown by `correction show`. Each edit the rewrite makes records the move's id, so a session's edit is found directly however many other edits the tenant holds, and a session of more instances than one edit changes is rewritten a scan at a time, each scan its own edit that a restart resumes.
 - Scrub jobs read every stored object back against its checksum. Rebuild
   jobs make a tenant's catalog again from its storages into a shadow
   catalog, reading each correction record as the tenant's database says it

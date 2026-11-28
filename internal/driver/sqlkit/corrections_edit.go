@@ -79,6 +79,27 @@ func editTargetsIn(ctx context.Context, tx SendingTx, t tenant.CorrectionTarget,
 	return out, err
 }
 
+// checkIdentityMove refuses an edit made for a move's identity rewrite
+// unless the move is held, committed, and filed its sessions under the
+// edit's subject.
+func checkIdentityMove(ctx context.Context, tx SendingTx, p tenant.CorrectionPrepare) error {
+	var kind, state, to string
+	found, err := tx.QueryRow(ctx, `SELECT kind, state, to_label FROM corrections WHERE id = ?`, []any{p.IdentityMove}, &kind, &state, &to)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return fault.New(fault.NotFound, "the move an identity edit is made for is not held")
+	}
+	if kind != string(corr.KindMove) || state != string(corr.StateCommitted) {
+		return tenant.Precondition("an identity edit is made for a committed move only")
+	}
+	if label.Fold(to) != label.Fold(p.Target.Subject) {
+		return tenant.Precondition("an identity edit is made of the subject its move filed its sessions under")
+	}
+	return nil
+}
+
 // prepareEdit records an edit: its target held by no hold and no other
 // correction but a committed move (checkEditOverlap), no reception of it
 // open, and every instance of it the one the edit read (its revision and
@@ -90,6 +111,11 @@ func (k Sending) prepareEdit(ctx context.Context, tx SendingTx, p tenant.Correct
 	}
 	if err := checkEditOverlap(ctx, tx, p.Target.Path(), p.ID); err != nil {
 		return err
+	}
+	if p.IdentityMove != "" {
+		if err := checkIdentityMove(ctx, tx, p); err != nil {
+			return err
+		}
 	}
 	holds, err := activeHolds(ctx, tx)
 	if err != nil {

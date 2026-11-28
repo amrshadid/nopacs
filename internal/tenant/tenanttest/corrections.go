@@ -50,6 +50,7 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"MergeUndo", testMergeUndo},
 		{"MoveRefusals", testMoveRefusals},
 		{"MoveOwedIdentity", testMoveOwedIdentity},
+		{"MoveIdentityEdit", testMoveIdentityEdit},
 		{"QuotaCounts", testQuotaCounts},
 		{"SearchFollowsCorrections", testSearchFollowsCorrections},
 		{"SearchFollowsEdits", testSearchFollowsEdits},

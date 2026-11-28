@@ -36,6 +36,10 @@ type EditRequest struct {
 	// archived files (EditedFile.FromArchive): a move's identity rewrite
 	// sets it, never a person's request.
 	fromArchive bool
+	// identityMove is the move whose identity rewrite the edit is made for
+	// (CorrectionPrepare.IdentityMove), so the rewrite finds the edit again
+	// by it; set by the rewrite only.
+	identityMove string
 }
 
 // reasonRefused is the state reason of an edit the check after refused.
@@ -98,7 +102,7 @@ func (e *Engine) Edit(ctx context.Context, r EditRequest) (tenant.Correction, er
 		return tenant.Correction{}, err
 	}
 	c, made, err := e.cfg.Store.PrepareCorrection(ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindEdit, Target: r.Target,
-		Confirm: confirm, Reason: r.Reason, KeyID: r.KeyID, Edits: edits, Now: now}, r.Audit, r.Guard)
+		Confirm: confirm, Reason: r.Reason, KeyID: r.KeyID, Edits: edits, IdentityMove: r.identityMove, Now: now}, r.Audit, r.Guard)
 	if err == nil {
 		e.rememberEdit(key, c.ID, r.Target)
 	}

@@ -207,7 +207,7 @@ func (j *judge) engineFor(ctx context.Context, ref tenant.ProfileRef) (*engine.E
 				}
 			}
 			if expanded != nil {
-				en, _ = engine.New(expanded, j.keys, engine.Options{Lookups: lookups, Method: ref.String()})
+				en, _ = engine.New(expanded, j.keys, engine.Options{Lookups: lookups, PixelTemplates: receive.PixelTemplatesOf(j.p), Method: ref.String()})
 				j.rules[ref] = expanded.GetRules()
 			}
 		}

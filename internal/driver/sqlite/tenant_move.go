@@ -25,6 +25,11 @@ func (t *Tenant) OwedIdentityRewrites(ctx context.Context, after string, limit i
 	return t.sending().OwedIdentityRewrites(ctx, after, limit)
 }
 
+// IdentityEdit implements tenant.Moves.
+func (t *Tenant) IdentityEdit(ctx context.Context, move, session, scan string) (tenant.Correction, bool, error) {
+	return t.sending().IdentityEdit(ctx, move, session, scan)
+}
+
 // IdentityRefused implements tenant.Moves.
 func (t *Tenant) IdentityRefused(ctx context.Context, id, why string) error {
 	return t.sending().IdentityRefused(ctx, id, why)

@@ -151,7 +151,14 @@ data comes:
   covered by a fixed rectangle; use the detector (`detect`) for it, which can miss.
 - A template fills what it names. If the text is outside the rectangles, it stays;
   the server cannot tell.
-- Trying a profile version over earlier receptions (`profile try`, a change
-  trial) and re-running one over the archive judge a template rule without the
-  tenant's templates, so they count an image at risk as held for want of a
-  template.
+- A server's trial of a profile version (`profile try`, `profile explain`), a
+  de-identification job's dry run or check, the copies a forward rule sends and
+  the check of an edit read the tenant's templates as a reception does, at each
+  file: an image a template covers is cleaned, not held. A trial run in the
+  command line's own process (`profile try --local`) has no tenant and so no
+  template: it counts an image at risk as held for want of one.
+- A profile re-run over the archive refuses a version that has pixel rules, a
+  template rule among them (`rerun_pixel_rules`), whether or not the tenant has a
+  template: it rewrites headers and does not touch pixels. To apply a template to
+  files already archived, send them again through a receiver whose profile has the
+  rule.

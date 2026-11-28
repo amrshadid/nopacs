@@ -79,8 +79,9 @@ func destinationCopies(values settingvalue.Reader, reg *registry.Registry) func(
 			return c
 		}
 		c := &forward.Copies{
-			Profiles: p,
-			Keys:     func(ctx context.Context) (engine.Keys, error) { return reg.DeidKeys(ctx, name) },
+			Profiles:  p,
+			Templates: receive.PixelTemplatesOf(p),
+			Keys:      func(ctx context.Context) (engine.Keys, error) { return reg.DeidKeys(ctx, name) },
 			Options: func(ctx context.Context) (receive.TrialOptions, error) {
 				headers, err := values.HeaderLimit(ctx)
 				if err != nil {
