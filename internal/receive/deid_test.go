@@ -6,9 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -169,14 +171,24 @@ func TestDeidentifyingReceiverArchivesNoOriginal(t *testing.T) {
 // TestDeidentificationIsDeterministic guards that a de-identifying
 // receiver writes the same bytes for the same file under the same keys
 // and profile version: two tenants' data directories, the same study sent
-// to each, give byte-identical objects under the same keys. A sidecar names
-// the reception that archived each line, an id made at random for each
-// tenant, so sidecars are compared with those ids left out.
+// to each, give byte-identical objects under the same keys, whatever the
+// order the files arrive in and the time of each tenant's clock. A sidecar
+// holds, besides the instances' lines (sorted by SOP Instance UID, so
+// independent of arrival order), three things that name the run: the
+// reception that archived each line, an id made at random for each tenant,
+// and the times the catalog read from its clock (each line's held_at, the
+// scan's created and updated), which are the commit's own time. Sidecars are
+// compared with those left out; the second tenant's clock is an hour and a
+// half later, and its files arrive in reverse order, so the times differ for
+// certain and a sidecar that kept the arrival order would too.
 func TestDeidentificationIsDeterministic(t *testing.T) {
 	a := newEnv(t, envOptions{deid: &deidOptions{}})
 	b := newEnv(t, envOptions{deid: &deidOptions{}})
+	b.clock.Advance(90 * time.Minute)
 	a.send(studyFiles...)
-	b.send(studyFiles...)
+	reversed := slices.Clone(studyFiles)
+	slices.Reverse(reversed)
+	b.send(reversed...)
 	ra, rb := a.settle(1)[0], b.settle(1)[0]
 	oa, ob := archivedObjects(t, a, ra), archivedObjects(t, b, rb)
 	if len(oa) == 0 || len(oa) != len(ob) {
@@ -184,16 +196,44 @@ func TestDeidentificationIsDeterministic(t *testing.T) {
 	}
 	for k, v := range oa {
 		if strings.HasPrefix(k, "sidecar:") {
+			if bytes.Equal(v, ob[k]) {
+				t.Errorf("%s is the same in both runs although their clocks differ: the times were not read from the clock", k)
+			}
 			v, ob[k] = withoutReceptions(t, v), withoutReceptions(t, ob[k])
 		}
 		if !bytes.Equal(v, ob[k]) {
-			t.Errorf("%s differs between two runs", k)
+			t.Errorf("%s differs between two runs: %s", k, firstDifference(v, ob[k]))
 		}
 	}
 }
 
+// firstDifference names the first line two texts differ in, each cut to 200
+// bytes around where they part, for a failure message that stays readable.
+func firstDifference(a, b []byte) string {
+	la, lb := bytes.Split(a, []byte("\n")), bytes.Split(b, []byte("\n"))
+	for i := range max(len(la), len(lb)) {
+		var x, y []byte
+		if i < len(la) {
+			x = la[i]
+		}
+		if i < len(lb) {
+			y = lb[i]
+		}
+		if bytes.Equal(x, y) {
+			continue
+		}
+		at := 0
+		for at < min(len(x), len(y)) && x[at] == y[at] {
+			at++
+		}
+		from := max(0, at-100)
+		return fmt.Sprintf("line %d, from byte %d: %q against %q", i+1, from, x[from:min(len(x), from+200)], y[from:min(len(y), from+200)])
+	}
+	return "no line differs"
+}
+
 // withoutReceptions returns a sidecar written again with the reception id
-// of each line left out.
+// and the clock's times of each line and of the scan left out.
 func withoutReceptions(t *testing.T, b []byte) []byte {
 	t.Helper()
 	rd := sidecar.NewReader(bytes.NewReader(b))
@@ -208,9 +248,11 @@ func withoutReceptions(t *testing.T, b []byte) []byte {
 			t.Fatal(err)
 		}
 		if w == nil {
-			w = sidecar.NewWriterV3(&out, *rd.Scan())
+			h := *rd.Scan()
+			h.Created, h.Updated = t0, t0
+			w = sidecar.NewWriterV3(&out, h)
 		}
-		in.Reception = "r"
+		in.Reception, in.HeldAt = "r", t0
 		if err := w.Add(in); err != nil {
 			t.Fatal(err)
 		}

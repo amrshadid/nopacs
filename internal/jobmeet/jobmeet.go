@@ -121,13 +121,41 @@ func refresh(ctx context.Context, a Archive, fence tenant.WorkFence, uid string)
 	return tenant.ScanInstance{}, false, nil
 }
 
-// before returns a UID that sorts before uid and, but for a few UIDs of
-// the same prefix, directly before it: uid without its last character, and
-// without a dot it then ends in. The empty string, the start of a stream,
-// when nothing is left.
+// maxUIDLen is the longest UID (PS3.5 9.1).
+const maxUIDLen = 64
+
+// before returns a bound that sorts before uid and after every UID that
+// sorts before it, in byte order: the greatest 64-character string that
+// starts as uid does but for its last character, which is replaced by the
+// one before it (a digit minus one, or a dot before a zero) and followed by
+// nines, the greatest character a UID holds. A read after the bound then
+// gives uid itself when it is held, however many UIDs share its prefix (the
+// UIDs 1.2.3.10 to 1.2.3.18 sort between 1.2.3.1 and 1.2.3.19, and so do
+// 1.2.3.100 to 1.2.3.199). When that bound is not a valid UID, or the UID is
+// not one, uid without its last character and without a dot it then ends in:
+// directly before it but for a few UIDs of the same prefix. The empty string,
+// the start of a stream, when nothing is left.
 func before(uid string) string {
 	if len(uid) == 0 {
 		return ""
+	}
+	if last := uid[len(uid)-1]; last >= '0' && last <= '9' && len(uid) <= maxUIDLen {
+		prev := byte('.')
+		if last > '0' {
+			prev = last - 1
+		}
+		stem := uid[:len(uid)-1]
+		bounds := []string{stem + string(prev)}
+		if last == '1' {
+			// A component takes no leading zero, so below ...1 is ...0.999.
+			bounds = append(bounds, stem+"0.")
+		}
+		for _, b := range bounds {
+			b += strings.Repeat("9", max(0, maxUIDLen-len(b)))
+			if tenant.ValidateInstanceUID(b) == nil {
+				return b
+			}
+		}
 	}
 	p := strings.TrimRight(uid[:len(uid)-1], ".")
 	if tenant.ValidateInstanceUID(p) != nil {
