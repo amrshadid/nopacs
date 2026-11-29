@@ -89,7 +89,9 @@ describe.skipIf(!storescu || !storescp)("following a send job", () => {
     }
     peer = spawn(storescp!, ["-aet", "PEER", "-od", received, "--write-dataset", String(peerPort)], { stdio: "ignore" });
     server.cli("sender", "add", TENANT, "peer", "--type", "dimse", "--host", "localhost", "--port", String(peerPort),
-      "--called-aet", "PEER", "--calling-aet", "NOPACS", "--enabled");
+      "--called-aet", "PEER", "--calling-aet", "NOPACS", "--enabled",
+      // The study is archived as received, which a sender sends only when marked.
+      "--allow-identified");
     client = createNopacsClient({ baseUrl: `http://${server.address}`, key: server.key });
     for (let i = 0; i < 300 && !subject; i++) {
       let n = 0n;

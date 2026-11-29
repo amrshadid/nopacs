@@ -15,8 +15,12 @@ export type NopacsClientOptions =
   | {
       /** The server's address, such as `https://nopacs.example.org:8443`. */
       baseUrl: string;
-      /** The API key, `nopacs_<id>_<secret>`. */
-      key: string;
+      /**
+       * The API key, `nopacs_<id>_<secret>`. Leave it out for a client that
+       * only asks `health()`: any other call then throws a `NopacsError`
+       * before it is sent.
+       */
+      key?: string;
       /**
        * Milliseconds a unary call may take; 60000 when absent, 0 for no
        * limit. A server stream has no deadline unless its call passes one.

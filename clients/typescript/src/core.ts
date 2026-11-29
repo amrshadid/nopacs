@@ -1,5 +1,6 @@
-import type { DescMethod, DescService } from "@bufbuild/protobuf";
-import { createClient, type CallOptions, type Client, type Interceptor, type Transport } from "@connectrpc/connect";
+import { createFileRegistry, fromJson, type DescMethod, type DescService } from "@bufbuild/protobuf";
+import { FileDescriptorProtoSchema } from "@bufbuild/protobuf/wkt";
+import { Code, createClient, type CallOptions, type Client, type Interceptor, type Transport } from "@connectrpc/connect";
 
 import { AccessService } from "./gen/nopacs/v1/access_pb.js";
 import { AuditService } from "./gen/nopacs/v1/audit_pb.js";
@@ -24,8 +25,67 @@ import { StorageService } from "./gen/nopacs/v1/storage_pb.js";
 import { TenantService } from "./gen/nopacs/v1/tenant_pb.js";
 import { NopacsError } from "./errors.js";
 
+/**
+ * The standard gRPC health service (grpc/health/v1/health.proto): `Check`
+ * takes `{ service }` and answers `{ status }`. The server answers it without
+ * a key. It is described here from the standard's own two messages and one
+ * method, not generated: the contract the client is generated from is the
+ * server's, and grpc.health.v1 is not part of it.
+ */
+const HEALTH_FILE = fromJson(FileDescriptorProtoSchema, {
+  name: "grpc/health/v1/health.proto",
+  package: "grpc.health.v1",
+  syntax: "proto3",
+  messageType: [
+    { name: "HealthCheckRequest", field: [{ name: "service", number: 1, label: "LABEL_OPTIONAL", type: "TYPE_STRING", jsonName: "service" }] },
+    {
+      name: "HealthCheckResponse",
+      field: [
+        {
+          name: "status",
+          number: 1,
+          label: "LABEL_OPTIONAL",
+          type: "TYPE_ENUM",
+          typeName: ".grpc.health.v1.HealthCheckResponse.ServingStatus",
+          jsonName: "status",
+        },
+      ],
+      enumType: [
+        {
+          name: "ServingStatus",
+          value: [
+            { name: "UNKNOWN", number: 0 },
+            { name: "SERVING", number: 1 },
+            { name: "NOT_SERVING", number: 2 },
+            { name: "SERVICE_UNKNOWN", number: 3 },
+          ],
+        },
+      ],
+    },
+  ],
+  service: [
+    { name: "Health", method: [{ name: "Check", inputType: ".grpc.health.v1.HealthCheckRequest", outputType: ".grpc.health.v1.HealthCheckResponse" }] },
+  ],
+});
+
+/** The health service's descriptor, for {@link createClients}. */
+const HealthService = createFileRegistry(HEALTH_FILE, () => undefined).getService("grpc.health.v1.Health")!;
+
+/** HealthCheckResponse.ServingStatus.SERVING. */
+const SERVING = 1;
+
 /** One typed client for each service of the API contract. */
 export interface NopacsClients {
+  /**
+   * Asks the server's health service whether it is serving: `true` for
+   * SERVING, `false` for NOT_SERVING (it is stopping) or any
+   * other answer. The service needs no key and this call sends none, so it
+   * answers before it matters whether the key works. An empty `service`
+   * names the whole server. No answer (a refused connection, a certificate
+   * that is not trusted, the deadline) throws a {@link NopacsError}; a
+   * service the server does not know throws one with `Code.NotFound`.
+   */
+  readonly health: (service?: string, options?: CallOptions) => Promise<boolean>;
   /** Keys, grants and who the caller is. */
   readonly access: Client<typeof AccessService>;
   /** The audit log. */
@@ -82,15 +142,29 @@ const KEY_PATTERN = /^[\x21-\x7e]+$/;
  * `Authorization: Bearer <key>`, the credential the server reads. It throws a
  * `TypeError`, whose message never repeats the key, when the key is empty or
  * has a character a header cannot carry.
+ *
+ * With no key at all (`undefined`) the interceptor is for a client that only
+ * asks the health service: any other call throws a {@link NopacsError} with
+ * `Code.Unauthenticated` before anything is sent.
  */
-export function keyInterceptor(key: string): Interceptor {
+export function keyInterceptor(key: string | undefined): Interceptor {
+  if (key === undefined) {
+    return (next) => (req) => {
+      if (req.service.typeName !== HealthService.typeName) {
+        throw new NopacsError(Code.Unauthenticated, "this client was made without a key: only health() can be called");
+      }
+      return next(req);
+    };
+  }
   if (!key) throw new TypeError("a key is required");
   if (!KEY_PATTERN.test(key)) {
     throw new TypeError("the key has a character that is not visible ASCII (no spaces or line breaks)");
   }
   const value = `Bearer ${key}`;
   return (next) => (req) => {
-    req.header.set("authorization", value);
+    // The health service is public: a key sent to it would go to a server not
+    // yet known to be the right one, and gains nothing.
+    if (req.service.typeName !== HealthService.typeName) req.header.set("authorization", value);
     return next(req);
   };
 }
@@ -124,7 +198,7 @@ export const errorInterceptor: Interceptor = (next) => async (req) => {
  * The interceptors a transport needs for {@link createClients}: the key and
  * the error conversion. Pass them to a transport you build yourself.
  */
-export function nopacsInterceptors(key: string): Interceptor[] {
+export function nopacsInterceptors(key: string | undefined): Interceptor[] {
   return [errorInterceptor, keyInterceptor(key)];
 }
 
@@ -211,7 +285,13 @@ function guarded<S extends DescService>(service: S, transport: Transport, timeou
 export function createClients(transport: Transport, options: ClientsOptions = {}): NopacsClients {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const make = <S extends DescService>(service: S) => guarded(service, transport, timeoutMs);
+  const healthClient = make(HealthService) as unknown as {
+    check(request: { service: string }, options?: CallOptions): Promise<{ status: number }>;
+  };
   return {
+    health: async (service = "", callOptions) => {
+      return (await healthClient.check({ service }, callOptions)).status === SERVING;
+    },
     access: make(AccessService),
     audit: make(AuditService),
     auditSeal: make(AuditSealService),

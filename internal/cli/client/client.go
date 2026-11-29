@@ -13,6 +13,7 @@ import (
 
 	connect "connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"connectrpc.com/grpchealth/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
@@ -81,6 +82,12 @@ type Client struct {
 	// Backups is the BackupService.
 	Backups nopacsv1connect.BackupServiceClient
 
+	// health asks the standard health service. Its connect client has no
+	// interceptor, so a call through it never carries the key: the service is
+	// public, and a key sent to it would reach a server not yet known to be
+	// the right one.
+	health *grpchealth.Client
+
 	timeout time.Duration
 	target  string
 	trust   string
@@ -124,9 +131,12 @@ func New(cfg Config) (*Client, error) {
 		if err != nil {
 			return nil, err
 		}
-		key, err := ReadKey(cfg.KeyFile, cfg.getenv())
-		if err != nil {
-			return nil, err
+		var key string
+		if !cfg.WithoutKey {
+			var err error
+			if key, err = ReadKey(cfg.KeyFile, cfg.getenv()); err != nil {
+				return nil, err
+			}
 		}
 		target = u.Scheme + "://" + u.Host
 		var roots *x509.CertPool
@@ -150,14 +160,15 @@ func New(cfg Config) (*Client, error) {
 		}
 		hc = networkClient(u.Scheme == "https", roots, certs)
 		base = u.String()
-		bearerK = key
-		interc = append(interc, bearer(key))
+		if !cfg.WithoutKey {
+			bearerK = key
+			interc = append(interc, bearer(key))
+		}
 	}
-	c := connect.NewClient(
-		connecthttp.NewTransport(hc, base,
-			connecthttp.WithReadMaxBytes(maxMessage),
-			connecthttp.WithSendMaxBytes(maxMessage)),
-		interc...)
+	transport := connecthttp.NewTransport(hc, base,
+		connecthttp.WithReadMaxBytes(maxMessage),
+		connecthttp.WithSendMaxBytes(maxMessage))
+	c := connect.NewClient(transport, interc...)
 	return &Client{
 		Tenants:    nopacsv1connect.NewTenantServiceClient(c),
 		Access:     nopacsv1connect.NewAccessServiceClient(c),
@@ -184,6 +195,7 @@ func New(cfg Config) (*Client, error) {
 		Routes:      nopacsv1connect.NewRouteServiceClient(c),
 		Transfers:   nopacsv1connect.NewTransferServiceClient(c),
 		Search:      nopacsv1connect.NewSearchServiceClient(c),
+		health:      grpchealth.NewClient(connect.NewClient(transport)),
 		base:        strings.TrimSuffix(base, "/"),
 		key:         bearerK,
 		timeout:     timeout,
@@ -191,6 +203,22 @@ func New(cfg Config) (*Client, error) {
 		trust:       trust,
 		http:        hc,
 	}, nil
+}
+
+// Health asks the standard health service (grpc.health.v1.Health/Check)
+// whether the server serves; an empty service names the whole process. The
+// service needs no key and the call sends none, whatever the client holds. A
+// server that is stopping answers NOT_SERVING; a server that
+// cannot be reached, or that is not a NoPACs server, is an error as any
+// call's is.
+func (c *Client) Health(ctx context.Context, service string) (grpchealth.Status, error) {
+	res, err := Call(ctx, c, "health check", func(ctx context.Context) (*grpchealth.CheckResponse, error) {
+		return c.health.Check(ctx, &grpchealth.CheckRequest{Service: service})
+	})
+	if err != nil {
+		return grpchealth.StatusUnknown, err
+	}
+	return res.Status, nil
 }
 
 // Target says where the client's calls go: the path of the local socket, or the

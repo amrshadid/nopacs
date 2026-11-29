@@ -10,14 +10,47 @@ import (
 // knows to reach an installation, with the one in use and the file's default
 // marked. enter opens the switch to the one under the cursor, which asks first.
 // It lists only what the file holds: the path of a key file is not shown and a
-// key never is.
+// key never is. It asks no server anything until c is pressed; then each
+// server is asked whether it serves, without a key, and then who the key is,
+// and the STATE column shows up, not serving, down or key refused, with the
+// reason on the line under the table for the context under the cursor.
 func newContextList(c *ctx) (screen, tea.Cmd) {
-	l := newList(c, "Contexts", []column{{"NAME", 6, 40}, {"SERVER", 10, 60}, {"TENANT", 6, 40}, {"NOTE", 4, 22}},
+	l := newList(c, "Contexts", []column{{"NAME", 6, 40}, {"SERVER", 10, 60}, {"TENANT", 6, 40}, {"STATE", 5, 11}, {"NOTE", 4, 22}},
 		"no context saved; \"nopacs context add\" saves one")
-	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd { return contextsPage(c, l.id, l.gen) }
-	l.note = func(row) string {
-		return "enter: switch to this context without leaving the program; the file is read-only here"
+	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd {
+		checked, _ := l.params.(bool)
+		return contextsPage(c, l.id, l.gen, checked)
 	}
+	l.note = func(r row) string {
+		if e, _ := r.ref.(contextEntry); e.found != nil && e.found.Reason != "" {
+			return e.found.State.Text() + ": " + clean(e.found.Reason)
+		}
+		return "enter: switch to this context without leaving the program; c: ask every server whether it is up; the file is read-only here"
+	}
+	l.onMsg = func(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
+		switch msg := msg.(type) {
+		case contextsCheckMsg:
+			l.params = true
+			nl, cmd := l.start(c)
+			return nl, cmd, true
+		case pageMsg:
+			// The check is asked for once: the page that carries its answers
+			// ends the request, so a later reload (ctrl+r, coming back from
+			// another screen) reads the file again and dials nothing until c
+			// is pressed again.
+			if checked, _ := l.params.(bool); checked && msg.gen == l.gen {
+				l.params = false
+				s, cmd := l.page(c, msg)
+				nl, _ := s.(listScreen)
+				return nl, cmd, true
+			}
+		}
+		return l, nil, false
+	}
+	l.actions = []action{{key: "c", help: "check servers", do: func(_ *ctx, self screen, _ any) tea.Cmd {
+		cur, _ := self.(listScreen)
+		return func() tea.Msg { return deliverMsg{to: cur.id, msg: contextsCheckMsg{}} }
+	}}}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		e, _ := r.ref.(contextEntry)
 		return push(newSwitchContext(c, e), nil)

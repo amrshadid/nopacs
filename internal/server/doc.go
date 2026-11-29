@@ -231,9 +231,11 @@
 // cancels them and gives their handlers a grace period; a handler still
 // running after that is abandoned and counted in Stop's error. Then it
 // closes, each within its own deadline, the access package (which writes
-// the audit entries it holds), the tenant registry and the master database,
-// and releases the lock. The worst case of a whole Stop is drain + grace +
-// 3 x close, 29 seconds with the defaults.
+// the audit entries it holds), the step Config.AfterDrain names, the tenant
+// registry and the master database, and releases the lock. The worst case
+// of a whole Stop is drain + grace + 4 closes, each abandoned at 1.25 x its
+// deadline: 15 + 2 + 4 x 5 = 37 seconds with the defaults (32 without
+// AfterDrain).
 //
 // # What it must never do
 //

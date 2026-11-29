@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"connectrpc.com/grpchealth/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
@@ -26,6 +28,9 @@ type contextRig struct {
 	dialed []client.Config
 	// made holds the clients the dial seam made; closed those the program closed.
 	made, closed []*client.Client
+	// mu guards dialed and made: a check of every server dials from several
+	// goroutines at once.
+	mu sync.Mutex
 }
 
 // newContextRig serves two fakes and writes a file of three contexts: the one in
@@ -79,12 +84,16 @@ func newContextRig(t *testing.T, w, h int) *contextRig {
 		},
 		onClose: func(cl *client.Client) { cr.closed = append(cr.closed, cl) },
 		dial: func(cfg client.Config) (*client.Client, error) {
+			cr.mu.Lock()
 			cr.dialed = append(cr.dialed, cfg)
+			cr.mu.Unlock()
 			switch cfg.Server {
 			case "https://second.example:8443":
 				cl, err := client.New(client.Config{DataDir: secondDir})
 				if err == nil {
+					cr.mu.Lock()
 					cr.made = append(cr.made, cl)
+					cr.mu.Unlock()
 				}
 				return cl, err
 			}
@@ -272,5 +281,88 @@ func TestSwitchRefusedWhenTheContextChangedAfterTheListWasMade(t *testing.T) {
 	r.expect("context second changed in the file since the list was made", "Contexts", "https://elsewhere.example:8443")
 	if len(r.dialed) != 0 || len(r.made) != 0 || r.m.c.current != "first" {
 		t.Fatalf("a changed context was dialed: %v, in use %q", r.dialed, r.m.c.current)
+	}
+}
+
+// TestContextScreenChecksServersOnlyOnRequest guards the state column of the
+// contexts screen: nothing is dialed when the list opens and the column reads
+// "not checked"; c asks every server, without a key first, then who the key is,
+// and the column shows up for a server that serves, not serving for one that
+// answers NOT_SERVING (and then no key is sent to it), and down, with the reason
+// on the line under the table, for one that cannot be reached; the key variable
+// of the environment is never given to any of the clients made.
+func TestContextScreenChecksServersOnlyOnRequest(t *testing.T) {
+	r := newContextRig(t, 120, 30)
+	r.key("6")
+	r.expect("Contexts  [3 rows]", "not checked")
+	if len(r.dialed) != 0 {
+		t.Fatalf("clients were made before c was pressed: %v", r.dialed)
+	}
+	r.key("c")
+	r.expect("up", "down", "cannot reach https://down.example:8443")
+	states := func() map[string]string {
+		l, _ := r.m.top().(listScreen)
+		got := map[string]string{}
+		for _, row := range l.rows {
+			got[row.cells[0]] = row.cells[3]
+		}
+		return got
+	}
+	if got := states(); got["second"] != "up" || got["down"] != "down" || got["first"] != "down" {
+		t.Errorf("states after c = %v", got)
+	}
+	for _, cfg := range r.dialed {
+		if cfg.Getenv(client.EnvKey) != "" {
+			t.Errorf("the key variable was given to a client made for %s", cfg.Server)
+		}
+	}
+	probes := 0
+	for _, cfg := range r.dialed {
+		if cfg.WithoutKey {
+			probes++
+		}
+	}
+	if probes != 3 {
+		t.Errorf("health probes made without a key = %d, want 3 (one per context): %v", probes, r.dialed)
+	}
+
+	// A server that answers NOT_SERVING is shown so, and is asked nothing more.
+	r.second.SetHealth(grpchealth.StatusNotServing)
+	before := r.second.Requests()
+	r.key("c")
+	r.expect("not serving")
+	if got := states()["second"]; got != "not serving" {
+		t.Errorf("state of a server answering NOT_SERVING = %q", got)
+	}
+	if got := r.second.Requests(); got != before {
+		t.Errorf("a server not serving was asked %d API calls", got-before)
+	}
+}
+
+// TestContextScreenReloadDialsNothingUntilCIsPressedAgain guards the check's
+// scope: c asks every server once; a reload after it (ctrl+r, or coming back
+// from the switch form) shows the list again without dialing any server, and a
+// second c asks again.
+func TestContextScreenReloadDialsNothingUntilCIsPressedAgain(t *testing.T) {
+	r := newContextRig(t, 120, 30)
+	r.key("6")
+	r.key("c")
+	r.expect("up", "cannot reach https://down.example:8443")
+	asked := len(r.dialed)
+	if asked == 0 {
+		t.Fatal("c dialed nothing")
+	}
+	r.key("ctrl+r")
+	r.expect("not checked")
+	r.key("enter")
+	r.key("esc")
+	r.expect("Contexts  [3 rows]", "not checked")
+	if len(r.dialed) != asked {
+		t.Fatalf("a reload dialed %d more clients", len(r.dialed)-asked)
+	}
+	r.key("c")
+	r.expect("up")
+	if len(r.dialed) <= asked {
+		t.Fatal("a second c dialed nothing")
 	}
 }

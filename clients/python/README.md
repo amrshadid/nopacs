@@ -28,12 +28,14 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
         print(tenant.name, tenant_pb2.TenantState.Name(tenant.state))
 ```
 
-- `nopacs.Client(address, key, tls=True, root_certificates=None, timeout=60.0,
-  allow_insecure=False)` opens the connection. `key` is the API key
-  (`nopacs_<id>_<secret>`); it is sent with every call as
+- `nopacs.Client(address, key=None, tls=True, root_certificates=None,
+  timeout=60.0, allow_insecure=False)` opens the connection. `key` is the API
+  key (`nopacs_<id>_<secret>`); it is sent with every call as
   `Authorization: Bearer <key>`. A key with a space, a line break or any other
   character a header cannot carry is refused with a `ValueError` that does not
-  repeat it.
+  repeat it. Without a key (`nopacs.Client(address)`) the client can only ask
+  `health()`; any other call raises `nopacs.Error` with `UNAUTHENTICATED`
+  before anything is sent.
 - `root_certificates` (PEM bytes) is for a server with a private certificate
   authority. It replaces the roots `grpcio` bundles, not the operating
   system's certificate store: pass the whole set you want trusted, and leave
@@ -54,6 +56,14 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   all its pages, following `next_page_token` until it is empty. A server that
   answers the token it was just sent makes it raise `RuntimeError` instead of
   looping.
+- `client.health(service="")` asks the server's standard gRPC health service
+  and returns `True` when it says SERVING and `False` when it says NOT_SERVING
+  (it is stopping). The service needs no key, so a client made without one can
+  ask it, and the call sends none even when the client holds one. No answer (a
+  refused connection, a certificate that is not trusted, the timeout) raises
+  `nopacs.Error` with `code` `UNAVAILABLE` or `DEADLINE_EXCEEDED`; a service
+  name the server does not know raises it with `NOT_FOUND`. See
+  `examples/health.py`, and [Is the server up](../../docs/operate/health.md).
 - A failed call raises `nopacs.Error`, with `code` (a `grpc.StatusCode`),
   `message` and `request_id` (the id to look for in the audit log; empty when
   the server sent none, for example when the connection failed), and what the

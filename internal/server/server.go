@@ -59,9 +59,9 @@ const (
 	StallTimeout = 5 * time.Minute
 	// DefaultDrain is how long Stop waits for requests in flight before it
 	// cancels them: longer than one call under the default deadline is
-	// likely to need, and with the grace and the closes below it keeps the
-	// whole stop under the 30 seconds an orchestrator waits before a kill
-	// (Kubernetes' default grace period).
+	// likely to need. A stop in which every close returns promptly stays
+	// under the 30 seconds an orchestrator waits before a kill (Kubernetes'
+	// default grace period); the worst case, below, is longer than that.
 	DefaultDrain = 15 * time.Second
 	// StopGrace is how long Stop waits, after canceling the requests still
 	// running at the drain's end, for their handlers to return. A handler
@@ -70,9 +70,11 @@ const (
 	StopGrace = 2 * time.Second
 	// DefaultClose is how long Stop gives each of the access package (to
 	// write the audit entries it holds), the registry and the master to
-	// close, and Config.AfterDrain to run. The worst case of a whole stop
-	// is DefaultDrain + StopGrace + 4 x DefaultClose = 15 + 2 + 16 = 33
-	// seconds.
+	// close, and Config.AfterDrain to run. A step that ignores its context
+	// is abandoned a quarter later (1.25 x DefaultClose = 5 seconds). The
+	// worst case of a whole stop, with AfterDrain set, is DefaultDrain +
+	// StopGrace + 4 x 1.25 x DefaultClose = 15 + 2 + 20 = 37 seconds (32
+	// without AfterDrain).
 	DefaultClose = 4 * time.Second
 
 	// maxHeaderBytes bounds a request's headers (HTTP/1 and HTTP/2): 64

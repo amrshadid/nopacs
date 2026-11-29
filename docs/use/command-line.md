@@ -30,6 +30,7 @@ This table says what each command is for. Every command and every flag, with its
 |---|---|
 | `nopacs-server init`, `nopacs-server serve` | Make an installation; run its server. See [Running NoPACs](../operate/running.md) |
 | `nopacs context` | `add <name> --server URL --key-file PATH [--ca-file PATH] [--tls-client-cert PATH --tls-client-key PATH] [--tenant NAME] [--replace]`, `list [--check]`, `show <name>`, `use <name>`, `remove <name>`. See [Contexts](#contexts) |
+| `nopacs health [--service NAME]` | Whether the server serves, from its health service: sends no key and no client certificate; prints `serving` or `not serving`; exit 0 only when serving, 1 when not serving or unreachable (see [Is the server up](../operate/health.md#ask-it-with-the-command-line)) |
 | `nopacs version`, `nopacs whoami` | The build; who the server takes the caller to be and what it may do, with the server's version (a warning on standard error when it differs from the program's, see [Contexts](#contexts)) |
 | `nopacs agent-guide` | Every command with its usage and flags, the shape of `--json`, the exit codes and what a masked key is refused, for an AI agent to read (`--json` for one document); made from the command tree, no server needed |
 | `nopacs tenant` | `create <name> [--db-env VAR \| --db-file PATH]`, `list`, `show`, `status <name>` (its receivers, storages, jobs in progress and senders with their health), `remove <name> --yes` |
@@ -290,18 +291,31 @@ secret, and a file with a field this program does not know is refused.
     refuse with exit 2 when it is not.
   - Commands that name a tenant with `--tenant` to choose between it and the
     installation or a key (`grant`, `key list`) are not filled.
-- **`list --check`** asks every context's server who its key is, with a `WhoAmI`
-  call, up to 8 servers at a time and each for at most 5 seconds (`--timeout`
-  changes that), and shows for each context whether it answered or why it did
-  not, the key's id and holder, when the key expires, its grants and the server's
-  version. A context that does not answer is shown with its reason and never
-  stops the others. A key is read from its context's own file only, never from
-  `NOPACS_KEY`, and no reason shows a key. The exit code is 0 when every context
-  answered and 1 when any did not, with one line on standard error saying how
-  many; `--json` gives the same as one document (`contexts`, each with
-  `reachable`, `error`, `keyId`, `holder`, `expireTime`, `grants`,
-  `serverVersion`, `serverCommit` and `versionDiffers`, and the counts
-  `reachable` and `failed`).
+- **`list --check`** asks every context's server whether it is up, then who
+  its key is, up to 8 servers at a time and each for at most 5 seconds in all,
+  one deadline shared by both questions (`--timeout` changes that). It first
+  asks the server's health service, which needs no key and no TLS client
+  certificate and is sent neither (see [Is the server up](../operate/health.md)),
+  and only a server that says it serves is asked `WhoAmI` with the context's
+  key. Each context shows one state:
+
+  | State | Meaning | What to do |
+  |---|---|---|
+  | `up` | The server serves and took the key. The key's id and holder, when it expires, its grants and the server's version follow. | Nothing. |
+  | `not serving` | The server answered that it is not serving: a stop signal came and it is draining. | Wait a moment and check again. |
+  | `down: <reason>` | The server did not answer: nothing listens, the connection or its certificate failed, the address is not a NoPACs server (the reason says it has no health service), or something in front of it refused the health call. | Check the address, the network and `--ca-file`. |
+  | `key refused: <reason>` | The server serves but did not take the key (unknown, expired, revoked, outside its network rules), or the key file or the TLS client certificate file cannot be read. | Make a new key and `context add --replace`, or fix the file the reason names. |
+
+  A context that is not up never stops the others. A key is read from its
+  context's own file only, never from `NOPACS_KEY`, and no reason shows a key.
+  The exit code is 0 when every context is `up` and 1 when any is not, with one
+  line on standard error saying how many; `--json` gives the same as one
+  document (`contexts`, each with `state` (`up`, `not_serving`, `down` or
+  `key_refused`), `reachable` (true only for `up`), `error`, `keyId`, `holder`,
+  `expireTime`, `grants`, `serverVersion`, `serverCommit` and `versionDiffers`,
+  and the counts `reachable` and `failed`). In the interactive program the
+  contexts screen shows the same states in its STATE column when `c` is pressed;
+  it asks no server anything before that.
 - **The server's version.** `whoami` shows the server's version and commit, and
   `whoami`, `context add` and `context list --check` warn, with one line on
   standard error and no change to the exit code, when it differs from the

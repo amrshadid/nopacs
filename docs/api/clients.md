@@ -31,6 +31,11 @@ with nopacs.Client("archive.example.org:8443", key) as client:
 without repeating it. For a server with a private certificate authority pass its
 certificate (`root_certificates`).
 
+Both clients also ask whether the server is up: `client.health()` in Python and
+`nopacs.health()` in TypeScript call the server's standard health service, send no
+key, and return whether it is serving; no answer raises the client's own error
+([Is the server up](../operate/health.md)).
+
 Each client's `README.md` has its full use, with examples in its `examples` folder
 and its tests in `tests` or `test`. Other languages: any gRPC or Connect library
 generates a client from the same `api/proto` files; or call the methods as JSON over

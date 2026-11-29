@@ -666,6 +666,19 @@ scan, keeps it whole, and serves it through an API with keys.
   server's version in the header and a warning when it differs from the
   program's. A file path given for a rule set, a pixel template or a trial
   must name a regular file.
+- `nopacs health` asks the server's health service and nothing else, with no
+  key and no client certificate, and prints `serving` or `not serving`; it
+  exits 0 only when the server serves, which makes it the command for a
+  container health check and a Kubernetes exec probe. `nopacs context list
+  --check` asks the health service first, without the key, then who the key
+  is, all within one deadline, and shows each context as up, not serving,
+  down or key refused, with the reason; `--json` gives each a `state`, and
+  the exit code is 1 when any is not up. The interactive program's contexts
+  screen shows the same states when `c` is pressed. The Python and
+  TypeScript clients have a `health()` call that sends no key and can be
+  made without one for it. A page, "Is the server up", and the install page
+  (a systemd unit, a Dockerfile with a health check, where each kind of
+  configuration lives) show how to run and watch the server.
 - Holds outlive a lost database: placing a hold writes a sealed record,
   `meta/.holds/<id>.json` (under its own derived key, never the reason's
   text), on every primary its target touches before the hold commits, and

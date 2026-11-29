@@ -138,8 +138,10 @@ func (s *Server) Errors() <-chan error { return s.serveErrs }
 //     context;
 //  5. the lock on the data directory is released.
 //
-// The whole of Stop is bounded: drain + grace + 3 x close, 29 seconds with
-// the defaults. Every step runs even when one before it failed; the errors
+// The whole of Stop is bounded: drain + grace + 4 closes (the access
+// package, AfterDrain, the registry, the master), each abandoned at 1.25 x
+// its close deadline: 15 + 2 + 4 x 5 = 37 seconds with the defaults (32 when
+// AfterDrain is not set). Every step runs even when one before it failed; the errors
 // are joined. Stop may be called more than once; later calls return the
 // first result.
 func (s *Server) Stop() error {

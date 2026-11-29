@@ -10,6 +10,7 @@ import (
 	"time"
 
 	connect "connectrpc.com/connect/v2"
+	"connectrpc.com/grpchealth/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
@@ -66,6 +67,8 @@ type Server struct {
 	fail      map[string]*connect.Error
 	failSkip  map[string]int
 	auth      []string
+	health    *grpchealth.StaticChecker
+	healthHdr []string
 	requests  int
 	nextKey   int
 	seen      []Seen
@@ -100,8 +103,26 @@ func New() *Server {
 		settings:  map[string]map[string]string{"": {}},
 		fail:      map[string]*connect.Error{},
 		failSkip:  map[string]int{},
+		health:    grpchealth.NewStaticChecker(),
 	}
 }
+
+// SetHealth sets what the standard health service answers for the whole
+// server: grpchealth.StatusServing (the start) or StatusNotServing, as the
+// real server answers while it starts and stops.
+func (s *Server) SetHealth(status grpchealth.Status) { s.health.SetStatus("", status) }
+
+// HealthAuthorizationHeaders returns the Authorization header of every request
+// to the health service, in order, so a test can show that none carried a key.
+// Those requests are not in AuthorizationHeaders or counted by Requests.
+func (s *Server) HealthAuthorizationHeaders() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.healthHdr...)
+}
+
+// healthPrefix starts the procedure of every method of the health service.
+const healthPrefix = "/" + grpchealth.HealthV1ServiceName + "/"
 
 // known returns the list of settings the fake knows.
 func (s *Server) known() *settings.Table {
@@ -210,6 +231,7 @@ func (s *Server) Register(srv *connect.Server) {
 	s.registerTransfers(srv)
 	s.registerSearch(srv)
 	nopacsv1connect.RegisterBackupServiceHandler(srv, backupHandler{s})
+	grpchealth.Register(srv, s.health)
 }
 
 // interceptor is the one place every call passes: the request id first, so
@@ -219,6 +241,14 @@ func (s *Server) Register(srv *connect.Server) {
 func (s *Server) interceptor(next connect.ServerFunc) connect.ServerFunc {
 	return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
 		info, _ := connect.CallInfoForServerContext(ctx)
+		if strings.HasPrefix(spec.Procedure, healthPrefix) {
+			// The health service is public, as the real server's is: no key is
+			// checked and none is expected.
+			s.mu.Lock()
+			s.healthHdr = append(s.healthHdr, info.RequestHeader().Get("Authorization"))
+			s.mu.Unlock()
+			return next(ctx, spec, stream)
+		}
 		s.mu.Lock()
 		s.requests++
 		id := fmt.Sprintf("req-%06d", s.requests)

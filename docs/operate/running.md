@@ -1,6 +1,6 @@
 # Running NoPACs
 
-[Documentation index](../README.md) · [A first archive](../start/first-archive.md) · [The command line](../use/command-line.md) · [Settings](settings.md) · [Backup](backup.md)
+[Documentation index](../README.md) · [A first archive](../start/first-archive.md) · [The command line](../use/command-line.md) · [Settings](settings.md) · [Backup](backup.md) · [Is the server up](health.md)
 
 For someone who installs and operates an installation. The commands are in
 [the command line](../use/command-line.md); this page is the order to use them in and
@@ -40,6 +40,18 @@ is picked up without a restart), `--master-env`, `--log-format json|text`,
 signal, 15 seconds by default). Logs and metrics (`/metrics`) are described in
 [obs](../../internal/obs/doc.go). Which changes need a restart is in
 [Settings](settings.md#which-changes-take-effect-without-a-restart).
+
+To keep it running, run it as a service: [a systemd unit and a container
+image](../start/install.md#run-it-as-a-service-on-linux) are in the install page,
+with where each kind of configuration lives (flags, environment, settings stored
+in the database, and the key file, which a backup of the databases does not
+replace). The stop signal gives the work back as described below, so a unit's
+stop timeout must be longer than `--drain` plus the 90 seconds the receivers and
+senders may take. To tell whether it is up, and that it takes your key, see [Is
+the server up](health.md): the server answers the standard gRPC health service
+on its network address with no key, `nopacs health` asks it (exit 0 only when
+the server serves), and `nopacs context list --check` shows
+each saved server as up, not serving, down or key refused.
 
 The master database and each tenant's live in SQLite files in the data directory
 or in Postgres. One process writes a SQLite database: the server's lock on its

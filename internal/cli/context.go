@@ -70,8 +70,8 @@ lab1 from context prod"):
     transfer included) need the tenant named.
 A tenant named on the command line always wins.
 
-"context list --check" asks every context's server who its key is and shows the
-answers (see its help).`,
+"context list --check" asks every context's server whether it is up and who its
+key is, and shows the answers (see its help).`,
 		a.newContextAdd(), a.newContextList(), a.newContextShow(), a.newContextUse(), a.newContextRemove())
 }
 
@@ -241,14 +241,27 @@ func (a *app) newContextList() *cobra.Command {
 		Long: `List the contexts in the file, with the current one marked "*". Without --check
 it reads only the file and does not contact any server.
 
-With --check it asks every context's server who its key is (WhoAmI), up to 8 at
-a time, each for at most 5 seconds (or --timeout), and shows for each: whether the
-server answered, or why not; the key's id and holder; when it expires; its
-grants; and the server's version. A context that does not answer never stops the
-others from being shown. The exit code is 0 when every context answered and 1
-when any did not; with --json the same facts are one document. A key is read
-from its context's own file only, never from NOPACS_KEY, and a reason never
-shows a key.`,
+With --check it asks every context's server, up to 8 at a time, each for at
+most 5 seconds in all (or --timeout; one deadline shared by both questions),
+first whether it serves (the health service, which takes no key and no client
+certificate and is sent none), then who the key is (WhoAmI). Each context
+shows one state in the STATUS column:
+  up           the server serves and took the key; the key's id and holder, when
+               it expires, its grants and the server's version follow
+  not serving  the server answered that it is not serving: a stop signal came
+               and it is draining; try again in a moment
+  down         the server did not answer, with the reason: nothing listens, the
+               connection or its certificate failed, the address is not a
+               NoPACs server (it has no health service), or something in front
+               of it refused the health call
+  key refused  the server serves but did not take the key (unknown, expired,
+               revoked or outside its network rules), or the key file or the
+               TLS client certificate cannot be used; the reason follows
+A context that is not up never stops the others from being shown. The exit code
+is 0 when every context is up and 1 when any is not; with --json the same facts
+are one document, each context with a "state" of up, not_serving, down or
+key_refused. A key is read from its context's own file only, never from
+NOPACS_KEY, and a reason never shows a key.`,
 		Example: `  nopacs context list
   nopacs context list --json
   nopacs context list --check`,
@@ -294,7 +307,7 @@ shows a key.`,
 			})
 		}),
 	}
-	cmd.Flags().BoolVar(&check, "check", false, "ask every context's server who its key is, and show whether it answered, the key, its grants and the server's version")
+	cmd.Flags().BoolVar(&check, "check", false, "ask every context's server whether it is up (up, not serving, down, key refused), and who its key is: the key, its grants and the server's version")
 	return cmd
 }
 

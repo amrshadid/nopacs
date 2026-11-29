@@ -79,6 +79,11 @@ type Config struct {
 	// the person, as a key file is. They have no effect on the local
 	// socket.
 	ClientCert, ClientKey string
+	// WithoutKey makes a client for Server that reads no key and sends none,
+	// so only the health service can be asked through it. It is how a check
+	// finds out whether a server is up before it matters whether a key
+	// works.
+	WithoutKey bool
 }
 
 // getenv returns the configured environment reader.

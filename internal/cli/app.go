@@ -200,6 +200,19 @@ func ColorAllowed(terminal bool, getenv func(string) string, goos string) bool {
 // the environment, and --server beats --data-dir only when the environment is
 // what set it; two flags that disagree are a usage error.
 func (a *app) client(cmd *cobra.Command) (*client.Client, error) {
+	return a.newClient(cmd, false)
+}
+
+// keylessClient is client for a command that asks only the health service: it
+// reads no key (no key file, no NOPACS_KEY, the one a context holds included)
+// and presents no TLS client certificate, so no credential of the person goes
+// to a server not yet known to be the right one.
+func (a *app) keylessClient(cmd *cobra.Command) (*client.Client, error) {
+	return a.newClient(cmd, true)
+}
+
+// newClient makes the client of client and keylessClient.
+func (a *app) newClient(cmd *cobra.Command, keyless bool) (*client.Client, error) {
 	flags := cmd.Flags()
 	serverFlag, dataFlag := flags.Changed("server"), flags.Changed("data-dir")
 	if serverFlag && dataFlag {
@@ -213,6 +226,8 @@ func (a *app) client(cmd *cobra.Command) (*client.Client, error) {
 		KeyFile: a.opts.keyFile,
 		Getenv:  a.env.Getenv,
 		Timeout: a.opts.timeout,
+		// WithoutKey keeps the key out of the client altogether.
+		WithoutKey: keyless,
 	}
 	cfg.CAFile = flagOrEnv(flags.Changed("ca-file"), a.opts.caFile, a.env.Getenv(client.EnvCAFile))
 	cfg.ClientCert = flagOrEnv(flags.Changed("tls-client-cert"), a.opts.clientCert, a.env.Getenv(client.EnvClientCert))
@@ -233,6 +248,13 @@ func (a *app) client(cmd *cobra.Command) (*client.Client, error) {
 		// refused; --key-file is the explicit override.
 		fromContext = true
 		cfg.Server = sel.Server
+		if keyless {
+			// Nothing of the context but its address and its authorities.
+			if cfg.CAFile == "" {
+				cfg.CAFile = sel.CAFile
+			}
+			break
+		}
 		if cfg.KeyFile == "" {
 			if a.env.Getenv(client.EnvKey) != "" {
 				return nil, fault.New(fault.Invalid, client.EnvKey+" is set; it would be sent to the server of context "+shown(sel.name)+": unset it or pass --key-file")
@@ -249,6 +271,9 @@ func (a *app) client(cmd *cobra.Command) (*client.Client, error) {
 		cfg.DataDir = envData
 	default:
 		return nil, fault.New(fault.Invalid, "do not know where the server is: give --data-dir (or set "+client.EnvDataDir+") for the local socket, --server (or set "+client.EnvServer+") for the network, or --context (or set "+EnvContext+") for a saved context")
+	}
+	if keyless {
+		cfg.KeyFile, cfg.ClientCert, cfg.ClientKey = "", "", ""
 	}
 	c, err := client.New(cfg)
 	if err != nil && fromContext {
@@ -327,6 +352,7 @@ that can no longer be answered, 7 a bound of the server reached.`,
 		a.newAgentGuide(),
 		moved("init", "nopacs-server init"), moved("serve", "nopacs-server serve"),
 		a.newWhoami(),
+		a.newHealth(),
 		a.newContext(),
 		a.newTenant(),
 		a.newKey(),

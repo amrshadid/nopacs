@@ -68,7 +68,7 @@ try {
 
 ## What it offers
 
-- `createNopacsClient({ baseUrl, key, transport?, timeoutMs?, allowInsecure? })` returns one
+- `createNopacsClient({ baseUrl, key?, transport?, timeoutMs?, allowInsecure? })` returns one
   client per service: `access`, `audit`, `auditSeal`, `backups`, `catalog`,
   `corrections`, `data`, `jobs`,
   `metadata`, `monitor`, `profiles`, `quarantine`, `receivers`, `receptions`,
@@ -77,7 +77,17 @@ try {
   an async iterable. `key` (`nopacs_<id>_<secret>`) is sent with every call as
   `Authorization: Bearer <key>`. A key with a space, a line break or any other
   character a header cannot carry makes `createNopacsClient` throw a
-  `TypeError` that does not repeat it.
+  `TypeError` that does not repeat it. Without a `key` the client can only ask
+  `health()`; any other call throws a `NopacsError` with `Code.Unauthenticated`
+  before anything is sent.
+- `nopacs.health(service?)` asks the server's standard gRPC health service and
+  resolves `true` when it says SERVING and `false` when it says NOT_SERVING (it
+  is stopping). The service needs no key, so a client made without one can ask
+  it, and the call sends none even when the client holds one. No answer (a refused
+  connection, a certificate that is not trusted, the deadline) throws
+  `NopacsError`, `Code.Unavailable` or `Code.DeadlineExceeded`; a service name
+  the server does not know throws it with `Code.NotFound`. See
+  `examples/health.ts`, and [Is the server up](../../docs/operate/health.md).
 - `timeoutMs` is the deadline of a unary call: 60000 by default, 0 for none,
   and a call's own `{ timeoutMs }` option replaces it. A server stream
   (`monitor.watch`) has no deadline unless its call passes one, because it is

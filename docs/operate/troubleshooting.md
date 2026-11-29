@@ -1,6 +1,6 @@
 # Troubleshooting
 
-[Documentation index](../README.md) · [Running NoPACs](running.md) · [Error kinds and codes](../reference/errors.md) · [Settings](settings.md)
+[Documentation index](../README.md) · [Running NoPACs](running.md) · [Error kinds and codes](../reference/errors.md) · [Settings](settings.md) · [Is the server up](health.md)
 
 The message a command prints is the first thing to read: it says what is wrong in
 words, with the request id. The request id is also in the server's log and in the
@@ -9,6 +9,12 @@ exit status says the kind of failure (the table is in
 [error kinds and codes](../reference/errors.md)).
 
 ## The command cannot reach the server
+
+First find out whether the server answers at all, apart from your key:
+[Is the server up](health.md) asks its health service with curl or a gRPC
+client, and `nopacs context list --check` says for each saved server whether it
+is `up`, `not serving`, `down` (nothing answered, with the reason) or `key
+refused` (it answered and did not take the key).
 
 **`cannot reach the server at .../run/nopacs.sock: connect: invalid argument`.** The
 path of the data directory is too long. A local socket's path is limited to about a

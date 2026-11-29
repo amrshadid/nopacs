@@ -51,6 +51,53 @@ def _is_local(address: str) -> bool:
         return False
 
 
+# The standard gRPC health service (grpc/health/v1/health.proto), which the
+# server answers without a key. Its two messages are tiny, so they are read and
+# written here instead of generated: the contract the client is generated from
+# is the server's own, and grpc.health.v1 is not part of it.
+_HEALTH_CHECK = "/grpc.health.v1.Health/Check"
+# HealthCheckResponse.ServingStatus.SERVING; 0 is UNKNOWN, 2 NOT_SERVING.
+_SERVING = 1
+
+
+def _health_request(service: str) -> bytes:
+    """Encode HealthCheckRequest{service}: field 1, length-delimited, omitted when empty."""
+    name = service.encode()
+    if not name:
+        return b""
+    length = len(name)
+    prefix = bytearray()
+    while length >= 0x80:
+        prefix.append(length & 0x7F | 0x80)
+        length >>= 7
+    prefix.append(length)
+    return b"\x0a" + bytes(prefix) + name
+
+
+def _health_status(data: bytes) -> int:
+    """Decode HealthCheckResponse: its field 1, a varint, 0 (UNKNOWN) when absent."""
+    i, status = 0, 0
+    while i < len(data):
+        tag = data[i]
+        i += 1
+        if tag & 7 != 0:
+            # The response has no other kind of field; a different one is not this service.
+            raise ValueError("not a health check response")
+        value, shift = 0, 0
+        while True:
+            if i >= len(data):
+                raise ValueError("not a health check response")
+            byte = data[i]
+            i += 1
+            value |= (byte & 0x7F) << shift
+            shift += 7
+            if not byte & 0x80:
+                break
+        if tag >> 3 == 1:
+            status = value
+    return status
+
+
 class _KeyInterceptor(
     grpc.UnaryUnaryClientInterceptor,
     grpc.UnaryStreamClientInterceptor,
@@ -81,6 +128,29 @@ class _KeyInterceptor(
 
     def intercept_stream_stream(self, continuation, details, request_iterator):
         return continuation(self._with_key(details), request_iterator)
+
+
+class _NoKeyInterceptor(
+    grpc.UnaryUnaryClientInterceptor,
+    grpc.UnaryStreamClientInterceptor,
+    grpc.StreamUnaryClientInterceptor,
+    grpc.StreamStreamClientInterceptor,
+):
+    """Refuses every call of a client made without a key, before anything is sent.
+
+    The health call does not go through the intercepted channel, so it is not
+    refused.
+    """
+
+    @staticmethod
+    def _refuse(*_args):
+        raise Error(
+            grpc.StatusCode.UNAUTHENTICATED,
+            "this client was made without a key: only health() can be called",
+        )
+
+    intercept_unary_unary = intercept_unary_stream = _refuse
+    intercept_stream_unary = intercept_stream_stream = _refuse
 
 
 class _Stub:
@@ -132,7 +202,9 @@ class Client:
 
     Args:
         address: "host:port" of the server's network listener.
-        key: the API key, as "nopacs_<id>_<secret>".
+        key: the API key, as "nopacs_<id>_<secret>". Leave it out (None) for
+            a client that only asks health(): any other call raises
+            nopacs.Error (UNAUTHENTICATED) before anything is sent.
         tls: speak TLS (the default). False is for a loopback server started
             without a certificate; the key then travels in clear, so any other
             address is refused unless allow_insecure is True.
@@ -146,23 +218,24 @@ class Client:
             you trust.
 
     Raises:
-        ValueError: the key is empty or has a character a header cannot carry
-            (the message never repeats the key), or tls=False for an address
-            that is not this machine without allow_insecure.
+        ValueError: the key is an empty string (None is no key) or has a
+            character a header cannot carry (the message never repeats the
+            key), or tls=False for an address that is not this machine
+            without allow_insecure.
     """
 
     def __init__(
         self,
         address: str,
-        key: str,
+        key: Optional[str] = None,
         tls: bool = True,
         root_certificates: Optional[bytes] = None,
         timeout: Optional[float] = 60.0,
         allow_insecure: bool = False,
     ):
-        if not key:
-            raise ValueError("a key is required")
-        if not _KEY.fullmatch(key):
+        if key is not None and not key:
+            raise ValueError("the key is empty; leave it out (None) for a client that only asks health()")
+        if key is not None and not _KEY.fullmatch(key):
             raise ValueError("the key has a character that is not visible ASCII (no spaces or line breaks)")
         if tls:
             channel = grpc.secure_channel(address, grpc.ssl_channel_credentials(root_certificates))
@@ -175,8 +248,9 @@ class Client:
                     "use TLS, or pass allow_insecure=True"
                 )
             channel = grpc.insecure_channel(address)
-        self._channel = grpc.intercept_channel(channel, _KeyInterceptor(key))
+        self._channel = grpc.intercept_channel(channel, _NoKeyInterceptor() if key is None else _KeyInterceptor(key))
         self._raw_channel = channel
+        self._timeout = timeout
 
         def stub(module, name):
             return _Stub(getattr(module, name)(self._channel), timeout)
@@ -202,6 +276,31 @@ class Client:
         self.settings = stub(settings_pb2_grpc, "SettingsServiceStub")
         self.storages = stub(storage_pb2_grpc, "StorageServiceStub")
         self.tenants = stub(tenant_pb2_grpc, "TenantServiceStub")
+
+    def health(self, service: str = "") -> bool:
+        """Ask the server's health service whether it is serving.
+
+        The service needs no key and this call sends none, so it answers
+        before it matters whether the key works. An empty service names the
+        whole server.
+
+        Returns:
+            True when the server says SERVING; False when it says NOT_SERVING
+            (it is stopping) or anything else.
+
+        Raises:
+            nopacs.Error: there was no answer (UNAVAILABLE for a refused
+                connection or a certificate that is not trusted,
+                DEADLINE_EXCEEDED when the timeout passed), or the server does
+                not know the service (NOT_FOUND).
+        """
+        call = self._raw_channel.unary_unary(
+            _HEALTH_CHECK, request_serializer=_health_request, response_deserializer=_health_status
+        )
+        try:
+            return call(service, timeout=self._timeout) == _SERVING
+        except grpc.RpcError as err:
+            raise Error.from_rpc_error(err) from None
 
     def close(self) -> None:
         """Close the connection."""

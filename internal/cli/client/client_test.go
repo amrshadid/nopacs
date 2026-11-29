@@ -11,6 +11,7 @@ import (
 	"time"
 
 	connect "connectrpc.com/connect/v2"
+	"connectrpc.com/grpchealth/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
@@ -419,5 +420,45 @@ func TestTLSOneOneIsRefused(t *testing.T) {
 	defer c2.Close()
 	if _, err := listTenants(c2); err != nil {
 		t.Errorf("a TLS 1.2 server was refused: %v", err)
+	}
+}
+
+// TestHealthSendsNoKey guards the health call of a client that holds a key: it
+// reaches the server's health service, reports serving and then not serving,
+// and the request carries no Authorization header, so a key goes only where a
+// call needs it. It also guards the key-less client: it asks the health
+// service and is refused for any other call before it leaves the machine.
+func TestHealthSendsNoKey(t *testing.T) {
+	fake := fakeserver.New()
+	fake.RequireKey = testKey
+	addr := fake.ServeHTTP(t)
+	c, err := client.New(client.Config{Server: addr, Getenv: env(map[string]string{client.EnvKey: testKey})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if st, err := c.Health(context.Background(), ""); err != nil || st != grpchealth.StatusServing {
+		t.Fatalf("Health = %v, %v; want serving", st, err)
+	}
+	fake.SetHealth(grpchealth.StatusNotServing)
+	if st, err := c.Health(context.Background(), ""); err != nil || st != grpchealth.StatusNotServing {
+		t.Fatalf("Health = %v, %v; want not serving", st, err)
+	}
+	for _, h := range fake.HealthAuthorizationHeaders() {
+		if h != "" {
+			t.Errorf("the health call carried %q", h)
+		}
+	}
+	if len(fake.HealthAuthorizationHeaders()) != 2 {
+		t.Errorf("health calls seen = %d, want 2", len(fake.HealthAuthorizationHeaders()))
+	}
+	// A client made without a key needs none to be made, and sends none.
+	k, err := client.New(client.Config{Server: addr, WithoutKey: true, Getenv: env(nil)})
+	if err != nil {
+		t.Fatalf("a client without a key: %v", err)
+	}
+	defer k.Close()
+	if _, err := listTenants(k); fault.KindOf(err) != fault.Unauthenticated {
+		t.Errorf("a call without a key: %v, want unauthenticated", err)
 	}
 }

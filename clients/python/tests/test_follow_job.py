@@ -95,7 +95,9 @@ def site(server, request):
     request.addfinalizer(peer.wait)
     request.addfinalizer(peer.terminate)
     cli("sender", "add", TENANT, "peer", "--type", "dimse", "--host", "localhost", "--port", str(peer_port),
-        "--called-aet", "PEER", "--calling-aet", "NOPACS", "--enabled")
+        "--called-aet", "PEER", "--calling-aet", "NOPACS", "--enabled",
+        # The study is archived as received, which a sender sends only when marked.
+        "--allow-identified")
     with nopacs.Client(f"127.0.0.1:{srv.port}", srv.key, tls=False) as c:
         subject = None
         for _ in range(300):

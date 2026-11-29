@@ -221,7 +221,7 @@ Usage: `nopacs context list [--check] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--check` | bool |  | ask every context's server who its key is, and show whether it answered, the key, its grants and the server's version |
+| `--check` | bool |  | ask every context's server whether it is up (up, not serving, down, key refused), and who its key is: the key, its grants and the server's version |
 
 #### `nopacs context remove`
 
@@ -585,6 +585,16 @@ Usage: `nopacs grant set <key-id> --role ROLE (--tenant NAME | --installation) [
 | `--installation` | bool |  | the installation itself the role acts on, not a tenant |
 | `--role` | string |  | the role to give: reader, writer, operator or admin (required) |
 | `--tenant` | string |  | the tenant the role acts on |
+
+### `nopacs health`
+
+Ask the server's health service whether it serves; sends no key
+
+Usage: `nopacs health [--service NAME] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--service` | string |  | the service to ask about, default the whole server |
 
 ### `nopacs hold`
 

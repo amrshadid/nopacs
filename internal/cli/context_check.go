@@ -14,7 +14,6 @@ import (
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/contexts"
 	"github.com/amrshadid/nopacs/internal/cli/output"
-	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/version"
 )
 
@@ -22,9 +21,10 @@ const (
 	// checkParallel bounds how many servers "context list --check" asks at
 	// once, so a long list never opens a long list of connections.
 	checkParallel = 8
-	// checkTimeout bounds one context's check, so a server that does not
-	// answer costs a few seconds of the whole run, not the default call
-	// deadline. --timeout overrides it.
+	// checkTimeout bounds one context's whole check, the health call and the
+	// who-am-I call together, so a server that does not answer costs a few
+	// seconds of the whole run, not the default call deadline. --timeout
+	// overrides it.
 	checkTimeout = 5 * time.Second
 )
 
@@ -35,11 +35,14 @@ type checkGrantDoc struct {
 }
 
 // checkDoc is the JSON form of one context after "context list --check": the
-// context as the file holds it, and what its server answered to WhoAmI. The
-// error holds the reason in words and never a key, an address with a user
-// name, or a file's contents.
+// context as the file holds it, the state its server was found in (up,
+// not_serving, down or key_refused), and what it answered to WhoAmI. Reachable
+// is true only in the state up, as it was when the check was WhoAmI alone: the
+// server answered and took the key. The error holds the reason in words and never a key, an address with a
+// user name, or a file's contents.
 type checkDoc struct {
 	contextDoc
+	State          contexts.State  `json:"state"`
 	Reachable      bool            `json:"reachable"`
 	Error          string          `json:"error,omitempty"`
 	KeyID          string          `json:"keyId,omitempty"`
@@ -64,30 +67,21 @@ func withoutKeyVariable(getenv func(string) string) func(string) string {
 	}
 }
 
-// checkContext asks one context's server who the key is. Whatever goes wrong
-// is the answer for this context alone.
+// checkContext finds out the state of one context's server and, when it is up,
+// who the key is. Whatever goes wrong is the answer for this context alone.
 func (a *app) checkContext(ctx context.Context, timeout time.Duration, name string, c contexts.Context, current bool) checkDoc {
 	doc := checkDoc{contextDoc: docOf(name, c, current), Grants: []checkGrantDoc{}}
-	cl, err := client.New(client.Config{
+	res := contexts.Check(ctx, client.New, client.Config{
 		Server: c.Server, KeyFile: c.KeyFile, CAFile: c.CAFile, ClientCert: c.TLSClientCert, ClientKey: c.TLSClientKey,
 		Getenv: withoutKeyVariable(a.env.Getenv), Timeout: timeout,
-	})
-	if err != nil {
-		doc.Error = output.Clean(fault.Message(err))
+	}, "context list --check")
+	doc.State, doc.Error = res.State, res.Reason
+	doc.Reachable = res.State == contexts.StateUp
+	if res.State != contexts.StateUp {
 		return doc
 	}
-	defer cl.Close()
-	res, err := client.Call(ctx, cl, "context list --check", func(ctx context.Context) (*v1.WhoAmIResponse, error) {
-		return cl.Access.WhoAmI(ctx, &v1.WhoAmIRequest{})
-	})
-	if err != nil {
-		// The fault's message is what the server or the client says safely;
-		// the call's own name and request id would only repeat the command.
-		doc.Error = output.Clean(fault.Message(err))
-		return doc
-	}
-	doc.Reachable = true
-	switch caller := res.GetPrincipal().GetCaller().(type) {
+	who := res.WhoAmI
+	switch caller := who.GetPrincipal().GetCaller().(type) {
 	case *v1.Principal_Key:
 		doc.KeyID, doc.Holder = caller.Key.GetId(), caller.Key.GetHolder()
 		if t := caller.Key.GetExpireTime(); t != nil {
@@ -96,11 +90,11 @@ func (a *app) checkContext(ctx context.Context, timeout time.Duration, name stri
 	case *v1.Principal_LocalOperator:
 		doc.LocalOperator = true
 	}
-	for _, g := range res.GetPrincipal().GetGrants() {
+	for _, g := range who.GetPrincipal().GetGrants() {
 		doc.Grants = append(doc.Grants, checkGrantDoc{Scope: scopeText(g.GetScope()), Role: roleText(g.GetRole())})
 	}
-	doc.ServerVersion, doc.ServerCommit = output.Clean(res.GetServerVersion()), output.Clean(res.GetServerCommit())
-	doc.VersionDiffers = version.Differ(version.Get(), remoteInfo(res))
+	doc.ServerVersion, doc.ServerCommit = output.Clean(who.GetServerVersion()), output.Clean(who.GetServerCommit())
+	doc.VersionDiffers = version.Differ(version.Get(), remoteInfo(who))
 	return doc
 }
 
@@ -124,15 +118,15 @@ func (a *app) checkAll(ctx context.Context, timeout time.Duration, names []strin
 }
 
 // checkOut writes the results of "context list --check" and returns the error
-// that sets the exit code: nil when every context answered, else exit 1 with
-// one line saying how many did not.
+// that sets the exit code: nil when every context is up, else exit 1 with one
+// line saying how many are not.
 func (a *app) checkOut(docs []checkDoc, current, path string) error {
 	failed := 0
 	for _, d := range docs {
-		if !d.Reachable {
+		if d.State != contexts.StateUp {
 			failed++
 		}
-		if d.Reachable && d.VersionDiffers {
+		if d.State == contexts.StateUp && d.VersionDiffers {
 			a.line("warning: the server of context " + d.Name + " is " + d.ServerVersion + " and this program is " +
 				version.Get().Version + "; they may not understand each other (see nopacs version)")
 		}
@@ -156,8 +150,12 @@ func (a *app) checkOut(docs []checkDoc, current, path string) error {
 			if d.Current {
 				mark = "*"
 			}
-			if !d.Reachable {
-				rows = append(rows, []string{mark, d.Name, d.Server, "unreachable: " + d.Error, "-", "-", "-", "-"})
+			if d.State != contexts.StateUp {
+				status := d.State.Text()
+				if d.Error != "" {
+					status += ": " + d.Error
+				}
+				rows = append(rows, []string{mark, d.Name, d.Server, status, "-", "-", "-", "-"})
 				continue
 			}
 			key := "local operator"
@@ -175,7 +173,7 @@ func (a *app) checkOut(docs []checkDoc, current, path string) error {
 			for _, g := range d.Grants {
 				grants = append(grants, g.Scope+" "+g.Role)
 			}
-			rows = append(rows, []string{mark, d.Name, d.Server, "reachable", key, expires, output.Dash(strings.Join(grants, ", ")), output.Dash(d.ServerVersion)})
+			rows = append(rows, []string{mark, d.Name, d.Server, "up", key, expires, output.Dash(strings.Join(grants, ", ")), output.Dash(d.ServerVersion)})
 		}
 		err = a.write(func(w io.Writer) error {
 			return output.Table(w, a.style(), []string{"", "NAME", "SERVER", "STATUS", "KEY", "EXPIRES", "GRANTS", "VERSION"}, rows)
@@ -185,18 +183,18 @@ func (a *app) checkOut(docs []checkDoc, current, path string) error {
 		return err
 	}
 	if failed > 0 {
-		a.line("context list --check: " + strconv.Itoa(failed) + " of " + strconv.Itoa(len(docs)) + " contexts did not answer")
+		a.line("context list --check: " + strconv.Itoa(failed) + " of " + strconv.Itoa(len(docs)) + " contexts are not up")
 		return &exitError{exitUnreachable}
 	}
 	return nil
 }
 
 // exitUnreachable is the exit status of "context list --check" when a context
-// did not answer: 1, the status of a failure, since the command could not do
-// what it was asked for on every context.
+// is not up: 1, the status of a failure, since the command could not do what
+// it was asked for on every context.
 const exitUnreachable = 1
 
-// checkTimeoutFor is the deadline of one context's check: the one the person
+// checkTimeoutFor is the deadline of one context's whole check: the one the person
 // gave with --timeout, else checkTimeout.
 func (a *app) checkTimeoutFor(cmd *cobra.Command) time.Duration {
 	if cmd.Flags().Changed("timeout") {
