@@ -225,8 +225,8 @@ func build(df *filereader.DICOMFile, size int64) (*Header, error) {
 		// A deflated data set's positions count in the inflated bytes
 		// (PS3.5 A.5), so its end cannot be compared with the file's. The
 		// comparison catches what Truncated does not say: a stray item or
-		// sequence delimitation item at the top level, and elements the
-		// reader dropped past its nesting maximum.
+		// sequence delimitation item at the top level. (Sequences nested
+		// past the reader's maximum fail the read itself.)
 		if end != size {
 			return nil, &NotDICOMError{Offset: end, Why: "its data set does not end where the file ends"}
 		}

@@ -14,12 +14,12 @@ import (
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 )
 
-// TestDroppedElementsAreRefused guards what the reader does not flag as a
-// cut: a name in an element nested past the reader's maximum depth, which
-// it drops without an error, and an element that runs past the end of its
-// item (a defined length shorter than the element), are refused as
-// unreadable, not judged without their text. Sequences of a depth the
-// reader keeps pass.
+// TestDroppedElementsAreRefused guards files whose stated lengths do not
+// hold their elements: a name in an element nested past the reader's
+// maximum depth, an element that runs past the end of its item (a defined
+// length shorter than the element) and an item that runs past the end of
+// its sequence are refused as unreadable, not judged with text the search
+// would not find where it lies. Sequences of a depth the reader keeps pass.
 func TestDroppedElementsAreRefused(t *testing.T) {
 	head := readBytes(t, writeFile(t))
 	n := needle(engine.NeedleText, "zzz-not-in-the-file")
@@ -48,6 +48,13 @@ func TestDroppedElementsAreRefused(t *testing.T) {
 	seq := binary.LittleEndian.AppendUint32([]byte{0x40, 0x00, 0x75, 0x02, 'S', 'Q', 0, 0}, uint32(len(item))) //nolint:gosec // G115: a few bytes.
 	b := append(append(append([]byte{}, head...), seq...), item...)
 	_, err := checkBytes(t, Options{}, b, int64(len(b)), n)
+	wantRefusal(t, err, CauseUnreadable)
+	// A whole item in a sequence of defined length 4 bytes short of it.
+	whole := binary.LittleEndian.AppendUint32([]byte{0xFE, 0xFF, 0x00, 0xE0}, uint32(len(name))) //nolint:gosec // G115: a few bytes.
+	whole = append(whole, name...)
+	seq = binary.LittleEndian.AppendUint32([]byte{0x40, 0x00, 0x75, 0x02, 'S', 'Q', 0, 0}, uint32(len(whole)-4)) //nolint:gosec // G115: a few bytes.
+	b = append(append(append([]byte{}, head...), seq...), whole...)
+	_, err = checkBytes(t, Options{}, b, int64(len(b)), n)
 	wantRefusal(t, err, CauseUnreadable)
 }
 
@@ -90,4 +97,31 @@ func TestEveryCutOfAFileIsRefused(t *testing.T) {
 			t.Logf("%d cuts refused; %d at the end of a top-level element", cuts, whole)
 		})
 	}
+}
+
+// TestAnItemLongerThanItsSequenceIsRefused guards an item whose declared
+// length runs past the end of its defined-length sequence: the reader cuts
+// the item at the sequence's end and raises no flag, so the elements past
+// it are read at the top level, under the top level's character set. A
+// Cyrillic name there in ISO_IR 144, which the item's own Specific
+// Character Set declares, would not be found, so the file is refused as
+// unreadable. The same elements inside a whole item find the name.
+func TestAnItemLongerThanItsSequenceIsRefused(t *testing.T) {
+	head := readBytes(t, writeFile(t))
+	cs := explicitLE(0x0008, 0x0005, "CS", "ISO_IR 144")
+	ru := explicitLE(0x0040, 0x0007, "LO", string(mustEncode(t, "Иванов", "ISO_IR 144")))
+	n := needle(engine.NeedleText, "Иванов")
+	build := func(seqLen, itemLen int) []byte {
+		item := binary.LittleEndian.AppendUint32([]byte{0xFE, 0xFF, 0x00, 0xE0}, uint32(itemLen))               //nolint:gosec // G115: a few bytes.
+		seq := binary.LittleEndian.AppendUint32([]byte{0x40, 0x00, 0x75, 0x02, 'S', 'Q', 0, 0}, uint32(seqLen)) //nolint:gosec // G115: a few bytes.
+		b := append(append([]byte{}, head...), seq...)
+		return append(append(append(b, item...), cs...), ru...)
+	}
+	whole := build(8+len(cs)+len(ru), len(cs)+len(ru))
+	if rep, _ := checkBytes(t, Options{}, whole, int64(len(whole)), n); len(rep.Findings) == 0 {
+		t.Fatal("the whole item: no finding, want the name found")
+	}
+	long := build(8+len(cs), len(cs)+len(ru))
+	_, err := checkBytes(t, Options{}, long, int64(len(long)), n)
+	wantRefusal(t, err, CauseUnreadable)
 }

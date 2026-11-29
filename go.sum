@@ -8,6 +8,8 @@ connectrpc.com/grpchealth/v2 v2.1.0 h1:SgCWvyvjfB6k+X/fDLTsWCSAQS7+166iWtJvqAvyI
 connectrpc.com/grpchealth/v2 v2.1.0/go.mod h1:85+eI11LlzfuyFXX/IuB/xzEfRVdJM3/RtoMgV9AEV4=
 github.com/amrshadid/go-dicom v1.10.1-0.20261128221256-07803464e645 h1:u+43wI3tNVGdo5B7mKfCdkC+UXO2ii3K2V/hCs6Jp1w=
 github.com/amrshadid/go-dicom v1.10.1-0.20261128221256-07803464e645/go.mod h1:yl6n6wU4Azs6/QFTRn9pOtBE8Jzde8YCGYxkhXVWvR8=
+github.com/amrshadid/go-dicom v1.10.1-0.20261129092357-f8eb1da69828 h1:8ejWPZbFP5NMSM0mkmc3xY1fz5pU3mtXUY5mr1Y8Dsg=
+github.com/amrshadid/go-dicom v1.10.1-0.20261129092357-f8eb1da69828/go.mod h1:yl6n6wU4Azs6/QFTRn9pOtBE8Jzde8YCGYxkhXVWvR8=
 github.com/aws/aws-sdk-go-v2 v1.48.0 h1:tFU7EJVm7MfyaXLsXdYTZ0Vd6vwt9OljCyqq0gqk0Mc=
 github.com/aws/aws-sdk-go-v2 v1.48.0/go.mod h1:oeKU5p+TQBnpeLmU42WZLWvzv+ORLn+74n4QVLnm/Z0=
 github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.27 h1:3dMP9eEmHVosFN1QiD24IJBKVY8m6iUfVYXqRCT118Q=
