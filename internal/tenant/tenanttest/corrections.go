@@ -3,6 +3,7 @@ package tenanttest
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -83,6 +84,21 @@ func (e *cenv) newID(s int) string {
 	id, err := tenant.NewCorrectionID(at(s).Add(time.Duration(e.ids) * time.Millisecond))
 	e.ok("NewCorrectionID", err)
 	return id
+}
+
+// wantRetainedDue fails unless the versions RetainedDue answers at now are
+// exactly versions, in order.
+func (e *cenv) wantRetainedDue(now time.Time, versions []string) {
+	e.Helper()
+	due, err := e.p.RetainedDue(e.ctx, now, 10)
+	e.ok("RetainedDue", err)
+	got := make([]string, 0, len(due))
+	for _, o := range due {
+		got = append(got, o.Version)
+	}
+	if !slices.Equal(got, versions) {
+		e.Fatalf("the versions due at %s are %v, want %v", now.Format(time.RFC3339), got, versions)
+	}
 }
 
 // setupTwo archives two sessions of the subject sub-01 at the receiver
@@ -493,6 +509,8 @@ func testPurgeRecordsObjects(e *cenv) {
 		{Key: "data/sub-01/ses-2/a/2.dcm", Size: 20, Disposition: tenant.DispositionHidden},
 		{Key: "data/sub-01/ses-2/a/3.dcm", Version: "v1", Size: 30, Disposition: tenant.DispositionRemoved},
 		{Key: "data/sub-01/ses-2/a/3.dcm", Version: "v2", Size: 30, Disposition: tenant.DispositionRetained, RetainUntil: at(99999)},
+		// A legal hold: retained, with no end to the retention stated.
+		{Key: "data/sub-01/ses-2/a/4.dcm", Version: "v3", Size: 40, Disposition: tenant.DispositionRetained},
 	}
 	for _, o := range append(objects, objects[0]) {
 		o.ID, o.Storage, o.SHA256, o.Now = c.ID, "store", sum(int(o.Size)), at(800)
@@ -500,7 +518,7 @@ func testPurgeRecordsObjects(e *cenv) {
 	}
 	got := e.wantState(c.ID, record.StatePurging)
 	d := got.Dispositions
-	if len(d) != 1 || d[0].Removed != 1 || d[0].Hidden != 1 || d[0].Retained != 1 || d[0].VersionsRemoved != 1 ||
+	if len(d) != 1 || d[0].Removed != 1 || d[0].Hidden != 1 || d[0].Retained != 2 || d[0].VersionsRemoved != 1 ||
 		!d[0].RetainUntil.Equal(at(99999)) || got.Counts.ObjectsRemoved != 1 || got.Counts.BytesRemoved != 10 {
 		e.Fatalf("the purge's dispositions are %+v and counts %+v", d, got.Counts)
 	}
@@ -515,6 +533,15 @@ func testPurgeRecordsObjects(e *cenv) {
 	if again, err := e.p.FinishPurge(e.ctx, tenant.PurgeFinish{ID: c.ID, Now: at(901)}); err != nil || !again.Ended.Equal(at(900)) {
 		e.Fatalf("a finish run again answers %+v, %v", again, err)
 	}
+	e.wantRetainedDue(at(801), nil)
+	e.wantRetainedDue(at(800).Add(tenant.RetainedRetryInterval-time.Second), nil)
+	e.wantRetainedDue(at(800).Add(tenant.RetainedRetryInterval), []string{"v3"})
+	e.wantRetainedDue(at(100000).Add(tenant.RetainedRetryInterval), []string{"v2", "v3"})
+	held3 := tenant.PurgedObject{ID: c.ID, Storage: "store", Key: "data/sub-01/ses-2/a/4.dcm", Version: "v3", Size: 40,
+		Disposition: tenant.DispositionRetained, Now: at(800).Add(tenant.RetainedRetryInterval)}
+	e.ok("RecordPurgedObject of a version still held", e.p.RecordPurgedObject(e.ctx, held3))
+	e.wantRetainedDue(at(800).Add(tenant.RetainedRetryInterval+time.Minute), nil)
+	e.wantRetainedDue(at(800).Add(2*tenant.RetainedRetryInterval), []string{"v3"})
 	e.wantTotalsRecounted("after a session's purge")
 	if m := e.matches(tenant.DeletedProbe{StudyUID: uidOf(1, 2)}); m.Study != c.ID {
 		e.Fatal("a purged session's delete no longer matches its study")

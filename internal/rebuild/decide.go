@@ -30,6 +30,10 @@ import (
 //     or abandoned (or a move undone) its new tree; a replace hides
 //     nothing.
 //
+// The build also applies the corrections the database holds a row for that
+// no record on the storage answers (one removed, or never written), each
+// decided here too: a record is what a row's step writes, not what makes it.
+//
 // A row that cannot be read is an error: the unit's attempt fails rather
 // than apply a record the database may contradict.
 func ByRow(ctx context.Context, p tenant.Pipeline, c record.Correction) (record.Correction, bool, error) {

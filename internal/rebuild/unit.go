@@ -341,6 +341,14 @@ func (u *unitRun) build() error {
 	if err != nil {
 		return err
 	}
+	var decide decider
+	if d := u.sup.cfg.Decide; d != nil {
+		decide = func(c record.Correction) (record.Correction, bool, error) { return d(u.ctx, u.p, c) }
+	}
+	rows, err := u.readRows(decide)
+	if err != nil {
+		return err
+	}
 	auth := recordAuth{tenantID: tenantID, keys: u.sup.cfg.Keys}
 	stores := u.sup.cfg.OpenStorages(u.t.name, u.p)
 	defer stores.Close()
@@ -368,10 +376,6 @@ func (u *unitRun) build() error {
 			return storageErr(err)
 		}
 		var st Storage = bs
-		var decide decider
-		if d := u.sup.cfg.Decide; d != nil {
-			decide = func(c record.Correction) (record.Correction, bool, error) { return d(u.ctx, u.p, c) }
-		}
 		h, err := readHides(u.ctx, st, auth, decide)
 		if err != nil {
 			return storageErr(err)
@@ -379,6 +383,10 @@ func (u *unitRun) build() error {
 		if h.unauthenticated > 0 {
 			u.log.Warn("rebuilds: correction records on a storage do not verify under the installation key; they hide nothing",
 				"storage", name, "records", h.unauthenticated)
+		}
+		if n := h.addRows(rows, name); n > 0 {
+			u.log.Warn("rebuilds: corrections the database holds have no record on a storage that can be applied; they hide what they name",
+				"storage", name, "corrections", n)
 		}
 		// The hold records are read here only to count those refused; a
 		// replace adopts the holds after its activation (adoptHolds).

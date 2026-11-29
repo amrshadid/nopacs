@@ -394,7 +394,10 @@ scan, keeps it whole, and serves it through an API with keys.
 - S3 storages keep `purge_versions`: AddStorage, GetStorage, ListStorages and
   SetStorage carry it (absent means true), `nopacs storage add|set
   --purge-versions=false` sets it, and a purge on a versioned bucket then
-  leaves older versions and reports them hidden instead of deleting them. An
+  leaves older versions and reports them hidden instead of deleting them. A
+  version a storage keeps under a legal hold, with no end to the retention
+  stated, is asked again by each purge pass, no more often than once an hour,
+  and removed once the hold is lifted. An
   object a store answers `InvalidObjectState` (an archive storage class)
   reads as unavailable `NOT_ONLINE`, never as refused credentials, and a
   scrub tallies it `unreadable|not_online` once and moves on.
@@ -573,6 +576,13 @@ scan, keeps it whole, and serves it through an API with keys.
   the pass that adds frame tables records the file it rewrites (a record
   lost is recovered on the next pass), and a delete's purge leaves the file
   unchecked rather than wrongly checked.
+- A rebuild hides what a correction withdrew by the tenant's own rows as well
+  as by the correction records on the storages, each storage by the rows
+  whose scans it holds: a record that was removed, or never written, cannot
+  bring a deleted scan back, and a replayed old record cannot change what its
+  row says. A relabel or move whose request was cut after its prepare is
+  taken up by the running server's pass, in the background, as a start
+  would, instead of staying prepared until the next restart.
 - A rebuild compare can read one named storage, a replica among them, alone,
   against that storage's primary only. Receivers refuse new associations
   with `storage_switching` while their storage switches, each counted.

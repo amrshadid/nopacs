@@ -231,7 +231,11 @@ type Corrections interface {
 	// purging one it is refused, as PurgeTargets is, while a switch runs.
 	RecordPurgedObject(ctx context.Context, o PurgedObject) error
 	// RetainedDue returns at most limit versions purged corrections
-	// recorded retained whose retention has ended by now.
+	// recorded retained whose retention has ended by now, oldest end first,
+	// and then those retained with no end stated (a legal hold) that were
+	// last recorded at least RetainedRetryInterval before now, oldest
+	// first: a pass that records such a version retained again moves it
+	// back by that interval, so every one is asked in turn.
 	RetainedDue(ctx context.Context, now time.Time, limit int) ([]PurgedObject, error)
 	// ClearWithdrawn removes, for a purging delete, what else names its
 	// data: the quarantined files of its target (records, any reason and
@@ -611,6 +615,11 @@ const (
 	DispositionRetained Disposition = "retained"
 	DispositionUnknown  Disposition = "unknown"
 )
+
+// RetainedRetryInterval is how long a version a storage retained with no
+// end stated waits before a purge asks for it again: a legal hold ends when
+// a person lifts it, at no time the storage can name.
+const RetainedRetryInterval = time.Hour
 
 // PurgedObject is one object a purge removed.
 type PurgedObject struct {

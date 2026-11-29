@@ -35,8 +35,9 @@ const reasonLeft = "its request ended before it was published"
 // as a start's Recover does, what a replace wrote written back. Its caller
 // makes sure no request runs meanwhile, so each was left by a request that
 // ended without its publish or its abandon. A relabel left prepared is
-// Recover's, whose copy may take long. It goes on past one correction's
-// failure and answers how many it abandoned, and the failures.
+// taken up, not abandoned (leftCopies), since its copy may take long. It goes
+// on past one correction's failure and answers how many it abandoned, and the
+// failures.
 func (e *Engine) abandonLeft(ctx context.Context) (int, error) {
 	var errs []error
 	n, after := 0, ""
@@ -66,6 +67,34 @@ func (e *Engine) abandonLeft(ctx context.Context) (int, error) {
 		}
 		if len(page) < pendingPage {
 			return n, errors.Join(errs...)
+		}
+	}
+}
+
+// leftCopies returns the relabels and moves the store holds prepared, which
+// the pass takes up as a start's Recover does: a request whose prepare
+// committed and was then cut never queued the copy, so nothing in this
+// process would run it before the next restart. Its caller holds the
+// tenant's work lock, so no copy is running in the background, and makes
+// sure no request runs meanwhile, so none is still writing the records of
+// one it is preparing. A copy queued in the background that has not begun
+// finds the correction taken up and does nothing.
+func (e *Engine) leftCopies(ctx context.Context) ([]tenant.Correction, error) {
+	var out []tenant.Correction
+	after := ""
+	for {
+		page, err := e.cfg.Store.PendingCorrections(ctx, after, pendingPage)
+		if err != nil {
+			return out, err
+		}
+		for _, c := range page {
+			after = c.ID
+			if c.State == record.StatePrepared && c.Kind.CopiesObjects() {
+				out = append(out, c)
+			}
+		}
+		if len(page) < pendingPage {
+			return out, nil
 		}
 	}
 }

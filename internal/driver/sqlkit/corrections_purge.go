@@ -303,14 +303,11 @@ func (k Sending) RetainedDue(ctx context.Context, now time.Time, limit int) ([]t
 	var out []tenant.PurgedObject
 	err := k.Host.Read(ctx, "the retained objects cannot be read", func(tx SendingTx) error {
 		out = nil
-		return tx.Query(ctx, `SELECT o.correction_id, o.storage, o.object_key, o.version, o.size, o.sha256, o.retain_until
-			FROM correction_objects AS o JOIN corrections AS c ON c.id = o.correction_id
-			WHERE c.state = 'purged' AND o.disposition = 'retained' AND o.version <> '' AND o.retain_until IS NOT NULL
-			AND o.retain_until <= ? ORDER BY o.retain_until, o.correction_id, o.object_key LIMIT ?`, []any{k.D.Time(now), limit},
-			func(r Row) error {
+		read := func(query string, args []any) error {
+			return tx.Query(ctx, query, args, func(r Row) error {
 				var o tenant.PurgedObject
 				var sum []byte
-				var until DBTime
+				var until DBTime // zero for a retention with no end stated
 				if err := r.Scan(&o.ID, &o.Storage, &o.Key, &o.Version, &o.Size, &sum, &until); err != nil {
 					return err
 				}
@@ -318,6 +315,23 @@ func (k Sending) RetainedDue(ctx context.Context, now time.Time, limit int) ([]t
 				out = append(out, o)
 				return nil
 			})
+		}
+		const head = `SELECT o.correction_id, o.storage, o.object_key, o.version, o.size, o.sha256, o.retain_until
+			FROM correction_objects AS o JOIN corrections AS c ON c.id = o.correction_id
+			WHERE c.state = 'purged' AND o.disposition = 'retained' AND o.version <> ''`
+		if err := read(head+` AND o.retain_until IS NOT NULL AND o.retain_until <= ?
+			ORDER BY o.retain_until, o.correction_id, o.object_key LIMIT ?`, []any{k.D.Time(now), limit}); err != nil {
+			return err
+		}
+		if len(out) >= limit {
+			return nil
+		}
+		// A legal hold states no end: its version is asked again by the
+		// interval, the one asked longest ago first (a pass that finds it
+		// held records it again, which moves it to the back).
+		return read(head+` AND o.retain_until IS NULL AND o.purged_at <= ?
+			ORDER BY o.purged_at, o.correction_id, o.object_key LIMIT ?`,
+			[]any{k.D.Time(now.Add(-tenant.RetainedRetryInterval)), limit - len(out)})
 	})
 	return out, err
 }

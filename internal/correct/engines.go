@@ -114,6 +114,11 @@ type engineRun struct {
 	// recovering is set, under Engines.mu, while a Recover a request asked
 	// for runs.
 	recovering bool
+	// continuing holds, under Engines.mu, the ids of the relabels and moves
+	// the pass handed to the background to be taken up and not yet ended,
+	// so a later pass does not queue the same copy again while it waits for
+	// the work lock or runs.
+	continuing map[string]bool
 }
 
 // NewEngines returns the engines over cfg; Start runs the pass.
@@ -505,12 +510,15 @@ func (es *Engines) passOne(name string, r *engineRun) {
 // answer was lost, or whose engine call failed past its own abandon), under
 // the gate, so no request runs meanwhile. When requests are in flight the
 // gate is not waited for, which would hold every new request of the tenant
-// behind them: the next pass tries again.
+// behind them: the next pass tries again. A relabel or move left prepared
+// the same way is not abandoned, as Recover does not: its copy is taken up in
+// the background.
 func (es *Engines) abandonLeft(name string, r *engineRun) {
 	if !r.gate.TryLock() {
 		return
 	}
 	n, err := r.engine.abandonLeft(es.ctx)
+	copies, cerr := r.engine.leftCopies(es.ctx)
 	r.gate.Unlock()
 	if err != nil && es.ctx.Err() == nil {
 		es.cfg.Log.Warn("corrections: a correction a request left prepared could not be abandoned; the pass tries again", "tenant", name,
@@ -518,6 +526,37 @@ func (es *Engines) abandonLeft(name string, r *engineRun) {
 	}
 	if n > 0 {
 		es.cfg.Log.Info("corrections: abandoned what requests left prepared", "tenant", name, "corrections", n)
+	}
+	if cerr != nil && es.ctx.Err() == nil {
+		es.cfg.Log.Warn("corrections: the relabels left prepared could not be listed; the pass tries again", "tenant", name,
+			"error", fault.Message(cerr))
+	}
+	// The copy of a relabel or move a cut left prepared can take long, so it
+	// is handed to the background (Go), the way a request's queued copy is:
+	// the pass returns at once and the tenant's work lock serializes it with
+	// every other piece of background work. One already handed over and not
+	// ended is not handed again (continuing), so a slow copy never piles up
+	// a goroutine per pass; and a copy queued by a request that is taken up
+	// first finds its relabel committed and does nothing.
+	for _, c := range copies {
+		es.mu.Lock()
+		if r.continuing[c.ID] {
+			es.mu.Unlock()
+			continue
+		}
+		if r.continuing == nil {
+			r.continuing = map[string]bool{}
+		}
+		r.continuing[c.ID] = true
+		es.mu.Unlock()
+		es.Go(name, r.store, "take up a relabel left prepared", func(ctx context.Context, e *Engine) error {
+			defer func() {
+				es.mu.Lock()
+				delete(r.continuing, c.ID)
+				es.mu.Unlock()
+			}()
+			return e.recoverOne(ctx, c)
+		})
 	}
 }
 

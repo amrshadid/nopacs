@@ -44,6 +44,9 @@ type hides struct {
 	// unauthenticated counts the records in the form whose MAC is missing
 	// or does not verify: each is applied not at all.
 	unauthenticated int64
+	// applied are the ids of the records applied, so a row read for the same
+	// correction (addRows) is not applied twice.
+	applied map[string]bool
 }
 
 // recordAuth is what a record is checked against: the tenant's id and the
@@ -93,12 +96,25 @@ func relabeled(p label.Path, level, to string) label.Path {
 // out. Every delete applied is counted unresolved either way; counting
 // only those with no row to confirm them is not done yet.
 func (h *hides) add(c record.Correction) {
+	if c.ID != "" {
+		if h.applied == nil {
+			h.applied = map[string]bool{}
+		}
+		h.applied[c.ID] = true
+	}
+	if c.Kind == record.KindDelete && c.State != record.StateUndone && c.State != record.StateAbandoned {
+		h.unresolved++
+	}
+	h.hide(c)
+}
+
+// hide keeps out what c names, by the rules of add, counting nothing.
+func (h *hides) hide(c record.Correction) {
 	switch c.Kind {
 	case record.KindDelete:
 		if c.State == record.StateUndone || c.State == record.StateAbandoned {
 			return
 		}
-		h.unresolved++
 		for _, s := range c.Scans {
 			k := hideKey(pathOf(s), s.SeriesUID)
 			if c.Level != record.LevelInstance {
@@ -147,7 +163,7 @@ type decider func(c record.Correction) (record.Correction, bool, error)
 // would let them hide a live scan for good, so it hides nothing and is
 // counted, and the build goes on.
 func readHides(ctx context.Context, st Storage, auth recordAuth, decide decider) (*hides, error) {
-	h := &hides{scans: map[string]bool{}, instances: map[string]map[string]bool{}}
+	h := &hides{scans: map[string]bool{}, instances: map[string]map[string]bool{}, applied: map[string]bool{}}
 	token := ""
 	for range maxListPages {
 		page, err := st.List(ctx, blob.ListOptions{Prefix: layout.CorrectionsPrefix, Token: token})
