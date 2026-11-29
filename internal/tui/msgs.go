@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/version"
 )
 
 // The messages below are everything a screen can be told besides a key press.
@@ -91,8 +92,12 @@ type actionDoneMsg struct{ note string }
 // detailMsg is a fresh copy of the thing a detail screen shows.
 type detailMsg struct{ ref any }
 
-// whoamiMsg is the answer to the call that says who is connected.
-type whoamiMsg struct{ principal *v1.Principal }
+// whoamiMsg is the answer to the call that says who is connected, with the
+// build of the server that answered.
+type whoamiMsg struct {
+	principal *v1.Principal
+	server    version.Info
+}
 
 // keyCreatedMsg is the answer of making a key. It is the one message that
 // carries a secret, and the secret is in a type that prints as a placeholder.

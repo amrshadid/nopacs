@@ -10,6 +10,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/version"
 )
 
 // This file is the only place the program reaches the API. Each function
@@ -39,7 +40,9 @@ func whoami(ctx context.Context, cl *client.Client) tea.Msg {
 	res, err := client.Call(ctx, cl, "whoami", func(ctx context.Context) (*v1.WhoAmIResponse, error) {
 		return cl.Access.WhoAmI(ctx, &v1.WhoAmIRequest{})
 	})
-	return answer(res, err, func(r *v1.WhoAmIResponse) tea.Msg { return whoamiMsg{r.GetPrincipal()} })
+	return answer(res, err, func(r *v1.WhoAmIResponse) tea.Msg {
+		return whoamiMsg{principal: r.GetPrincipal(), server: version.Info{Version: r.GetServerVersion(), Commit: r.GetServerCommit()}}
+	})
 }
 
 // tenantRow is a tenant as the cells of a row. A tenant that is not ready

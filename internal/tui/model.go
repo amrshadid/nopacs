@@ -13,6 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/version"
 )
 
 // The size a screen is drawn at before the terminal has said its own, and the
@@ -109,6 +110,31 @@ type ctx struct {
 	acc *access
 	// marked holds the catalog rows marked for a batch delete.
 	marked basket
+	// server is the build of the server the program is connected to, from
+	// who-am-I; its version is empty until the answer arrives.
+	server version.Info
+	// current is the name of the context the program is connected through,
+	// empty when it was started with flags or the environment.
+	current string
+	// getenv, timeout and dial are what a switch to another context needs to
+	// make its client: the environment that finds the file of contexts, the
+	// deadline of each call, and the way a client is made. dial is a test seam.
+	getenv  func(string) string
+	timeout time.Duration
+	dial    func(client.Config) (*client.Client, error)
+	// owned are the clients this program made by switching, which it closes
+	// when it leaves one or ends; the client it was given is its caller's.
+	owned []*client.Client
+	// onClose is a test seam: it is told of each client closed by release.
+	onClose func(*client.Client)
+}
+
+// release closes a client the program made by switching.
+func (c *ctx) release(cl *client.Client) {
+	cl.Close()
+	if c.onClose != nil {
+		c.onClose(cl)
+	}
 }
 
 // newID gives the next screen id.
@@ -296,7 +322,21 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // done finishes a call: it is forgotten, who-am-I goes to the header, an error
 // goes to the bottom line, and everything else to the screen that asked.
 func (m model) done(d doneMsg) (tea.Model, tea.Cmd) {
-	background := m.c.pending[d.call] != nil && m.c.pending[d.call].background
+	p, known := m.c.pending[d.call]
+	if !known || (p.canceled && isSwitched(d.msg)) {
+		// A call made before a switch of context: its answer is from the other
+		// server and no screen of this one asked for it. A switch the person
+		// stopped is no switch, even when its client was made before the stop,
+		// so the client it carries is closed rather than leaked or used.
+		if sw, ok := d.msg.(switchedMsg); ok {
+			m.c.release(sw.client)
+		}
+		if known {
+			delete(m.c.pending, d.call)
+		}
+		return m, nil
+	}
+	background := p.background
 	delete(m.c.pending, d.call)
 	switch inner := d.msg.(type) {
 	case failMsg:
@@ -310,8 +350,14 @@ func (m model) done(d doneMsg) (tea.Model, tea.Cmd) {
 	case whoamiMsg:
 		m.who = inner.principal
 		m.c.acc = newAccess(inner.principal)
+		m.c.server = inner.server
+		if w := versionWarning(m.c.server); w != "" {
+			m.note = w
+		}
 		// The menu is built from what the caller may do.
 		m, _ = m.deliver(m.stack[0].sid(), inner)
+	case switchedMsg:
+		return m.switchContext(inner), nil
 	}
 	if d.to == rootID {
 		if _, failed := d.msg.(failMsg); failed {
@@ -321,6 +367,12 @@ func (m model) done(d doneMsg) (tea.Model, tea.Cmd) {
 	}
 	m, cmd := m.deliver(d.to, d.msg)
 	return m, cmd
+}
+
+// isSwitched says whether a message is the answer of a switch of context.
+func isSwitched(msg tea.Msg) bool {
+	_, ok := msg.(switchedMsg)
+	return ok
 }
 
 // leave pops screens. The first screen, the menu, stays: q quits from it.
@@ -339,6 +391,52 @@ func (m model) leave(b backMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, b.then)
 	}
 	return m, b.then
+}
+
+// versionWarning is the line "whoami" warns with when the server's build is not
+// one this program is meant to talk to, or nothing when it is.
+func versionWarning(server version.Info) string {
+	local := version.Get()
+	if !version.Differ(local, server) {
+		return ""
+	}
+	return "warning: the server is " + clean(server.Version) + " and this program is " + clean(local.Version) +
+		"; they may not understand each other (see nopacs version)"
+}
+
+// switchContext makes the program talk to the server of another context: the
+// calls still on their way are dropped, the client it made and checked is the
+// one every call uses from now on, and the screens opened over the old server
+// are closed, because what they show is that server's. The menu comes back
+// built from what the new key may do.
+func (m model) switchContext(sw switchedMsg) model {
+	c := m.c
+	c.cancelAll()
+	c.pending = map[int]*pendingCall{}
+	for _, cl := range c.owned {
+		if cl == c.client {
+			c.release(cl)
+		}
+	}
+	c.client, c.where, c.current = sw.client, sw.where, sw.name
+	c.owned = append(c.owned, sw.client)
+	c.acc, c.server = newAccess(sw.principal), sw.server
+	c.marked.clear()
+	m.who, m.whoFailed, m.err = sw.principal, false, nil
+	m.note = "switched to context " + clean(sw.name)
+	if w := versionWarning(c.server); w != "" {
+		m.note += "; " + w
+	}
+	m.stack = []screen{newMenu(c)}
+	return m.setTop()
+}
+
+// closeOwned closes the clients the program made by switching.
+func (c *ctx) closeOwned() {
+	for _, cl := range c.owned {
+		cl.Close()
+	}
+	c.owned = nil
 }
 
 // key handles a key press. esc first stops a call the screen is waiting for;
@@ -433,7 +531,15 @@ func (m model) header() string {
 			who = "unknown caller"
 		}
 	}
-	text := "nopacs | " + clean(who) + " | " + clean(c.where)
+	text := "nopacs | " + clean(who)
+	if c.server.Version != "" {
+		// Before the address, which is the first to be cut on a narrow terminal.
+		text += " | server " + clean(c.server.Version)
+		if versionWarning(c.server) != "" {
+			text += " (this program is " + clean(version.Get().Version) + ": they may not understand each other)"
+		}
+	}
+	text += " | " + clean(c.where)
 	return c.st.bold(trunc(text, c.w))
 }
 

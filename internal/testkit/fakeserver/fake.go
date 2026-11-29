@@ -81,6 +81,7 @@ type Server struct {
 	ret       retention
 	rts       routes
 	xfers     transfers
+	srch      searchData
 }
 
 // keyRecord is a key and the secret it was made with.

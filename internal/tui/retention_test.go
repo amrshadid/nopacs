@@ -169,6 +169,78 @@ func TestDueListAndRetentionClock(t *testing.T) {
 	r.expect("Retention of t000", "time confirmed; retention resumes", "Paused:", "no")
 }
 
+// TestRetentionClocksShowEveryTenantAndConfirmForAllPaused guards the
+// installation's view of retention: the tenant's own clock screen shows one
+// tenant, so the installation's list shows which of all of them are paused and
+// why; enter opens one tenant's state, and the confirmation of the time resumes
+// every paused tenant in one request, naming how many, with the same checks of
+// the time and the reason. A tenant's admin is not offered it.
+func TestRetentionClocksShowEveryTenantAndConfirmForAllPaused(t *testing.T) {
+	setup := func(f *fakeserver.Server) {
+		addTenants(f, 3)
+		f.SetRetentionStatus("t000", &v1.RetentionStatus{Rules: 1, SessionsDue: 2, Paused: true, PauseReason: "clock jumped"})
+		f.SetRetentionStatus("t001", &v1.RetentionStatus{Rules: 2, SessionsDue: 5, LastPassTime: timestamp(-3)})
+		f.SetRetentionStatus("t002", &v1.RetentionStatus{Rules: 1, Paused: true, PauseReason: "clock jumped"})
+	}
+	forSizes(t, func(t *testing.T, w, h int) {
+		r := newRig(t, w, h, setup)
+		r.key("5")
+		r.expect("Retention clocks  [3 rows]", "t000", "PAUSED: clock jumped", "t001", "running", "t002")
+
+		r.key("enter")
+		r.expect("Retention of t000", "yes: clock jumped")
+		r.key("esc")
+
+		r.key("c")
+		r.expect("Confirm the time for every paused tenant", "Every tenant paused resumes",
+			"Paused on the screen you came from (2): t000, t002", "The server resumes every tenant paused when it handles the request")
+		clocks := r.calls("ConfirmClock")
+		r.typeText("noon")
+		r.key("tab", "enter")
+		r.expect("type a time with its offset")
+		r.key("up", "ctrl+u")
+		r.typeText("2026-11-17T12:01:00Z")
+		r.key("enter", "enter")
+		r.expect("say why the time is right")
+		if r.calls("ConfirmClock") != clocks {
+			t.Fatalf("a confirmation was sent without a reason")
+		}
+		r.typeText("read from the site clock")
+		r.key("enter")
+		if r.calls("ConfirmClock") != clocks+1 {
+			t.Fatalf("one confirmation for every paused tenant was not sent once")
+		}
+		r.expect("Retention clocks", "time confirmed for 2 tenant(s); retention resumes")
+		r.refuse("PAUSED")
+
+		// A time more than five minutes off is refused by the server, on the form.
+		r.key("c")
+		r.typeText("2026-11-17T18:00:00Z")
+		r.key("tab")
+		r.typeText("misread")
+		r.key("enter")
+		r.expect("Confirm the time for every paused tenant")
+	})
+	r := newKeyRig(t, 120, 30, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_ADMIN}}, setup)
+	r.expect("Tenants")
+	r.refuse("Retention")
+}
+
+// TestRetentionStateOfATenantIsTheTenantsOwn guards the one-tenant screen: its
+// state is searched for in the answer by the tenant's name, and an answer that
+// holds none is said so and not shown as a retention with no rules.
+func TestRetentionStateOfATenantIsTheTenantsOwn(t *testing.T) {
+	r := newRig(t, 120, 30, func(f *fakeserver.Server) {
+		retentionSetup(f)
+		f.SetRetentionStatus("t000", &v1.RetentionStatus{Rules: 3})
+	})
+	r.key("enter", "enter", "i", "t")
+	r.expect("Retention of t000", "Rules:", "3")
+	r = newRig(t, 120, 30, retentionSetup)
+	r.key("enter", "enter", "i", "t")
+	r.expect("the server answered no retention state for tenant t000")
+}
+
 // TestHoldsPlaceReleaseAndNotServed guards the hold screens: the list and a
 // hold's detail with its reason; placing and releasing on a server that does
 // not serve them show one plain line; once served, a hold needs a reason and

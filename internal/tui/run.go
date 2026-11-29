@@ -49,9 +49,29 @@ type Options struct {
 	// events again after a stream ended.
 	NoRefresh bool
 
+	// Getenv reads the environment that finds the file of contexts (the
+	// variable that names it, the configuration directory, the home directory);
+	// os.Getenv when nil. It is not the key's: a context brings its own key
+	// file, and the key variable is never read for one.
+	Getenv func(string) string
+	// Timeout is the deadline of each call the client of a switched-to context
+	// makes; the client's default when zero.
+	Timeout time.Duration
+	// Context names the context the program was started through, empty when it
+	// was started with flags or the environment. It marks that context in the
+	// contexts screen.
+	Context string
+
 	// noInput runs the program without reading any input, for a test whose
 	// program ends by itself.
 	noInput bool
+	// dial makes the client of a switched-to context; client.New when nil. It
+	// is a test seam: a test reaches a fake server where the context names an
+	// address.
+	dial func(client.Config) (*client.Client, error)
+	// onClose, when set, is told of each client the program closes after
+	// making it by a switch: a client's close leaves nothing a test can see.
+	onClose func(*client.Client)
 }
 
 // IsTerminal reports whether r is a terminal: a file the operating system says
@@ -75,6 +95,13 @@ func newModel(ctxt context.Context, o Options) model {
 		w:       defaultWidth,
 		h:       defaultHeight,
 		pending: map[int]*pendingCall{},
+	}
+	c.current, c.getenv, c.timeout, c.dial, c.onClose = o.Context, o.Getenv, o.Timeout, o.dial, o.onClose
+	if c.getenv == nil {
+		c.getenv = os.Getenv
+	}
+	if c.dial == nil {
+		c.dial = client.New
 	}
 	if c.now == nil {
 		c.now = time.Now
@@ -121,6 +148,7 @@ func runProgram(m tea.Model, c *ctx, o Options) error {
 	_, err := tea.NewProgram(m, opts...).Run()
 	// Whatever ended the program, no call is left running behind it.
 	c.cancelAll()
+	c.closeOwned()
 	switch {
 	case err == nil:
 		return nil

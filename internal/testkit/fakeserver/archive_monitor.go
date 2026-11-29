@@ -2,6 +2,7 @@ package fakeserver
 
 import (
 	"context"
+	"sort"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
@@ -41,19 +42,45 @@ func (s *Server) SetStatusCounts(tenant string, c *v1.TenantCounts) {
 }
 
 // GetStatus answers one tenant's status from the fake's tables: its counts
-// as set, its storages and its receivers with their health; every tenant's
-// is not answered by the fake.
+// as set, its storages and its receivers with their health. With the
+// installation as its scope it answers every tenant's, ordered by name, a page
+// at a time.
 func (h monitorHandler) GetStatus(_ context.Context, req *v1.GetStatusRequest) (*v1.GetStatusResponse, error) {
 	s := h.s
 	name := req.GetScope().GetTenant()
 	if name == "" {
-		return nil, fault.New(fault.Invalid, "scope: the fake answers one tenant's status")
+		if req.GetScope().GetInstallation() == nil {
+			return nil, fault.New(fault.Invalid, "scope: is a tenant or the installation")
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.arch.ensure()
+		names := make([]string, 0, len(s.tenants))
+		for n := range s.tenants {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		from, to, next, err := pageOf(len(names), req.GetPageSize(), req.GetPageToken())
+		if err != nil {
+			return nil, err
+		}
+		out := &v1.GetStatusResponse{NextPageToken: next}
+		for _, n := range names[from:to] {
+			out.Tenants = append(out.Tenants, s.tenantStatus(n))
+		}
+		return out, nil
 	}
 	err := s.begin(name)
 	defer s.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
+	return &v1.GetStatusResponse{Tenants: []*v1.TenantStatus{s.tenantStatus(name)}}, nil
+}
+
+// tenantStatus is the status of one tenant, made of the fake's tables. The
+// caller holds the lock.
+func (s *Server) tenantStatus(name string) *v1.TenantStatus {
 	st := &v1.TenantStatus{Tenant: name, DatabaseState: v1.TenantState_TENANT_STATE_READY, EventCursor: "c0",
 		Counts: s.arch.counts[name], Throughput: &v1.Throughput{}}
 	if st.Counts == nil {
@@ -83,7 +110,7 @@ func (h monitorHandler) GetStatus(_ context.Context, req *v1.GetStatusRequest) (
 	for _, k := range forTenant(s.arch.senders, name) {
 		st.Senders = append(st.Senders, &v1.SenderStatus{Sender: s.arch.senders[k].GetName(), Health: s.senderHealthOf(name, s.arch.senders[k])})
 	}
-	return &v1.GetStatusResponse{Tenants: []*v1.TenantStatus{st}}, nil
+	return st
 }
 
 // Watch sends a keep-alive, then the first event queued for the tenant, if

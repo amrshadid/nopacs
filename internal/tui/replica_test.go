@@ -49,13 +49,13 @@ func TestReplicaListAttachDetach(t *testing.T) {
 		r.key("a")
 		r.expect("Attach a replica to t000", "no archived file")
 		attaches := r.calls("AttachReplica")
-		r.key("enter", "enter")
+		r.key("enter", "enter", "enter", "enter", "enter")
 		r.expect("name the storage and its primary")
-		r.key("shift+tab")
+		r.key("up", "up", "up", "up")
 		r.typeText("spare")
 		r.key("tab")
 		r.typeText("main")
-		r.key("enter")
+		r.key("enter", "enter", "enter", "enter")
 		if r.calls("AttachReplica") != attaches+1 {
 			t.Fatalf("the attach was not sent")
 		}
@@ -330,3 +330,99 @@ func TestServerTextIsCleanedOnTheNewScreens(t *testing.T) {
 
 // contains is strings.Contains, named for the frames it is asked of.
 func contains(frame, text string) bool { return strings.Contains(frame, text) }
+
+// TestReplicaAttachSetsTheTierAndRecallSettingsAfterTheAttach guards the tier
+// fields of the attach form as "replica attach --tier --recall-days
+// --recall-tier" send them: the attach is made, then one SetStorage names only
+// the settings that were changed; a bound outside 1 to 365 days is refused
+// before anything is sent; a tier the server refuses leaves the attach standing
+// and the form says so with the copy job; a form that changes no setting makes
+// no second call.
+func TestReplicaAttachSetsTheTierAndRecallSettingsAfterTheAttach(t *testing.T) {
+	setup := func(f *fakeserver.Server) {
+		replicaSetup(f)
+		f.AddStorage("t000", &v1.Storage{Name: "cold", Type: &v1.Storage_S3{S3: &v1.S3Storage{Bucket: "b", Region: "r"}}})
+		f.AddStorage("t000", &v1.Storage{Name: "plain"})
+	}
+	r := newRig(t, 120, 40, setup)
+	openReplicas(r)
+	r.key("a")
+	r.expect("Attach a replica to t000", "Tier", "[unchanged]", "Recall days", "Recall tier")
+
+	// A recall bound out of range is refused on the form, nothing is sent.
+	attaches := r.calls("AttachReplica")
+	r.typeText("cold")
+	r.key("tab")
+	r.typeText("main")
+	r.key("tab", "right", "right", "tab")
+	r.typeText("400")
+	r.key("enter", "enter")
+	r.expect("recall days is a whole number from 1 to 365", "[archive]")
+	if r.calls("AttachReplica") != attaches {
+		t.Fatalf("an attach was sent with recall days out of range")
+	}
+
+	// Archive tier, 14 days, bulk: attached, then one SetStorage with the three paths.
+	r.key("up", "ctrl+u")
+	r.typeText("14")
+	r.key("tab", "right", "right", "enter")
+	if r.calls("AttachReplica") != attaches+1 || r.calls("SetStorage") != 1 {
+		t.Fatalf("the attach and the tier call were not both sent: %d attaches, %d storage sets", r.calls("AttachReplica"), r.calls("SetStorage"))
+	}
+	r.expect("Replicas of t000", "storage cold is a replica of main (tier archive); copy job")
+	got, err := r.m.c.client.Storages.GetStorage(t.Context(), &v1.GetStorageRequest{Tenant: "t000", Name: "cold"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := got.GetStorage(); st.GetTier() != v1.StorageTier_STORAGE_TIER_ARCHIVE || st.GetS3().GetRecallDays() != 14 || st.GetS3().GetRecallTier() != v1.S3RecallTier_S3_RECALL_TIER_BULK {
+		t.Fatalf("the storage after: %v", st)
+	}
+
+	// A tier the server refuses (a directory storage cannot recall): the attach stands.
+	r.key("a")
+	r.typeText("plain")
+	r.key("tab")
+	r.typeText("main")
+	r.key("tab", "tab")
+	r.typeText("7")
+	r.key("enter", "enter")
+	r.expect("storage plain is now a replica of main", "but its tier settings were refused", "Attach a replica to t000")
+
+	// Nothing changed: no second call.
+	sets := r.calls("SetStorage")
+	r.key("esc", "a")
+	r.typeText("copy")
+	r.key("tab")
+	r.typeText("main")
+	r.key("enter", "enter", "enter", "enter")
+	if r.calls("SetStorage") != sets {
+		t.Fatalf("a tier call was made though no setting was changed")
+	}
+}
+
+// TestReplicaAttachAndBackfillAreNotOfferedToAMaskedKey guards the keys of the
+// replica list: a masked key is refused attach and backfill (they choose where
+// copies of the archive go), so they are not offered to it; detach, repair and
+// switch are still an admin's, and an unmasked admin has all of them.
+func TestReplicaAttachAndBackfillAreNotOfferedToAMaskedKey(t *testing.T) {
+	open := func(masked bool) *rig {
+		setup := replicaSetup
+		if masked {
+			setup = maskedKeySetup(replicaSetup)
+		}
+		grant := keyGrant{tenant: "t000", role: v1.Role_ROLE_ADMIN}
+		if masked {
+			grant = keyGrant{role: v1.Role_ROLE_ADMIN}
+		}
+		r := openKeyTenant(t, []keyGrant{grant}, setup)
+		openReplicas(r)
+		helpOf(r, "Replicas of t000")
+		return r
+	}
+	r := open(false)
+	r.expect("attach", "backfill", "detach", "repair", "switch")
+	r = open(true)
+	r.expect("detach", "repair", "switch")
+	r.refuse("attach")
+	r.refuse("backfill")
+}

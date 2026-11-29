@@ -2,6 +2,7 @@ package fakeserver
 
 import (
 	"context"
+	"strings"
 
 	connect "connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
@@ -13,11 +14,55 @@ import (
 	"github.com/amrshadid/nopacs/internal/search"
 )
 
-// searchHandler is the fake's SearchService: only the backfill of an
-// attribute, which makes a job, since a command's flow is what is
-// exercised, not the search tables, which the API's own tests hold. The
-// attribute named EchoTime is the one being filled; any other the search
-// tables hold is ready.
+// searchData is what a test gives the fake to answer a search with: the
+// attributes, the rows of each level, the count and the facet, and the
+// requests the fake received. The fake does not evaluate a condition: it
+// answers the rows a test set, paged, since the search tables are held by the
+// API's own tests.
+type searchData struct {
+	attributes []*v1.SearchAttribute
+	subjects   []*v1.Subject
+	sessions   []*v1.Session
+	scans      []*v1.Scan
+	total      *int64
+	lower      bool
+	facet      []*v1.FacetValue
+	requests   []*v1.SearchRequest
+}
+
+// SetSearchAttributes sets the attributes ListSearchAttributes answers.
+func (s *Server) SetSearchAttributes(attrs ...*v1.SearchAttribute) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.srch.attributes = attrs
+}
+
+// SetSearchRows sets the rows Search answers at each level, in order.
+func (s *Server) SetSearchRows(subjects []*v1.Subject, sessions []*v1.Session, scans []*v1.Scan) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.srch.subjects, s.srch.sessions, s.srch.scans = subjects, sessions, scans
+}
+
+// SetSearchCount sets the count and the facet a search answers when it asks
+// for them; lower says the count stopped at a limit.
+func (s *Server) SetSearchCount(total int64, lower bool, facet ...*v1.FacetValue) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.srch.total, s.srch.lower, s.srch.facet = &total, lower, facet
+}
+
+// SearchRequests returns the searches received so far.
+func (s *Server) SearchRequests() []*v1.SearchRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]*v1.SearchRequest(nil), s.srch.requests...)
+}
+
+// searchHandler is the fake's SearchService: the search over the rows a test
+// set, and the backfill of an attribute, which makes a job, since a command's
+// flow is what is exercised, not the search tables. The attribute named
+// EchoTime is the one being filled; any other the search tables hold is ready.
 type searchHandler struct {
 	nopacsv1connect.UnimplementedSearchServiceHandler
 	s *Server
@@ -53,4 +98,64 @@ func (h searchHandler) BackfillAttribute(_ context.Context, req *v1.BackfillAttr
 		CreateTime: timestamppb.New(s.now()), StateTime: timestamppb.New(s.now())}
 	s.arch.jobs[key(req.GetTenant(), j.GetId())] = j
 	return &v1.BackfillAttributeResponse{Job: proto.Clone(j).(*v1.Job)}, nil
+}
+
+// Search answers the rows set for the level, a page at a time. A condition
+// that names a patient's attribute is refused, as the server refuses one.
+func (h searchHandler) Search(_ context.Context, req *v1.SearchRequest) (*v1.SearchResponse, error) {
+	s := h.s
+	err := s.begin(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	s.srch.requests = append(s.srch.requests, proto.Clone(req).(*v1.SearchRequest))
+	if strings.Contains(req.GetQuery(), "PatientName") {
+		return nil, fault.New(fault.Invalid, "query: a condition may not read who the patient is")
+	}
+	out := &v1.SearchResponse{}
+	var n int
+	switch req.GetLevel() {
+	case v1.SearchLevel_SEARCH_LEVEL_SUBJECT:
+		n = len(s.srch.subjects)
+	case v1.SearchLevel_SEARCH_LEVEL_SESSION:
+		n = len(s.srch.sessions)
+	default:
+		n = len(s.srch.scans)
+	}
+	from, to, next, err := pageOf(n, req.GetPageSize(), req.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	switch req.GetLevel() {
+	case v1.SearchLevel_SEARCH_LEVEL_SUBJECT:
+		out.Subjects = s.srch.subjects[from:to]
+	case v1.SearchLevel_SEARCH_LEVEL_SESSION:
+		out.Sessions = s.srch.sessions[from:to]
+	default:
+		out.Scans = s.srch.scans[from:to]
+	}
+	out.NextPageToken = next
+	if req.GetCount() {
+		out.TotalCount, out.TotalIsLowerBound = s.srch.total, s.srch.lower
+	}
+	if req.GetFacet() != "" {
+		out.Facet = s.srch.facet
+	}
+	return proto.Clone(out).(*v1.SearchResponse), nil
+}
+
+// ListSearchAttributes answers the attributes set for the tenant.
+func (h searchHandler) ListSearchAttributes(_ context.Context, req *v1.ListSearchAttributesRequest) (*v1.ListSearchAttributesResponse, error) {
+	s := h.s
+	err := s.begin(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	out := &v1.ListSearchAttributesResponse{}
+	for _, a := range s.srch.attributes {
+		out.Attributes = append(out.Attributes, proto.Clone(a).(*v1.SearchAttribute))
+	}
+	return out, nil
 }

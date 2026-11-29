@@ -70,7 +70,7 @@ func newKeyRig(t *testing.T, w, h int, grants []keyGrant, setup func(*fakeserver
 // and told why. The menu is a convenience: the server checks every call.
 func TestMenuIsBuiltFromTheCallersGrants(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
-		all := []string{"Tenants", "Keys", "Settings", "Audit log"}
+		all := []string{"Tenants", "Keys", "Settings", "Audit log", "Retention", "Contexts"}
 		r := newRig(t, w, h, func(f *fakeserver.Server) { addTenants(f, 1) })
 		r.expect(all...)
 
@@ -78,19 +78,21 @@ func TestMenuIsBuiltFromTheCallersGrants(t *testing.T) {
 		r.expect(all...)
 
 		r = newKeyRig(t, w, h, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_READER}}, func(f *fakeserver.Server) { addTenants(f, 1) })
-		r.expect("Tenants")
-		r.refuse("Keys", "Settings", "Audit log")
-		r.key("2")
+		r.expect("Tenants", "Contexts")
+		r.refuse("Keys", "Settings", "Audit log", "Retention")
+		r.key("3")
 		r.expect("Menu")
 
 		r = newKeyRig(t, w, h, []keyGrant{{role: v1.Role_ROLE_READER}}, func(f *fakeserver.Server) { addTenants(f, 1) })
-		r.expect("Tenants")
-		r.refuse("Keys", "Settings", "Audit log")
+		r.expect("Tenants", "Contexts")
+		r.refuse("Keys", "Settings", "Audit log", "Retention")
 
 		r = newKeyRig(t, w, h, nil, func(f *fakeserver.Server) { addTenants(f, 1) })
-		r.expect("holds no grant")
-		r.refuse("Tenants", "Keys", "Settings", "Audit log")
-		r.key("enter", "1")
+		r.expect("holds no grant", "Contexts")
+		r.refuse("Tenants", "Keys", "Settings", "Audit log", "Retention")
+		r.key("enter")
+		r.expect("Contexts  [")
+		r.key("esc", "2")
 		r.expect("Menu")
 	})
 }

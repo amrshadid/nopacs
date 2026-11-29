@@ -328,18 +328,72 @@ func newRetentionState(c *ctx, tenant string) (screen, tea.Cmd) {
 }
 
 // newConfirmClock asks for the time the person read from a clock they trust,
-// typed in, never filled from the server, and a reason.
+// typed in, never filled from the server, and a reason, to resume one tenant.
 func newConfirmClock(c *ctx, tenant string) screen {
+	return newConfirmClockOf(c, tenantScope(tenant), "Confirm the time for "+clean(tenant), []string{
+		"Retention paused because the server's clock jumped. Read the time from a clock you trust and type it with its offset.",
+		"The server takes its own clock as right from then, and refuses a time more than five minutes from its own.",
+	})
+}
+
+// newConfirmClockAll is the same confirmation for the installation: it resumes
+// every tenant whose retention is paused for a clock jump, and the answer names
+// those the server refused, which stay paused. It is an admin of the
+// installation's. paused are the tenants the list holds as paused, and more says
+// the list has pages not read: the request names none, so the form says which
+// tenants the person has seen and that the server decides the rest.
+func newConfirmClockAll(c *ctx, paused []string, more bool) screen {
+	return newConfirmClockOf(c, installationScope(), "Confirm the time for every paused tenant", []string{
+		"Retention pauses by itself in each tenant when the server's clock jumps. Read the time from a clock you trust and type it with its offset.",
+		"Every tenant paused resumes; one the server refuses stays paused and is named. A time more than five minutes from the server's own is refused.",
+		pausedTenantsLine(paused, more),
+		"The server resumes every tenant paused when it handles the request.",
+	})
+}
+
+// maxNamedPaused is how many paused tenants the confirmation names before it
+// says how many more.
+const maxNamedPaused = 10
+
+// pausedTenantsLine says which tenants the screen holds as paused: the request
+// names none, so what the server resumes may be more or fewer than these.
+func pausedTenantsLine(paused []string, more bool) string {
+	var b strings.Builder
+	if len(paused) == 0 {
+		b.WriteString("No tenant is paused on the screen you came from.")
+	} else {
+		shown := paused
+		if len(shown) > maxNamedPaused {
+			shown = shown[:maxNamedPaused]
+		}
+		b.WriteString("Paused on the screen you came from (" + itoa(int64(len(paused))) + "): ")
+		for i, t := range shown {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(clean(t))
+		}
+		if len(paused) > len(shown) {
+			b.WriteString(" and " + itoa(int64(len(paused)-len(shown))) + " more")
+		}
+		b.WriteString(".")
+	}
+	if more {
+		b.WriteString(" Not every page is read yet.")
+	}
+	return b.String()
+}
+
+// newConfirmClockOf asks for the time and the reason of a confirmation for a
+// scope.
+func newConfirmClockOf(c *ctx, scope *v1.Scope, heading string, intro []string) screen {
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Confirm the time for " + clean(tenant),
-		intro: []string{
-			"Retention paused because the server's clock jumped. Read the time from a clock you trust and type it with its offset.",
-			"The server takes its own clock as right from then, and refuses a time more than five minutes from its own.",
-		},
-		fields: []formField{{label: "The time you read", hint: "2026-11-26T09:30:00+03:00"}, {label: "Reason", hint: "why that clock is right"}},
-		verb:   "confirm",
-		pop:    1,
+		heading: heading,
+		intro:   intro,
+		fields:  []formField{{label: "The time you read", hint: "2026-11-26T09:30:00+03:00"}, {label: "Reason", hint: "why that clock is right"}},
+		verb:    "confirm",
+		pop:     1,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		t, err := time.Parse(time.RFC3339, f.value(0))
@@ -349,9 +403,41 @@ func newConfirmClock(c *ctx, tenant string) screen {
 		if f.value(1) == "" {
 			return nil, fault.New(fault.Invalid, "say why the time is right")
 		}
-		return confirmClock(c, f.id, tenant, t, f.value(1)), nil
+		return confirmClock(c, f.id, scope, t, f.value(1)), nil
 	}
 	return f
+}
+
+// newClockList makes the list of every tenant's retention state, from the
+// status of the installation: which tenants are paused for a clock jump and why,
+// how many sessions are due, and when the last daily pass ran. enter opens one
+// tenant's state, and c confirms the time for every paused tenant at once; a
+// per-tenant screen alone cannot say that one tenant of many is paused.
+func newClockList(c *ctx) (screen, tea.Cmd) {
+	l := newList(c, "Retention clocks", []column{{"TENANT", 6, 40}, {"RETENTION", 7, 60}, {"RULES", 5, 6}, {"DUE", 3, 8}, {"LAST PASS", 9, 19}},
+		"no tenant yet")
+	l.live = true
+	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return clocksPage(c, l.id, l.gen, token) }
+	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
+		t, _ := r.ref.(*v1.TenantStatus)
+		s, cmd := newRetentionState(c, t.GetTenant())
+		return push(s, cmd)
+	}
+	l.actions = []action{{key: "c", help: "confirm clock of every paused tenant", do: func(c *ctx, s screen, _ any) tea.Cmd {
+		var paused []string
+		more := false
+		if l, ok := s.(listScreen); ok {
+			more = l.next != ""
+			for _, r := range l.rows {
+				if t, ok := r.ref.(*v1.TenantStatus); ok && t.GetRetention().GetPaused() {
+					paused = append(paused, t.GetTenant())
+				}
+			}
+		}
+		return push(newConfirmClockAll(c, paused, more), nil)
+	}}}
+	nl, cmd := l.start(c)
+	return nl, cmd
 }
 
 // newHoldList makes the list of a tenant's holds, newest first. p places a

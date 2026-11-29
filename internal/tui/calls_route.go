@@ -12,6 +12,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/cli/ruleset"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -96,18 +97,48 @@ func getRuleSet(c *ctx, owner int, tenant, receiver string, version int32) tea.C
 	})
 }
 
-// activateRuleSet makes a receiver run one of its versions, or none (0).
-func activateRuleSet(c *ctx, owner int, tenant, receiver string, version int32) tea.Cmd {
+// activateRuleSet makes a receiver run one of its versions, or none (0). With
+// force it runs one whose profile version was not tried or whose trial held
+// files, and the reason, which the server audits, goes with it.
+func activateRuleSet(c *ctx, owner int, tenant, receiver string, version int32, force bool, reason string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "route activate", func(ctx context.Context) (*v1.ActivateRuleSetResponse, error) {
-			return cl.Routes.ActivateRuleSet(ctx, &v1.ActivateRuleSetRequest{Tenant: tenant, Receiver: receiver, Version: version})
+			return cl.Routes.ActivateRuleSet(ctx, &v1.ActivateRuleSetRequest{Tenant: tenant, Receiver: receiver, Version: version, Force: force, ForceReason: reason})
 		})
 		return answer(res, err, func(r *v1.ActivateRuleSetResponse) tea.Msg {
 			if r.GetRuleSet() == nil {
 				return actionDoneMsg{note: "receiver " + receiver + " runs no rule set: every study goes as the receiver says"}
 			}
 			return actionDoneMsg{note: "receiver " + receiver + " runs rule set version " + strconv.Itoa(int(r.GetRuleSet().GetVersion()))}
+		})
+	})
+}
+
+// createRuleSet makes a receiver's next rule set version from a file on this
+// machine, as "route create" does: the file is read here, in the command,
+// never in the screen's update. With activate the receiver runs it at once, in
+// the same change; force and its reason are sent only then.
+func createRuleSet(c *ctx, owner int, tenant, receiver, path string, comment *string, activate, force bool, reason string) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		rs, err := ruleset.ReadFile(path)
+		if err != nil {
+			return failMsg{err}
+		}
+		// A nil comment leaves the file's own; an empty one replaces it.
+		if comment != nil {
+			rs.Comment = *comment
+		}
+		res, err := client.Call(ctx, cl, "route create", func(ctx context.Context) (*v1.CreateRuleSetResponse, error) {
+			return cl.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{Tenant: tenant, Receiver: receiver, RuleSet: rs, Activate: activate, Force: force, ForceReason: reason})
+		})
+		return answer(res, err, func(r *v1.CreateRuleSetResponse) tea.Msg {
+			note := "rule set version " + strconv.Itoa(int(r.GetRuleSet().GetVersion())) + " made for receiver " + receiver
+			if activate {
+				note += " and running"
+			}
+			return actionDoneMsg{note: note}
 		})
 	})
 }

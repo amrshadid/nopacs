@@ -41,6 +41,9 @@ func tenantActions(c *ctx, name string) []action {
 		{key: "x", help: "corrections", need: v1.Role_ROLE_OPERATOR, do: open(newCorrectionList)},
 		{key: "f", help: "findings", need: v1.Role_ROLE_OPERATOR, do: open(newFindingList)},
 		{key: "p", help: "profiles", need: v1.Role_ROLE_OPERATOR, do: open(newProfileList)},
+		{key: "m", help: "search", need: v1.Role_ROLE_READER, do: open(newSearchAttributes)},
+		{key: "u", help: "coverage", need: v1.Role_ROLE_OPERATOR, do: open(newCoverage)},
+		{key: "z", help: "pixel templates", need: v1.Role_ROLE_OPERATOR, do: open(newTemplateList)},
 		{key: "v", help: "audit seal", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, _ any) tea.Cmd {
 			s, cmd := newSealVerify(c, tenantScope(name))
 			return push(s, cmd)

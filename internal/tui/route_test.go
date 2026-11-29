@@ -60,7 +60,7 @@ func TestRuleSetVersionsAreListedViewedAndActivated(t *testing.T) {
 		r := newRig(t, w, h, routeSetup)
 		makeRuleSets(t, r)
 		openRuleSets(r)
-		r.expect("VERSION", "version lab-c", "version lab-a", "yes", "nopacs route create")
+		r.expect("VERSION", "version lab-c", "version lab-a", "yes", "n makes a version from a JSON file")
 		r.key("enter")
 		r.expect("Rule set scanner1@2", "Running:", "no", "Archive rule 1:", "lab-c", "Modality", "to main")
 		r.key("esc")

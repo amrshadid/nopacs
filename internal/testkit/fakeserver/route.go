@@ -25,6 +25,40 @@ type routes struct {
 	hits    []*v1.RouteHit
 	// asked is the last explanation's request, for a test to read.
 	asked *v1.ExplainRouteRequest
+	// creates and activations are the requests that made and activated
+	// versions, for a test to read what a screen sent.
+	creates     []*v1.CreateRuleSetRequest
+	activations []*v1.ActivateRuleSetRequest
+}
+
+// RouteChanges returns the CreateRuleSet and ActivateRuleSet requests received
+// so far, in order.
+func (s *Server) RouteChanges() ([]*v1.CreateRuleSetRequest, []*v1.ActivateRuleSetRequest) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]*v1.CreateRuleSetRequest(nil), s.rts.creates...), append([]*v1.ActivateRuleSetRequest(nil), s.rts.activations...)
+}
+
+// checkForce is the rule of an activation the fake keeps of the server's: an
+// archive rule that names a profile version has had no trial, so the
+// activation is refused unless it is forced, and a force carries its reason and
+// a reason only a force.
+func checkForce(rs *v1.RuleSet, force bool, reason string) error {
+	switch {
+	case force && reason == "":
+		return fault.New(fault.Invalid, "force_reason: is required with force")
+	case !force && reason != "":
+		return fault.New(fault.Invalid, "force_reason: must be empty without force")
+	case force:
+		return nil
+	}
+	for _, a := range rs.GetArchiveRules() {
+		if p := a.GetProfile(); p != nil {
+			return fault.New(fault.Precondition, "archive rule "+a.GetName()+": profile "+p.GetName()+"@"+strconv.Itoa(int(p.GetVersion()))+
+				" was not tried over the receiver's last receptions; try it, or force the change with a reason")
+		}
+	}
+	return nil
 }
 
 // routeHandler is the fake's RouteService.
@@ -80,7 +114,11 @@ func (h routeHandler) CreateRuleSet(_ context.Context, req *v1.CreateRuleSetRequ
 	if req.GetRuleSet() == nil {
 		return nil, fault.New(fault.Invalid, "rule_set: is required")
 	}
+	s.rts.creates = append(s.rts.creates, proto.Clone(req).(*v1.CreateRuleSetRequest))
 	if req.GetActivate() {
+		if err := checkForce(req.GetRuleSet(), req.GetForce(), req.GetForceReason()); err != nil {
+			return nil, err
+		}
 		for _, a := range req.GetRuleSet().GetArchiveRules() {
 			if _, ok := s.arch.storages[key(req.GetTenant(), a.GetStorage())]; !ok {
 				return nil, fault.New(fault.Precondition, "archive rule "+a.GetName()+": the tenant has no storage named "+a.GetStorage())
@@ -179,12 +217,16 @@ func (h routeHandler) ActivateRuleSet(_ context.Context, req *v1.ActivateRuleSet
 	if err != nil {
 		return nil, err
 	}
+	s.rts.activations = append(s.rts.activations, proto.Clone(req).(*v1.ActivateRuleSetRequest))
 	if req.GetVersion() == 0 {
 		rcv.RuleSetVersion = 0
 		return &v1.ActivateRuleSetResponse{}, nil
 	}
 	rs, err := s.ruleSet(req.GetTenant(), req.GetReceiver(), req.GetVersion())
 	if err != nil {
+		return nil, err
+	}
+	if err := checkForce(rs, req.GetForce(), req.GetForceReason()); err != nil {
 		return nil, err
 	}
 	rcv.RuleSetVersion, rs.Active = rs.GetVersion(), true

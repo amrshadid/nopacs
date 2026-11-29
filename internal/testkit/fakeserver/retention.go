@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -350,17 +351,30 @@ func (h retentionHandler) ConfirmClock(_ context.Context, req *v1.ConfirmClockRe
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.arch.ensure()
-	if tenant == "" {
-		return nil, fault.New(fault.Invalid, "scope: the fake confirms one tenant's clock")
-	}
-	if err := s.checkTenant(tenant); err != nil {
-		return nil, err
+	if tenant != "" {
+		if err := s.checkTenant(tenant); err != nil {
+			return nil, err
+		}
 	}
 	if strings.TrimSpace(req.GetReason()) == "" || req.GetObservedTime() == nil {
 		return nil, fault.New(fault.Invalid, "a reason and an observed_time are required")
 	}
 	if d := req.GetObservedTime().AsTime().Sub(s.now()); d > 5*time.Minute || d < -5*time.Minute {
 		return nil, fault.New(fault.Precondition, "observed_time differs from the server's clock by more than 5 minutes")
+	}
+	if tenant == "" {
+		// The installation: every tenant paused resumes, ordered by name.
+		var resumed []string
+		for name, rs := range s.ret.status {
+			if rs.GetPaused() {
+				next := proto.Clone(rs).(*v1.RetentionStatus)
+				next.Paused, next.PauseReason = false, ""
+				s.ret.status[name] = next
+				resumed = append(resumed, name)
+			}
+		}
+		sort.Strings(resumed)
+		return &v1.ConfirmClockResponse{Tenants: resumed}, nil
 	}
 	rs := s.ret.status[tenant]
 	if rs == nil {

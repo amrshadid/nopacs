@@ -58,6 +58,15 @@ func newMenu(c *ctx) menuScreen {
 			s, cmd := newAuditList(c, installationScope())
 			return push(s, cmd)
 		}},
+		{"Retention", "every tenant's retention clock: which are paused for a clock jump; c confirms the time for all", func(a *access) bool { return a.onInstallation(v1.Role_ROLE_ADMIN) }, func(c *ctx) tea.Cmd {
+			s, cmd := newClockList(c)
+			return push(s, cmd)
+		}},
+		// Switching needs no grant: a key with none may want another context.
+		{"Contexts", "the servers this command line knows; switch to one without leaving", func(*access) bool { return true }, func(c *ctx) tea.Cmd {
+			s, cmd := newContextList(c)
+			return push(s, cmd)
+		}},
 	}
 	return menuScreen{base: base{c.newID()}, all: all, items: visible(all, c.acc)}
 }
@@ -110,6 +119,9 @@ func (m menuScreen) view(c *ctx) []string {
 			line = c.st.reverse(fit("> "+strconv.Itoa(i+1)+"  "+padRight(it.label, 10)+trunc(it.about, max(c.w-18, 1)), c.w))
 		}
 		lines = append(lines, line)
+	}
+	if !c.acc.anyGrant() {
+		lines = append(lines, "", "  "+c.st.faint(trunc("This key holds no grant, so only the contexts open. Ask an admin for one.", max(c.w-2, 1))))
 	}
 	return lines
 }

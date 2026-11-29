@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,6 +12,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // This file holds the calls of the retention and hold screens.
@@ -142,7 +144,10 @@ func dispose(c *ctx, owner int, tenant, rule, reason, token string) tea.Cmd {
 	})
 }
 
-// getRetention asks for a tenant's retention state, from its status.
+// getRetention asks for a tenant's retention state, from its status. The
+// answer is searched for the tenant asked for, as the command searches it, and a
+// status that holds none is an error and not an empty state: a screen that
+// showed nothing would read as a retention with no rules.
 func getRetention(c *ctx, owner int, tenant string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
@@ -150,25 +155,64 @@ func getRetention(c *ctx, owner int, tenant string) tea.Cmd {
 			return cl.Monitor.GetStatus(ctx, &v1.GetStatusRequest{Scope: tenantScope(tenant)})
 		})
 		return answer(res, err, func(r *v1.GetStatusResponse) tea.Msg {
-			if len(r.GetTenants()) == 0 || r.GetTenants()[0].GetRetention() == nil {
-				return detailMsg{ref: &v1.RetentionStatus{}}
+			for _, t := range r.GetTenants() {
+				if t.GetTenant() == tenant && t.GetRetention() != nil {
+					return detailMsg{ref: t.GetRetention()}
+				}
 			}
-			return detailMsg{ref: r.GetTenants()[0].GetRetention()}
+			return failMsg{fault.New(fault.NotFound, "the server answered no retention state for tenant "+clean(tenant))}
 		})
 	})
 }
 
-// confirmClock ends a pause for a clock jump with the time the person read.
-func confirmClock(c *ctx, owner int, tenant string, t time.Time, reason string) tea.Cmd {
+// clockRow is a tenant's retention state as the cells of a row, for the list of
+// every tenant's clock. A tenant whose retention is paused says why.
+func clockRow(t *v1.TenantStatus, loc *time.Location) row {
+	rs := t.GetRetention()
+	state := "running"
+	if rs.GetPaused() {
+		state = "PAUSED: " + rs.GetPauseReason()
+	}
+	return row{cells: []string{t.GetTenant(), state, itoa(rs.GetRules()), itoa(rs.GetSessionsDue()), listTime(rs.GetLastPassTime(), loc)}, ref: t}
+}
+
+// clocksPage asks for one page of every tenant's retention state, from the
+// status of the installation.
+func clocksPage(c *ctx, owner, gen int, token string) tea.Cmd {
+	cl, loc := c.client, c.loc
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		res, err := client.Call(ctx, cl, "retention clock", func(ctx context.Context) (*v1.GetStatusResponse, error) {
+			return cl.Monitor.GetStatus(ctx, &v1.GetStatusRequest{Scope: installationScope(), PageSize: pageSize, PageToken: token})
+		})
+		return answer(res, err, func(r *v1.GetStatusResponse) tea.Msg {
+			rows := make([]row, 0, len(r.GetTenants()))
+			for _, t := range r.GetTenants() {
+				rows = append(rows, clockRow(t, loc))
+			}
+			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
+		})
+	})
+}
+
+// confirmClock ends a pause for a clock jump with the time the person read. On a
+// tenant it resumes that tenant; on the installation, every tenant paused, and
+// the note names those the server refused, which stay paused.
+func confirmClock(c *ctx, owner int, scope *v1.Scope, t time.Time, reason string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		_, err := client.Call(ctx, cl, "retention clock", func(ctx context.Context) (*v1.ConfirmClockResponse, error) {
-			return cl.Retention.ConfirmClock(ctx, &v1.ConfirmClockRequest{Scope: tenantScope(tenant), ObservedTime: timestamppb.New(t), Reason: reason})
+		res, err := client.Call(ctx, cl, "retention clock", func(ctx context.Context) (*v1.ConfirmClockResponse, error) {
+			return cl.Retention.ConfirmClock(ctx, &v1.ConfirmClockRequest{Scope: scope, ObservedTime: timestamppb.New(t), Reason: reason})
 		})
-		if err != nil {
-			return failMsg{err}
-		}
-		return actionDoneMsg{note: "time confirmed; retention resumes"}
+		return answer(res, err, func(r *v1.ConfirmClockResponse) tea.Msg {
+			if scope.GetTenant() != "" {
+				return actionDoneMsg{note: "time confirmed; retention resumes"}
+			}
+			note := "time confirmed for " + itoa(int64(len(r.GetTenants()))) + " tenant(s); retention resumes"
+			if n := len(r.GetTenantsRefused()); n > 0 {
+				note += "; " + itoa(int64(n)) + " refused and still paused: " + strings.Join(r.GetTenantsRefused(), ", ")
+			}
+			return actionDoneMsg{note: note}
+		})
 	})
 }
 

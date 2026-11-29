@@ -338,10 +338,23 @@ the state of the identity rewrite, a refusal included), a batch delete from rows
 marked in the catalog or from a catalog filter, with each target's outcome and the
 job's pause, resume and cancel, a transfer of a subject or a session into another
 tenant, copy or move, with its steps, a receiver's rule set versions (view,
-activate, explain a file or an archived instance, dry run, hit counts), a tenant's
+make the next from a JSON file, activate, force an activation with a reason, run
+none, explain a file or an archived instance, dry run, hit counts), a tenant's
 storage quota and its warning, a sender's allow-identified mark, and a replica's
-backfill, a recall from an archive tier and a sample to verify. Creating a rule
-set stays with `nopacs route create`: the program does not edit its JSON file. The menu and the keys of each screen
+attach (with its tier and recall settings), backfill, a recall from an archive
+tier and a sample to verify. The program takes the path of a rule set's JSON file
+and does not edit one. It also has the tenant's de-identification screens: the
+coverage report of the elements no rule named, with a refresh as a job; the
+pixel templates, added from a JSON or CSV file and removed; a profile's trial
+over a file on this machine (what changed, what was refused, values only when
+asked for), its explanation, the comparison of two versions, and the re-run of a
+version over archived data (a preview first, or a run with a reason); and a
+header search with its attributes, a condition, a level, a count, a facet and
+pages of rows. Every change asks first. Retention shows the clock of every
+tenant and confirms the time for all that are paused; Contexts lists the
+command line's contexts and switches to one without leaving the program, with
+the server's version in the header and a warning when it differs from the
+program's, as `nopacs whoami` warns. The menu and the keys of each screen
 are built from the caller's grants (a reader sees no Keys or Settings, and a
 tenant's screens offer only what its role on the tenant allows, and a masked
 key is offered none of what writes into archived files, deletes in bulk or chooses
@@ -357,7 +370,11 @@ exits 2.
   a batch delete job `t` lists its targets, `p` pauses it and `u` resumes it. On
   a catalog row of an admin, `e` edits headers, `x` marks the row for a batch delete,
   `b` starts the batch, `o` moves a session, `g` merges a subject and `t` transfers
-  it; on a receiver, `v` opens its rule set versions. Arrows or `j`/`k`, page up and down, enter to open, esc to go back
+  it; on a receiver, `v` opens its rule set versions. On a tenant, `m` opens its
+  search, `u` its coverage report and `z` its pixel templates; on the profiles, `t`
+  tries one over a file, `x` explains it, `d` compares two versions and `u` re-runs
+  one; on rule set versions, `n` makes one from a file, `a` activates, `f` forces
+  an activation and `z` runs none. Arrows or `j`/`k`, page up and down, enter to open, esc to go back
   (or to cancel a call that is waiting), `/` to filter the loaded rows, `?` for
   the keys of the screen, `q` to quit. A list loads 100 rows and the next 100
   when the cursor nears the end.

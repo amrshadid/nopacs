@@ -119,6 +119,7 @@ func newProfileList(c *ctx, tenant string) (screen, tea.Cmd) {
 		}}
 		return push(d, nil)
 	}
+	l.actions = profileActions(c, tenant)
 	nl, cmd := l.start(c)
 	return nl, cmd
 }

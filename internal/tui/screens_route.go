@@ -11,13 +11,14 @@ import (
 
 // newRuleSetList makes the list of a receiver's rule set versions, the newest
 // first, with the one it runs marked. A version opens on its rules; the keys
-// activate one, explain what one decides for a file or an archived instance, try
-// one on the latest sessions and count the receptions each rule routed.
-// Creating a version is left to "nopacs route create": the program does not
-// edit the JSON file a rule set is written in.
+// activate one (n makes the next from a JSON file, f forces an activation past
+// an untried profile version, z runs none), explain what one decides for a file
+// or an archived instance, try one on the latest sessions and count the
+// receptions each rule routed. The program does not edit the JSON file a rule
+// set is written in: it takes the path of one.
 func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 	l := newList(c, "Rule sets of "+clean(receiver), []column{{"VERSION", 7, 8}, {"RUNNING", 7, 7}, {"MADE", 8, 19}, {"BY", 6, 26}, {"ARCHIVE", 7, 8}, {"FORWARD", 7, 8}, {"COMMENT", 7, 60}},
-		"no rule set yet; \"nopacs route create\" makes one from a JSON file: the program does not edit one")
+		"no rule set yet; n: make one from a JSON file (the program does not edit one)")
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return ruleSetsPage(c, l.id, l.gen, token, tenant, receiver)
 	}
@@ -26,7 +27,7 @@ func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 		return push(newRuleSetDetail(c, tenant, rs), nil)
 	}
 	l.note = func(row) string {
-		return "versions are made with \"nopacs route create\"; this screen reads, activates and tries them"
+		return "n makes a version from a JSON file; a activates one, f forces an activation, z runs none"
 	}
 	version := func(ref any) int32 {
 		rs, _ := ref.(*v1.RuleSet)
@@ -45,10 +46,15 @@ func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 				return push(newDryRunForm(c, tenant, receiver, version(ref)), nil)
 			}})
 	}
-	if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
+	if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
+		// A masked key is refused every change of a receiver's rules.
 		l.actions = append(l.actions,
+			action{key: "n", help: "new from file", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newCreateRuleSetForm(c, tenant, receiver), nil) }},
 			action{key: "a", help: "activate", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				return push(newActivateForm(c, tenant, receiver, version(ref)), nil)
+			}},
+			action{key: "f", help: "force activate", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+				return push(newForceActivateForm(c, tenant, receiver, version(ref)), nil)
 			}},
 			action{key: "z", help: "run none", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newActivateForm(c, tenant, receiver, 0), nil) }})
 	}
@@ -91,7 +97,7 @@ func newActivateForm(c *ctx, tenant, receiver string, version int32) screen {
 		refusal:  true,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		return activateRuleSet(c, f.id, tenant, receiver, version), nil
+		return activateRuleSet(c, f.id, tenant, receiver, version, false, ""), nil
 	}
 	return f
 }

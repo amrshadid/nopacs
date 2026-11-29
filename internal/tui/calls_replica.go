@@ -4,10 +4,12 @@ import (
 	"context"
 
 	tea "charm.land/bubbletea/v2"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // This file holds the calls of the replica, repair and switch screens. Like
@@ -47,20 +49,38 @@ func replicasPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 	})
 }
 
-// attachReplica makes a storage a replica of a primary.
-func attachReplica(c *ctx, owner int, tenant, replica, primary string) tea.Cmd {
+// attachReplica makes a storage a replica of a primary and, when st is given,
+// sets its tier and recall settings by a second call, as the command does. A
+// second call that is refused leaves the attach standing and says so, with the
+// copy job it queued.
+func attachReplica(c *ctx, owner int, tenant, replica, primary string, st *v1.Storage, paths []string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "replica attach", func(ctx context.Context) (*v1.AttachReplicaResponse, error) {
 			return cl.Replicas.AttachReplica(ctx, &v1.AttachReplicaRequest{Tenant: tenant, Replica: replica, Primary: primary})
 		})
-		return answer(res, err, func(r *v1.AttachReplicaResponse) tea.Msg {
-			note := "storage " + r.GetStorage().GetName() + " is a replica of " + r.GetStorage().GetReplicaOf()
-			if j := r.GetBackfill(); j != nil {
-				note += "; copy job " + j.GetId() + " queued"
+		if err != nil {
+			return failMsg{err}
+		}
+		stored := res.GetStorage()
+		if st != nil {
+			set, err := client.Call(ctx, cl, "storage set", func(ctx context.Context) (*v1.SetStorageResponse, error) {
+				return cl.Storages.SetStorage(ctx, &v1.SetStorageRequest{Tenant: tenant, Storage: st, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
+			})
+			if err != nil {
+				return failMsg{fault.New(fault.KindOf(err), "storage "+replica+" is now a replica of "+primary+" (and its copy job "+res.GetBackfill().GetId()+
+					" is queued), but its tier settings were refused: "+fault.Message(err))}
 			}
-			return actionDoneMsg{note: note}
-		})
+			stored = set.GetStorage()
+		}
+		note := "storage " + stored.GetName() + " is a replica of " + stored.GetReplicaOf()
+		if st != nil {
+			note += " (tier " + output.StorageTier(stored.GetTier()) + ")"
+		}
+		if j := res.GetBackfill(); j != nil {
+			note += "; copy job " + j.GetId() + " queued"
+		}
+		return actionDoneMsg{note: note}
 	})
 }
 

@@ -47,6 +47,13 @@ func (a *app) openInteractive(cmd *cobra.Command) error {
 	if run == nil {
 		run = tui.Run
 	}
+	// The context the client was made from, so the program marks it in its
+	// contexts screen; none when the server was named by flags or the
+	// environment. The client was made from this selection, so it holds.
+	context := ""
+	if sel, err := a.selectContext(cmd); err == nil && sel != nil {
+		context = sel.name
+	}
 	err = run(cmd.Context(), tui.Options{
 		Client:   c,
 		Where:    c.Target(),
@@ -55,6 +62,9 @@ func (a *app) openInteractive(cmd *cobra.Command) error {
 		Color:    ColorAllowed(true, a.env.Getenv, runtime.GOOS),
 		Now:      a.env.Now,
 		Location: a.env.Location,
+		Getenv:   a.env.Getenv,
+		Timeout:  a.opts.timeout,
+		Context:  context,
 	})
 	switch {
 	case err == nil:

@@ -225,19 +225,7 @@ func minimumArgs(n int) cobra.PositionalArgs {
 
 // ruleText names the rule an element was decided by: its name or its
 // position, with its base; "default" when no rule decided.
-func ruleText(rule int32, name, origin string) string {
-	if rule == 0 {
-		return "default"
-	}
-	t := name
-	if t == "" {
-		t = "rule " + strconv.Itoa(int(rule))
-	}
-	if origin != "" {
-		t += " (" + origin + ")"
-	}
-	return t
-}
+func ruleText(rule int32, name, origin string) string { return output.RuleText(rule, name, origin) }
 
 // trialRow is one element of a trial's table: with showValues its values
 // before and after; without, its VR, the lengths of its values and whether

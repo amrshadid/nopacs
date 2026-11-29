@@ -25,9 +25,16 @@ func newReplicaList(c *ctx, tenant string) (screen, tea.Cmd) {
 	}
 	canAdmin := c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN)
 	canOperate := c.acc.onTenant(tenant, v1.Role_ROLE_OPERATOR)
+	// Attach and backfill choose where copies of the archive go, which a masked
+	// key is refused outright; the other keys are the same for it.
+	canChoosePlace := c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN)
+	canBackfill := c.acc.onTenantPlain(tenant, v1.Role_ROLE_OPERATOR)
 	if canAdmin {
+		if canChoosePlace {
+			l.actions = append(l.actions,
+				action{key: "a", help: "attach", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newAttachReplica(c, tenant), nil) }})
+		}
 		l.actions = append(l.actions,
-			action{key: "a", help: "attach", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newAttachReplica(c, tenant), nil) }},
 			action{key: "d", help: "detach", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				rs, _ := ref.(*v1.ReplicaStatus)
 				return push(newDetachReplica(c, tenant, rs.GetReplica()), nil)
@@ -44,11 +51,14 @@ func newReplicaList(c *ctx, tenant string) (screen, tea.Cmd) {
 			}})
 	}
 	if canOperate {
+		if canBackfill {
+			l.actions = append(l.actions,
+				action{key: "b", help: "backfill", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+					rs, _ := ref.(*v1.ReplicaStatus)
+					return push(newBackfillReplica(c, tenant, rs.GetReplica()), nil)
+				}})
+		}
 		l.actions = append(l.actions,
-			action{key: "b", help: "backfill", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-				rs, _ := ref.(*v1.ReplicaStatus)
-				return push(newBackfillReplica(c, tenant, rs.GetReplica()), nil)
-			}},
 			action{key: "c", help: "recall", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newRecallForm(c, tenant), nil) }},
 			action{key: "v", help: "sample", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				rs, _ := ref.(*v1.ReplicaStatus)
@@ -78,8 +88,56 @@ func replicaPairs(c *ctx, ref any) []pair {
 	return ps
 }
 
+// replicaTierChange reads the tier fields of the attach form into the storage
+// and mask a SetStorage call carries, as "replica attach --tier --recall-days
+// --recall-tier" read their flags: a field left as it is changes nothing, and
+// none changed gives no call at all.
+func replicaTierChange(name, tier, days, recallTier string) (*v1.Storage, []string, error) {
+	st := &v1.Storage{Name: name}
+	var paths []string
+	switch tier {
+	case "online":
+		st.Tier = v1.StorageTier_STORAGE_TIER_ONLINE
+		paths = append(paths, "tier")
+	case "archive":
+		st.Tier = v1.StorageTier_STORAGE_TIER_ARCHIVE
+		paths = append(paths, "tier")
+	}
+	s3 := &v1.S3Storage{}
+	if days != "" {
+		d, err := wholeIn(days, "recall days", 1, 365)
+		if err != nil {
+			return nil, nil, err
+		}
+		s3.RecallDays = d
+		paths = append(paths, "s3.recall_days")
+	}
+	switch recallTier {
+	case "standard":
+		s3.RecallTier = v1.S3RecallTier_S3_RECALL_TIER_STANDARD
+	case "bulk":
+		s3.RecallTier = v1.S3RecallTier_S3_RECALL_TIER_BULK
+	case "expedited":
+		s3.RecallTier = v1.S3RecallTier_S3_RECALL_TIER_EXPEDITED
+	}
+	if recallTier != "unchanged" {
+		paths = append(paths, "s3.recall_tier")
+	}
+	if days != "" || recallTier != "unchanged" {
+		st.Type = &v1.Storage_S3{S3: s3}
+	}
+	if len(paths) == 0 {
+		return nil, nil, nil
+	}
+	return st, paths, nil
+}
+
 // newAttachReplica asks which empty storage becomes a replica of which
-// primary, and says what attaching does.
+// primary and, as "nopacs replica attach" does, its tier and, for an
+// archive-tier S3 storage, how long a recalled object stays readable and how
+// fast the store brings it back. The tier settings are applied by a second
+// call after the attach, since a tier other than online is only for a replica;
+// when that call is refused the attach stands, and the form says so.
 func newAttachReplica(c *ctx, tenant string) screen {
 	f := formScreen{
 		base:    base{c.newID()},
@@ -87,17 +145,27 @@ func newAttachReplica(c *ctx, tenant string) screen {
 		intro: []string{
 			"The storage must hold no archived file and no object of the tenant, and no receiver or route may name it.",
 			"The server then copies what the primary holds, and every scan archived from now on, behind the reception.",
-			"The tier and recall settings of an archive-tier replica are set with \"nopacs replica attach --tier\".",
 		},
-		fields: []formField{{label: "Storage", hint: "the empty storage that becomes the replica"}, {label: "Primary", hint: "the storage it copies"}},
-		verb:   "attach",
-		pop:    1,
+		fields: []formField{
+			{label: "Storage", hint: "the empty storage that becomes the replica"},
+			{label: "Primary", hint: "the storage it copies"},
+			{label: "Tier", choices: []string{"unchanged", "online", "archive"}, hint: "archive: a store that recalls objects before they are read; only for a replica"},
+			{label: "Recall days", hint: "s3, archive tier: how many days a recalled object stays readable, 1 to 365; empty leaves it"},
+			{label: "Recall tier", choices: []string{"unchanged", "standard", "bulk", "expedited"}, hint: "s3, archive tier: how fast the store brings an object back"},
+		},
+		verb:    "attach",
+		pop:     1,
+		refusal: true,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		if f.value(0) == "" || f.value(1) == "" {
 			return nil, fault.New(fault.Invalid, "name the storage and its primary")
 		}
-		return attachReplica(c, f.id, tenant, f.value(0), f.value(1)), nil
+		st, paths, err := replicaTierChange(f.value(0), f.value(2), f.value(3), f.value(4))
+		if err != nil {
+			return nil, err
+		}
+		return attachReplica(c, f.id, tenant, f.value(0), f.value(1), st, paths), nil
 	}
 	return f
 }

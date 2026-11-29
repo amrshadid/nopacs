@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -467,27 +466,4 @@ func (a *app) validate(ctx context.Context, cmd *cobra.Command, tenantName strin
 // oneofText writes a selector or an action in one short line: its kind,
 // and its arguments as compact JSON when it has any, such as "keyword
 // PatientName" or "replace {"constant":"ANON"}".
-func oneofText(m proto.Message) string {
-	b, err := profile.Canonical(m)
-	if err != nil {
-		return "?"
-	}
-	var obj map[string]json.RawMessage
-	if json.Unmarshal(b, &obj) != nil || len(obj) == 0 {
-		return string(b)
-	}
-	var parts []string
-	for k, v := range obj {
-		switch {
-		case string(v) == "{}":
-			parts = append(parts, k)
-		case len(v) > 0 && v[0] == '"':
-			var s string
-			_ = json.Unmarshal(v, &s)
-			parts = append(parts, k+" "+s)
-		default:
-			parts = append(parts, k+" "+string(v))
-		}
-	}
-	return output.Clean(strings.Join(parts, " "))
-}
+func oneofText(m proto.Message) string { return output.ProfileOneof(m) }

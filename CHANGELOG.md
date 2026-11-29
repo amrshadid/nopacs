@@ -653,6 +653,19 @@ scan, keeps it whole, and serves it through an API with keys.
   a sender's allow-identified mark, and replica recall and sample checks; each
   offered only to keys whose grants allow it, masked keys included, with values
   hidden by default.
+- The interactive program also has the tenant's de-identification screens:
+  the coverage report with a refresh, the pixel templates (added from a JSON or
+  CSV file, removed after asking), a profile's trial over a file with what
+  changed and what was refused, its explanation, the comparison of two
+  versions, and the re-run of a version over archived data (a preview first);
+  a header search with its attributes, level, count, facet and paging; making
+  a rule set version from a file and forcing an activation with a reason; the
+  tier and recall settings of a replica attach; the retention clock of every
+  tenant with one confirmation for all paused; and a contexts screen that
+  switches to another saved context without leaving the program, with the
+  server's version in the header and a warning when it differs from the
+  program's. A file path given for a rule set, a pixel template or a trial
+  must name a regular file.
 - Holds outlive a lost database: placing a hold writes a sealed record,
   `meta/.holds/<id>.json` (under its own derived key, never the reason's
   text), on every primary its target touches before the hold commits, and

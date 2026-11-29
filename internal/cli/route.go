@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -15,12 +14,9 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/cli/ruleset"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
-
-// maxRuleSetFile bounds a rule set file read: 128 rules of conditions of
-// 256 KiB together fit with room to spare.
-const maxRuleSetFile = 4 << 20
 
 // newRoute builds "route".
 func (a *app) newRoute() *cobra.Command {
@@ -60,41 +56,14 @@ func (a *app) readRuleSetFile(from string) (*v1.RuleSet, error) {
 		if a.env.Stdin == nil {
 			return nil, fault.New(fault.Invalid, "- has no standard input to read")
 		}
-		b, err = io.ReadAll(io.LimitReader(a.env.Stdin, maxRuleSetFile+1))
+		b, err = io.ReadAll(io.LimitReader(a.env.Stdin, ruleset.MaxFile+1))
 	} else {
-		var f *os.File
-		if f, err = os.Open(from); err == nil { // #nosec G304 -- the person names the file to read.
-			b, err = io.ReadAll(io.LimitReader(f, maxRuleSetFile+1))
-			_ = f.Close()
-		}
+		return ruleset.ReadFile(from)
 	}
 	if err != nil {
 		return nil, fault.Wrap(fault.Invalid, err, "cannot read "+from)
 	}
-	if len(b) > maxRuleSetFile {
-		return nil, fault.New(fault.Invalid, from+" is larger than 4MiB")
-	}
-	var doc map[string]json.RawMessage
-	if err := json.Unmarshal(b, &doc); err != nil {
-		return nil, fault.New(fault.Invalid, from+" is not a JSON object: "+output.Clean(err.Error()))
-	}
-	// The schemaVersion "export" writes is the command line's, not the
-	// rule set's: it is checked and dropped.
-	if raw, ok := doc["schemaVersion"]; ok {
-		var v int
-		if json.Unmarshal(raw, &v) != nil || v != output.SchemaVersion {
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("%s is not of schemaVersion %d, which this command reads", from, output.SchemaVersion))
-		}
-		delete(doc, "schemaVersion")
-		if b, err = json.Marshal(doc); err != nil {
-			return nil, fault.Wrap(fault.Internal, err, "reading the rule set")
-		}
-	}
-	rs := &v1.RuleSet{}
-	if err := protojson.Unmarshal(b, rs); err != nil {
-		return nil, fault.New(fault.Invalid, from+" is not a rule set (the API's RuleSet as JSON): "+output.Clean(err.Error()))
-	}
-	return rs, nil
+	return ruleset.Parse(from, b)
 }
 
 // newRouteCreate builds "route create".
