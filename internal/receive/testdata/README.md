@@ -18,6 +18,8 @@ of a real patient.
 | `MR_truncated.dcm` | `MR_truncated.dcm` | MR_small cut short |
 | `liver_1frame.dcm` | `liver_1frame.dcm` | a segmentation, an enhanced multi-frame image with functional groups |
 | `SC_rgb_rle_2frame.dcm` | `SC_rgb_rle_2frame.dcm` | RLE, two frames of one fragment each, with a Basic Offset Table |
+| `CT_small.dcm` | `CT_small.dcm` | CT, explicit VR little endian, with sequences |
+| `rtplan.dcm` | `rtplan.dcm` | an RT plan, implicit VR little endian, deep sequences |
 | `jpeg_3frame_nobot.dcm` | made from `examples_ybr_color.dcm` | JPEG baseline, its first three frames in three fragments each with an empty Basic Offset Table, so only the end-of-image markers divide the frames |
 
 `jpeg_3frame_nobot.dcm` is not in pydicom's corpus: it is made from one of

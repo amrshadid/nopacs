@@ -254,9 +254,9 @@ const wholeSlide = "1.2.840.10008.5.1.4.1.1.77.1.6"
 // intra-oral radiograph by its modality, a whole slide's label image
 // whatever Burned In Annotation says, as is one saying Specimen Label in
 // Image YES; the VOLUME image of a slide is no risk whatever its modality
-// says, unless it is declared; Ophthalmic Tomography, which the library does
-// not list, is at risk by its SOP class; a DX image is not, and a listed
-// class saying NO is not.
+// says, unless it is declared; Ophthalmic Tomography, OCT en face and OCT
+// B-scan volume analysis are at risk by their SOP class, and modality OPT by
+// its modality; a DX image is not, and a listed class saying NO is not.
 func TestRiskByClassModalityAndSlideLabel(t *testing.T) {
 	en := pixelEngine(t, nil)
 	const volume = `ORIGINAL\PRIMARY\VOLUME\NONE`
@@ -273,8 +273,14 @@ func TestRiskByClassModalityAndSlideLabel(t *testing.T) {
 		{"slide volume of modality SM saying NO", "SM", wholeSlide, "NO", volume, "", ""},
 		{"slide volume saying its label is in the image", "SM", wholeSlide, "NO", volume, "YES", "slide_label"},
 		{"slide volume declared", "SM", wholeSlide, "YES", volume, "", "burned_in_annotation"},
-		{"ophthalmic tomography", "OPT", "1.2.840.10008.5.1.4.1.1.77.1.5.4", "", "", "", "sop_class"},
+		{"ophthalmic tomography", "OPT", "1.2.840.10008.5.1.4.1.1.77.1.5.4", "", "", "", "modality"},
+		{"ophthalmic tomography of another modality", "XX", "1.2.840.10008.5.1.4.1.1.77.1.5.4", "", "", "", "sop_class"},
 		{"ophthalmic tomography saying NO", "OPT", "1.2.840.10008.5.1.4.1.1.77.1.5.4", "NO", "", "", ""},
+		{"OCT en face", "XX", "1.2.840.10008.5.1.4.1.1.77.1.5.7", "", "", "", "sop_class"},
+		{"OCT en face saying NO", "XX", "1.2.840.10008.5.1.4.1.1.77.1.5.7", "NO", "", "", ""},
+		{"OCT B-scan volume analysis", "XX", "1.2.840.10008.5.1.4.1.1.77.1.5.8", "", "", "", "sop_class"},
+		{"OCT B-scan volume analysis saying NO", "XX", "1.2.840.10008.5.1.4.1.1.77.1.5.8", "NO", "", "", ""},
+		{"modality OPT of an unlisted class", "OPT", "1.2.840.10008.5.1.4.1.1.4", "", "", "", "modality"},
 		{"wide field ophthalmic photography", "XX", "1.2.840.10008.5.1.4.1.1.77.1.5.5", "", "", "", "sop_class"},
 		{"declared", "CT", "1.2.840.10008.5.1.4.1.1.2", "YES", "", "", "burned_in_annotation"},
 		{"secondary capture", "CT", "1.2.840.10008.5.1.4.1.1.7", "", "", "", "secondary_capture"},

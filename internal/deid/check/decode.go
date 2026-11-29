@@ -19,7 +19,7 @@ import (
 
 // decodeChunk is the raw bytes a decodeReader reads at a time. A chunk
 // that holds no place to cut it (lastCut: only in an encoding whose
-// characters' widths are not known here, knownWidths) grows, doubling, up
+// characters' widths the library does not give, widthsKnown) grows, doubling, up
 // to looseMax, the longest value read whole: the reader holds at most
 // that, and its text, beside the window (streamRoom).
 const decodeChunk = 32 << 10
@@ -38,8 +38,10 @@ const decodeChunk = 32 << 10
 // escape's encoding and any other in the character set's first one (its
 // base), and a delimiter (LF, CR, TAB, FF, PS3.5 6.1.3) returning the rest
 // of a fragment to the base. A chunk is cut only where a character of the
-// encoding in force ends (lastCut, charWidth): never inside a character of
-// two or four bytes, and so never misreading the rest; and the next chunk
+// encoding in force ends (lastCut, charset.CharacterLength, which asks the
+// decoder itself, so the cut is where the decoder cuts even in bytes it
+// does not accept): never inside a character of two or four bytes, and so
+// never misreading the rest; and the next chunk
 // is read in the state the value was in there, the fragment's escape
 // sequence written before it. A fragment of a single-byte encoding (ISO
 // 8859, TIS 620) is decoded through its table (byteTable), a byte at a
@@ -173,9 +175,11 @@ func (d *decodeReader) flush(final bool) {
 
 // lastCut returns the last offset of chunk, past 0, where it may be cut:
 // before an escape sequence, which begins a fragment read on its own, or
-// where a character of the encoding in force ends (charWidth). It is 0
-// when there is none: an encoding whose characters' widths are not known
-// here, with no escape and no byte of 0x20 or less to end at.
+// where a character of the encoding in force ends
+// (charset.CharacterLength). It is 0 when there is none: an encoding the
+// library gives no widths for, with no escape and no byte of 0x20 or less to
+// end at (a byte of 0x20 or less is a character of its own in every set
+// DICOM names).
 func (d *decodeReader) lastCut(chunk []byte) int {
 	st := d.st
 	good := 0
@@ -224,7 +228,7 @@ func (d *decodeReader) lastCut(chunk []byte) int {
 			good = i
 			continue
 		}
-		w := charWidth(enc, st.esc, chunk[i:])
+		w := charset.CharacterLength(enc, st.esc, chunk[i:])
 		switch {
 		case w < 0:
 			// A character the chunk does not hold whole.
@@ -382,8 +386,10 @@ func firstDelimiter(enc string, esc, data []byte) int {
 		if delimiter(data[i]) {
 			return i
 		}
-		w := charWidth(enc, esc, data[i:])
+		w := charset.CharacterLength(enc, esc, data[i:])
 		if w <= 0 {
+			// The data ends inside a character (-1), or enc is not decoded
+			// (0): a byte at a time, always forward.
 			w = 1
 		}
 		i += w
@@ -391,85 +397,12 @@ func firstDelimiter(enc string, esc, data []byte) int {
 	return -1
 }
 
-// charWidth returns the bytes of the character b begins with in encoding
-// enc, entered by escape esc, as the library's decoder reads it: -1 when b
-// does not hold it whole, 0 when the widths of enc's characters are not
-// known here. A byte of 0x20 or less is a character of its own in every
-// set DICOM names, but in a run of JIS X 0208 or 0212.
-func charWidth(enc string, esc, b []byte) int {
-	c := b[0]
-	need := func(n int) int {
-		if len(b) < n {
-			return -1
-		}
-		return n
-	}
-	if enc == "ISO-2022-JP" && len(esc) > 1 && esc[1] == '$' {
-		// JIS X 0208 and 0212, entered by ESC $ B, ESC $ @ or ESC $ ( D,
-		// are two bytes of 0x21 to 0x7E (PS3.5 6.1.2.5.3). The decoder
-		// (x/text's ISO-2022-JP) reads every byte below 0x80 but LF as
-		// half of a pair, a space or a control too, and a byte from 0x80
-		// alone.
-		if c >= 0x80 || c == '\n' {
-			return 1
-		}
-		return need(2)
-	}
-	if c <= 0x20 {
-		return 1
-	}
-	switch enc {
-	case "ISO-2022-JP":
-		// ASCII, JIS X 0201 Roman or katakana: a byte a character.
-		return 1
-	case utf8Encoding:
-		if !utf8.FullRune(b) {
-			return -1
-		}
-		_, n := utf8.DecodeRune(b)
-		return n
-	case "EUC-KR", "GBK":
-		if c >= 0x81 && c <= 0xFE {
-			return need(2)
-		}
-		return 1
-	case "GB18030", "ISO-2022-CN":
-		// GB 18030: a lead byte, and a second of 0x30 to 0x39 for a
-		// character of four bytes, else of two.
-		if c >= 0x81 && c <= 0xFE {
-			if len(b) < 2 {
-				return -1
-			}
-			if b[1] >= 0x30 && b[1] <= 0x39 {
-				return need(4)
-			}
-			return 2
-		}
-		return 1
-	case "Shift_JIS":
-		if (c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC) {
-			return need(2)
-		}
-		return 1
-	case "EUC-JP":
-		switch {
-		case c == 0x8F:
-			return need(3)
-		case c == 0x8E || (c >= 0xA1 && c <= 0xFE):
-			return need(2)
-		}
-		return 1
-	}
-	if singleByte(enc) {
-		return 1
-	}
-	return 0
-}
-
-// knownWidths reports whether charWidth knows the widths of enc's
-// characters, so a chunk of it is always cut where a character ends.
-func knownWidths(enc string) bool {
-	return charWidth(enc, nil, []byte{'A'}) != 0 && charWidth(enc, []byte("\x1b$B"), []byte{'A', 'A'}) != 0
+// widthsKnown reports whether the library's decoder reads enc, so
+// charset.CharacterLength gives the width of each of its characters and a
+// chunk of it is always cut where a character ends. GB2312, which the
+// library reads as HZ, a text whose state no escape sets, is not.
+func widthsKnown(enc string) bool {
+	return charset.CharacterLength(enc, nil, []byte{'A'}) != 0
 }
 
 // singleByte reports whether enc is a set of one byte a character the

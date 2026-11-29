@@ -67,7 +67,7 @@ var ErrPixelsUndecodable = errors.New("engine: a frame of the image does not dec
 type PixelWork struct {
 	// AtRisk reports that the image may carry burned-in text, by its
 	// header as received: the DICOM library's judgment
-	// (anonymize.BurnedInRiskReason) and Ophthalmic Tomography.
+	// (anonymize.BurnedInRiskReason).
 	AtRisk bool
 	// RiskCause is why: "burned_in_annotation", "secondary_capture",
 	// "sop_class", "slide_label" or "modality"; empty when not at risk.
@@ -129,7 +129,7 @@ type pixelRules interface {
 //
 //  1. An image at risk of burned-in text (burnedInRisk: Burned In
 //     Annotation (0028,0301) YES, or not NO on a secondary capture, a SOP
-//     class or modality commonly drawn on, and Ophthalmic Tomography; a
+//     class or modality commonly drawn on; a
 //     whole slide only for its LABEL or OVERVIEW image or Specimen Label in
 //     Image YES) that no pixel rule matches is refused, CauseBurnedInRisk.
 //  2. A redact rule's rectangles, measured from the edges it names, are

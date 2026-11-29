@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/amrshadid/nopacs/internal/deid/engine"
@@ -61,6 +63,30 @@ func BenchmarkCheckWithList(b *testing.B) {
 		if _, err := c.Check(context.Background(), bytes.NewReader(data), int64(len(data)), needles, nil); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// BenchmarkDecodeReaderMultiByte measures the reading of a long value of
+// text in GB 18030 and in Shift_JIS, a chunk at a time, cut where the decoder
+// cuts: the cost of finding the cut of each chunk.
+func BenchmarkDecodeReaderMultiByte(b *testing.B) {
+	for _, tc := range []struct {
+		name, cs string
+		unit     string
+	}{
+		{"GB18030", "GB18030", "\xd5\xc5\xce\xb0\x81\x30\x87\x37 ab "},
+		{"Shift_JIS", "ISO_IR 13", "\x82\xa0\x82\xa2\xe0\x40 ab "},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			v := []byte(strings.Repeat(tc.unit, (1<<20)/len(tc.unit)))
+			encs := sourceEncodings(&tc.cs)
+			b.SetBytes(int64(len(v)))
+			for b.Loop() {
+				if _, err := io.Copy(io.Discard, newDecodeReader(context.Background(), bytes.NewReader(v), encs)); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
 

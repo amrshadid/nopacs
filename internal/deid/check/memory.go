@@ -73,7 +73,7 @@ var chunksGrow = sync.OnceValue(func() bool {
 			continue
 		}
 		for _, e := range encs {
-			if !knownWidths(e) {
+			if !widthsKnown(e) {
 				return true
 			}
 		}

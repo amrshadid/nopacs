@@ -37,14 +37,17 @@ var ErrNotDICOM = errors.New("header: the bytes do not start as a DICOM file")
 // stream reads this much before it decides where the file goes, and keeps
 // the bytes it read, so the file is still kept exactly as it was sent.
 //
-// Bulk values are left unread, as in Read, and no value longer than prefix
-// is held, so the memory a call takes follows len(prefix). Nothing of a
-// value reaches an error's text.
+// Bulk values are left unread, as in Read. A value that runs past the end of
+// prefix, of any declared length, ends the identification there: the library
+// drops it and keeps the elements before it, so the UIDs read before a text
+// value longer than the prefix are answered, never taken for a file that is
+// not DICOM. No value longer than what is left of prefix is read, so the
+// memory a call takes follows len(prefix). Nothing of a value reaches an
+// error's text.
 func Identify(prefix []byte, whole bool) (Identity, error) {
 	df, err := filereader.ReadDICOMFileWithOptions(filebase.NewFileReader(bytes.NewReader(prefix)), filereader.ReadOptions{
 		SkipBulkData: true, BulkDataThreshold: BulkThreshold,
-		MaxValueLength: valueLimit(int64(len(prefix))),
-		Logger:         discard,
+		Logger: discard,
 	})
 	if err != nil || df == nil || !df.HasPreamble || df.FileMetaInfo == nil {
 		return Identity{}, ErrNotDICOM
@@ -67,6 +70,11 @@ func Identify(prefix []byte, whole bool) (Identity, error) {
 		if e.Tag > tagSeriesUID {
 			id.Complete = true
 		}
+	}
+	if id.SOPClassUID != "" && id.SOPInstanceUID != "" && id.StudyUID != "" && id.SeriesUID != "" {
+		// Nothing is absent: the prefix may end inside the value that follows
+		// the last UID, which the library drops.
+		id.Complete = true
 	}
 	return id, nil
 }

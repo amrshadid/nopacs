@@ -187,7 +187,7 @@ func TestDecodeReaderReadsAsTheDecoderDoes(t *testing.T) {
 	}
 	// Every encoding the library reads a DICOM character set in has known
 	// widths, so no chunk grows and the reservation holds no room for one.
-	if chunksGrow() || knownWidths("GB2312") || !knownWidths("ISO-8859-11") || !knownWidths("ISO-2022-JP") {
+	if chunksGrow() || widthsKnown("GB2312") || !widthsKnown("ISO-8859-11") || !widthsKnown("ISO-2022-JP") {
 		t.Errorf("chunks grow for a DICOM character set: %v", chunksGrow())
 	}
 	b := mixed

@@ -214,10 +214,20 @@ func build(df *filereader.DICOMFile, size int64) (*Header, error) {
 	for _, e := range df.DataElements {
 		h.byTag[e.Tag] = e
 	}
+	end := df.DataElements[len(df.DataElements)-1].Position.End
+	if df.Truncated {
+		// The file ends inside an element, a sequence, an item or
+		// encapsulated pixel data: the library keeps what came before the
+		// cut and says so here, for a deflated data set too.
+		return nil, &NotDICOMError{Offset: end, Why: filereader.ReadErrorTruncated.String()}
+	}
 	if !df.Deflated {
 		// A deflated data set's positions count in the inflated bytes
-		// (PS3.5 A.5), so its end cannot be compared with the file's.
-		if end := df.DataElements[len(df.DataElements)-1].Position.End; end != size {
+		// (PS3.5 A.5), so its end cannot be compared with the file's. The
+		// comparison catches what Truncated does not say: a stray item or
+		// sequence delimitation item at the top level, and elements the
+		// reader dropped past its nesting maximum.
+		if end != size {
 			return nil, &NotDICOMError{Offset: end, Why: "its data set does not end where the file ends"}
 		}
 	}

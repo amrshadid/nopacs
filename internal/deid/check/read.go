@@ -96,7 +96,11 @@ func (c *Checker) parse(src io.ReaderAt, size int64, written engine.Written) (*p
 		// a parser misses could not be searched for.
 		return nil, &Refusal{Cause: CauseUnreadable}
 	}
-	if fr.size != size || !wholeRead(f, size) || !wellFormed(f.MetaElements) || !wellFormed(f.DataElements) {
+	// A file cut anywhere (the library's Truncated) is refused first; the
+	// two checks after it hold what Truncated does not say: the elements
+	// the reader dropped past its nesting maximum, and an element that runs
+	// past the end of its item.
+	if fr.size != size || f.Truncated || !wholeRead(f, size) || !wellFormed(f.MetaElements) || !wellFormed(f.DataElements) {
 		return nil, &Refusal{Cause: CauseUnreadable}
 	}
 	p := &parsed{src: src, size: size, file: f}
@@ -174,9 +178,10 @@ func (p *parsed) survey(elements []*attributes.DataElementValue, prefix string, 
 func looseVR(vr string) bool { return vr == "UN" || vr == "OB" || vr == "" }
 
 // wholeRead reports whether the reader read the file to its end. The
-// reader keeps what it read of a truncated file, and of one whose
-// sequences nest past its maximum, and drops the rest; an element dropped
-// so would not be searched as text, so such a file is not judged.
+// reader keeps what it read of a file whose sequences nest past its
+// maximum, drops the rest and does not say so (File.Truncated is not set,
+// and no error is returned); an element dropped so would not be searched as
+// text, so such a file is not judged.
 func wholeRead(f *attributes.File, size int64) bool {
 	end := f.DataSetOffset
 	if n := len(f.DataElements); n > 0 {
@@ -189,9 +194,10 @@ func wholeRead(f *attributes.File, size int64) bool {
 // read whole (PS3.5 7.5): a sequence or item of undefined length ends with
 // its delimitation item; an item of defined length ends where its length
 // says, at the end of its last element; a sequence of defined length ends
-// with its last item. The reader keeps the items before one cut short and
-// says so only in words, so a file whose last item was dropped would
-// otherwise pass with that item's text never searched.
+// with its last item. The reader says nothing of an item whose element runs
+// past the item's declared length, so such an item would otherwise pass
+// with the text beyond its end never searched. (A cut file is refused
+// before this, by File.Truncated.)
 func wellFormed(elements []*attributes.DataElementValue) bool {
 	for _, e := range elements {
 		if e.Items == nil && e.VR != "SQ" {

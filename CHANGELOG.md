@@ -141,12 +141,17 @@ scan, keeps it whole, and serves it through an API with keys.
   profile cannot process, or in which a removed value is found again, is
   quarantined. It finds a removed Name to Use (0010,0012) kept in another
   element; an attribute the standard dictionary types is classed by what it
-  holds (a name, an identifier, free text).
+  holds (a name, an identifier, free text). The check and the header read refuse a file cut
+  anywhere (inside an element header, a value, a sequence, an item or
+  encapsulated pixel data), sequences nested past the reader's maximum and an
+  element that runs past its item. The check cuts a long value where the
+  character decoder cuts, even in bytes it does not accept, so a name after
+  invalid bytes in a GB18030, Shift_JIS or EUC-KR value is found.
 - Burned-in risk follows the DICOM library's judgment (Burned In Annotation
   YES, secondary captures, the modalities US, IVUS, ES, GM, XC, SC, OT, XA,
-  RF, OP, SM, PX and IO, and the ultrasound, visible light and ophthalmic
-  photography classes, wide-field included), with Ophthalmic Tomography added
-  on top. A whole-slide image is at risk only as a LABEL or OVERVIEW image,
+  RF, OP, SM, PX, IO and OPT, and the ultrasound, visible light, ophthalmic
+  photography (wide-field included), ophthalmic tomography and OCT en face
+  and B-scan volume analysis classes). A whole-slide image is at risk only as a LABEL or OVERVIEW image,
   or when it says Specimen Label in Image or Burned In Annotation YES; its
   VOLUME and THUMBNAIL images are the specimen. Text in JPEG-LS color
   transform and reserved JPGn segments is removed and recorded, and the
@@ -159,7 +164,9 @@ scan, keeps it whole, and serves it through an API with keys.
   five times its bytes, and a binary value left in the file as bulk data (an
   Overlay Data of 100 MiB, say) counts for its element only. A file that
   cannot be read as DICOM is refused naming the kind of failure (for example
-  "the file is truncated"), never the text of the library's error.
+  "the file is truncated"), never the text of the library's error. A STOW-RS part whose header holds a text value
+  longer than the prefix read to identify it is received and held as
+  header_too_large with its bytes, as over DIMSE.
 - De-identification jobs check archived instances against a profile, and the
   forward lookup of a value's codes serves a withdrawal of consent.
 - De-identification text lists: named, versioned lists of terms in a profile

@@ -17,10 +17,11 @@
 // the prefix "DICM", the file meta information with its transfer syntax, then
 // the data set. A stream without the preamble and prefix is refused, though
 // go-dicom can read one, since the archive's copy must be a file every DICOM
-// tool opens. A data set whose last element does not end where the file ends
-// was cut short, and is refused too: go-dicom reads such a file with a warning
-// and drops the element that runs past the end, which is right for a viewer
-// and wrong for an archive, which must not keep a file that lost its end.
+// tool opens. A file cut short, inside an element's header or value or inside
+// a sequence, an item or encapsulated pixel data, is refused too: go-dicom
+// reads such a file with a warning, drops what the cut runs through and sets
+// Truncated, which is right for a viewer and wrong for an archive, which must
+// not keep a file that lost its end.
 // Each refusal is a *NotDICOMError carrying the byte offset where reading
 // stopped, a number and never a value.
 //
