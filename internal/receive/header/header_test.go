@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/amrshadid/go-dicom/filereader"
+
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/uid"
 )
@@ -104,6 +106,32 @@ func TestNotDICOM(t *testing.T) {
 	var nd *NotDICOMError
 	if _, err := Read(bytes.NewReader(trunc), int64(len(trunc))); !errors.As(err, &nd) {
 		t.Errorf("MR_truncated.dcm: got %v, want a NotDICOMError", err)
+	}
+}
+
+// TestNotDICOMNamesTheKindOfFailure guards the reason a file that cannot be
+// read is refused with: the DICOM library's fixed phrase for the kind of
+// failure (a file that ends inside its file meta information or right after
+// the prefix is truncated), never the text of its error, which may quote
+// bytes of the file.
+func TestNotDICOMNamesTheKindOfFailure(t *testing.T) {
+	mr, err := os.ReadFile(filepath.Join("..", "testdata", "MR_small.dcm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{
+		"inside the file meta information": mr[:140],
+		"right after the prefix":           append(make([]byte, 128), "DICM"...),
+	} {
+		_, err := Read(bytes.NewReader(data), int64(len(data)))
+		var nd *NotDICOMError
+		if !errors.As(err, &nd) {
+			t.Errorf("%s: got %v, want a NotDICOMError", name, err)
+			continue
+		}
+		if want := filereader.ReadErrorTruncated.String(); nd.Why != want {
+			t.Errorf("%s: reason %q, want %q", name, nd.Why, want)
+		}
 	}
 }
 

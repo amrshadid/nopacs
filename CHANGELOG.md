@@ -139,7 +139,27 @@ scan, keeps it whole, and serves it through an API with keys.
   it as received when told so. The check after de-identification searches
   every written file for each removed value and fails closed: a file the
   profile cannot process, or in which a removed value is found again, is
-  quarantined.
+  quarantined. It finds a removed Name to Use (0010,0012) kept in another
+  element; an attribute the standard dictionary types is classed by what it
+  holds (a name, an identifier, free text).
+- Burned-in risk follows the DICOM library's judgment (Burned In Annotation
+  YES, secondary captures, the modalities US, IVUS, ES, GM, XC, SC, OT, XA,
+  RF, OP, SM, PX and IO, and the ultrasound, visible light and ophthalmic
+  photography classes, wide-field included), with Ophthalmic Tomography added
+  on top. A whole-slide image is at risk only as a LABEL or OVERVIEW image,
+  or when it says Specimen Label in Image or Burned In Annotation YES; its
+  VOLUME and THUMBNAIL images are the specimen. Text in JPEG-LS color
+  transform and reserved JPGn segments is removed and recorded, and the
+  cleaned frames are archived; a table or header segment longer than its
+  contents, or a JPEG-LS extension of an unknown type, holds the image
+  (`deid_failed`, cause `pixels_undecodable`).
+- `receiver.header-limit` (default 256MiB, 1MiB to 4GiB) bounds the memory a
+  file's parsed header may take: each element and item counts with a fixed
+  cost beside its value, so a header of many short elements counts four to
+  five times its bytes, and a binary value left in the file as bulk data (an
+  Overlay Data of 100 MiB, say) counts for its element only. A file that
+  cannot be read as DICOM is refused naming the kind of failure (for example
+  "the file is truncated"), never the text of the library's error.
 - De-identification jobs check archived instances against a profile, and the
   forward lookup of a value's codes serves a withdrawal of consent.
 - De-identification text lists: named, versioned lists of terms in a profile

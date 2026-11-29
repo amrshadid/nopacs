@@ -91,7 +91,11 @@ import "nopacs/v1/profile.proto";
 //   - receiver.header-limit: the most bytes of a received file read as its
 //     header, everything before its pixel data, as a size from "1MiB" to
 //     "4GiB". Installation-only, since it bounds the server's memory, which
-//     tenants share. Built-in default "64MiB". A file whose header is longer
+//     tenants share. The bound is the memory the parsed header may take,
+//     counted with a fixed cost for each element and item beside the values
+//     (a header of many short elements costs about four to five times its
+//     bytes); a binary value left in the file as bulk data costs only its
+//     element. Built-in default "256MiB". A file whose header is longer
 //     is quarantined with QUARANTINE_REASON_HEADER_TOO_LARGE, its bytes kept
 //     and the bound in its details, so it can be released once the bound is
 //     raised. A change applies within a second, with no restart.

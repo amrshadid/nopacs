@@ -6,29 +6,19 @@ import (
 	"strings"
 
 	"github.com/amrshadid/go-dicom/dataset"
-	"github.com/amrshadid/go-dicom/tag"
 )
-
-// tagSpecificCharacterSet is Specific Character Set (0008,0005), PS3.3
-// C.12.1.1.2.
-var tagSpecificCharacterSet = tag.New(0x0008, 0x0005)
 
 // CharacterSet returns the file's Specific Character Set as received: its
 // values joined by a backslash as the file wrote them, with the padding
 // PS3.5 6.2 says is not part of a CS value removed, "" when the data set
-// declares none. It is read from the element's bytes, not from the data set
-// the library decodes, which declares the UTF-8 it decoded into (ISO_IR
-// 192) whatever the file was written in: a value the library keeps as
-// bytes (a sequence held as UN, a private value of VR UN) is still in the
-// file's own character set, and a de-identifier decoding it needs to know
-// which.
+// declares none. It is the file's own declaration (DeclaredCharacterSet),
+// not the data set the library decodes, which declares the UTF-8 it decoded
+// into (ISO_IR 192) whatever the file was written in: a value the library
+// keeps as bytes (a sequence held as UN, a private value of VR UN) is still
+// in the file's own character set, and a de-identifier decoding it needs to
+// know which.
 func (h *Header) CharacterSet() *string {
-	e, ok := h.byTag[tagSpecificCharacterSet]
-	if !ok {
-		s := ""
-		return &s
-	}
-	s := strings.TrimRight(string(e.Value), " \x00")
+	s := strings.Join(h.file.DeclaredCharacterSet(), `\`)
 	return &s
 }
 

@@ -86,7 +86,14 @@ it.
   are kept in (256 MiB by default): every reception, job and correction of a version
   shares one copy of their automata, and the least recently used version's are dropped
   past it, built again when next needed.
-- `receiver.header-limit` bounds the header a file may have before it is quarantined.
+- `receiver.header-limit` bounds the header a file may have before it is quarantined
+  (256 MiB by default). It is the memory the parsed header may take, not the bytes of the
+  file: each element and each sequence item is counted with a fixed cost beside its value,
+  so a header of many short elements (a structured report, the per-frame groups of an
+  enhanced multi-frame image) is counted about four to five times its size in the file.
+  A large binary value before the pixel data (an Overlay Data of 100 MiB, say) stays in
+  the file and is counted for its element only, so such a file is read; a large text
+  value is held in memory and is refused past the bound.
 - `receiver.start-limit` bounds how long a tenant's reception pipeline may take to
   start (15 minutes by default, 1 minute to 24 hours). A start reads every file the
   database names in the incoming area and every file on disk, so a large leftover

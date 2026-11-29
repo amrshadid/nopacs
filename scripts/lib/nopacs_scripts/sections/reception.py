@@ -697,7 +697,9 @@ def released_after_raise(p, port):
     study, files = study_copy(p, CT, 1)
     ds = dcmread(files[0])
     ds.add_new((0x0009, 0x0010), "LO", "PROVE")
-    ds.add_new((0x0009, 0x1001), "OB", b"\0" * (2 << 20))
+    # A text value, read and counted whole: a binary value (OB) is left in
+    # the file as bulk data and counts for its element only.
+    ds.add_new((0x0009, 0x1001), "UT", "A" * (2 << 20))
     ds.save_as(files[0], write_like_original=False)
     uid = str(ds.SOPInstanceUID)
     statuses = p.pynetdicom_store(port, files)
@@ -711,7 +713,7 @@ def released_after_raise(p, port):
                  False, "statuses %s; no header_too_large record held" % statuses)
         return
     qid = rows[0]["id"]
-    p.m("setting", "set", "receiver.header-limit", "64MiB")
+    p.m("setting", "set", "receiver.header-limit", "256MiB")
     time.sleep(2)
     out = p.m("quarantine", "release", "lab", qid, "--reason", "the header bound was raised")
     p.kill()

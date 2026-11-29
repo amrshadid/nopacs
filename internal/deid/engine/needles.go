@@ -33,9 +33,9 @@ import (
 //     itself, whatever VR the file wrote it with; a GPS coordinate
 //     (coordinateTags), which locates a place by itself, the one value of a
 //     numeric VR that is a needle, matched only where no digit is next to
-//     it; the value of a standard attribute the data dictionary does not
-//     know, read as UN (Name to Use, Effective Start DateTime, Display URI
-//     in this build's dictionary), since what it holds is not known; and
+//     it; the value of a standard attribute the data dictionary gives VR UN
+//     (Selector UN Value) or does not know, read as UN, since what it holds
+//     is not known; and
 //     any value of a text VR (AE, LO, LT, SH, ST, UC, UR, UT) a rule hashes
 //     or looks up, since a profile that keeps a pseudonym of a value treats
 //     it as an identifier (a hashed coded string is still none).
@@ -75,7 +75,8 @@ import (
 // (a hanging protocol's selector values, the system and source of an
 // attribute's previous values). A row of free text (a description, a
 // comment, a reason, a label, an acquisition protocol's name) is not here,
-// nor one of a person's name (VR PN, a name through needleVR). Every row
+// nor one of a person's name (VR PN, a name through needleVR), but for Name
+// to Use (PS3.3 C.7.1.1), a person's name whose VR is LT. Every row
 // of the table is classed (TestEveryIdentifyingRowIsANeedle).
 var identifierTags = map[uint32]string{
 	0x00080050: "Accession Number",
@@ -86,6 +87,7 @@ var identifierTags = map[uint32]string{
 	0x00081000: "Network ID",
 	0x00081010: "Station Name",
 	0x00081040: "Institutional Department Name",
+	0x00100012: "Name to Use",
 	0x00100021: "Issuer of Patient ID",
 	0x00101050: "Insurance Plan Identification",
 	0x00102299: "Responsible Organization",

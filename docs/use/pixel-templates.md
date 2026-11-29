@@ -52,8 +52,10 @@ An image whose pixels may carry burned-in text (the same test as for the gate in
 for which **no template fits** is held in quarantine as `deid_failed`, cause
 `no_pixel_template`. It is never archived unfilled. Add the template and release
 the file (`nopacs quarantine release`): it is de-identified again and filled. An
-image that is not at risk, such as a CT that does not say it carries text, is
-left as it is when no template fits.
+image that is not at risk, such as a CT that does not say it carries text, or
+the `VOLUME` images of a whole slide (only its label and overview images, or a
+slide whose Specimen Label in Image is `YES`, are at risk), is left as it is
+when no template fits.
 
 ## Loading templates
 

@@ -7,7 +7,6 @@ import (
 	"io"
 	"log/slog"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -76,7 +75,8 @@ type Header struct {
 type NotDICOMError struct {
 	// Offset is the byte offset where the file stopped being a DICOM file.
 	Offset int64
-	// Why is a fixed phrase of this package.
+	// Why is a fixed phrase: one of this package's, or the DICOM library's
+	// for the kind of failure (filereader.ErrorKind), never its message.
 	Why string
 }
 
@@ -85,25 +85,31 @@ func (e *NotDICOMError) Error() string {
 	return "header: not a DICOM file: " + e.Why + " at byte " + strconv.FormatInt(e.Offset, 10)
 }
 
-// MaxHeader is the default bound on the bytes of a file read before its
-// pixel data, the built-in default of the setting receiver.header-limit,
-// which an installation may raise (ReadWithin): every
-// value the header holds, and every bulk value before the pixel data, must
-// lie within it. go-dicom allocates a value whole once its declared length
-// fits in what the stream has left, so the stream it is given for the header
-// is cut at this bound, and no single value of a hostile file can make the
-// read allocate more; every value held is also refused past the bound
-// (filereader.ReadOptions.MaxValueLength), which bounds an element after the
-// pixel data too. The largest legitimate headers are those of enhanced
-// multi-frame images, whose per-frame functional groups (PS3.3 C.7.6.16) take
-// a few kilobytes a frame: ten thousand frames at four kilobytes is 40 MiB.
-// 64 MiB holds that with room, and a file whose header is larger is refused
-// (*TooLargeError), not read.
-const MaxHeader = 64 << 20
+// MaxHeader is the default bound on what a file's header holds in memory,
+// the built-in default of the setting receiver.header-limit, which an
+// installation may raise (ReadWithin). The DICOM library counts the whole
+// parsed tree against it (filereader.ReadOptions.MaxHeaderBytes: a fixed cost
+// for each element and each sequence item, at any depth, and the bytes of
+// each value held in memory, before the value is allocated), so neither one
+// large value nor a million small items of a hostile file can make the read
+// allocate more. A value left in the file as bulk data (a binary value past
+// BulkThreshold, the pixel data among them whatever its length) costs only
+// its element, so a large Overlay Data placed before the pixel data is read;
+// a large text value is held, and refused past the bound. The count is within
+// a small factor of the memory used, not exact, and it is the memory the
+// parsed header may take, not the bytes of the file: the fixed costs make a
+// header of many short elements cost about four to five times its size (a
+// frame's functional groups of 222 bytes cost 942, a structured report of 15.7
+// MB cost 76.7 MB). The default is 256 MiB, which keeps the envelope the
+// bound had when it counted file bytes up to 64 MiB: a header of ten thousand
+// frames at four kilobytes a frame (PS3.3 C.7.6.16), 40 MiB in the file, is
+// charged about 160 MiB. Each value held is also refused past the bound
+// itself (filereader.ReadOptions.MaxValueLength). A file whose header is
+// larger is refused (*TooLargeError), not read.
+const MaxHeader = 256 << 20
 
-// TooLargeError is a file whose elements before its pixel data do not
-// fit in the bound it was read within, or whose first element past the
-// bound is not pixel data: its header is not read.
+// TooLargeError is a file whose header does not fit in the bound it was read
+// within: its header is not read.
 type TooLargeError struct {
 	// Limit is the bound in bytes.
 	Limit int64
@@ -131,55 +137,34 @@ func Read(r io.ReaderAt, size int64) (*Header, error) { return ReadWithin(r, siz
 // bound, or that holds a value longer than bound, a *TooLargeError; any
 // other error is a failure to read r.
 //
-// The header is read first from the file's first bound bytes only. When
-// the file is longer and its data set runs past the bound, the first element
-// past it must be pixel data (PS3.3 C.7.6.3), which go-dicom skips whatever
-// its length; the file is then read whole, every element before the pixel
-// data already shown to fit, and an element after it held to the bound as a
-// value.
+// The file is read whole, once, with the library counting what the header
+// holds against bound (filereader.ReadOptions.MaxHeaderBytes): pixel data is
+// skipped whatever its length (PS3.3 C.7.6.3), so a file whose pixel data is
+// far longer than bound is read, and one whose elements before it are not is
+// refused.
 func ReadWithin(r io.ReaderAt, size, bound int64) (*Header, error) {
 	if bound <= 0 {
 		bound = MaxHeader
 	}
-	limit := min(size, bound)
-	df, err := parse(io.NewSectionReader(r, 0, limit), bound)
+	df, err := parse(io.NewSectionReader(r, 0, size), bound)
 	if err != nil {
 		return nil, err
-	}
-	if size > limit {
-		end := df.DataSetOffset
-		if n := len(df.DataElements); n > 0 {
-			end = df.DataElements[n-1].Position.End
-		}
-		var b [4]byte
-		if df.Deflated || !df.HasPreamble {
-			return nil, &TooLargeError{Limit: bound}
-		}
-		if _, err := r.ReadAt(b[:], end); err != nil {
-			return nil, fmt.Errorf("header: reading the file: %w", err)
-		}
-		t, err := tag.FromBytes(b[:], df.IsLittleEndian)
-		if err != nil || !slices.Contains(pixelTags, t) {
-			return nil, &TooLargeError{Limit: bound}
-		}
-		if df, err = parse(io.NewSectionReader(r, 0, size), bound); err != nil {
-			return nil, err
-		}
 	}
 	return build(df, size)
 }
 
-// parse reads a data set from r with bulk values left in the file, holding no
-// value longer than bound.
+// parse reads a data set from r with bulk values left in the file, holding
+// no value longer than bound and no more than bound in all.
 func parse(r io.ReadSeeker, bound int64) (*filereader.DICOMFile, error) {
 	cr := &countingReader{r: r}
 	df, err := filereader.ReadDICOMFileWithOptions(filebase.NewFileReader(cr), filereader.ReadOptions{
 		SkipBulkData: true, BulkDataThreshold: BulkThreshold,
 		MaxValueLength: valueLimit(bound),
+		MaxHeaderBytes: bound,
 		Logger:         discard,
 	})
 	if err != nil {
-		if errors.Is(err, filereader.ErrValueTooLong) {
+		if errors.Is(err, filereader.ErrValueTooLong) || errors.Is(err, filereader.ErrHeaderTooLarge) {
 			return nil, &TooLargeError{Limit: bound}
 		}
 		if cr.err != nil {
@@ -187,8 +172,9 @@ func parse(r io.ReadSeeker, bound int64) (*filereader.DICOMFile, error) {
 			return nil, fmt.Errorf("header: reading the file: %w", cr.err)
 		}
 		// go-dicom's own text may quote bytes of the file, so it is not
-		// kept: the offset says where.
-		return nil, &NotDICOMError{Offset: cr.pos, Why: "its encoding could not be read"}
+		// kept: the library's fixed phrase for the kind of failure, and the
+		// offset, say what and where.
+		return nil, &NotDICOMError{Offset: cr.pos, Why: filereader.ErrorKind(err).String()}
 	}
 	return df, nil
 }

@@ -65,8 +65,11 @@ route or receiver names, for that reception's files.
 An image whose header says its pixels may carry burned-in text (Burned In
 Annotation `YES`; or not `NO` on a secondary capture, an ultrasound, a visible
 light (endoscopy, microscopy, photography) or ophthalmic image, or a modality
-such as XA, RF, OP, SM, PX or IO; or a whole slide's label or overview image) is
-held as `burned_in_risk` unless one of the profile's pixel rules matches it.
+such as XA, RF, OP, SM, PX or IO; or a whole slide's label or overview image, or
+one that says its Specimen Label in Image is `YES`) is held as `burned_in_risk`
+unless one of the profile's pixel rules matches it. The pyramid of a whole slide
+(its `VOLUME` images) is the specimen and is not held by its modality; only its
+label and overview images, or a slide declared `YES`, are.
 Radiographs (DX, CR) are not held by kind: their markers are rarely the person,
 and a profile writes a pixel rule for a device known to stamp identity. An image
 with only Float or Double Float Pixel Data is not judged by the gate. Pixel data

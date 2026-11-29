@@ -242,13 +242,13 @@ func TestSafePrivateBaseIsTheTable(t *testing.T) {
 // meaning; a new edition is a new name.
 func TestAnnexEBasesAreFrozen(t *testing.T) {
 	want := map[string]string{
-		"basic":                              "984ee921c82e391244d4f8d1b98eb39e5f287f23ddb95af4e3493514a833f4d9",
+		"basic":                              "333d65347d6742c42df6addbb4e585583cb389dae4e91d08343d5ff92b4badab",
 		"clean-graphics":                     "488105a6b472678f9c2e0b4b67f917ac0832d16ff282e31a6f0f261e5fb4585c",
 		"clean-structured-content":           "ba3cefd1c61854a8d2c896b246d2204f649d05dc9064d0d4b4b63389d26ebc49",
-		"clean-descriptors":                  "fe81bc1f2a1b0c92d7847c16c8af937fec2c5c8869a8593973f90132b3801b9f",
-		"retain-longitudinal-full-dates":     "b4684ecf0d1d7f942bca8d6d13d7ca244784380dddfddcb88c3982816734462d",
-		"retain-longitudinal-modified-dates": "92683ef98a8cf4ee4be1cfdbe6d7bdf823de40c9688815d20d3f6371568ca8a9",
-		"retain-patient-characteristics":     "862d9a40ad9e217458c0e746a6573afe76ed1b16a5ab35b29fae24b6160c97bd",
+		"clean-descriptors":                  "61f7415601c74b4ad254bbfed19300bb9e3c56b095e28ecedeb66d2857bdb1ef",
+		"retain-longitudinal-full-dates":     "ce0cd59e2ca1a0585776995aafd56f732e61e2d3b1ceea1f10637bcdbbd6dc3b",
+		"retain-longitudinal-modified-dates": "8278834845438d36832a3a50dae785a263181c1370ad72c4370f22cf338c95df",
+		"retain-patient-characteristics":     "9c0c5488dac3c793addd57ab5b9eaa8ab9487c32cae500e455ed19e9933e561b",
 		"retain-device-identity":             "6640e59bf8c6e072cd2a1b58155357e59e2996bf9eb703fd7b74568bdfb284c0",
 		"retain-uids":                        "6132497d1183b78c1d6a2305e0f155350fd05b47c56622ffb497cfcf80fc3022",
 		"retain-safe-private":                "2c1d5157db5129bfb955c5d6d73760fa9e4c044e51b10d50fbbb3f8ec109478a",

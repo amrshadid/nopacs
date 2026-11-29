@@ -126,6 +126,60 @@ func TestABoundRaisedReadsALargerHeader(t *testing.T) {
 	}
 }
 
+// TestManySmallItemsAreBoundedByTheWholeHeader guards the bound on the
+// header as a whole: a sequence of 60,000 empty items (480 KB in the file,
+// each item far below any value limit) is refused within a bound of 1 MiB
+// because the library counts a fixed cost for each item it holds, where a
+// bound on the file's bytes alone read it, and it is read within one of 8 MiB.
+func TestManySmallItemsAreBoundedByTheWholeHeader(t *testing.T) {
+	b, ds, _ := mrSmall(t)
+	const items = 60000
+	// (0008,1140) Referenced Image Sequence, explicit VR SQ with a four-byte
+	// length (PS3.5 7.1.2), holding items of length 0 (PS3.5 7.5.1).
+	el := []byte{0x08, 0x00, 0x40, 0x11, 'S', 'Q', 0, 0, 0, 0, 0, 0}
+	binary.LittleEndian.PutUint32(el[8:], items*8)
+	for range items {
+		el = append(el, 0xFE, 0xFF, 0x00, 0xE0, 0, 0, 0, 0)
+	}
+	file := append(append(append([]byte{}, b[:ds]...), el...), b[ds:]...)
+	_, err := ReadWithin(bytes.NewReader(file), int64(len(file)), 1<<20)
+	var tl *TooLargeError
+	if !errors.As(err, &tl) || tl.Limit != 1<<20 {
+		t.Fatalf("within 1 MiB: %v, want a TooLargeError of that bound", err)
+	}
+	if _, err := ReadWithin(bytes.NewReader(file), int64(len(file)), 8<<20); err != nil {
+		t.Fatalf("within 8 MiB: %v", err)
+	}
+}
+
+// TestABulkValueBeforeThePixelDataIsRead guards that the bound counts what
+// the header holds in memory: an Overlay Data (6000,3000) OW of 100 MiB
+// before the pixel data stays in the file and costs only its element, so the
+// header is read under the default, where a text value of that length is
+// refused.
+func TestABulkValueBeforeThePixelDataIsRead(t *testing.T) {
+	b, ds, _ := mrSmall(t)
+	const long = 100 << 20
+	// (6000,3000) written with the explicit VR OW and its four-byte length
+	// (PS3.5 7.1.2).
+	ow := []byte{0x00, 0x60, 0x00, 0x30, 'O', 'W', 0, 0, 0, 0, 0, 0}
+	binary.LittleEndian.PutUint32(ow[8:], long)
+	v := newVirtual(append(append([]byte{}, b[:ds]...), ow...), long, b[ds:])
+	h, err := Read(v, v.size)
+	if err != nil {
+		t.Fatalf("a bulk value of 100 MiB: %v", err)
+	}
+	if _, ok := h.UID(SOPInstanceUID); !ok {
+		t.Fatal("no SOP Instance UID")
+	}
+	ut := []byte{0x10, 0x00, 0x00, 0x40, 'U', 'T', 0, 0, 0, 0, 0, 0}
+	binary.LittleEndian.PutUint32(ut[8:], long)
+	v = newVirtual(append(append([]byte{}, b[:ds]...), ut...), long, b[ds:])
+	if _, err := ReadWithin(v, v.size, 64<<20); !errors.As(err, new(*TooLargeError)) {
+		t.Fatalf("a text value of 100 MiB within 64 MiB: %v, want a TooLargeError", err)
+	}
+}
+
 // TestPixelDataPastTheBoundIsRead guards that the bound refuses only a large
 // header: a file whose pixel data runs far past MaxHeader is read, with its
 // pixel data where it is.

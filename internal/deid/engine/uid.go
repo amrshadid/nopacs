@@ -43,11 +43,12 @@ func RemapUID(key []byte, original string) string {
 // Annex A): a SOP class, a transfer syntax, a coding scheme, a well-known
 // instance. It identifies a kind of object, never a patient, and replacing
 // it would make the file unreadable, so it is never remapped. The library's
-// registry does not list every UID the standard defines (Secondary Capture,
-// RT Dose, RT Plan and Segmentation among those missing), so the root the
-// standard keeps for its own UIDs, 1.2.840.10008 (PS3.5 B.1), counts too:
-// no identifier of a patient or a study can be made under it. So do the
-// public coding schemes of PS3.16 Table 8-1 (publicCodingSchemeUIDs).
+// registry lists the SOP classes and transfer syntaxes of PS3.6, but it is
+// not the standard's whole root: a UID the standard adds after the library's
+// edition, a context group or a frame of reference it names, is under the
+// root the standard keeps for its own UIDs, 1.2.840.10008 (PS3.5 B.1), which
+// counts too: no identifier of a patient or a study can be made under it. So
+// do the public coding schemes of PS3.16 Table 8-1 (publicCodingSchemeUIDs).
 func Registered(u string) bool {
 	_, public := publicCodingSchemeUIDs[u]
 	return public || dicomuid.GetUIDInfo(u) != nil || strings.HasPrefix(u, standardRoot)

@@ -66,10 +66,11 @@ var ErrPixelsUndecodable = errors.New("engine: a frame of the image does not dec
 // of the file: the rectangles are positions, a rule's or the detector's.
 type PixelWork struct {
 	// AtRisk reports that the image may carry burned-in text, by its
-	// header as received (anonymize.BurnedInRisk).
+	// header as received: the DICOM library's judgment
+	// (anonymize.BurnedInRiskReason) and Ophthalmic Tomography.
 	AtRisk bool
-	// RiskCause is why: "burned_in_annotation", "secondary_capture" or
-	// "modality"; empty when not at risk.
+	// RiskCause is why: "burned_in_annotation", "secondary_capture",
+	// "sop_class", "slide_label" or "modality"; empty when not at risk.
 	RiskCause string
 	// Rule is the pixel rule that decided, by name; empty when none
 	// matched. Origin is the base it came from.
@@ -126,10 +127,11 @@ type pixelRules interface {
 // only the image's description and its Pixel Data, so the data set itself
 // is changed only when every other change is (applyPixels). In order:
 //
-//  1. An image at risk of burned-in text (anonymize.BurnedInRisk: Burned
-//     In Annotation (0028,0301) YES, or absent on a secondary capture or a
-//     modality commonly drawn on) that no pixel rule matches is refused,
-//     CauseBurnedInRisk.
+//  1. An image at risk of burned-in text (burnedInRisk: Burned In
+//     Annotation (0028,0301) YES, or not NO on a secondary capture, a SOP
+//     class or modality commonly drawn on, and Ophthalmic Tomography; a
+//     whole slide only for its LABEL or OVERVIEW image or Specimen Label in
+//     Image YES) that no pixel rule matches is refused, CauseBurnedInRisk.
 //  2. A redact rule's rectangles, measured from the edges it names, are
 //     filled; a detect rule's detector is run and what it finds filled
 //     (PS3.15 E.3.1). Each is bounded by Image.Limit first.
@@ -422,8 +424,14 @@ func (r *run) planSegments(w *PixelWork, elem *dataelem.DataElement, img Image) 
 		w.syntax = syntax
 		return nil
 	}
+	before, _ := scratch.Get(tag.Tag(tagPixelData))
+	held := before.GetValue()
 	removed, err := anonymize.RemoveJPEGText(scratch)
 	if err != nil {
+		// A segment longer than its contents (anonymize.ErrJPEGSegmentOverlong,
+		// a JPEG-LS extension segment of a layout the library does not know)
+		// is room for text no decoder reads and that cannot be cut out
+		// without rewriting the header: the image is held, never archived.
 		return &Failure{Cause: CausePixelsUndecodable, Path: formatTag(tagPixelData)}
 	}
 	for _, s := range removed {
@@ -434,12 +442,31 @@ func (r *run) planSegments(w *PixelWork, elem *dataelem.DataElement, img Image) 
 	if err := onlyDefinedSegments(scratch); err != nil {
 		return err
 	}
+	after, _ := scratch.Get(tag.Tag(tagPixelData))
+	if rewritten(held, after.GetValue()) && len(w.SegmentsRemoved) == 0 {
+		// The library cut text from a segment it keeps for the decoder (the
+		// JPEG-LS color transform's, to its defined bytes): the frames are
+		// rewritten, and are put in the data set though no segment is gone.
+		w.SegmentsRemoved = append(w.SegmentsRemoved, "segment text")
+	}
 	if len(w.SegmentsRemoved) == 0 {
 		return nil
 	}
 	w.pixel, _ = scratch.Get(tag.Tag(tagPixelData))
 	w.syntax = syntax
 	return nil
+}
+
+// rewritten reports whether the library replaced a Pixel Data value with
+// another: it sets a new byte slice only when it changed a frame, and leaves
+// the value it was given otherwise.
+func rewritten(before, after any) bool {
+	a, ok := after.([]byte)
+	if !ok {
+		return false
+	}
+	b, ok := before.([]byte)
+	return !ok || len(a) != len(b) || (len(a) > 0 && &a[0] != &b[0])
 }
 
 // applyPixels puts what planPixels made into the data set, once every other

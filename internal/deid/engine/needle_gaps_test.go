@@ -57,17 +57,29 @@ func expectHeld(t *testing.T, name string, ds *dataset.Dataset, ts, copied strin
 	}
 }
 
-// TestARemovedValueTheDictionaryDoesNotKnowIsANeedle guards the attributes
-// PS3.15 Table E.1-1 lists that this build's data dictionary does not know
-// (Name to Use, Effective Start DateTime), which an implicit VR file gives
-// VR UN: a value the basic profile removes is searched for as text, at the
-// top level and inside a removed sequence the dictionary does not know
-// either (Person Names to Use Sequence), so its copy in a kept element
-// holds the file.
-func TestARemovedValueTheDictionaryDoesNotKnowIsANeedle(t *testing.T) {
-	expectHeld(t, "name to use", probeFile(t, "Janie Quill", elem{0x00100012, "LO", "Janie Quill"}), implicitVR, "Janie Quill")
-	nested := withSeq(t, probeFile(t, "Janie Quill"), 0x00100011, dataSet(t, elem{0x00100012, "LO", "Janie Quill"}))
-	expectHeld(t, "name to use in its sequence", nested, implicitVR, "Janie Quill")
+// TestARemovedValueOfUnknownVRIsANeedle guards an attribute of PS3.15 Table
+// E.1-1 whose data dictionary VR is UN (Selector UN Value), which an
+// implicit VR file gives VR UN whatever the writer meant: a value the basic
+// profile removes is searched for as text, at the top level and inside a
+// removed sequence, so its copy in a kept element holds the file.
+func TestARemovedValueOfUnknownVRIsANeedle(t *testing.T) {
+	expectHeld(t, "selector UN value", probeFile(t, "Janie Quill", elem{0x0072006D, "UN", "Janie Quill"}), implicitVR, "Janie Quill")
+	nested := withSeq(t, probeFile(t, "Janie Quill"), 0x0040A073, dataSet(t, elem{0x0072006D, "UN", "Janie Quill"}))
+	expectHeld(t, "selector UN value in a removed sequence", nested, implicitVR, "Janie Quill")
+}
+
+// TestAPersonsNameWrittenAsTextIsANeedle guards Name to Use (0010,0012), the
+// name a person asks to be called by (PS3.3 C.7.1.1): its VR is LT, which
+// is no name VR, so it is a needle through its attribute, whether the file
+// names its VR or not, at the top level and inside its own sequence. The
+// basic profile removes it; its copy in a kept element holds the file. An
+// Effective Start DateTime is a needle by its VR.
+func TestAPersonsNameWrittenAsTextIsANeedle(t *testing.T) {
+	for _, ts := range []string{implicitVR, "1.2.840.10008.1.2.1"} {
+		expectHeld(t, "name to use "+ts, probeFile(t, "Janie Quill", elem{0x00100012, "LT", "Janie Quill"}), ts, "Janie Quill")
+		nested := withSeq(t, probeFile(t, "Janie Quill"), 0x00100011, dataSet(t, elem{0x00100012, "LT", "Janie Quill"}))
+		expectHeld(t, "name to use in its sequence "+ts, nested, ts, "Janie Quill")
+	}
 	expectHeld(t, "effective start", probeFile(t, "20240315101500", elem{0x0040A034, "DT", "20240315101500"}), implicitVR, "20240315101500")
 }
 

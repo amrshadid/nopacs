@@ -13,7 +13,6 @@ import (
 // dictionary is not one of text, each with why it is an identifier still.
 var identifierVRExceptions = map[uint32]string{
 	0x00203401: "Modifying Device ID is CS, but names the one device that changed the image",
-	0x0040E012: "Display URI is not in this build's data dictionary, and holds an address",
 }
 
 // TestIdentifiersAreRowsTheBasicProfileRemoves guards the set of
@@ -120,9 +119,15 @@ var nonIdentifiers = map[uint32]string{
 	0x00084000: "Identifying Comments: free text, removed because it might hold an identifier",
 	0x00101080: "Military Rank: a characteristic shared by many people",
 	0x00101081: "Branch of Service: a characteristic shared by many people",
+	0x00100013: "Name to Use Comment: free text, removed because it might hold an identifier",
+	0x00100016: "Pronoun Comment: free text, removed because it might hold an identifier",
+	0x00100042: "Sex Parameters for Clinical Use Category Comment: free text, removed because it might hold an identifier",
+	0x00100045: "Gender Identity Comment: free text, removed because it might hold an identifier",
+	0x00100047: "Sex Parameters for Clinical Use Category Reference: a link to a public description of a category, the same for every person in it",
 	0x00102000: "Medical Alerts: clinical text about the patient",
 	0x00102110: "Allergies: clinical text about the patient",
 	0x00102160: "Ethnic Group: a characteristic shared by many people",
+	0x00102162: "Ethnic Groups: a characteristic shared by many people",
 	0x00102180: "Occupation: a characteristic shared by many people",
 	0x001021B0: "Additional Patient History: free text, removed because it might hold an identifier",
 	0x001021F0: "Patient's Religious Preference: a characteristic shared by many people",
@@ -182,6 +187,8 @@ var nonIdentifiers = map[uint32]string{
 	0x00402001: "Reason for the Imaging Service Request: free text, removed because it might hold an identifier",
 	0x00402400: "Imaging Service Request Comments: free text, removed because it might hold an identifier",
 	0x00403001: "Confidentiality Constraint on Patient Data Description: free text, removed because it might hold an identifier",
+	0x0040B03B: "Montage Name: a name given to an object of the study, not to a person or place",
+	0x0040B03F: "Montage Channel Label: a name given to an object of the study, not to a person or place",
 	0x00500020: "Device Description: free text, removed because it might hold an identifier",
 	0x00500021: "Long Device Description: free text, removed because it might hold an identifier",
 	0x006A0005: "Annotation Group Label: a name given to an object of the study, not to a person or place",
@@ -202,6 +209,7 @@ var nonIdentifiers = map[uint32]string{
 	0x30060038: "ROI Generation Description: free text, removed because it might hold an identifier",
 	0x30060085: "ROI Observation Label: a name given to an object of the study, not to a person or place",
 	0x30060088: "ROI Observation Description: free text, removed because it might hold an identifier",
+	0x3004007F: "Dose Calculation Model Name: a name of a method, not of a person or place",
 	0x300A0002: "RT Plan Label: a name given to an object of the study, not to a person or place",
 	0x300A0003: "RT Plan Name: a name given to an object of the study, not to a person or place",
 	0x300A0004: "RT Plan Description: free text, removed because it might hold an identifier",

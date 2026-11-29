@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -175,27 +176,52 @@ func TestSegmentRemovalIsBounded(t *testing.T) {
 	}
 }
 
-// TestSegmentsBeyondTheDefinedAreHeld guards what is left after segment
-// removal: a JPEG-LS color transform segment with text after its defined
-// bytes, a reserved JPGn marker holding text, and a quantization table
-// segment with text after its table are each held as
-// pixel_text_unsearched; a JPEG-LS image and a JPEG image as the library
+// TestSegmentsBeyondTheDefinedAreRemovedOrHeld guards what segment removal
+// does with text the library finds beyond what a segment defines: the text
+// of a JPEG-LS color transform segment (mrfx) and of a reserved JPGn marker
+// is removed and recorded, and the image archived without it; a quantization
+// table segment with text after its table, one the library cannot say what
+// it defines (a JPEG-LS extension segment of an unknown type), and a segment
+// whose length runs past its frame are held as pixels_undecodable, never
+// archived as they are; a JPEG-LS image and a JPEG image as the library
 // writes them pass.
-func TestSegmentsBeyondTheDefinedAreHeld(t *testing.T) {
+func TestSegmentsBeyondTheDefinedAreRemovedOrHeld(t *testing.T) {
 	en := pixelEngine(t, nil)
 	dqt := append(append([]byte{0x00}, make([]byte, 64)...), "PATIENT DOE"...)
+	for _, c := range []struct {
+		name    string
+		syntax  string
+		change  func([]byte) []byte
+		removed string
+	}{
+		{"mrfx with a name after it", compress.JPEGLSLossless, afterSOI(0xE8, append([]byte("mrfx\x01"), "DOE^JOHN 19700101"...)), "segment text"},
+		{"a JPGn marker with text", compress.JPEGBaseline, afterSOI(0xF1, []byte("DOE^JOHN")), "JPG1"},
+	} {
+		ds := jpegImage(t, c.syntax, c.change)
+		rec, err := en.Apply(context.Background(), ds, Reception{})
+		if err != nil || rec.Pixels == nil || !slices.Contains(rec.Pixels.SegmentsRemoved, c.removed) {
+			t.Errorf("%s: %v, %+v, want %s removed", c.name, err, rec.Pixels, c.removed)
+		}
+		held, _ := ds.Get(tag.Tag(tagPixelData))
+		if raw, _ := held.GetValue().([]byte); len(raw) == 0 || bytes.Contains(raw, []byte("DOE^JOHN")) {
+			t.Errorf("%s: the archived pixels are %d bytes and may still hold the text", c.name, len(raw))
+		}
+	}
 	for _, c := range []struct {
 		name   string
 		syntax string
 		change func([]byte) []byte
 	}{
-		{"mrfx with a name after it", compress.JPEGLSLossless, afterSOI(0xE8, append([]byte("mrfx\x01"), "DOE^JOHN 19700101"...))},
-		{"a JPGn marker with text", compress.JPEGBaseline, afterSOI(0xF1, []byte("DOE^JOHN"))},
 		{"a DQT with text after its table", compress.JPEGBaseline, afterSOI(0xDB, dqt)},
+		{"an LSE of a type that is not defined", compress.JPEGLSLossless, afterSOI(0xF8, append([]byte{0x04}, "DOE^JOHN"...))},
+		{"a segment longer than its frame", compress.JPEGBaseline, func(f []byte) []byte {
+			return append(append([]byte(nil), f[:2]...), append([]byte{0xFF, 0xFE, 0x0F, 0xFF, 'D', 'O', 'E'}, f[2:]...)...)
+		}},
 	} {
 		_, err := en.Apply(context.Background(), jpegImage(t, c.syntax, c.change), Reception{})
-		if cause(err) != CausePixelTextUnsearched {
-			t.Errorf("%s: %v", c.name, err)
+		var f *Failure
+		if !errors.As(err, &f) || f.Cause != CausePixelsUndecodable {
+			t.Errorf("%s: %v, want pixels_undecodable", c.name, err)
 		}
 	}
 	for _, syntax := range []string{compress.JPEGLSLossless, compress.JPEGBaseline} {
@@ -220,26 +246,50 @@ func TestSegmentsBeyondTheDefinedAreHeld(t *testing.T) {
 	}
 }
 
-// TestRiskByClassModalityAndSlideLabel guards the gate's own list beside
-// the library's: a VL endoscopic image of no listed modality is at risk by
-// its SOP class, an intra-oral radiograph by its modality, a whole slide's
-// label image whatever Burned In Annotation says; a DX image is not, and a
-// listed class saying NO is not.
+// wholeSlide is VL Whole Slide Microscopy Image Storage (PS3.4 B.5).
+const wholeSlide = "1.2.840.10008.5.1.4.1.1.77.1.6"
+
+// TestRiskByClassModalityAndSlideLabel guards the gate's judgment: a VL
+// endoscopic image of no listed modality is at risk by its SOP class, an
+// intra-oral radiograph by its modality, a whole slide's label image
+// whatever Burned In Annotation says, as is one saying Specimen Label in
+// Image YES; the VOLUME image of a slide is no risk whatever its modality
+// says, unless it is declared; Ophthalmic Tomography, which the library does
+// not list, is at risk by its SOP class; a DX image is not, and a listed
+// class saying NO is not.
 func TestRiskByClassModalityAndSlideLabel(t *testing.T) {
 	en := pixelEngine(t, nil)
+	const volume = `ORIGINAL\PRIMARY\VOLUME\NONE`
 	for _, c := range []struct {
-		name, modality, class, burnedIn, imageType, cause string
+		name, modality, class, burnedIn, imageType, specimenLabel, cause string
 	}{
-		{"VL endoscopic", "XX", "1.2.840.10008.5.1.4.1.1.77.1.1", "", "", "sop_class"},
-		{"intra-oral", "IO", "1.2.840.10008.5.1.4.1.1.1.3", "", "", "modality"},
-		{"slide label", "SM", wholeSlide, "NO", `DERIVED\PRIMARY\LABEL\NONE`, "slide_label"},
-		{"slide volume", "XX", wholeSlide, "NO", `ORIGINAL\PRIMARY\VOLUME\NONE`, ""},
-		{"DX", "DX", "1.2.840.10008.5.1.4.1.1.1.1", "", "", ""},
-		{"VL endoscopic saying NO", "XX", "1.2.840.10008.5.1.4.1.1.77.1.1", "NO", "", ""},
+		{"VL endoscopic", "XX", "1.2.840.10008.5.1.4.1.1.77.1.1", "", "", "", "sop_class"},
+		{"intra-oral", "IO", "1.2.840.10008.5.1.4.1.1.1.3", "", "", "", "modality"},
+		{"slide label", "SM", wholeSlide, "NO", `DERIVED\PRIMARY\LABEL\NONE`, "", "slide_label"},
+		{"slide overview", "SM", wholeSlide, "NO", `DERIVED\PRIMARY\OVERVIEW\NONE`, "", "slide_label"},
+		{"slide volume", "XX", wholeSlide, "NO", volume, "", ""},
+		{"slide thumbnail, a downsampled volume", "SM", wholeSlide, "NO", `DERIVED\PRIMARY\THUMBNAIL\RESAMPLED`, "", ""},
+		{"slide volume of modality SM", "SM", wholeSlide, "", volume, "", ""},
+		{"slide volume of modality SM saying NO", "SM", wholeSlide, "NO", volume, "", ""},
+		{"slide volume saying its label is in the image", "SM", wholeSlide, "NO", volume, "YES", "slide_label"},
+		{"slide volume declared", "SM", wholeSlide, "YES", volume, "", "burned_in_annotation"},
+		{"ophthalmic tomography", "OPT", "1.2.840.10008.5.1.4.1.1.77.1.5.4", "", "", "", "sop_class"},
+		{"ophthalmic tomography saying NO", "OPT", "1.2.840.10008.5.1.4.1.1.77.1.5.4", "NO", "", "", ""},
+		{"wide field ophthalmic photography", "XX", "1.2.840.10008.5.1.4.1.1.77.1.5.5", "", "", "", "sop_class"},
+		{"declared", "CT", "1.2.840.10008.5.1.4.1.1.2", "YES", "", "", "burned_in_annotation"},
+		{"secondary capture", "CT", "1.2.840.10008.5.1.4.1.1.7", "", "", "", "secondary_capture"},
+		{"DX", "DX", "1.2.840.10008.5.1.4.1.1.1.1", "", "", "", ""},
+		{"VL endoscopic saying NO", "XX", "1.2.840.10008.5.1.4.1.1.77.1.1", "NO", "", "", ""},
 	} {
 		ds := image(t, c.modality, c.class, c.burnedIn, 8, 8, 1)
-		if c.imageType != "" {
-			if err := ds.Add(dataelem.NewDataElement(tag.Tag(0x00080008), dataelem.CS, []byte(c.imageType))); err != nil {
+		for _, e := range []struct {
+			tag   uint32
+			value string
+		}{{0x00080008, c.imageType}, {0x00480010, c.specimenLabel}} {
+			if e.value == "" {
+				continue
+			}
+			if err := ds.Add(dataelem.NewDataElement(tag.Tag(e.tag), dataelem.CS, []byte(e.value))); err != nil {
 				t.Fatal(err)
 			}
 		}

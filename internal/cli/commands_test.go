@@ -449,7 +449,7 @@ func TestSettingCommands(t *testing.T) {
 			"recall.wait                     48h              built-in default\n"+
 			"receiver.allow-as-received      false            built-in default\n"+
 			"receiver.bind-addresses                          built-in default\n"+
-			"receiver.header-limit           64MiB            built-in default\n"+
+			"receiver.header-limit           256MiB           built-in default\n"+
 			"receiver.ports                                   built-in default\n"+
 			"receiver.start-limit            15m              built-in default\n"+
 			"replica.lag-alert               1h               built-in default\n"+

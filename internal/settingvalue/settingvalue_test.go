@@ -56,7 +56,7 @@ func TestTheValueThatAppliesIsReadInOrder(t *testing.T) {
 			t.Errorf("%s: %q, %v; want %q", c.name, got, err, c.want)
 		}
 	}
-	if got, err := r.Installation(ctx, settings.ReceiverHeaderLimit); err != nil || got != "64MiB" {
+	if got, err := r.Installation(ctx, settings.ReceiverHeaderLimit); err != nil || got != "256MiB" {
 		t.Errorf("header limit %q, %v; want the default", got, err)
 	}
 	n, err := r.OnTenant(none).IncomingLimit(ctx)
@@ -96,7 +96,7 @@ func TestAChangeIsReadAtOnce(t *testing.T) {
 	ctx := context.Background()
 	m := stored{v: map[string]string{}}
 	r := settingvalue.Reader{Master: m}
-	if n, _ := r.HeaderLimit(ctx); n != 64<<20 {
+	if n, _ := r.HeaderLimit(ctx); n != 256<<20 {
 		t.Fatalf("default %d", n)
 	}
 	m.v[settings.ReceiverHeaderLimit] = "128MiB"
