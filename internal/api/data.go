@@ -202,6 +202,9 @@ func (s dataService) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 	if err := q.exists(ctx, p); err != nil {
 		return c.failIn(d, st, err)
 	}
+	if err := q.refuseOriginals(ctx, p, d); err != nil {
+		return c.failIn(d, st, err)
+	}
 	ctx, stop := c.watchKey(ctx, d)
 	defer stop()
 	stores := c.newReadStores(p, req.GetTenant())

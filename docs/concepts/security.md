@@ -103,9 +103,13 @@ as received with its labels, counts, sizes and times, but without the values rea
 from its files (the study and series UIDs, the study date, the modality, the
 series description and number): they are empty, `values_withheld` is true, and the
 command line prints "withheld". A filter on such a value never matches a
-session or scan archived as received, an order by one lists them last, and a
-DICOMweb search by one never finds them, so a masked key cannot learn a value
-by guessing it. The server's log never holds a request or an
+session or scan archived as received, and an order by one lists them last.
+Its DICOMweb search of studies and series, with or without a condition, leaves
+out every study that holds an instance archived as received and every series in
+or of one, so pages and counts never show what was left out; its DICOMweb search
+of instances and its retrieve and metadata requests are refused
+(`403`) when they reach such data, and `ReadFiles` of such data is refused before
+its first message. So a masked key cannot learn a value by guessing it. The server's log never holds a request or an
 answer, at any level: its debug lines give the procedure, the request id and the
 size of each message.
 

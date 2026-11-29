@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -107,4 +109,158 @@ func testCatalogOriginals(e *penv) {
 	e.ok("ListSessions", err)
 	_, err = e.p.ListSessions(e.ctx, tenant.SessionFilter{Order: tenant.OrderStudyDate}, master.Page{Limit: 1, Cursor: first.Next})
 	e.wantKind("a hidden cursor given to a list of all", err, fault.Invalid)
+}
+
+// testCatalogOriginalsOmitted guards tenant.OriginalsOmitted, which a search
+// that answers a row's values whole gives for a caller that may not learn
+// them: whichever filter and order the list takes, it lists no session and no
+// scan archived as received, the pages are full (each but the last holds
+// the limit), the cursor goes on, and the list has no count. The tenant
+// holds, besides rows archived de-identified, a scan archived as received, a
+// scan that holds a de-identified instance and one as received (made by a
+// second reception into it) and the session of each.
+func testCatalogOriginalsOmitted(e *penv) {
+	e.addStorage("store")
+	e.addReceiver("recv-a", "store", 11112)
+	v, _ := e.create(newVersion("research", "one"), 1)
+	deid := v.Ref()
+	for _, s := range []studySpec{
+		{receiver: "recv-a", subject: "sub-1", session: "ses-1", study: 1, at: 10, date: "20200105", profile: deid, scans: []scanSpec{
+			{label: "scan-a", modality: "MR", description: "Alpha", instances: 1}, {label: "scan-b", modality: "CT", description: "Beta", instances: 1}}},
+		{receiver: "recv-a", subject: "sub-2", session: "ses-1", study: 2, at: 20, date: "20210301", scans: []scanSpec{
+			{label: "scan-c", modality: "MR", description: "Gamma", instances: 1}, {label: "scan-d", modality: "CT", description: "Delta", instances: 1}}},
+		{receiver: "recv-a", subject: "sub-3", session: "ses-1", study: 3, at: 30, date: "20220101", profile: deid, scans: []scanSpec{
+			{label: "scan-e", modality: "CT", description: "Epsilon", instances: 1}}},
+		{receiver: "recv-a", subject: "sub-4", session: "ses-1", study: 4, at: 40, date: "20230101", profile: deid, scans: []scanSpec{
+			{label: "scan-f", modality: "MR", description: "Zeta", instances: 1}, {label: "scan-g", modality: "MR", description: "Eta", instances: 1}}},
+	} {
+		e.archiveStudy(s)
+	}
+	// An instance archived as received joins scan-a of sub-1, whose first
+	// instance was de-identified: the port's own writes make the mixed scan.
+	r, _, err := e.p.OpenReception(e.ctx, "recv-a", uidOf(1, 1), e.id("rc"), at(55))
+	e.ok("OpenReception", err)
+	extra := tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: instanceOf(1, 0, 50), SeriesUID: seriesOf(1, 0), StudyUID: r.StudyUID,
+		SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1", Size: 777, SHA256: sum(4243),
+		Incoming: r.ID + "/extra.dcm", Association: "assoc2"}
+	_, err = e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{extra}, at(56), nil)
+	e.ok("AddReceivedFiles", err)
+	r, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Quiet, At: at(57)}, nil)
+	e.ok("StepReception quiet", err)
+	r, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Identify, At: at(58),
+		SubjectLabel: "sub-1", SessionLabel: "ses-1", Storage: "store"}, nil)
+	e.ok("StepReception identify", err)
+	e.commitValues(r, label.Path{Subject: "sub-1", Session: "ses-1", Scan: "scan-a"}, 60, tenant.ScanValuesOf("20200105", "MR", "Alpha", ""),
+		[]tenant.ReceivedFile{extra})
+	if sc, err := e.p.CatalogScan(e.ctx, label.Path{Subject: "sub-1", Session: "ses-1", Scan: "scan-a"}); err != nil || !sc.AsReceived || sc.Instances != 2 {
+		e.Fatalf("the mixed scan: %+v, %v; want two instances and flagged as received", sc, err)
+	}
+
+	sessionFilters := map[string]tenant.SessionFilter{
+		"newest": {}, "label": {Order: tenant.OrderLabel}, "subject": {SubjectLabel: "sub-1"}, "subject by label": {SubjectLabel: "sub-2", Order: tenant.OrderLabel},
+		"modality": {Modality: "CT"}, "receiver": {Receiver: "recv-a"}, "study date": {Order: tenant.OrderStudyDate},
+		"study date range": {Order: tenant.OrderStudyDate, StudyDateStart: "20200101", StudyDateEnd: "20221231"},
+	}
+	for name, f := range sessionFilters {
+		var want []string
+		all, _ := listSessions(e, f, 1000)
+		for _, s := range all {
+			if !s.AsReceived {
+				want = append(want, s.SubjectLabel)
+			}
+		}
+		omitted := f
+		omitted.Originals = tenant.OriginalsOmitted
+		if omitted.Total() != tenant.TotalUnknown {
+			e.Errorf("sessions %s: Total is %v, want unknown", name, omitted.Total())
+		}
+		for _, limit := range []int{1000, 2, 1} {
+			rows, short := listSessions(e, omitted, limit)
+			got := make([]string, 0, len(rows))
+			for _, s := range rows {
+				got = append(got, s.SubjectLabel)
+			}
+			if !slices.Equal(got, want) || short {
+				e.Errorf("sessions %s, pages of %d: %v (a short page before the last: %v), want %v", name, limit, got, short, want)
+			}
+		}
+	}
+	scanFilters := map[string]tenant.ScanFilter{
+		"newest": {}, "label": {Order: tenant.OrderLabel}, "session": {SubjectLabel: "sub-4", SessionLabel: "ses-1"},
+		"session by label": {SubjectLabel: "sub-4", SessionLabel: "ses-1", Order: tenant.OrderLabel}, "subject by label": {SubjectLabel: "sub-1", Order: tenant.OrderLabel},
+		"modality": {Modality: "MR"}, "receiver": {Receiver: "recv-a"}, "description": {Order: tenant.OrderSeriesDescription},
+		"description prefix": {Order: tenant.OrderSeriesDescription, DescriptionPrefix: "e"},
+	}
+	for name, f := range scanFilters {
+		var want []string
+		all, _ := listScans(e, f, 1000)
+		for _, s := range all {
+			if !s.AsReceived {
+				want = append(want, s.Label)
+			}
+		}
+		omitted := f
+		omitted.Originals = tenant.OriginalsOmitted
+		if omitted.Total() != tenant.TotalUnknown {
+			e.Errorf("scans %s: Total is %v, want unknown", name, omitted.Total())
+		}
+		for _, limit := range []int{1000, 2, 1} {
+			rows, short := listScans(e, omitted, limit)
+			got := make([]string, 0, len(rows))
+			for _, s := range rows {
+				got = append(got, s.Label)
+			}
+			if !slices.Equal(got, want) || short {
+				e.Errorf("scans %s, pages of %d: %v (a short page before the last: %v), want %v", name, limit, got, short, want)
+			}
+		}
+	}
+	// What is left is not nothing: the wholly de-identified rows.
+	rows, _ := listSessions(e, tenant.SessionFilter{Originals: tenant.OriginalsOmitted}, 1000)
+	if len(rows) != 2 || rows[0].SubjectLabel != "sub-4" || rows[1].SubjectLabel != "sub-3" {
+		e.Errorf("sessions with the rows as received omitted: %v, want sub-4 and sub-3", rows)
+	}
+	scanRows, _ := listScans(e, tenant.ScanFilter{Originals: tenant.OriginalsOmitted}, 1000)
+	var labels []string
+	for _, s := range scanRows {
+		labels = append(labels, s.Label)
+	}
+	if !slices.Equal(labels, []string{"scan-g", "scan-f", "scan-e", "scan-b"}) {
+		e.Errorf("scans with the rows as received omitted: %v, want scan-g, scan-f, scan-e, scan-b", labels)
+	}
+}
+
+// listSessions lists every page of ListSessions with f at limit, and says
+// whether a page before the last held fewer than limit rows.
+func listSessions(e *penv, f tenant.SessionFilter, limit int) (rows []tenant.CatalogSession, short bool) {
+	e.Helper()
+	page := master.Page{Limit: limit}
+	for n := 0; n < 100; n++ {
+		got, err := e.p.ListSessions(e.ctx, f, page)
+		e.ok("ListSessions", err)
+		rows = append(rows, got.Items...)
+		if got.Next == "" {
+			return rows, short
+		}
+		short = short || len(got.Items) != limit
+		page.Cursor = got.Next
+	}
+	return rows, short
+}
+
+// listScans is listSessions for ListScans.
+func listScans(e *penv, f tenant.ScanFilter, limit int) (rows []tenant.CatalogScan, short bool) {
+	e.Helper()
+	page := master.Page{Limit: limit}
+	for n := 0; n < 100; n++ {
+		got, err := e.p.ListScans(e.ctx, f, page)
+		e.ok("ListScans", err)
+		rows = append(rows, got.Items...)
+		if got.Next == "" {
+			return rows, short
+		}
+		short = short || len(got.Items) != limit
+		page.Cursor = got.Next
+	}
+	return rows, short
 }

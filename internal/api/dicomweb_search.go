@@ -274,12 +274,12 @@ func (x *webRequest) searchStudies(ctx context.Context, q dicomweb.Query, ls *li
 		it = x.sessions(tenant.SessionFilter{}, pageSize(q))
 	}
 	keep := func(s tenant.CatalogSession) (bool, error) {
-		if x.d.Masked() && namesTag(q.Keys, dicomweb.TagStudyInstanceUID, dicomweb.TagStudyDate, dicomweb.TagModalitiesInStudy) {
-			// A study archived as received matches no key on a value of its
-			// files: whether it did would tell a masked key that value.
-			if s.AsReceived {
-				return false, nil
-			}
+		if x.d.Masked() && s.AsReceived {
+			// A study that holds an instance archived as received is left out of
+			// a masked key's search: its values are the sender's, whichever
+			// instance the answer is filled from. The list is already cut in the
+			// query (tenant.OriginalsOmitted); this holds for any path that is not.
+			return false, nil
 		}
 		for _, k := range q.Keys {
 			var vs []string
@@ -322,8 +322,18 @@ func (x *webRequest) searchStudies(ctx context.Context, q dicomweb.Query, ls *li
 // sessions iterates a list of sessions.
 func (x *webRequest) sessions(f tenant.SessionFilter, size int) iterator[tenant.CatalogSession] {
 	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogSession, string, error) {
-		f.Originals = originalsFor(x.d)
+		f.Originals = omittedFor(x.d)
 		got, err := x.p.ListSessions(ctx, f, page)
+		return got.Items, got.Next, err
+	}, size)
+}
+
+// searchScans iterates a list of scans a search answers whole: a masked key
+// is listed none archived as received (tenant.OriginalsOmitted).
+func (x *webRequest) searchScans(f tenant.ScanFilter, size int) iterator[tenant.CatalogScan] {
+	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogScan, string, error) {
+		f.Originals = omittedFor(x.d)
+		got, err := x.p.ListScans(ctx, f, page)
 		return got.Items, got.Next, err
 	}, size)
 }
@@ -442,7 +452,7 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 				rows, err := x.scansOfStudy(ctx, studyKey.Value, uidsOf(seriesKey))
 				return &rowsOf[tenant.CatalogScan]{rows: rows}, err
 			}
-			return x.scans(tenant.ScanFilter{SubjectLabel: sess.SubjectLabel, SessionLabel: sess.Label, Order: tenant.OrderLabel}, pageSize(q)), nil
+			return x.searchScans(tenant.ScanFilter{SubjectLabel: sess.SubjectLabel, SessionLabel: sess.Label, Order: tenant.OrderLabel}, pageSize(q)), nil
 		case bySeries:
 			var rows []tenant.CatalogScan
 			for _, u := range uidsOf(seriesKey) {
@@ -459,7 +469,7 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 			if tenant.ValidateModality(modality.Value) != nil {
 				return none[tenant.CatalogScan]{}, nil
 			}
-			return x.scans(tenant.ScanFilter{Modality: modality.Value}, pageSize(q)), nil
+			return x.searchScans(tenant.ScanFilter{Modality: modality.Value}, pageSize(q)), nil
 		case byDesc && (desc.Match == dicomweb.MatchSingle || dicomweb.LiteralPrefix(desc.Value) != ""):
 			prefix := desc.Value
 			if desc.Match == dicomweb.MatchWildcard {
@@ -468,9 +478,9 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 			if len([]rune(prefix)) > tenant.MaxSeriesDescriptionLength {
 				return none[tenant.CatalogScan]{}, nil
 			}
-			return x.scans(tenant.ScanFilter{DescriptionPrefix: prefix, Order: tenant.OrderSeriesDescription}, pageSize(q)), nil
+			return x.searchScans(tenant.ScanFilter{DescriptionPrefix: prefix, Order: tenant.OrderSeriesDescription}, pageSize(q)), nil
 		}
-		return x.scans(tenant.ScanFilter{}, pageSize(q)), nil
+		return x.searchScans(tenant.ScanFilter{}, pageSize(q)), nil
 	}
 	var (
 		it  iterator[tenant.CatalogScan]
@@ -490,11 +500,22 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 	} else if it, err = fromCatalog(); err != nil {
 		return searchAnswer{}, err
 	}
+	sessions := sessionsOf(x)
 	keep := func(s tenant.CatalogScan) (bool, error) {
-		if x.d.Masked() && namesTag(q.Keys, dicomweb.TagSeriesInstanceUID, dicomweb.TagModality, dicomweb.TagSeriesDescription, dicomweb.TagSeriesNumber) {
-			// As for a study: a series archived as received matches no key
-			// on a value of its files.
+		if x.d.Masked() {
+			// A series that holds an instance archived as received, or sits
+			// in a study that does, is left out of a masked key's search: the
+			// answer holds the study's values too. The list is cut in the
+			// query for the series' own flag (tenant.OriginalsOmitted, or the
+			// search tables' Hide); the study's is read here.
 			if s.AsReceived {
+				return false, nil
+			}
+			sess, err := sessions(ctx, s)
+			if err != nil {
+				return false, err
+			}
+			if sess.AsReceived {
 				return false, nil
 			}
 		}
@@ -553,7 +574,6 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 	}
 	want := q.Returned()
 	return searchAnswer{n: len(rows), more: more, each: func(ctx context.Context, yield func(*dicomweb.Result) error) error {
-		sessions := sessionsOf(x)
 		for _, s := range rows {
 			sess, err := sessions(ctx, s)
 			if err != nil {

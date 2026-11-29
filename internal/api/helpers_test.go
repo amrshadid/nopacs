@@ -330,6 +330,10 @@ type env struct {
 	handlers api.Handlers
 	// engines are the tenants' corrections engines the handlers are given.
 	engines *correct.Engines
+	// logger, newTenantID and feeds are what serve gives each new handlers.
+	logger      *slog.Logger
+	newTenantID func() string
+	feeds       *events.Broadcaster
 	// pipe is lab1's running reception pipeline, once a test runs one,
 	// which a replace makes its file through.
 	pipe atomic.Pointer[receive.Pipeline]
@@ -416,9 +420,28 @@ func newEnvChecking(t testing.TB, interval time.Duration) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = feeds.Close() })
+	e.logger, e.newTenantID, e.feeds = logger, tenantID, feeds
+	e.serve()
+	t.Cleanup(func() {
+		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = e.registry.Close(cctx)
+		_ = e.access.Close(cctx)
+		_ = m.Close()
+	})
+	return e
+}
+
+// serve starts the handlers under test over the installation's databases,
+// with new corrections engines and a new server: what a restart of the server
+// process leaves, as every memory of the process is new and every database is
+// the same. e.url and e.client name the new server; the one before it is
+// stopped at the end of the test.
+func (e *env) serve() {
+	t := e.t
 	e.engines = newTestEngines(t, e)
-	h, err := api.New(api.Config{Access: e.access, Registry: e.registry, Master: e.faulty, NewID: tenantID, Log: logger, Settings: e.known, Keys: e.keys, Now: e.now,
-		Incoming: e.parts, Headers: e.parts, HeldFiles: e.parts, Receivers: e.parts, Feeds: feeds, Installation: testInstallation,
+	h, err := api.New(api.Config{Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newTenantID, Log: e.logger, Settings: e.known, Keys: e.keys, Now: e.now,
+		Incoming: e.parts, Headers: e.parts, HeldFiles: e.parts, Receivers: e.parts, Feeds: e.feeds, Installation: testInstallation,
 		Corrections: e.engines, ReplaceSources: testReplaceSources{e}, Handoffs: &e.handoffs, Switches: &e.switches, StorageReports: &e.reports,
 		Holds: e.holdWriter,
 		SealPause: func(context.Context) (func(), error) {
@@ -448,15 +471,7 @@ func newEnvChecking(t testing.TB, interval time.Duration) *env {
 	}))
 	hs := httptest.NewServer(mux)
 	e.url, e.client = hs.URL, hs.Client()
-	t.Cleanup(func() {
-		hs.Close()
-		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = e.registry.Close(cctx)
-		_ = e.access.Close(cctx)
-		_ = m.Close()
-	})
-	return e
+	t.Cleanup(hs.Close)
 }
 
 // now is the test clock: t0, a microsecond later at each reading, so audit

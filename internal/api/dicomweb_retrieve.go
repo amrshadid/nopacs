@@ -218,6 +218,22 @@ func (x *webRequest) marked(ctx context.Context, t target) error {
 	return x.readable(ctx, t.scan, *t.instance)
 }
 
+// allReadable returns the data loss of the first instance of a target that a
+// scrub marked and no replica in step serves, reading the catalog's rows
+// only. It consumes the target's scans: the caller locates it again.
+func (x *webRequest) allReadable(ctx context.Context, t target) error {
+	it := x.instancesOf(t)
+	for {
+		row, ok, err := it.next(ctx)
+		if err != nil || !ok {
+			return err
+		}
+		if err := x.readable(ctx, row.scan, row.held); err != nil {
+			return err
+		}
+	}
+}
+
 // readable returns the data loss of an instance of the scan s a scrub
 // marked and that no replica in step serves; nil otherwise.
 func (x *webRequest) readable(ctx context.Context, s tenant.CatalogScan, in tenant.ScanInstance) error {
@@ -276,20 +292,22 @@ func (x *webRequest) retrieve(ctx context.Context) error {
 	ls := x.newLines()
 	defer ls.closeAll()
 	status := http.StatusOK
-	if !want.Any {
-		kept, left, err := x.countAccepted(ctx, t, want, ls)
-		if err != nil {
-			return x.fail(err)
-		}
-		if kept == 0 {
-			return x.refuse(&dicomweb.Error{Status: http.StatusNotAcceptable, Message: messageServedMediaType})
-		}
-		if left > 0 {
-			status = http.StatusPartialContent
-		}
-		if t, err = x.locate(ctx); err != nil {
-			return x.fail(err)
-		}
+	// Every instance the answer will hold is looked at before its first
+	// byte: one a scrub marked damaged is data loss for the whole answer,
+	// said while a status can still be given, never a multipart body cut
+	// at that instance after the others were sent.
+	kept, left, err := x.countAccepted(ctx, t, want, ls)
+	if err != nil {
+		return x.fail(err)
+	}
+	if !want.Any && kept == 0 {
+		return x.refuse(&dicomweb.Error{Status: http.StatusNotAcceptable, Message: messageServedMediaType})
+	}
+	if left > 0 {
+		status = http.StatusPartialContent
+	}
+	if t, err = x.locate(ctx); err != nil {
+		return x.fail(err)
 	}
 	if want.Bare {
 		return x.retrieveBare(ctx, *t.instance, t.scan, ls)
@@ -351,8 +369,11 @@ func (x *webRequest) retrieve(ctx context.Context) error {
 	return stream.end(nil, sent)
 }
 
-// countAccepted counts the instances of the target stored in a transfer
-// syntax the request accepts, and those left out.
+// countAccepted counts the instances of the target the answer will hold
+// (those stored in a transfer syntax the request accepts) and those left
+// out, and returns the data loss of the first instance it holds that a scrub
+// marked and no replica in step serves. A request that accepts any syntax
+// reads no instance's syntax.
 func (x *webRequest) countAccepted(ctx context.Context, t target, want dicomweb.InstanceWant, ls *lines) (kept, left int, err error) {
 	it := x.instancesOf(t)
 	for {
@@ -360,19 +381,24 @@ func (x *webRequest) countAccepted(ctx context.Context, t target, want dicomweb.
 		if err != nil || !ok {
 			return kept, left, err
 		}
-		sl, err := ls.of(ctx, row.scan)
-		if err != nil {
+		if !want.Any {
+			sl, err := ls.of(ctx, row.scan)
+			if err != nil {
+				return 0, 0, err
+			}
+			ts, err := syntaxOf(ctx, sl, row.held)
+			if err != nil {
+				return 0, 0, err
+			}
+			if !want.Accepts(ts) {
+				left++
+				continue
+			}
+		}
+		if err := x.readable(ctx, row.scan, row.held); err != nil {
 			return 0, 0, err
 		}
-		ts, err := syntaxOf(ctx, sl, row.held)
-		if err != nil {
-			return 0, 0, err
-		}
-		if want.Accepts(ts) {
-			kept++
-		} else {
-			left++
-		}
+		kept++
 	}
 }
 

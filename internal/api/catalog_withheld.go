@@ -1,13 +1,8 @@
 package api
 
 import (
-	"slices"
-
-	"github.com/amrshadid/go-dicom/tag"
-
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
-	"github.com/amrshadid/nopacs/internal/dicomweb"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -29,6 +24,17 @@ import (
 func originalsFor(d access.Decision) tenant.Originals {
 	if d.Masked() {
 		return tenant.OriginalsHidden
+	}
+	return tenant.OriginalsAll
+}
+
+// omittedFor returns originalsFor for a list whose rows are answered whole, values
+// and all (a DICOMweb search): for a masked key the rows archived as received
+// are left out of the list in the query (tenant.OriginalsOmitted), so no page
+// is short and no count is off by what was left out.
+func omittedFor(d access.Decision) tenant.Originals {
+	if d.Masked() {
+		return tenant.OriginalsOmitted
 	}
 	return tenant.OriginalsAll
 }
@@ -68,14 +74,4 @@ func sessionMessageFor(masked bool, s tenant.CatalogSession) *v1.Session {
 		withholdSession(m)
 	}
 	return m
-}
-
-// namesTag reports whether any of the search's keys is on one of tags.
-func namesTag(keys []dicomweb.Key, tags ...tag.Tag) bool {
-	for _, k := range keys {
-		if slices.Contains(tags, k.Tag) {
-			return true
-		}
-	}
-	return false
 }

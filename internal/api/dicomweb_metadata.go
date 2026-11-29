@@ -35,9 +35,19 @@ func (x *webRequest) metadata(ctx context.Context) error {
 	}
 	if err := x.marked(ctx, t); err != nil {
 		// One instance a scrub marked: data loss before the answer's first
-		// byte, as its retrieve answers. Of a study or a series, the
-		// stream ends at the marked instance (scanMetadata).
+		// byte, as its retrieve answers.
 		return x.fail(err)
+	}
+	if t.instance == nil {
+		// Of a study or a series, every instance is looked at before the
+		// first byte too: a marked one met after the answer began would end
+		// the JSON array there, with a status of success sent.
+		if err := x.allReadable(ctx, t); err != nil {
+			return x.fail(err)
+		}
+		if t, err = x.locate(ctx); err != nil {
+			return x.fail(err)
+		}
 	}
 	stream, stop, err := x.openStream(ctx, func() {
 		x.w.Header().Set("Content-Type", media)

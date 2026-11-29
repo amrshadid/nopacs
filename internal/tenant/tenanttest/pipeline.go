@@ -107,6 +107,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"CatalogTotals", testCatalogTotals},
 		{"CatalogLargest", testCatalogLargest},
 		{"CatalogOriginals", testCatalogOriginals},
+		{"CatalogOriginalsOmitted", testCatalogOriginalsOmitted},
 		{"SearchMatchesRouting", testSearchMatchesRouting},
 		{"SearchWritten", testSearchWritten},
 		{"SearchRefusals", testSearchRefusals},

@@ -224,7 +224,7 @@ func (b *builder) originals(o tenant.Originals, valued bool, cond string) {
 	switch {
 	case o == tenant.OriginalsOnly:
 		b.cond = append(b.cond, cond)
-	case o == tenant.OriginalsHidden && valued:
+	case o == tenant.OriginalsOmitted, o == tenant.OriginalsHidden && valued:
 		b.cond = append(b.cond, "NOT "+cond)
 	}
 }
@@ -319,13 +319,16 @@ func (c CatalogSQL) Sessions(f tenant.SessionFilter, subjectID int64, after *Cat
 		// rows; and other indexes begin with it (by label, by study date),
 		// so a range of its key would let a planner read one of them and
 		// sort. It stays an equality, as a session's id does in Scans.
+		b.originals(f.Originals, false, sessionReceivedColumn)
 		b.where("subject_id = %s", subjectID)
 		b.newest("created", "id", f.Range, after)
 		return b.read(SessionColumns, "sessions", "created DESC, id DESC", limit)
 	case f.Receiver != "":
+		b.originals(f.Originals, false, sessionReceivedColumn)
 		b.newestOf("receiver", f.Receiver, "created", "id", f.Range, after)
 		return b.read(SessionColumns, "sessions", newestOrder("receiver", "created", "id"), limit)
 	}
+	b.originals(f.Originals, false, sessionReceivedColumn)
 	b.newest("created", "id", f.Range, after)
 	return b.read(SessionColumns, "sessions", "created DESC, id DESC", limit)
 }
@@ -380,6 +383,7 @@ func (c CatalogSQL) Scans(f tenant.ScanFilter, sessionID int64, after *CatalogKe
 	}
 	switch {
 	case f.SessionLabel != "":
+		b.originals(f.Originals, false, scanReceivedColumn)
 		b.where("session_id = %s", sessionID)
 		b.newest("created", "id", f.Range, after)
 		return b.read(ScanColumns, "scans", "created DESC, id DESC", limit)
@@ -388,9 +392,11 @@ func (c CatalogSQL) Scans(f tenant.ScanFilter, sessionID int64, after *CatalogKe
 		b.newestOf("modality", f.Modality, "created", "id", f.Range, after)
 		return b.read(ScanColumns, "scans", newestOrder("modality", "created", "id"), limit)
 	case f.Receiver != "":
+		b.originals(f.Originals, false, scanReceivedColumn)
 		b.newestOf("receiver", f.Receiver, "created", "id", f.Range, after)
 		return b.read(ScanColumns, "scans", newestOrder("receiver", "created", "id"), limit)
 	}
+	b.originals(f.Originals, false, scanReceivedColumn)
 	b.newest("created", "id", f.Range, after)
 	return b.read(ScanColumns, "scans", "created DESC, id DESC", limit)
 }

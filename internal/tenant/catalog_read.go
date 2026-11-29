@@ -181,6 +181,12 @@ const (
 	// the catalog sets it to list the last part of an OriginalsHidden
 	// order; a caller of a list does not.
 	OriginalsOnly
+	// OriginalsOmitted leaves every row archived as received out of the list,
+	// whatever the list filters or orders by, for an answer that holds the
+	// row's values whole (a DICOMweb search): a short page or a total
+	// never tells how many rows were left out, as the list is cut in the
+	// query. It has no count (Total).
+	OriginalsOmitted
 )
 
 // SessionFilter is what ListSessions keeps and its order. The
@@ -279,7 +285,7 @@ func (f SessionFilter) Validate() error {
 // order with no filter, the tenant's total of its sessions; with only a
 // subject, the subject's count of its sessions; none otherwise.
 func (f SessionFilter) Total() TotalSource {
-	if f.Order != OrderNewest && f.Order != OrderLabel || f.Originals == OriginalsOnly {
+	if f.Order != OrderNewest && f.Order != OrderLabel || f.Originals == OriginalsOnly || f.Originals == OriginalsOmitted {
 		return TotalUnknown
 	}
 	if f.LabelPrefix != "" || f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() {
@@ -400,7 +406,7 @@ func (f ScanFilter) Validate() error {
 // session, the session's count of its scans; none otherwise, a subject
 // alone included, since a subject keeps no count of its scans.
 func (f ScanFilter) Total() TotalSource {
-	if f.Order != OrderNewest && f.Order != OrderLabel || f.Originals == OriginalsOnly {
+	if f.Order != OrderNewest && f.Order != OrderLabel || f.Originals == OriginalsOnly || f.Originals == OriginalsOmitted {
 		return TotalUnknown
 	}
 	if f.LabelPrefix != "" || f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() {
