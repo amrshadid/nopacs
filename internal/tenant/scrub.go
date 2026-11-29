@@ -92,6 +92,14 @@ type Scrubbing interface {
 	// a listing unit finds, which rides on no instance's write. A unit not
 	// of a scrub job is a precondition failure.
 	AddScrubTallies(ctx context.Context, fence WorkFence, tallies map[string]int64) error
+	// SetScrubTallies sets each tally named to the count given, in place of
+	// what the job holds under that key, and removes a tally set to 0 (a tally
+	// of zero is absent): for what a listing unit counts over its whole look,
+	// so a unit given back and worked again, or one claimed again after its
+	// lease was lost, counts the same things once and leaves the job with its
+	// last look's numbers. A job not taking progress any more changes
+	// nothing. A unit not of a scrub job is a precondition failure.
+	SetScrubTallies(ctx context.Context, fence WorkFence, tallies map[string]int64) error
 	// LastScrub returns the scrub job of the whole storage named, or of
 	// every storage, made last, and whether there is one: the scrub a
 	// scheduled one follows. A scrub of one scan is never it, so a storage
@@ -283,6 +291,27 @@ func ValidateScrubTallies(t map[string]int64) error {
 		return invalid("a write of tallies adds to at least one")
 	}
 	return validateTallies(t)
+}
+
+// ValidateSetScrubTallies returns an Invalid error unless t is a batch
+// SetScrubTallies takes: at least one tally, each with a valid key and a
+// count of 0 or more.
+func ValidateSetScrubTallies(t map[string]int64) error {
+	if len(t) == 0 {
+		return invalid("a write of tallies sets at least one")
+	}
+	if len(t) > MaxJobTallyBatch {
+		return invalid("a write of tallies sets at most " + strconv.Itoa(MaxJobTallyBatch))
+	}
+	for k, n := range t {
+		if err := ValidateTallyKey(k); err != nil {
+			return err
+		}
+		if n < 0 {
+			return invalid("a tally cannot count below 0")
+		}
+	}
+	return nil
 }
 
 // ValidateFindingKey returns an Invalid error unless key is a key a finding

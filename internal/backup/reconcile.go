@@ -1,7 +1,6 @@
 package backup
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -18,6 +17,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/rebuild"
+	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
@@ -274,7 +274,12 @@ func takeOwner(ctx context.Context, st blob.Store, c ownerClaim, now time.Time) 
 	if err != nil {
 		return 0, err
 	}
-	if err := writeOwner(ctx, st, record.Owner{Installation: c.installation, Tenant: c.tenantID, Generation: gen, Written: now}, c.keys); err != nil {
+	// Conditional on the record read: an installation that took the storage
+	// between the read and this write is named in the refusal, and its record
+	// is not overwritten, even by a restore told to take over.
+	err = registry.WriteOwnerIf(ctx, st, record.Owner{Format: record.Format, Installation: c.installation, Tenant: c.tenantID, Generation: gen,
+		Written: now}, c.keys, r.read)
+	if err != nil {
 		return 0, err
 	}
 	return gen, nil
@@ -288,17 +293,6 @@ func nextGeneration(storage string, gen int64) (int64, error) {
 		return 0, fault.New(fault.Invalid, "the storage "+storage+"'s owner generation cannot grow past "+strconv.FormatInt(record.MaxGeneration, 10))
 	}
 	return gen, nil
-}
-
-// writeOwner writes o, signed with keys, as the storage's owner record.
-func writeOwner(ctx context.Context, st blob.Store, o record.Owner, keys *secret.Keys) error {
-	o.Format = record.Format
-	b, err := record.EncodeOwner(o, keys)
-	if err != nil {
-		return fault.Wrap(fault.Internal, err, "the owner record cannot be made")
-	}
-	_, err = st.Put(ctx, layout.OwnerKey, bytes.NewReader(b))
-	return err
 }
 
 // recordAuth is what a correction record is checked against: the tenant's

@@ -21,5 +21,6 @@ func TestSuite(t *testing.T) {
 		KeyAndPrefix: true,
 		KeepsSHA256:  true,
 		ConfirmsPuts: true,
+		Conditional:  true,
 	})
 }

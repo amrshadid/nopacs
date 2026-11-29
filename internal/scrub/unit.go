@@ -61,6 +61,10 @@ type unitRun struct {
 	// name, each read once a unit (replicasOf, storageRow).
 	replicas map[string][]tenant.ReplicaStatus
 	rows     map[string]tenant.Storage
+	// walked are the tallies a listing unit's walk of the storages counts
+	// (record_only, unauthenticated, unreadable storages), written once when
+	// the walk ends (walk).
+	walked map[string]int64
 }
 
 // work works one claimed unit to its end or until it is given back.

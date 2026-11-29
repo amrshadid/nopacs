@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -67,8 +68,12 @@ func (r *rig) addTenant(id, name string) blob.Store {
 // generation, signed with keys.
 func (r *rig) putOwner(st blob.Store, installation, tenantID string, generation int64, keys *secret.Keys) {
 	r.t.Helper()
-	if err := writeOwner(r.ctx, st, record.Owner{Installation: installation, Tenant: tenantID, Generation: generation, Written: time.Now().UTC()},
-		keys); err != nil {
+	b, err := record.EncodeOwner(record.Owner{Format: record.Format, Installation: installation, Tenant: tenantID, Generation: generation,
+		Written: time.Now().UTC()}, keys)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if _, err := st.Put(r.ctx, layout.OwnerKey, bytes.NewReader(b)); err != nil {
 		r.t.Fatal(err)
 	}
 }

@@ -393,6 +393,45 @@ the recovery point, restored or reconciled with `--take-over`, stays moved or
 fenced and serves no data until `nopacs tenant reclaim <tenant>` takes it back,
 which then passes, since its storages' owner records name this installation.
 
+### How the owner record is written, and what an S3 storage must do
+
+Every write of an owner record (a restore, a reconcile, an import, an export's
+and a reclaim's advance, and a storage switch) is **conditional**: it reads the
+record with its version, judges it, and writes the next generation only if the
+record is still that version. Two installations that take one storage at the same
+moment cannot both succeed: the later is refused, naming the installation that
+got there first (`it now names installation NAME at generation N; ownership was
+not taken`), and nothing is overwritten, even by a run given `--take-over`. A
+directory storage does this with a lock among the processes of one host; an S3
+storage with `If-Match` and `If-None-Match` on `PutObject`.
+
+An S3 server must therefore **enforce** those two headers. The first time the
+server is asked to write an owner record, NoPACs checks it, once per opening of
+the storage: it puts an object named `.blob-cas-probe-` and twelve hexadecimal
+digits under the storage's prefix (a name no key can have, and no listing shows),
+puts it again with `If-None-Match: *`, then with an `If-Match` that is not its
+ETag; each of the last two must be refused (412). It then deletes the object. The
+storage's access key therefore needs `PutObject` and `DeleteObject` there, as it
+does for archiving. A server that accepts either write, or answers 501, does not
+enforce the condition; any other failure (a timeout, a 5xx, a 409
+`OperationAborted`) decides nothing, and the check is made again at the next
+write.
+
+On a server that does not enforce the condition NoPACs **refuses to take the
+owner record** rather than write it without the condition. The refusal reads:
+
+```text
+the conditional put failed: the server does not enforce If-Match; use an S3 server that enforces If-Match and If-None-Match on PutObject (and lets this storage's key put and delete objects)
+```
+
+(with `If-None-Match` in place of `If-Match` when that is the header it ignored,
+and `does not implement conditional writes` for a 501). A storage switch onto
+such a storage ends refused with the owner record not taken; a restore, an
+import, a reconcile, an export and a reclaim fail with it and write nothing.
+Reading and checking owner records still work. What to do: use an S3 server that
+enforces conditional writes (Amazon S3 does; so do the servers the test suite
+runs against), or give the tenant a directory storage for the step.
+
 ## Moving a tenant to another installation
 
 A move takes a tenant, with its configuration and its record of corrections,
@@ -557,7 +596,9 @@ state is `fenced` and the reason names the storage and why. What to do:
 
 - **The check is between writes, not a lock.** Two servers started against the
   same storages within one 30-second check of each other could both write until
-  the next check.
+  the next check. Taking an owner record is conditional (above), so two cannot
+  both take it; a write that does not go through the owner record is not held
+  to it.
 - **The audit chain is not verified across a move.** The tenant's audit log and
   its checkpoints travel inside its database, but the target does not check them
   against the source's audit public key; the import's own entry is in the

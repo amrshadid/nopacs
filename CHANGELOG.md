@@ -394,7 +394,20 @@ scan, keeps it whole, and serves it through an API with keys.
 - S3 storages keep `purge_versions`: AddStorage, GetStorage, ListStorages and
   SetStorage carry it (absent means true), `nopacs storage add|set
   --purge-versions=false` sets it, and a purge on a versioned bucket then
-  leaves older versions and reports them hidden instead of deleting them. A
+  leaves older versions and reports them hidden instead of deleting them. Every
+  write of a storage's owner record (a switch, a restore, an import, a
+  reconcile, an export's or a reclaim's advance) is held to the version it
+  read, so two installations taking one storage at once cannot both succeed:
+  the later is refused, naming the first. A directory storage does this by a
+  lock among the processes of one host; an S3 storage by If-Match and
+  If-None-Match, which the server must enforce (checked once per opening with
+  a probe object; a server that does not is refused ownership with a message
+  saying so). An owner record too large to be one fences the tenant like one
+  that does not decode. A scrub counts the correction records with no row,
+  those that do not verify, and the storages it could not list once per
+  look, so a listing unit worked again counts them once. A unit of work given
+  back without spending an attempt raises its allowance by one only up to
+  100,000. A
   version a storage keeps under a legal hold, with no end to the retention
   stated, is asked again by each purge pass, no more often than once an hour,
   and removed once the hold is lifted. An

@@ -48,6 +48,7 @@ func TestSuite(t *testing.T) {
 		Open:         func(tb testing.TB) blob.Store { return openTemp(tb) },
 		UsageKnown:   usageKnown,
 		KeyAndPrefix: false,
+		Conditional:  true,
 	})
 }
 

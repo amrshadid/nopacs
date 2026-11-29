@@ -44,6 +44,12 @@ func (u *unitRun) walk() outcome {
 			return u.failure(err, reasonDatabase)
 		}
 	}
+	// What this walk counts is written once, at its end, as the job's
+	// numbers (SetScrubTallies): a unit given back part way, or claimed again
+	// after its lease was lost, walks the storages again and counts the same
+	// things again, which must not add to what an earlier walk of the job
+	// counted.
+	u.walked = map[string]int64{tenant.TallyCorrectionRecordOnly: 0, tenant.TallyCorrectionUnauthenticated: 0}
 	unreadable := int64(0)
 	for _, name := range storages {
 		if out, stop := u.stopping(); stop {
@@ -59,12 +65,10 @@ func (u *unitRun) walk() outcome {
 		unreadable++
 		u.log.Warn("scrubs: a storage could not be listed for orphans; the look is passed over in this job", "storage", name)
 	}
-	if unreadable == 0 {
-		return outcome{}
-	}
+	u.walked[tenant.TallyStorageUnreadable] = unreadable
 	ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
 	defer cancel()
-	if err := u.p.AddScrubTallies(ctx, u.fence, map[string]int64{tenant.TallyStorageUnreadable: unreadable}); err != nil {
+	if err := u.p.SetScrubTallies(ctx, u.fence, u.walked); err != nil {
 		return u.failure(err, reasonDatabase)
 	}
 	return outcome{}
@@ -111,17 +115,11 @@ func (u *unitRun) walkStorage(store Storage, storage string) outcome {
 	if recs.noRow > 0 {
 		u.log.Warn("scrubs: correction records on a storage have no row in the tenant's database; they explain only objects nothing names",
 			"storage", storage, "records", recs.noRow)
-		tallies := map[string]int64{tenant.TallyCorrectionRecordOnly: recs.noRow}
+		u.walked[tenant.TallyCorrectionRecordOnly] += recs.noRow
 		if recs.unauthenticated > 0 {
 			u.log.Warn("scrubs: correction records on a storage do not verify under the installation key; they explain nothing",
 				"storage", storage, "records", recs.unauthenticated)
-			tallies[tenant.TallyCorrectionUnauthenticated] = recs.unauthenticated
-		}
-		ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
-		err := u.p.AddScrubTallies(ctx, u.fence, tallies)
-		cancel()
-		if err != nil {
-			return u.failure(err, reasonDatabase)
+			u.walked[tenant.TallyCorrectionUnauthenticated] += recs.unauthenticated
 		}
 	}
 	believed := map[string]bool{}

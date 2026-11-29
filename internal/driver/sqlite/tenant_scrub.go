@@ -40,6 +40,11 @@ func (t *Tenant) AddScrubTallies(ctx context.Context, fence tenant.WorkFence, ta
 	return t.sending().AddScrubTallies(ctx, fence, tallies)
 }
 
+// SetScrubTallies implements tenant.Scrubbing.
+func (t *Tenant) SetScrubTallies(ctx context.Context, fence tenant.WorkFence, tallies map[string]int64) error {
+	return t.sending().SetScrubTallies(ctx, fence, tallies)
+}
+
 // LastScrub implements tenant.Scrubbing.
 func (t *Tenant) LastScrub(ctx context.Context, storage string) (tenant.Job, bool, error) {
 	return t.sending().LastScrub(ctx, storage)

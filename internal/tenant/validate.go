@@ -52,6 +52,15 @@ const (
 	MaxLease = time.Hour
 	// MaxWorkAttempts bounds a unit's allowed attempts.
 	MaxWorkAttempts = 100
+	// MaxReleasedAttempts bounds the attempts a unit's allowance grows to
+	// by releases: each release gives back the attempt its claim spent, so
+	// a peer down for a day fails no job, and past this many claims a
+	// release no longer does, and the unit is held as failed once its
+	// allowance is spent. The slowest cause of a release, a refused read
+	// slot, repeats every 5 seconds, so 100,000 is about six days of
+	// refusals: past any outage worth waiting out, and far below where the
+	// count could overflow or a unit could go on for ever.
+	MaxReleasedAttempts = 100000
 )
 
 // SHA256 is a SHA-256 checksum.

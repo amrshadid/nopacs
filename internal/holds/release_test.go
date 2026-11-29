@@ -121,6 +121,39 @@ func TestAKeptReleasedRecordDoesNotSuppressTheHold(t *testing.T) {
 	}
 }
 
+// TestAReleaseThatFailsOnTheStorageFinishesOnRetryOfThePass guards a release
+// whose primary does not take the released record: the hold stays active at
+// the count after, no storage is left owed past what the storages can take,
+// and once the storage answers again one pass writes the active record there,
+// so the record and the row agree and the hold is adopted after a loss.
+func TestAReleaseThatFailsOnTheStorageFinishesOnRetryOfThePass(t *testing.T) {
+	r := newRig(t)
+	h := r.place(r.writer(), r.subjects[0])
+	r.stores[testkit.GenStorage].fail.Store(true)
+	if _, err := r.writer().Release(r.ctx, Releasing{ID: h.ID, Reason: "settled", Audit: r.audit()}); err == nil {
+		t.Fatal("a release whose primary refuses the record succeeded")
+	}
+	got, err := r.db.Hold(r.ctx, h.ID)
+	if err != nil || got.State != tenant.HoldActive || got.Releasing || got.Seq != 3 {
+		t.Fatalf("after the failed release the hold is %+v, %v, want active at 3", got, err)
+	}
+	if n, err := r.writer().WriteOwed(r.ctx); n != 0 || fault.KindOf(err) != fault.Unavailable {
+		t.Fatalf("a pass with the primary down wrote %d, %v, want none and the primary's error", n, err)
+	}
+	r.stores[testkit.GenStorage].fail.Store(false)
+	if n, err := r.writer().WriteOwed(r.ctx); err != nil || n != 1 {
+		t.Fatalf("the pass after the primary answers wrote %d, %v, want 1", n, err)
+	}
+	for _, storage := range []string{testkit.GenStorage, replica} {
+		if rec := r.record(storage, h.ID); !rec.Active() || rec.Seq != 3 {
+			t.Fatalf("the record on %s is %+v, want active at 3", storage, rec)
+		}
+	}
+	if got, _ := r.db.Hold(r.ctx, h.ID); len(got.StoragesPending) != 0 {
+		t.Fatalf("storages still owed: %v", got.StoragesPending)
+	}
+}
+
 // TestAReleaseLeftUnderWayIsEndedOnceStale guards a release whose writer
 // could not end it, the database answering neither the commit nor the end:
 // the storages written released are given the active record of the count

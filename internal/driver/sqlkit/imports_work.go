@@ -441,8 +441,8 @@ func (k Sending) ReleaseImportUnit(ctx context.Context, fence tenant.WorkFence, 
 			return tx.WriteEvents(ctx, events...)
 		}
 		_, err = tx.Exec(ctx, `UPDATE work SET state = 'queued', owner = '', due = ?, last_error = ?,
-			max_attempts = max_attempts + 1, updated = ? WHERE id = ? AND attempt = ?`,
-			k.D.Time(due), reason, k.D.Time(now), fence.ID, fence.Attempt)
+			max_attempts = CASE WHEN max_attempts < ? THEN max_attempts + 1 ELSE max_attempts END, updated = ? WHERE id = ? AND attempt = ?`,
+			k.D.Time(due), reason, tenant.MaxReleasedAttempts, k.D.Time(now), fence.ID, fence.Attempt)
 		return err
 	})
 }

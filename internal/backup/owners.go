@@ -8,10 +8,10 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/cli/output"
-	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -26,9 +26,11 @@ import (
 // purge, relabel and replace step; a record that names another
 // installation or tenant, a later generation than the tenant's database
 // holds, or that names this installation without a MAC its key file makes,
-// fences the tenant (read only). The check is between writes, not a lock:
-// two servers started within one check of each other could both write
-// until the next.
+// fences the tenant (read only). The check is between writes, not a lock,
+// so two servers started within one check of each other could both write
+// until the next; taking the record is a lock: each write of it is held to
+// the version read (registry.WriteOwnerIf), so two installations that take
+// one storage at once cannot both succeed.
 
 // OwnerCheck reads and judges the owner records of a tenant's storages for
 // a running server.
@@ -55,6 +57,8 @@ type ownerFinding struct {
 	foreign string
 	// record is the record read, when it could be.
 	record record.Owner
+	// read is the record with its version, for a conditional write over it.
+	read registry.OwnerRead
 }
 
 // inspect reads every storage's owner record of the tenant whose id is id
@@ -120,26 +124,24 @@ type ownerRead struct {
 	// record is the record, when it decoded; decodeErr why it did not.
 	record    record.Owner
 	decodeErr error
+	// read is the record with the version it was read at, which a write
+	// over it is guarded by (registry.WriteOwnerIf).
+	read registry.OwnerRead
 }
 
 // readOwner reads one storage's owner record.
 func readOwner(ctx context.Context, bs blob.Store, storage string) (ownerRead, error) {
-	rc, err := bs.Read(ctx, layout.OwnerKey, 0, -1)
-	if fault.KindOf(err) == fault.NotFound {
-		return ownerRead{}, nil
-	}
+	r, err := registry.ReadOwner(ctx, bs)
 	if err != nil {
 		return ownerRead{}, fault.Wrap(fault.Unavailable, err, "the owner record of the storage "+storage+" cannot be read: "+fault.Message(err))
 	}
-	o, derr := record.DecodeOwner(rc)
-	_ = rc.Close()
-	return ownerRead{found: true, record: o, decodeErr: derr}, nil
+	return ownerRead{found: r.Found, record: r.Record, decodeErr: r.DecodeErr, read: r}, nil
 }
 
 // judge says whether one storage's owner record, as read, lets this
 // installation write the tenant at the generation held.
 func (c OwnerCheck) judge(r ownerRead, tenantID, storage string, held int64) (ownerFinding, error) {
-	f := ownerFinding{storage: storage}
+	f := ownerFinding{storage: storage, read: r.read}
 	if !r.found {
 		return f, nil
 	}
@@ -300,7 +302,8 @@ func (c OwnerCheck) advance(ctx context.Context, id, name string, st tenant.Stor
 		if err != nil {
 			return out, fault.Wrap(fault.Unavailable, err, "the storage "+f.storage+" cannot be opened: "+fault.Message(err))
 		}
-		err = writeOwner(ctx, bs, record.Owner{Installation: c.Installation, Tenant: id, Generation: gen, Written: now}, c.Keys)
+		err = registry.WriteOwnerIf(ctx, bs, record.Owner{Format: record.Format, Installation: c.Installation, Tenant: id, Generation: gen,
+			Written: now}, c.Keys, f.read)
 		_ = bs.Close()
 		if err != nil {
 			return out, fault.Wrap(fault.KindOf(err), err, "the storage "+f.storage+"'s owner record cannot be written: "+fault.Message(err))

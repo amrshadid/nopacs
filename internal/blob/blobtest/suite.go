@@ -44,6 +44,18 @@ type Driver struct {
 	// (Written.Confirmed); the suite holds it to what it says for such an
 	// object. Larger objects may be confirmed part by part or not at all.
 	ConfirmsPuts bool
+	// Conditional says the store is a blob.Conditional: it writes an object
+	// only if it is still the version read. The suite holds it to what it
+	// says. A storage that cannot hold a write to its condition (an S3
+	// server that ignores If-Match) answers blob.ErrConditionalUnsupported,
+	// and the conditional tests skip, saying so.
+	Conditional bool
+	// NonEnforcing marks a driver on a server known not to enforce If-Match
+	// and If-None-Match. The conditional tests then skip, and one test holds
+	// the store to refusing a conditional write with
+	// blob.ErrConditionalUnsupported. Without the mark, a store that answers
+	// so fails the suite.
+	NonEnforcing bool
 }
 
 // Run runs the whole contract suite against the stores d opens. Each test
@@ -82,6 +94,10 @@ func Run(t *testing.T, d Driver) {
 		{"Recall", testRecall},
 		{"PutConfirmed", testPutConfirmed},
 		{"Encryption", testEncryption},
+		{"ConditionalPut", testConditionalPut},
+		{"ConditionalRefusals", testConditionalRefusals},
+		{"ConditionalRace", testConditionalRace},
+		{"ConditionalRefused", testConditionalRefused},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

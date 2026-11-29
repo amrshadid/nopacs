@@ -1,14 +1,13 @@
 package storageswitch
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"strconv"
 
-	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -42,18 +41,15 @@ func (s *Switcher) takeOwner(ctx context.Context, replica tenant.Storage) error 
 	}
 	defer func() { _ = bs.Close() }()
 	gen := held
-	rc, err := bs.Read(ctx, layout.OwnerKey, 0, -1)
-	switch {
-	case fault.KindOf(err) == fault.NotFound:
-	case err != nil:
+	read, err := registry.ReadOwner(ctx, bs)
+	if err != nil {
 		return err
-	default:
-		o, derr := record.DecodeOwner(rc)
-		_ = rc.Close()
-		if err := s.judgeOwner(o, derr, held); err != nil {
+	}
+	if read.Found {
+		if err := s.judgeOwner(read.Record, read.DecodeErr, held); err != nil {
 			return err
 		}
-		gen = max(gen, o.Generation)
+		gen = max(gen, read.Record.Generation)
 	}
 	if gen >= record.MaxGeneration {
 		return fault.New(fault.Invalid, "the replica's owner generation cannot grow past "+strconv.FormatInt(record.MaxGeneration, 10))
@@ -63,13 +59,11 @@ func (s *Switcher) takeOwner(ctx context.Context, replica tenant.Storage) error 
 	if err := s.cfg.DB.SetStorageOwner(ctx, replica.Name, gen, now); err != nil {
 		return err
 	}
-	b, err := record.EncodeOwner(record.Owner{Format: record.Format, Installation: s.cfg.Installation, Tenant: s.cfg.Tenant.ID,
-		Generation: gen, Written: now}, s.cfg.OwnerKeys)
-	if err != nil {
-		return fault.Wrap(fault.Internal, err, "the owner record cannot be made")
-	}
-	_, err = bs.Put(ctx, layout.OwnerKey, bytes.NewReader(b))
-	return err
+	// Conditional on the record read: an installation that took the place
+	// between the read and this write is named in the refusal, and nothing
+	// is overwritten.
+	return registry.WriteOwnerIf(ctx, bs, record.Owner{Installation: s.cfg.Installation, Tenant: s.cfg.Tenant.ID, Generation: gen,
+		Written: now}, s.cfg.OwnerKeys, read)
 }
 
 // judgeOwner returns an error unless the record o found on the replica's

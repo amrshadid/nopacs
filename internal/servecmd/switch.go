@@ -2,6 +2,7 @@ package servecmd
 
 import (
 	"context"
+	"io"
 	"sync"
 	"time"
 
@@ -136,8 +137,21 @@ func ownerSerialPlace(open storageswitch.OpenPlace, held *heldOwnerLock) storage
 			held.let()
 			return nil, err
 		}
-		return &lockedPlace{Store: bs, held: held}, nil
+		return lockPlace(bs, held), nil
 	}
+}
+
+// lockPlace returns bs as a place that lets the owner lock go when closed.
+// It is a blob.Conditional only when bs is, so the owner step reads the
+// record of a store that cannot write conditionally with a plain read and is
+// then refused its write, rather than finding a conditional store that
+// answers every call with an error.
+func lockPlace(bs blob.Store, held *heldOwnerLock) blob.Store {
+	p := &lockedPlace{Store: bs, held: held}
+	if c, ok := bs.(blob.Conditional); ok {
+		return &lockedConditionalPlace{lockedPlace: p, c: c}
+	}
+	return p
 }
 
 // lockedPlace is the replica's place a switch writes its owner record to,
@@ -146,6 +160,25 @@ func ownerSerialPlace(open storageswitch.OpenPlace, held *heldOwnerLock) storage
 type lockedPlace struct {
 	blob.Store
 	held *heldOwnerLock
+}
+
+// lockedConditionalPlace is a lockedPlace over a store that writes
+// conditionally, and forwards that to it.
+type lockedConditionalPlace struct {
+	*lockedPlace
+	c blob.Conditional
+}
+
+var _ blob.Conditional = (*lockedConditionalPlace)(nil)
+
+// Version forwards to the store the place wraps.
+func (p *lockedConditionalPlace) Version(ctx context.Context, key string) (blob.Version, error) {
+	return p.c.Version(ctx, key)
+}
+
+// PutIf forwards to the store the place wraps.
+func (p *lockedConditionalPlace) PutIf(ctx context.Context, key string, r io.Reader, current blob.Version) (blob.Written, error) {
+	return p.c.PutIf(ctx, key, r, current)
 }
 
 // Close closes the store, then lets the lock go.

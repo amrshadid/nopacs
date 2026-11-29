@@ -175,6 +175,16 @@ type keepOpen struct{ blob.Store }
 // Close keeps the store open.
 func (keepOpen) Close() error { return nil }
 
+// Version forwards to the directory store, as the server's place does.
+func (k keepOpen) Version(ctx context.Context, key string) (blob.Version, error) {
+	return k.Store.(blob.Conditional).Version(ctx, key)
+}
+
+// PutIf forwards to the directory store, as the server's place does.
+func (k keepOpen) PutIf(ctx context.Context, key string, r io.Reader, current blob.Version) (blob.Written, error) {
+	return k.Store.(blob.Conditional).PutIf(ctx, key, r, current)
+}
+
 // fileOf returns the bytes of the synthetic instance k of scan n.
 func fileOf(n, k int) []byte {
 	return fmt.Appendf(nil, "synthetic instance %d of scan %d\n%s", k, n, bytes.Repeat([]byte{"abcdefgh"[(n*31+k)%8]}, 512+k))

@@ -37,6 +37,8 @@ type Store struct {
 	// only then is its echo or its HEAD's checksum taken as its word on the
 	// bytes (Written.Confirmed, Info.HasSHA256). Never changed after Open.
 	checksumsChecked bool
+	// cond is what is known of the server's conditional writes (PutIf).
+	cond condState
 }
 
 var _ blob.Store = (*Store)(nil)
