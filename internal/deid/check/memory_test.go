@@ -47,7 +47,9 @@ func TestBudgetBoundsWhatIsHeldAtOnce(t *testing.T) {
 	go func() {
 		release, err := b.Reserve(ctx, 50)
 		if err == nil {
-			defer release()
+			// Given back before the answer is sent, so the count read after
+			// the answer never catches the reservation still held.
+			release()
 		}
 		got <- err
 	}()
