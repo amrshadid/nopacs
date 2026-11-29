@@ -11,7 +11,6 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
-	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/version"
 )
@@ -26,7 +25,8 @@ const (
 )
 
 // chrome is the number of lines the root draws around a screen's body: the
-// header, the screen's title, the status line and the key hints.
+// header, the screen's title, the status line and the key hints. A screen that
+// has a command to show gets one line more, for the hint, taken from its body.
 const chrome = 4
 
 // keyHelp is one key of a screen and what it does, for the hint line and the
@@ -52,6 +52,20 @@ type screen interface {
 	// editing says that a text field has the keyboard, so letters are text and
 	// not commands.
 	editing() bool
+	// helpTopic is the help page of the screen's feature; empty means the
+	// screen explains the feature of the screen it was opened from.
+	helpTopic() topic
+}
+
+// liver is a screen that refreshes itself, from the server's event stream or on
+// a timer, while it is open: the header says it is live and when it last
+// changed, and ctrl+p pauses it.
+type liver interface {
+	// isLive says whether this screen refreshes itself now.
+	isLive() bool
+	// refreshedAt is when the screen last took fresh data; zero before the
+	// first answer.
+	refreshedAt() time.Time
 }
 
 // cursorer is a screen that wants the terminal's cursor shown at a position in
@@ -71,156 +85,6 @@ type base struct{ id int }
 
 // sid returns the id.
 func (b base) sid() int { return b.id }
-
-// pendingCall is a call in flight: who asked for it and how to stop it.
-type pendingCall struct {
-	owner    int
-	cancel   context.CancelFunc
-	canceled bool
-	// background marks a call the screen does not wait for, such as a
-	// stream it follows: esc leaves the screen rather than stopping it,
-	// the bottom line does not say the program is waiting, and leaving the
-	// screen stops it without a note.
-	background bool
-}
-
-// ctx is what the screens share: the client to make calls with, the size of
-// the terminal, how things are worded and drawn, and the calls in flight. It
-// is held by pointer so the screens, which are values, need not carry it, and
-// it is only ever used from the program's one update loop; a command reads
-// from it before it starts, never while it runs.
-type ctx struct {
-	base    context.Context
-	client  *client.Client
-	where   string
-	st      styler
-	now     func() time.Time
-	loc     *time.Location
-	refresh time.Duration
-	// after makes the command that sends a screen a tickMsg when the refresh
-	// interval has passed; nil means tea.Tick. A test replaces it.
-	after func(to int) tea.Cmd
-
-	w, h     int
-	nextID   int
-	nextCall int
-	pending  map[int]*pendingCall
-	topID    int
-	// acc is what the caller may do, from who-am-I; nil until known.
-	acc *access
-	// marked holds the catalog rows marked for a batch delete.
-	marked basket
-	// server is the build of the server the program is connected to, from
-	// who-am-I; its version is empty until the answer arrives.
-	server version.Info
-	// current is the name of the context the program is connected through,
-	// empty when it was started with flags or the environment.
-	current string
-	// getenv, timeout and dial are what a switch to another context needs to
-	// make its client: the environment that finds the file of contexts, the
-	// deadline of each call, and the way a client is made. dial is a test seam.
-	getenv  func(string) string
-	timeout time.Duration
-	dial    func(client.Config) (*client.Client, error)
-	// owned are the clients this program made by switching, which it closes
-	// when it leaves one or ends; the client it was given is its caller's.
-	owned []*client.Client
-	// onClose is a test seam: it is told of each client closed by release.
-	onClose func(*client.Client)
-}
-
-// release closes a client the program made by switching.
-func (c *ctx) release(cl *client.Client) {
-	cl.Close()
-	if c.onClose != nil {
-		c.onClose(cl)
-	}
-}
-
-// newID gives the next screen id.
-func (c *ctx) newID() int {
-	c.nextID++
-	return c.nextID
-}
-
-// bodyHeight is the number of lines a screen may draw.
-func (c *ctx) bodyHeight() int { return max(c.h-chrome, 1) }
-
-// call makes the command for one API call owned by a screen. The function runs
-// beside the interface, in a command, with a context that esc (or leaving the
-// screen) cancels; client.Call gives it the same deadline as a command's. Its
-// message comes back inside a doneMsg, and an error becomes a failMsg, which
-// the root draws on the bottom line.
-func (c *ctx) call(owner int, fn func(context.Context) tea.Msg) tea.Cmd {
-	c.nextCall++
-	id := c.nextCall
-	cctx, cancel := context.WithCancel(c.base)
-	c.pending[id] = &pendingCall{owner: owner, cancel: cancel}
-	return func() tea.Msg {
-		msg := fn(cctx)
-		// Read before cancel, or every call would look canceled.
-		wasCanceled := errors.Is(cctx.Err(), context.Canceled)
-		cancel()
-		if _, failed := msg.(failMsg); failed && wasCanceled {
-			msg = canceledMsg{}
-		}
-		return doneMsg{call: id, to: owner, msg: msg}
-	}
-}
-
-// follow is call for a call the screen does not wait for (pendingCall's
-// background): a stream it follows for as long as it is open.
-func (c *ctx) follow(owner int, fn func(context.Context) tea.Msg) tea.Cmd {
-	cmd := c.call(owner, fn)
-	c.pending[c.nextCall].background = true
-	return cmd
-}
-
-// cancelOwner cancels every call of a screen, those it follows included, as
-// it is left, and reports whether any was one it waited for.
-func (c *ctx) cancelOwner(owner int) bool {
-	found := false
-	for _, p := range c.pending {
-		if p.owner == owner && !p.canceled {
-			p.canceled = true
-			p.cancel()
-			found = found || !p.background
-		}
-	}
-	return found
-}
-
-// cancelWaiting cancels the calls a screen is waiting for, not those it
-// follows, and reports whether there were any: what esc stops.
-func (c *ctx) cancelWaiting(owner int) bool {
-	found := false
-	for _, p := range c.pending {
-		if p.owner == owner && !p.canceled && !p.background {
-			p.canceled = true
-			p.cancel()
-			found = true
-		}
-	}
-	return found
-}
-
-// cancelAll stops every call, on the way out.
-func (c *ctx) cancelAll() {
-	for _, p := range c.pending {
-		p.canceled = true
-		p.cancel()
-	}
-}
-
-// waiting says whether any call that has not been canceled is in flight.
-func (c *ctx) waiting() bool {
-	for _, p := range c.pending {
-		if !p.canceled && !p.background {
-			return true
-		}
-	}
-	return false
-}
 
 // push is the command that opens a screen and runs its first command.
 func push(s screen, cmd tea.Cmd) tea.Cmd {
@@ -266,6 +130,7 @@ func (m model) Init() tea.Cmd {
 // fetch.
 func (m model) setTop() model {
 	m.c.topID = m.top().sid()
+	m.c.hinted = m.hintLine() != ""
 	return m
 }
 
@@ -315,6 +180,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		m, cmd := m.deliver(msg.to, msg)
 		return m, cmd
+	case followMsg:
+		// The wait after a stream ended is over: the screen follows again.
+		m, cmd := m.deliver(msg.to, msg)
+		return m, cmd
+	case flushMsg:
+		// The wait after an event it could not read for is over.
+		m, cmd := m.deliver(msg.to, msg)
+		return m, cmd
 	}
 	return m, nil
 }
@@ -338,6 +211,9 @@ func (m model) done(d doneMsg) (tea.Model, tea.Cmd) {
 	}
 	background := p.background
 	delete(m.c.pending, d.call)
+	// first is what the menu asks for once it knows the caller: the summary
+	// of the archive.
+	var first tea.Cmd
 	switch inner := d.msg.(type) {
 	case failMsg:
 		m.err, m.note = inner.err, ""
@@ -355,15 +231,16 @@ func (m model) done(d doneMsg) (tea.Model, tea.Cmd) {
 			m.note = w
 		}
 		// The menu is built from what the caller may do.
-		m, _ = m.deliver(m.stack[0].sid(), inner)
+		m, first = m.deliver(m.stack[0].sid(), inner)
 	case switchedMsg:
-		return m.switchContext(inner), nil
+		m = m.switchContext(inner)
+		return m, m.startHome()
 	}
 	if d.to == rootID {
 		if _, failed := d.msg.(failMsg); failed {
 			m.whoFailed = true
 		}
-		return m, nil
+		return m, first
 	}
 	m, cmd := m.deliver(d.to, d.msg)
 	return m, cmd
@@ -431,6 +308,18 @@ func (m model) switchContext(sw switchedMsg) model {
 	return m.setTop()
 }
 
+// startHome asks the first screen, the home screen, for its summary of the
+// archive; the caller is known, so it asks only for what the caller may see.
+func (m model) startHome() tea.Cmd {
+	h, ok := m.stack[0].(menuScreen)
+	if !ok {
+		return nil
+	}
+	h, cmd := h.start(m.c)
+	m.stack[0] = h
+	return cmd
+}
+
 // closeOwned closes the clients the program made by switching.
 func (c *ctx) closeOwned() {
 	for _, cl := range c.owned {
@@ -459,10 +348,28 @@ func (m model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case name == "q" && !top.editing() && !guarded && !isHelp:
 		return m, m.quit()
 	case name == "?" && !top.editing() && !isHelp:
-		m.stack = append(m.stack, newHelp(m.c, top))
+		m.stack = append(m.stack, newHelp(m.c, m.stack))
 		return m.setTop(), nil
+	case name == "ctrl+p" && !top.editing() && !isHelp:
+		if lv, ok := top.(liver); ok && lv.isLive() {
+			return m.togglePause(top)
+		}
 	}
 	m, cmd := m.deliver(top.sid(), k)
+	return m, cmd
+}
+
+// togglePause pauses every live screen, or resumes them: on resume the screen
+// on top reads fresh data at once, because what it showed went stale while it
+// was paused.
+func (m model) togglePause(top screen) (tea.Model, tea.Cmd) {
+	m.c.paused = !m.c.paused
+	if m.c.paused {
+		m.note = "live refresh paused; ctrl+p resumes it"
+		return m, nil
+	}
+	m.note = "live refresh resumed"
+	m, cmd := m.deliver(top.sid(), reloadMsg{})
 	return m, cmd
 }
 
@@ -472,7 +379,8 @@ func (m model) quit() tea.Cmd {
 	return tea.Quit
 }
 
-// View draws the whole frame: header, title, body, status line, key hints.
+// View draws the whole frame: header, title, body, command hint, status line,
+// key hints.
 func (m model) View() tea.View {
 	c := m.c
 	var v tea.View
@@ -481,15 +389,19 @@ func (m model) View() tea.View {
 		v.SetContent(strings.Join(tooSmall(c), "\n"))
 		return v
 	}
+	c.hinted = m.hintLine() != ""
 	body := m.top().view(c)
 	if len(body) > c.bodyHeight() {
 		body = body[:c.bodyHeight()]
 	}
 	lines := make([]string, 0, c.h)
-	lines = append(lines, m.header(), fit(m.top().title(c), c.w))
+	lines = append(lines, m.header(), m.titleLine())
 	lines = append(lines, body...)
 	for len(lines) < c.h-2 {
 		lines = append(lines, "")
+	}
+	if c.hinted {
+		lines[c.h-3] = m.hintLine()
 	}
 	lines = append(lines, m.status(), m.hints())
 	for i, l := range lines {
@@ -514,35 +426,6 @@ func tooSmall(c *ctx) []string {
 	}
 }
 
-// header is the first line: who is connected, and where to.
-func (m model) header() string {
-	c := m.c
-	who := "connecting"
-	switch {
-	case m.whoFailed:
-		who = "not connected"
-	case m.who != nil:
-		switch caller := m.who.GetCaller().(type) {
-		case *v1.Principal_LocalOperator:
-			who = "local operator (user " + caller.LocalOperator.GetUserId() + ")"
-		case *v1.Principal_Key:
-			who = "key " + output.KeyLabel(caller.Key)
-		default:
-			who = "unknown caller"
-		}
-	}
-	text := "nopacs | " + clean(who)
-	if c.server.Version != "" {
-		// Before the address, which is the first to be cut on a narrow terminal.
-		text += " | server " + clean(c.server.Version)
-		if versionWarning(c.server) != "" {
-			text += " (this program is " + clean(version.Get().Version) + ": they may not understand each other)"
-		}
-	}
-	text += " | " + clean(c.where)
-	return c.st.bold(trunc(text, c.w))
-}
-
 // status is the line above the key hints: an error, or that a call is
 // waiting, or a note about what was just done.
 func (m model) status() string {
@@ -556,20 +439,6 @@ func (m model) status() string {
 		return c.st.good(trunc(clean(m.note), c.w))
 	}
 	return ""
-}
-
-// hints is the last line: the screen's keys, then the ones every screen has.
-func (m model) hints() string {
-	c := m.c
-	var parts []string
-	for _, k := range m.top().keys() {
-		parts = append(parts, k.key+" "+k.what)
-	}
-	// The screen that asks before it is left says what each key does itself.
-	if _, guarded := m.top().(guard); !m.top().editing() && !guarded {
-		parts = append(parts, "? help", "q quit")
-	}
-	return c.st.faint(trunc(strings.Join(parts, "  "), c.w))
 }
 
 // errorLine is the one line an error takes at the bottom of the screen: the

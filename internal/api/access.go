@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"strconv"
+	"time"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
@@ -132,10 +133,48 @@ func (s accessService) ListKeys(ctx context.Context, req *v1.ListKeysRequest) (*
 		return nil, c.toAPI(d, listError(err, page.Cursor))
 	}
 	out := &v1.ListKeysResponse{Keys: make([]*v1.Key, 0, len(keys)), NextPageToken: next}
+	// The roles of each key come with the list for the installation's admin,
+	// who may read every grant: a tenant's list holds only what that tenant's
+	// admin may see of a key, and its roles are asked for with ListGrants.
+	var grants map[string][]access.Grant
+	if req.GetTenant() == "" {
+		if grants, err = c.access.GrantsOfKeys(ctx, keys); err != nil {
+			return nil, c.toAPI(d, err)
+		}
+	}
 	for _, k := range keys {
-		out.Keys = append(out.Keys, keyMessage(k))
+		m := keyMessage(k)
+		for _, g := range grants[k.ID] {
+			m.Grants = append(m.Grants, grantMessage(g))
+		}
+		out.Keys = append(out.Keys, m)
 	}
 	return out, nil
+}
+
+// ExtendKey moves the end of a key that works to a later time.
+func (s accessService) ExtendKey(ctx context.Context, req *v1.ExtendKeyRequest) (*v1.ExtendKeyResponse, error) {
+	c := s.c
+	d, err := c.changing(ctx, nopacsv1connect.AccessServiceExtendKeyProcedure)
+	if err != nil {
+		return nil, err
+	}
+	// The id and the end are checked by package access after the caller's
+	// role, so a caller who may not learns nothing about what a valid request
+	// looks like.
+	var ends time.Time
+	if t := req.GetExpireTime(); t != nil && t.CheckValid() == nil {
+		ends = t.AsTime()
+	}
+	maxLifetime, err := c.values().KeyMaxLifetime(ctx)
+	if err != nil {
+		return nil, c.failWith(d, nil, access.Facts{Object: master.KeyObject(req.GetId())}, err)
+	}
+	k, err := c.access.ExtendKey(ctx, d, req.GetId(), ends, maxLifetime)
+	if err != nil {
+		return nil, c.toAPI(d, err)
+	}
+	return &v1.ExtendKeyResponse{Key: keyMessage(k)}, nil
 }
 
 // RevokeKey ends a key for good; revoking it again answers its first revoke

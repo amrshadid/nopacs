@@ -33,6 +33,9 @@ const (
 	// ReceptionServiceGetReceptionProcedure is the procedure name of the ReceptionService's
 	// GetReception RPC.
 	ReceptionServiceGetReceptionProcedure = "/nopacs.v1.ReceptionService/GetReception"
+	// ReceptionServiceGetSessionIngestProcedure is the procedure name of the ReceptionService's
+	// GetSessionIngest RPC.
+	ReceptionServiceGetSessionIngestProcedure = "/nopacs.v1.ReceptionService/GetSessionIngest"
 	// ReceptionServiceRetryReceptionProcedure is the procedure name of the ReceptionService's
 	// RetryReception RPC.
 	ReceptionServiceRetryReceptionProcedure = "/nopacs.v1.ReceptionService/RetryReception"
@@ -55,6 +58,14 @@ var (
 			StreamType:       connect.StreamTypeUnary,
 			Schema:           v1.File_nopacs_v1_reception_proto.Services().ByName("ReceptionService").Methods().ByName("GetReception"),
 			Procedure:        ReceptionServiceGetReceptionProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	receptionServiceGetSessionIngestSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_reception_proto.Services().ByName("ReceptionService").Methods().ByName("GetSessionIngest"),
+			Procedure:        ReceptionServiceGetSessionIngestProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
@@ -107,6 +118,29 @@ type ReceptionServiceClient interface {
 	// not exist, for a caller who may list every tenant), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
 	GetReception(context.Context, *v1.GetReceptionRequest) (*v1.GetReceptionResponse, error)
+	// GetSessionIngest answers every arrival of a session, the earliest first,
+	// each with its step, its counts and what it brought: the scans it
+	// archived into and the files it quarantined, by reason. It is the read
+	// behind the session_settled event (EVENT_TYPE_SESSION_SETTLED): a platform
+	// that missed the event, or started after it, reads the same facts here.
+	// An arrival that has not ended shows what it holds so far, and settled
+	// says whether every arrival has ended. The session is found by its
+	// present labels; the arrivals are those of its study, so one that failed
+	// before anything was archived has no session to name and is read through
+	// ListReceptions. It answers labels, codes and counts only, so a masked
+	// key (Key.masked) may call it.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the session's labels as its
+	// object.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid,
+	// not found (the tenant has no session with those labels, or the session
+	// was renamed or moved, in which case the error names its present
+	// labels; a tenant that does not exist, for a caller who may list every
+	// tenant), unavailable (the tenant's database does not answer, or the tenant is
+	// not ready).
+	GetSessionIngest(context.Context, *v1.GetSessionIngestRequest) (*v1.GetSessionIngestResponse, error)
 	// RetryReception runs a failed reception's files again, once its cause is
 	// mended (a storage that answers again, say). The failed reception stays
 	// as it is, with retry_reception naming the new one: its files that were
@@ -186,6 +220,29 @@ type ReceptionServiceHandler interface {
 	// not exist, for a caller who may list every tenant), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
 	GetReception(context.Context, *v1.GetReceptionRequest) (*v1.GetReceptionResponse, error)
+	// GetSessionIngest answers every arrival of a session, the earliest first,
+	// each with its step, its counts and what it brought: the scans it
+	// archived into and the files it quarantined, by reason. It is the read
+	// behind the session_settled event (EVENT_TYPE_SESSION_SETTLED): a platform
+	// that missed the event, or started after it, reads the same facts here.
+	// An arrival that has not ended shows what it holds so far, and settled
+	// says whether every arrival has ended. The session is found by its
+	// present labels; the arrivals are those of its study, so one that failed
+	// before anything was archived has no session to name and is read through
+	// ListReceptions. It answers labels, codes and counts only, so a masked
+	// key (Key.masked) may call it.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the session's labels as its
+	// object.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid,
+	// not found (the tenant has no session with those labels, or the session
+	// was renamed or moved, in which case the error names its present
+	// labels; a tenant that does not exist, for a caller who may list every
+	// tenant), unavailable (the tenant's database does not answer, or the tenant is
+	// not ready).
+	GetSessionIngest(context.Context, *v1.GetSessionIngestRequest) (*v1.GetSessionIngestResponse, error)
 	// RetryReception runs a failed reception's files again, once its cause is
 	// mended (a storage that answers again, say). The failed reception stays
 	// as it is, with retry_reception naming the new one: its files that were
@@ -235,6 +292,7 @@ func RegisterReceptionServiceHandler(server *connect.Server, svc ReceptionServic
 	server.Register(
 		connect.Method{Spec: receptionServiceListReceptionsSpec(), Handler: adapter.listReceptions},
 		connect.Method{Spec: receptionServiceGetReceptionSpec(), Handler: adapter.getReception},
+		connect.Method{Spec: receptionServiceGetSessionIngestSpec(), Handler: adapter.getSessionIngest},
 		connect.Method{Spec: receptionServiceRetryReceptionSpec(), Handler: adapter.retryReception},
 		connect.Method{Spec: receptionServiceDiscardReceptionSpec(), Handler: adapter.discardReception},
 	)
@@ -249,6 +307,10 @@ func (UnimplementedReceptionServiceHandler) ListReceptions(context.Context, *v1.
 
 func (UnimplementedReceptionServiceHandler) GetReception(context.Context, *v1.GetReceptionRequest) (*v1.GetReceptionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.ReceptionService.GetReception is not implemented")
+}
+
+func (UnimplementedReceptionServiceHandler) GetSessionIngest(context.Context, *v1.GetSessionIngestRequest) (*v1.GetSessionIngestResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.ReceptionService.GetSessionIngest is not implemented")
 }
 
 func (UnimplementedReceptionServiceHandler) RetryReception(context.Context, *v1.RetryReceptionRequest) (*v1.RetryReceptionResponse, error) {
@@ -274,6 +336,14 @@ func (c *receptionServiceClient) ListReceptions(ctx context.Context, req *v1.Lis
 func (c *receptionServiceClient) GetReception(ctx context.Context, req *v1.GetReceptionRequest) (*v1.GetReceptionResponse, error) {
 	var res v1.GetReceptionResponse
 	if err := c.client.CallUnary(ctx, receptionServiceGetReceptionSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *receptionServiceClient) GetSessionIngest(ctx context.Context, req *v1.GetSessionIngestRequest) (*v1.GetSessionIngestResponse, error) {
+	var res v1.GetSessionIngestResponse
+	if err := c.client.CallUnary(ctx, receptionServiceGetSessionIngestSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -315,6 +385,18 @@ func (h receptionServiceHandler) getReception(ctx context.Context, _ connect.Spe
 		return err
 	}
 	res, err := h.svc.GetReception(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h receptionServiceHandler) getSessionIngest(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetSessionIngestRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetSessionIngest(ctx, &req)
 	if err != nil {
 		return err
 	}

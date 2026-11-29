@@ -227,6 +227,11 @@ message ListSearchAttributesRequest {
 message ListSearchAttributesResponse {
   // Each attribute, by keyword.
   repeated SearchAttribute attributes = 1;
+
+  // The catalog fields a condition can also name, each described as an
+  // attribute is: the session's date, receiver and application entity titles
+  // and the subject's label.
+  repeated SearchCatalogField catalog_fields = 2;
 }
 
 // SearchAttribute is an attribute the search tables hold.
@@ -243,4 +248,39 @@ message SearchAttribute {
   // value for it, so a fill that ended partial shows here. Zero when none, or
   // when no backfill covered it.
   int64 scans_skipped = 3;
+
+  // What the attribute holds, in one line of plain words.
+  string description = 4;
+
+  // What kind of value it holds: "text", "code", "person name", "number",
+  // "date", "time" or "date and time". It tells which comparisons a
+  // condition can make and how to write the value.
+  string kind = 5;
+
+  // An example value as a condition writes it: "MR" for a text, 1.5 for a
+  // number, 2024-03-15 for a date, 09:30:00 for a time.
+  string example = 6;
+
+  // Whether a scan may hold several values of it, a comparison holding when
+  // one of them does (an image type, a person's name given in groups).
+  bool multi = 7;
+}
+
+// SearchCatalogField is a field of the catalog a condition can name, beside
+// the attributes read from the files' headers.
+message SearchCatalogField {
+  // The field as a condition writes it, such as "session.date".
+  string field = 1;
+
+  // The level that holds it: "session" or "subject".
+  string level = 2;
+
+  // What the field holds, in one line of plain words.
+  string description = 3;
+
+  // What kind of value it holds, as SearchAttribute.kind lists.
+  string kind = 4;
+
+  // An example value as a condition writes it.
+  string example = 5;
 }

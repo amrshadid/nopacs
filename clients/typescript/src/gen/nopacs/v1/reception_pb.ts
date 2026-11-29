@@ -10,13 +10,15 @@ import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobu
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { QuarantineReason } from "./quarantine_pb.js";
+import { file_nopacs_v1_quarantine } from "./quarantine_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file nopacs/v1/reception.proto.
  */
 export const file_nopacs_v1_reception: GenFile = /*@__PURE__*/
-  fileDesc("Chlub3BhY3MvdjEvcmVjZXB0aW9uLnByb3RvEglub3BhY3MudjEi8QEKD1JlY2VwdGlvbkNvdW50cxIWCg5maWxlc19yZWNlaXZlZBgBIAEoAxIWCg5ieXRlc19yZWNlaXZlZBgCIAEoAxIWCg5maWxlc19hcmNoaXZlZBgDIAEoAxIWCg5ieXRlc19hcmNoaXZlZBgEIAEoAxIXCg9maWxlc19kdXBsaWNhdGUYBSABKAMSFwoPYnl0ZXNfZHVwbGljYXRlGAYgASgDEhkKEWZpbGVzX3F1YXJhbnRpbmVkGAcgASgDEhkKEWJ5dGVzX3F1YXJhbnRpbmVkGAggASgDEhYKDmZpbGVzX3JlbGVhc2VkGAkgASgDIoYFCglSZWNlcHRpb24SCgoCaWQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSGgoSc3R1ZHlfaW5zdGFuY2VfdWlkGAMgASgJEg8KB2Fycml2YWwYBCABKAUSJgoEc3RlcBgFIAEoDjIYLm5vcGFjcy52MS5SZWNlcHRpb25TdGVwEioKBmNvdW50cxgGIAEoCzIaLm5vcGFjcy52MS5SZWNlcHRpb25Db3VudHMSFQoNc3ViamVjdF9sYWJlbBgHIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAggASgJEg8KB3N0b3JhZ2UYCSABKAkSDwoHZmFpbHVyZRgKIAEoCRIuCgpzdGFydF90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCg5sYXN0X2ZpbGVfdGltZRgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoJc3RlcF90aW1lGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMYXNzb2NpYXRpb25zGA8gASgDEhkKEWNhbGxpbmdfYWVfdGl0bGVzGBAgAygJEiMKG2NhbGxpbmdfYWVfdGl0bGVzX3RydW5jYXRlZBgRIAEoCBIQCghyZXRyeV9vZhgSIAEoCRIXCg9yZXRyeV9yZWNlcHRpb24YEyABKAkSFgoOZGlzY2FyZF9yZWFzb24YFCABKAkSMAoMZGlzY2FyZF90aW1lGBUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJZCg1SZWNlcHRpb25TY2FuEg0KBWxhYmVsGAEgASgJEhsKE3Nlcmllc19pbnN0YW5jZV91aWQYAiABKAkSDQoFZmlsZXMYAyABKAMSDQoFYnl0ZXMYBCABKAMihwEKEFJlY2VwdGlvbkFycml2YWwSCgoCaWQYASABKAkSDwoHYXJyaXZhbBgCIAEoBRImCgRzdGVwGAMgASgOMhgubm9wYWNzLnYxLlJlY2VwdGlvblN0ZXASLgoKc3RhcnRfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAimAIKFUxpc3RSZWNlcHRpb25zUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSGgoSc3R1ZHlfaW5zdGFuY2VfdWlkGAMgASgJEicKBXN0ZXBzGAQgAygOMhgubm9wYWNzLnYxLlJlY2VwdGlvblN0ZXASEwoLaW5fcHJvZ3Jlc3MYBSABKAgSLgoKc3RhcnRfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXBhZ2Vfc2l6ZRgIIAEoBRISCgpwYWdlX3Rva2VuGAkgASgJIlsKFkxpc3RSZWNlcHRpb25zUmVzcG9uc2USKAoKcmVjZXB0aW9ucxgBIAMoCzIULm5vcGFjcy52MS5SZWNlcHRpb24SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIjEKE0dldFJlY2VwdGlvblJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIrABChRHZXRSZWNlcHRpb25SZXNwb25zZRInCglyZWNlcHRpb24YASABKAsyFC5ub3BhY3MudjEuUmVjZXB0aW9uEicKBXNjYW5zGAIgAygLMhgubm9wYWNzLnYxLlJlY2VwdGlvblNjYW4SFwoPc2NhbnNfdHJ1bmNhdGVkGAMgASgIEi0KCGFycml2YWxzGAQgAygLMhsubm9wYWNzLnYxLlJlY2VwdGlvbkFycml2YWwiRQoVUmV0cnlSZWNlcHRpb25SZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCRIQCghyZWNlaXZlchgDIAEoCSJmChZSZXRyeVJlY2VwdGlvblJlc3BvbnNlEicKCXJlY2VwdGlvbhgBIAEoCzIULm5vcGFjcy52MS5SZWNlcHRpb24SIwoFcmV0cnkYAiABKAsyFC5ub3BhY3MudjEuUmVjZXB0aW9uIkUKF0Rpc2NhcmRSZWNlcHRpb25SZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCRIOCgZyZWFzb24YAyABKAkiQwoYRGlzY2FyZFJlY2VwdGlvblJlc3BvbnNlEicKCXJlY2VwdGlvbhgBIAEoCzIULm5vcGFjcy52MS5SZWNlcHRpb24qlwIKDVJlY2VwdGlvblN0ZXASHgoaUkVDRVBUSU9OX1NURVBfVU5TUEVDSUZJRUQQABIcChhSRUNFUFRJT05fU1RFUF9SRUNFSVZJTkcQARIbChdSRUNFUFRJT05fU1RFUF9DT01QTEVURRACEh0KGVJFQ0VQVElPTl9TVEVQX0lERU5USUZJRUQQAxIbChdSRUNFUFRJT05fU1RFUF9BUkNISVZFRBAEEhsKF1JFQ0VQVElPTl9TVEVQX1ZFUklGSUVEEAUSFwoTUkVDRVBUSU9OX1NURVBfRE9ORRAGEh4KGlJFQ0VQVElPTl9TVEVQX1FVQVJBTlRJTkVEEAcSGQoVUkVDRVBUSU9OX1NURVBfRkFJTEVEEAgyggMKEFJlY2VwdGlvblNlcnZpY2USWgoOTGlzdFJlY2VwdGlvbnMSIC5ub3BhY3MudjEuTGlzdFJlY2VwdGlvbnNSZXF1ZXN0GiEubm9wYWNzLnYxLkxpc3RSZWNlcHRpb25zUmVzcG9uc2UiA5ACARJUCgxHZXRSZWNlcHRpb24SHi5ub3BhY3MudjEuR2V0UmVjZXB0aW9uUmVxdWVzdBofLm5vcGFjcy52MS5HZXRSZWNlcHRpb25SZXNwb25zZSIDkAIBEloKDlJldHJ5UmVjZXB0aW9uEiAubm9wYWNzLnYxLlJldHJ5UmVjZXB0aW9uUmVxdWVzdBohLm5vcGFjcy52MS5SZXRyeVJlY2VwdGlvblJlc3BvbnNlIgOQAgISYAoQRGlzY2FyZFJlY2VwdGlvbhIiLm5vcGFjcy52MS5EaXNjYXJkUmVjZXB0aW9uUmVxdWVzdBojLm5vcGFjcy52MS5EaXNjYXJkUmVjZXB0aW9uUmVzcG9uc2UiA5ACAmIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("Chlub3BhY3MvdjEvcmVjZXB0aW9uLnByb3RvEglub3BhY3MudjEi8QEKD1JlY2VwdGlvbkNvdW50cxIWCg5maWxlc19yZWNlaXZlZBgBIAEoAxIWCg5ieXRlc19yZWNlaXZlZBgCIAEoAxIWCg5maWxlc19hcmNoaXZlZBgDIAEoAxIWCg5ieXRlc19hcmNoaXZlZBgEIAEoAxIXCg9maWxlc19kdXBsaWNhdGUYBSABKAMSFwoPYnl0ZXNfZHVwbGljYXRlGAYgASgDEhkKEWZpbGVzX3F1YXJhbnRpbmVkGAcgASgDEhkKEWJ5dGVzX3F1YXJhbnRpbmVkGAggASgDEhYKDmZpbGVzX3JlbGVhc2VkGAkgASgDIoYFCglSZWNlcHRpb24SCgoCaWQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSGgoSc3R1ZHlfaW5zdGFuY2VfdWlkGAMgASgJEg8KB2Fycml2YWwYBCABKAUSJgoEc3RlcBgFIAEoDjIYLm5vcGFjcy52MS5SZWNlcHRpb25TdGVwEioKBmNvdW50cxgGIAEoCzIaLm5vcGFjcy52MS5SZWNlcHRpb25Db3VudHMSFQoNc3ViamVjdF9sYWJlbBgHIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAggASgJEg8KB3N0b3JhZ2UYCSABKAkSDwoHZmFpbHVyZRgKIAEoCRIuCgpzdGFydF90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCg5sYXN0X2ZpbGVfdGltZRgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoJc3RlcF90aW1lGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMYXNzb2NpYXRpb25zGA8gASgDEhkKEWNhbGxpbmdfYWVfdGl0bGVzGBAgAygJEiMKG2NhbGxpbmdfYWVfdGl0bGVzX3RydW5jYXRlZBgRIAEoCBIQCghyZXRyeV9vZhgSIAEoCRIXCg9yZXRyeV9yZWNlcHRpb24YEyABKAkSFgoOZGlzY2FyZF9yZWFzb24YFCABKAkSMAoMZGlzY2FyZF90aW1lGBUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJZCg1SZWNlcHRpb25TY2FuEg0KBWxhYmVsGAEgASgJEhsKE3Nlcmllc19pbnN0YW5jZV91aWQYAiABKAkSDQoFZmlsZXMYAyABKAMSDQoFYnl0ZXMYBCABKAMihwEKEFJlY2VwdGlvbkFycml2YWwSCgoCaWQYASABKAkSDwoHYXJyaXZhbBgCIAEoBRImCgRzdGVwGAMgASgOMhgubm9wYWNzLnYxLlJlY2VwdGlvblN0ZXASLgoKc3RhcnRfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAimAIKFUxpc3RSZWNlcHRpb25zUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSGgoSc3R1ZHlfaW5zdGFuY2VfdWlkGAMgASgJEicKBXN0ZXBzGAQgAygOMhgubm9wYWNzLnYxLlJlY2VwdGlvblN0ZXASEwoLaW5fcHJvZ3Jlc3MYBSABKAgSLgoKc3RhcnRfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXBhZ2Vfc2l6ZRgIIAEoBRISCgpwYWdlX3Rva2VuGAkgASgJIlsKFkxpc3RSZWNlcHRpb25zUmVzcG9uc2USKAoKcmVjZXB0aW9ucxgBIAMoCzIULm5vcGFjcy52MS5SZWNlcHRpb24SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIjEKE0dldFJlY2VwdGlvblJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIrABChRHZXRSZWNlcHRpb25SZXNwb25zZRInCglyZWNlcHRpb24YASABKAsyFC5ub3BhY3MudjEuUmVjZXB0aW9uEicKBXNjYW5zGAIgAygLMhgubm9wYWNzLnYxLlJlY2VwdGlvblNjYW4SFwoPc2NhbnNfdHJ1bmNhdGVkGAMgASgIEi0KCGFycml2YWxzGAQgAygLMhsubm9wYWNzLnYxLlJlY2VwdGlvbkFycml2YWwiaQoKSW5nZXN0U2NhbhINCgVsYWJlbBgBIAEoCRIeChZpbnN0YW5jZXNfYXJjaGl2ZWRfbm93GAIgASgDEh0KFWluc3RhbmNlc19pbl9zY2FuX25vdxgDIAEoAxINCgVieXRlcxgEIAEoAyJMChBJbmdlc3RRdWFyYW50aW5lEikKBGNvZGUYASABKA4yGy5ub3BhY3MudjEuUXVhcmFudGluZVJlYXNvbhINCgVmaWxlcxgCIAEoAyK8AQoNSW5nZXN0U3VtbWFyeRIkCgVzY2FucxgBIAMoCzIVLm5vcGFjcy52MS5Jbmdlc3RTY2FuEhcKD3NjYW5zX3RydW5jYXRlZBgCIAEoCBIwCgtxdWFyYW50aW5lZBgDIAMoCzIbLm5vcGFjcy52MS5Jbmdlc3RRdWFyYW50aW5lEhAKCHJ1bGVfc2V0GAQgASgFEg8KB3Byb2ZpbGUYBSABKAkSFwoPcHJvZmlsZV92ZXJzaW9uGAYgASgFIt0CCg5TZXNzaW9uQXJyaXZhbBIRCglyZWNlcHRpb24YASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSDwoHYXJyaXZhbBgDIAEoBRIVCg1maXJzdF9hcnJpdmFsGAQgASgIEiYKBHN0ZXAYBSABKA4yGC5ub3BhY3MudjEuUmVjZXB0aW9uU3RlcBIqCgZjb3VudHMYBiABKAsyGi5ub3BhY3MudjEuUmVjZXB0aW9uQ291bnRzEi4KCnN0YXJ0X3RpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdmYWlsdXJlGAkgASgJEhAKCHJldHJ5X29mGAogASgJEikKB3N1bW1hcnkYCyABKAsyGC5ub3BhY3MudjEuSW5nZXN0U3VtbWFyeSJXChdHZXRTZXNzaW9uSW5nZXN0UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNc3ViamVjdF9sYWJlbBgCIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAMgASgJInQKGEdldFNlc3Npb25Jbmdlc3RSZXNwb25zZRIrCghhcnJpdmFscxgBIAMoCzIZLm5vcGFjcy52MS5TZXNzaW9uQXJyaXZhbBIaChJhcnJpdmFsc190cnVuY2F0ZWQYAiABKAgSDwoHc2V0dGxlZBgDIAEoCCJFChVSZXRyeVJlY2VwdGlvblJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJEhAKCHJlY2VpdmVyGAMgASgJImYKFlJldHJ5UmVjZXB0aW9uUmVzcG9uc2USJwoJcmVjZXB0aW9uGAEgASgLMhQubm9wYWNzLnYxLlJlY2VwdGlvbhIjCgVyZXRyeRgCIAEoCzIULm5vcGFjcy52MS5SZWNlcHRpb24iRQoXRGlzY2FyZFJlY2VwdGlvblJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJEg4KBnJlYXNvbhgDIAEoCSJDChhEaXNjYXJkUmVjZXB0aW9uUmVzcG9uc2USJwoJcmVjZXB0aW9uGAEgASgLMhQubm9wYWNzLnYxLlJlY2VwdGlvbiqXAgoNUmVjZXB0aW9uU3RlcBIeChpSRUNFUFRJT05fU1RFUF9VTlNQRUNJRklFRBAAEhwKGFJFQ0VQVElPTl9TVEVQX1JFQ0VJVklORxABEhsKF1JFQ0VQVElPTl9TVEVQX0NPTVBMRVRFEAISHQoZUkVDRVBUSU9OX1NURVBfSURFTlRJRklFRBADEhsKF1JFQ0VQVElPTl9TVEVQX0FSQ0hJVkVEEAQSGwoXUkVDRVBUSU9OX1NURVBfVkVSSUZJRUQQBRIXChNSRUNFUFRJT05fU1RFUF9ET05FEAYSHgoaUkVDRVBUSU9OX1NURVBfUVVBUkFOVElORUQQBxIZChVSRUNFUFRJT05fU1RFUF9GQUlMRUQQCDLkAwoQUmVjZXB0aW9uU2VydmljZRJaCg5MaXN0UmVjZXB0aW9ucxIgLm5vcGFjcy52MS5MaXN0UmVjZXB0aW9uc1JlcXVlc3QaIS5ub3BhY3MudjEuTGlzdFJlY2VwdGlvbnNSZXNwb25zZSIDkAIBElQKDEdldFJlY2VwdGlvbhIeLm5vcGFjcy52MS5HZXRSZWNlcHRpb25SZXF1ZXN0Gh8ubm9wYWNzLnYxLkdldFJlY2VwdGlvblJlc3BvbnNlIgOQAgESYAoQR2V0U2Vzc2lvbkluZ2VzdBIiLm5vcGFjcy52MS5HZXRTZXNzaW9uSW5nZXN0UmVxdWVzdBojLm5vcGFjcy52MS5HZXRTZXNzaW9uSW5nZXN0UmVzcG9uc2UiA5ACARJaCg5SZXRyeVJlY2VwdGlvbhIgLm5vcGFjcy52MS5SZXRyeVJlY2VwdGlvblJlcXVlc3QaIS5ub3BhY3MudjEuUmV0cnlSZWNlcHRpb25SZXNwb25zZSIDkAICEmAKEERpc2NhcmRSZWNlcHRpb24SIi5ub3BhY3MudjEuRGlzY2FyZFJlY2VwdGlvblJlcXVlc3QaIy5ub3BhY3MudjEuRGlzY2FyZFJlY2VwdGlvblJlc3BvbnNlIgOQAgJiBnByb3RvMw", [file_google_protobuf_timestamp, file_nopacs_v1_quarantine]);
 
 /**
  * ReceptionCounts are the files and bytes of one reception so far. Each pair
@@ -570,6 +572,304 @@ export const GetReceptionResponseSchema: GenMessage<GetReceptionResponse> = /*@_
   messageDesc(file_nopacs_v1_reception, 7);
 
 /**
+ * IngestScan is what one reception did to one scan. It holds the scan's
+ * label and counts, never a value read from a file.
+ *
+ * @generated from message nopacs.v1.IngestScan
+ */
+export type IngestScan = Message<"nopacs.v1.IngestScan"> & {
+  /**
+   * The scan's label.
+   *
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * The instances the reception confirmed in the scan.
+   *
+   * @generated from field: int64 instances_archived_now = 2;
+   */
+  instancesArchivedNow: bigint;
+
+  /**
+   * The instances the scan holds now, whichever arrival brought them.
+   *
+   * @generated from field: int64 instances_in_scan_now = 3;
+   */
+  instancesInScanNow: bigint;
+
+  /**
+   * The bytes the reception archived into the scan.
+   *
+   * @generated from field: int64 bytes = 4;
+   */
+  bytes: bigint;
+};
+
+/**
+ * Describes the message nopacs.v1.IngestScan.
+ * Use `create(IngestScanSchema)` to create a new message.
+ */
+export const IngestScanSchema: GenMessage<IngestScan> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_reception, 8);
+
+/**
+ * IngestQuarantine is the files a reception quarantined for one reason.
+ *
+ * @generated from message nopacs.v1.IngestQuarantine
+ */
+export type IngestQuarantine = Message<"nopacs.v1.IngestQuarantine"> & {
+  /**
+   * The reason.
+   *
+   * @generated from field: nopacs.v1.QuarantineReason code = 1;
+   */
+  code: QuarantineReason;
+
+  /**
+   * How many files, at least 1.
+   *
+   * @generated from field: int64 files = 2;
+   */
+  files: bigint;
+};
+
+/**
+ * Describes the message nopacs.v1.IngestQuarantine.
+ * Use `create(IngestQuarantineSchema)` to create a new message.
+ */
+export const IngestQuarantineSchema: GenMessage<IngestQuarantine> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_reception, 9);
+
+/**
+ * IngestSummary is what a reception brought, from its own records. It names
+ * labels, codes and counts only: no UID, Patient ID or name.
+ *
+ * @generated from message nopacs.v1.IngestSummary
+ */
+export type IngestSummary = Message<"nopacs.v1.IngestSummary"> & {
+  /**
+   * The scans it archived into, in the order they were made. At most 1000;
+   * a reception into more sets scans_truncated.
+   *
+   * @generated from field: repeated nopacs.v1.IngestScan scans = 1;
+   */
+  scans: IngestScan[];
+
+  /**
+   * Whether scans holds only the first 1000.
+   *
+   * @generated from field: bool scans_truncated = 2;
+   */
+  scansTruncated: boolean;
+
+  /**
+   * The files it quarantined, by reason, each reason once, in the order of
+   * the reasons' codes' names.
+   *
+   * @generated from field: repeated nopacs.v1.IngestQuarantine quarantined = 3;
+   */
+  quarantined: IngestQuarantine[];
+
+  /**
+   * The version of the receiver's rule set that routed it; 0 when none did.
+   *
+   * @generated from field: int32 rule_set = 4;
+   */
+  ruleSet: number;
+
+  /**
+   * The profile its files were de-identified with, and its version; empty
+   * and 0 when the receiver archives as received. In a settled event this
+   * is what the arrival was de-identified with when it ended. In a read of
+   * a session's arrivals it is worked out when asked, from the arrival's
+   * routing and the receiver's present configuration, so it names the
+   * present profile if the receiver's was changed or removed since.
+   *
+   * @generated from field: string profile = 5;
+   */
+  profile: string;
+
+  /**
+   * The version of profile.
+   *
+   * @generated from field: int32 profile_version = 6;
+   */
+  profileVersion: number;
+};
+
+/**
+ * Describes the message nopacs.v1.IngestSummary.
+ * Use `create(IngestSummarySchema)` to create a new message.
+ */
+export const IngestSummarySchema: GenMessage<IngestSummary> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_reception, 10);
+
+/**
+ * SessionArrival is one arrival of a session, as GetSessionIngest lists it.
+ *
+ * @generated from message nopacs.v1.SessionArrival
+ */
+export type SessionArrival = Message<"nopacs.v1.SessionArrival"> & {
+  /**
+   * The reception's id.
+   *
+   * @generated from field: string reception = 1;
+   */
+  reception: string;
+
+  /**
+   * The name of the receiver it arrived at.
+   *
+   * @generated from field: string receiver = 2;
+   */
+  receiver: string;
+
+  /**
+   * Its arrival number among the receptions of the study, from 1.
+   *
+   * @generated from field: int32 arrival = 3;
+   */
+  arrival: number;
+
+  /**
+   * Whether it is the study's first arrival at the tenant.
+   *
+   * @generated from field: bool first_arrival = 4;
+   */
+  firstArrival: boolean;
+
+  /**
+   * Its step now; done, quarantined and failed are ends.
+   *
+   * @generated from field: nopacs.v1.ReceptionStep step = 5;
+   */
+  step: ReceptionStep;
+
+  /**
+   * Its counts now.
+   *
+   * @generated from field: nopacs.v1.ReceptionCounts counts = 6;
+   */
+  counts?: ReceptionCounts | undefined;
+
+  /**
+   * When its first file arrived.
+   *
+   * @generated from field: google.protobuf.Timestamp start_time = 7;
+   */
+  startTime?: Timestamp | undefined;
+
+  /**
+   * When it ended; absent while it has not.
+   *
+   * @generated from field: google.protobuf.Timestamp end_time = 8;
+   */
+  endTime?: Timestamp | undefined;
+
+  /**
+   * Why it failed, a phrase for a person; empty unless it failed.
+   *
+   * @generated from field: string failure = 9;
+   */
+  failure: string;
+
+  /**
+   * The failed reception it runs again; empty unless made by RetryReception.
+   *
+   * @generated from field: string retry_of = 10;
+   */
+  retryOf: string;
+
+  /**
+   * What it brought, so far when it has not ended.
+   *
+   * @generated from field: nopacs.v1.IngestSummary summary = 11;
+   */
+  summary?: IngestSummary | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.SessionArrival.
+ * Use `create(SessionArrivalSchema)` to create a new message.
+ */
+export const SessionArrivalSchema: GenMessage<SessionArrival> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_reception, 11);
+
+/**
+ * GetSessionIngestRequest names a session.
+ *
+ * @generated from message nopacs.v1.GetSessionIngestRequest
+ */
+export type GetSessionIngestRequest = Message<"nopacs.v1.GetSessionIngestRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The subject's label. Required.
+   *
+   * @generated from field: string subject_label = 2;
+   */
+  subjectLabel: string;
+
+  /**
+   * The session's label. Required.
+   *
+   * @generated from field: string session_label = 3;
+   */
+  sessionLabel: string;
+};
+
+/**
+ * Describes the message nopacs.v1.GetSessionIngestRequest.
+ * Use `create(GetSessionIngestRequestSchema)` to create a new message.
+ */
+export const GetSessionIngestRequestSchema: GenMessage<GetSessionIngestRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_reception, 12);
+
+/**
+ * GetSessionIngestResponse is every arrival of a session.
+ *
+ * @generated from message nopacs.v1.GetSessionIngestResponse
+ */
+export type GetSessionIngestResponse = Message<"nopacs.v1.GetSessionIngestResponse"> & {
+  /**
+   * The arrivals, the earliest first. At most the first 50.
+   *
+   * @generated from field: repeated nopacs.v1.SessionArrival arrivals = 1;
+   */
+  arrivals: SessionArrival[];
+
+  /**
+   * Whether the session was received more than 50 times and arrivals holds
+   * only the first 50.
+   *
+   * @generated from field: bool arrivals_truncated = 2;
+   */
+  arrivalsTruncated: boolean;
+
+  /**
+   * Whether every arrival listed has ended. A later arrival can still
+   * come: settled is quiet, not whole.
+   *
+   * @generated from field: bool settled = 3;
+   */
+  settled: boolean;
+};
+
+/**
+ * Describes the message nopacs.v1.GetSessionIngestResponse.
+ * Use `create(GetSessionIngestResponseSchema)` to create a new message.
+ */
+export const GetSessionIngestResponseSchema: GenMessage<GetSessionIngestResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_reception, 13);
+
+/**
  * RetryReceptionRequest names the failed reception to run again.
  *
  * @generated from message nopacs.v1.RetryReceptionRequest
@@ -604,7 +904,7 @@ export type RetryReceptionRequest = Message<"nopacs.v1.RetryReceptionRequest"> &
  * Use `create(RetryReceptionRequestSchema)` to create a new message.
  */
 export const RetryReceptionRequestSchema: GenMessage<RetryReceptionRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_reception, 8);
+  messageDesc(file_nopacs_v1_reception, 14);
 
 /**
  * RetryReceptionResponse is the failed reception and the one that runs its
@@ -633,7 +933,7 @@ export type RetryReceptionResponse = Message<"nopacs.v1.RetryReceptionResponse">
  * Use `create(RetryReceptionResponseSchema)` to create a new message.
  */
 export const RetryReceptionResponseSchema: GenMessage<RetryReceptionResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_reception, 9);
+  messageDesc(file_nopacs_v1_reception, 15);
 
 /**
  * DiscardReceptionRequest names the failed reception whose files to remove,
@@ -670,7 +970,7 @@ export type DiscardReceptionRequest = Message<"nopacs.v1.DiscardReceptionRequest
  * Use `create(DiscardReceptionRequestSchema)` to create a new message.
  */
 export const DiscardReceptionRequestSchema: GenMessage<DiscardReceptionRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_reception, 10);
+  messageDesc(file_nopacs_v1_reception, 16);
 
 /**
  * DiscardReceptionResponse is the reception after its files were removed.
@@ -691,7 +991,7 @@ export type DiscardReceptionResponse = Message<"nopacs.v1.DiscardReceptionRespon
  * Use `create(DiscardReceptionResponseSchema)` to create a new message.
  */
 export const DiscardReceptionResponseSchema: GenMessage<DiscardReceptionResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_reception, 11);
+  messageDesc(file_nopacs_v1_reception, 17);
 
 /**
  * ReceptionStep is where a reception is in its handling. The steps run in
@@ -855,6 +1155,37 @@ export const ReceptionService: GenService<{
     methodKind: "unary";
     input: typeof GetReceptionRequestSchema;
     output: typeof GetReceptionResponseSchema;
+  },
+  /**
+   * GetSessionIngest answers every arrival of a session, the earliest first,
+   * each with its step, its counts and what it brought: the scans it
+   * archived into and the files it quarantined, by reason. It is the read
+   * behind the session_settled event (EVENT_TYPE_SESSION_SETTLED): a platform
+   * that missed the event, or started after it, reads the same facts here.
+   * An arrival that has not ended shows what it holds so far, and settled
+   * says whether every arrival has ended. The session is found by its
+   * present labels; the arrivals are those of its study, so one that failed
+   * before anything was archived has no session to name and is read through
+   * ListReceptions. It answers labels, codes and counts only, so a masked
+   * key (Key.masked) may call it.
+   *
+   * Role: reader on the tenant.
+   * Audit: one entry in the tenant's log, with the session's labels as its
+   * object.
+   * Errors: unauthenticated, permission denied (no grant; also a tenant that
+   * does not exist, for a caller who may not list every tenant), invalid,
+   * not found (the tenant has no session with those labels, or the session
+   * was renamed or moved, in which case the error names its present
+   * labels; a tenant that does not exist, for a caller who may list every
+   * tenant), unavailable (the tenant's database does not answer, or the tenant is
+   * not ready).
+   *
+   * @generated from rpc nopacs.v1.ReceptionService.GetSessionIngest
+   */
+  getSessionIngest: {
+    methodKind: "unary";
+    input: typeof GetSessionIngestRequestSchema;
+    output: typeof GetSessionIngestResponseSchema;
   },
   /**
    * RetryReception runs a failed reception's files again, once its cause is

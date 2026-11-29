@@ -47,17 +47,20 @@ func (f fixtureScan) path() string { return f.subject + "/" + f.session + "/" + 
 var searchFixture = []fixtureScan{
 	{subject: "sub-a", session: "ses-1", date: "20240115", label: "t1", vals: map[string]string{"SeriesDescription": "T1_MPRAGE", "Modality": "MR",
 		"SliceThickness": "1", "ProtocolName": "T1W sag", "Manufacturer": "SIEMENS", "ImageType": `ORIGINAL\PRIMARY\AXIAL`,
-		"OperatorsName": "Doe^John=山田^太郎=やまだ^たろう"}},
+		"OperatorsName": "Doe^John=山田^太郎=やまだ^たろう", "PatientName": "Smith^Ann=山田^花子", "PatientID": "P-001", "AccessionNumber": "ACC-100",
+		"StudyID": "S1", "StudyTime": "093015.25"}},
 	{subject: "sub-a", session: "ses-1", date: "20240115", label: "loc", vals: map[string]string{"SeriesDescription": "Localizer", "Modality": "MR",
 		"SliceThickness": "5", "ProtocolName": "loc", "ImageType": `ORIGINAL\PRIMARY\LOCALIZER`}},
 	{subject: "sub-a", session: "ses-2", date: "20230101", label: "ct", vals: map[string]string{"SeriesDescription": "CT Head 5mm", "Modality": "CT",
-		"SliceThickness": "5", "ProtocolName": "head", "Manufacturer": "GE", "ImageType": `ORIGINAL\PRIMARY\AXIAL`, "OperatorsName": "Roe^Ann"}},
+		"SliceThickness": "5", "ProtocolName": "head", "Manufacturer": "GE", "ImageType": `ORIGINAL\PRIMARY\AXIAL`, "OperatorsName": "Roe^Ann",
+		"PatientName": "Brown^Bob", "PatientID": "P-002", "AccessionNumber": "ACC-200", "StudyTime": "1430"}},
 	{subject: "sub-a", session: "ses-2", date: "20230101", label: "t1r", vals: map[string]string{"SeriesDescription": "t1 mprage repeat", "Modality": "MR",
 		"ProtocolName": "T1W axial", "Manufacturer": "GE", "ImageType": `DERIVED\SECONDARY`}},
 	{subject: "sub-b", session: "ses-1", date: "20261101", label: "pet", vals: map[string]string{"SeriesDescription": "Ünï Täst 100%", "Modality": "PT",
-		"SliceThickness": "2", "ProtocolName": "pet", "Manufacturer": "GE", "OperatorsName": "Doe^Jane"}},
+		"SliceThickness": "2", "ProtocolName": "pet", "Manufacturer": "GE", "OperatorsName": "Doe^Jane",
+		"PatientName": "Smith^Zed", "PatientID": "p-001", "StudyTime": "093015"}},
 	{subject: "sub-b", session: "ses-1", date: "20261101", label: "mpr", vals: map[string]string{"SeriesDescription": "T1XMPRAGE", "Modality": "MR",
-		"SliceThickness": "0.9", "ProtocolName": "T1W sag", "Manufacturer": "SIEMENS"}},
+		"SliceThickness": "0.9", "ProtocolName": "T1W sag", "Manufacturer": "SIEMENS", "StudyID": "S2"}},
 	{subject: "sub-b", session: "ses-2", date: "20250601", label: "mue", vals: map[string]string{"SeriesDescription": "Müller Straße", "Modality": "MR"}},
 	{subject: "sub-b", session: "ses-2", date: "20250601", label: "bra", vals: map[string]string{"SeriesDescription": "[MPRAGE] ΟΔΟΣ", "Modality": "MR",
 		"ImageType": `DERIVED\PRIMARY`}},
@@ -299,6 +302,17 @@ var searchCases = []struct {
 	{`Modality == "MR" and not ImageType == "PRIMARY"`, query.LevelScan},
 	{`OperatorsName == "山田^太郎"`, query.LevelScan},
 	{`OperatorsName = "doe^jane"`, query.LevelScan},
+	{`PatientID == "P-001"`, query.LevelScan},
+	{`PatientID = "p-001"`, query.LevelScan},
+	{`PatientID prefix "P-0"`, query.LevelScan},
+	{`PatientName == "山田^花子"`, query.LevelScan},
+	{`PatientName = "smith^zed"`, query.LevelScan},
+	{`PatientName like "Smith^*"`, query.LevelScan},
+	{`AccessionNumber in ("ACC-100", "ACC-200")`, query.LevelScan},
+	{`StudyID = "s1"`, query.LevelScan},
+	{`StudyTime >= 09:30:00 and StudyTime < 12:00:00`, query.LevelScan},
+	{`StudyTime == 14:30:00`, query.LevelScan},
+	{`has scan (PatientID == "P-002")`, query.LevelSession},
 	{`has session (session.date between 2024-01-01 and 2024-12-31) and Modality == "MR"`, query.LevelScan},
 	{`has scan (Modality == "CT")`, query.LevelSession},
 	{`every scan (Modality == "MR")`, query.LevelSession},
@@ -368,6 +382,11 @@ var searchValueOf = map[string][2]string{
 	"ImageType":             {`XXONE\XXTWO`, `ImageType == "XXTWO"`},
 	"ScanningSequence":      {`XXSE\XXGR`, `ScanningSequence == "XXGR"`},
 	"OperatorsName":         {"Xx^Op", `OperatorsName == "Xx^Op"`},
+	"PatientName":           {"Xx^Pat=山田^花", `PatientName == "山田^花"`},
+	"PatientID":             {"XXPID", `PatientID == "XXPID"`},
+	"AccessionNumber":       {"XXACC", `AccessionNumber == "XXACC"`},
+	"StudyID":               {"XXSID", `StudyID == "XXSID"`},
+	"StudyTime":             {"123456", `StudyTime == 12:34:56`},
 }
 
 // testSearchWritten guards that every attribute the search table holds is
@@ -545,9 +564,11 @@ func testSearchHidesOriginals(e *penv) {
 	deid := e.deidProfile()
 	ds := func(m map[string]string) search.Row { return search.Extract(dataSetOf(e, m), "2.25.9") }
 	e.archiveStudy(studySpec{receiver: "recv-a", subject: "sub-a", session: "deid", study: 1, at: 10, date: "20240101", profile: deid,
-		scans: []scanSpec{{label: "s1", instances: 1, row: ds(map[string]string{"Modality": "MR", "Manufacturer": "ACME"})}}})
+		scans: []scanSpec{{label: "s1", instances: 1, row: ds(map[string]string{"Modality": "MR", "Manufacturer": "ACME", "PatientID": "PID-1",
+			"PatientName": "Doe^Jane", "AccessionNumber": "ACC-1", "StudyID": "S-1", "StudyTime": "101010"})}}})
 	e.archiveStudy(studySpec{receiver: "recv-a", subject: "sub-a", session: "plain", study: 2, at: 20, date: "20240202",
-		scans: []scanSpec{{label: "s2", instances: 1, row: ds(map[string]string{"Modality": "MR", "Manufacturer": "ACME"})}}})
+		scans: []scanSpec{{label: "s2", instances: 1, row: ds(map[string]string{"Modality": "MR", "Manufacturer": "ACME", "PatientID": "PID-1",
+			"PatientName": "Doe^Jane", "AccessionNumber": "ACC-1", "StudyID": "S-1", "StudyTime": "101010"})}}})
 	e.archiveStudy(studySpec{receiver: "recv-a", subject: "sub-b", session: "deid", study: 3, at: 30, date: "20240303", profile: deid,
 		scans: []scanSpec{{label: "s3", instances: 1, row: ds(map[string]string{"Modality": "CT", "Manufacturer": "ACME"})},
 			{label: "s4", instances: 1, row: ds(map[string]string{"Modality": "MR", "Manufacturer": "OTHER"})}}})
@@ -563,6 +584,12 @@ func testSearchHidesOriginals(e *penv) {
 		{`every scan (Manufacturer == "ACME")`, query.LevelSession, []string{"sub-a/deid", "sub-a/plain"}, []string{"sub-a/deid"}},
 		{`has session (has scan (Modality == "MR" and Manufacturer == "ACME")) and subject.label = "sub-a"`, query.LevelSubject, []string{"sub-a"}, []string{"sub-a"}},
 		{`has session (session.date = 2024-02-02)`, query.LevelSubject, []string{"sub-a"}, nil},
+		{`PatientID == "PID-1"`, query.LevelScan, []string{"sub-a/deid/s1", "sub-a/plain/s2"}, []string{"sub-a/deid/s1"}},
+		{`PatientName = "doe^jane"`, query.LevelScan, []string{"sub-a/deid/s1", "sub-a/plain/s2"}, []string{"sub-a/deid/s1"}},
+		{`AccessionNumber prefix "ACC"`, query.LevelScan, []string{"sub-a/deid/s1", "sub-a/plain/s2"}, []string{"sub-a/deid/s1"}},
+		{`StudyID = "s-1"`, query.LevelScan, []string{"sub-a/deid/s1", "sub-a/plain/s2"}, []string{"sub-a/deid/s1"}},
+		{`StudyTime between 10:00:00 and 11:00:00`, query.LevelScan, []string{"sub-a/deid/s1", "sub-a/plain/s2"}, []string{"sub-a/deid/s1"}},
+		{`has scan (PatientID == "PID-1")`, query.LevelSession, []string{"sub-a/deid", "sub-a/plain"}, []string{"sub-a/deid"}},
 	} {
 		n := e.searchCondition(c.cond)
 		for _, hide := range []bool{false, true} {
@@ -583,6 +610,30 @@ func testSearchHidesOriginals(e *penv) {
 	e.ok("a facet hiding originals", err)
 	if want := []tenant.FacetCount{fc("ACME", 2), fc("OTHER", 1)}; !slices.Equal(r.Facet, want) {
 		e.Errorf("the facet of Manufacturer hiding originals is %v, want %v: the scan archived as received is no part of it", r.Facet, want)
+	}
+	// The values of the patient's attributes come back for the scans a
+	// caller may see only, and a facet counts only those.
+	for _, field := range []string{"PatientID", "PatientName"} {
+		f, err := query.ParseField(field)
+		e.ok("ParseField", err)
+		r, err = e.p.Search(e.ctx, tenant.SearchQuery{Level: query.LevelScan, Facet: &f, Hide: true, CountRows: 100, Page: master.Page{Limit: 1}, Now: T0})
+		e.ok("a facet of "+field+" hiding originals", err)
+		if len(r.Facet) != 1 || r.Facet[0].Count != 1 {
+			e.Errorf("the facet of %s hiding originals is %v, want one value held by the one scan archived de-identified", field, r.Facet)
+		}
+	}
+	r, err = e.p.Search(e.ctx, tenant.SearchQuery{Level: query.LevelScan, Fields: []string{"PatientID", "PatientName"}, Hide: true, Page: master.Page{Limit: 10}, Now: T0})
+	e.ok("a search for values hiding originals", err)
+	if len(r.Scans) != 3 || len(r.Values) != 3 {
+		e.Fatalf("a search hiding originals answers %d scans with %d value sets, want the 3 archived de-identified", len(r.Scans), len(r.Values))
+	}
+	for i, s := range r.Scans {
+		if s.SessionLabel == "plain" {
+			e.Errorf("a search hiding originals answers %s/%s/%s, archived as received", s.SubjectLabel, s.SessionLabel, s.Label)
+		}
+		if s.Label == "s1" && (!slices.Equal(r.Values[i]["PatientID"], []string{"PID-1"}) || !slices.Equal(r.Values[i]["PatientName"], []string{"Doe^Jane"})) {
+			e.Errorf("the values of s1 are %v, want its patient's id and name", r.Values[i])
+		}
 	}
 }
 

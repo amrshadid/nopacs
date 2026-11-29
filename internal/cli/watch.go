@@ -155,6 +155,28 @@ func eventSummary(e *v1.Event) string {
 		return "job " + p.JobProgress.GetJob() + ": " + output.JobProgress(p.JobProgress.GetCounts())
 	case *v1.Event_SenderHealth:
 		return "sender " + p.SenderHealth.GetSender() + " is " + output.SenderHealth(p.SenderHealth.GetHealth())
+	case *v1.Event_SessionSettled:
+		s := p.SessionSettled
+		quarantined := 0
+		for _, q := range s.GetSummary().GetQuarantined() {
+			quarantined += int(q.GetFiles())
+		}
+		line := fmt.Sprintf("arrival %d of %s/%s ended %s: %d scans, %d files archived, %d quarantined", s.GetArrival(), s.GetSubjectLabel(), s.GetSessionLabel(),
+			output.ReceptionStep(s.GetEnd()), len(s.GetSummary().GetScans()), s.GetCounts().GetFilesArchived(), quarantined)
+		if s.GetFirstArrival() {
+			line += " (the first)"
+		}
+		return line
+	case *v1.Event_WebhookHealth:
+		h := p.WebhookHealth
+		line := "webhook " + h.GetWebhook() + " is " + word(h.GetState().String(), "WEBHOOK_STATE_")
+		if h.GetReason() != v1.WebhookReason_WEBHOOK_REASON_UNSPECIFIED {
+			line += " (" + word(h.GetReason().String(), "WEBHOOK_REASON_") + ")"
+		}
+		if h.GetConsecutiveFailures() > 0 {
+			line += fmt.Sprintf(" after %d failures in a row", h.GetConsecutiveFailures())
+		}
+		return line
 	}
 	return "an event this command does not describe; see --json"
 }

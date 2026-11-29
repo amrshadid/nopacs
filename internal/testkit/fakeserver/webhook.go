@@ -1,0 +1,285 @@
+package fakeserver
+
+import (
+	"context"
+	"encoding/base64"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	connect "connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
+	"github.com/amrshadid/nopacs/internal/fault"
+)
+
+// webhooks is what the fake keeps for WebhookService: the webhooks made, by
+// tenant and name, and how many secrets it made. Only the flows are
+// exercised (a secret shown once, a list, a pause, a skip from the place
+// read), not the server's rules, which the API's own tests hold.
+type webhooks struct {
+	made    map[string]*v1.Webhook
+	secrets int
+}
+
+// webhookHandler is the fake's WebhookService.
+type webhookHandler struct {
+	nopacsv1connect.UnimplementedWebhookServiceHandler
+	s *Server
+}
+
+var _ nopacsv1connect.WebhookServiceHandler = webhookHandler{}
+
+// registerWebhooks adds the fake's WebhookService.
+func (s *Server) registerWebhooks(srv *connect.Server) {
+	nopacsv1connect.RegisterWebhookServiceHandler(srv, webhookHandler{s: s})
+}
+
+// FakeWebhookCursor is the place in the feed a webhook the fake makes
+// starts at; a skip moves it to FakeWebhookCursor and "+1" for each event.
+const FakeWebhookCursor = "cursor-0"
+
+// newWebhookSecret returns the next secret the fake shows, a distinct one each
+// time, in the form of a real one.
+func (s *Server) newWebhookSecret() string {
+	s.hooks.secrets++
+	b := make([]byte, 32)
+	for i := range b {
+		b[i] = byte(s.hooks.secrets % 256) //nolint:gosec // G115: 0 to 255.
+	}
+	return "whsec_" + base64.StdEncoding.EncodeToString(b)
+}
+
+// webhook returns the tenant's webhook of that name, or NotFound. The
+// caller holds s.mu.
+func (s *Server) webhook(tenant, name string) (*v1.Webhook, error) {
+	w, ok := s.hooks.made[key(tenant, name)]
+	if !ok {
+		return nil, fault.New(fault.NotFound, "the tenant has no webhook with this name")
+	}
+	return w, nil
+}
+
+// beginWebhookChange takes the lock and refuses a masked key, as the server
+// refuses it every change of a webhook.
+func (s *Server) beginWebhookChange(tenant string) error {
+	if err := s.begin(tenant); err != nil {
+		return err
+	}
+	if s.hooks.made == nil {
+		s.hooks.made = map[string]*v1.Webhook{}
+	}
+	return s.refuseMasked(messageMaskedDestination)
+}
+
+// CreateWebhook makes a webhook, active at FakeWebhookCursor, and answers
+// its secret.
+func (h webhookHandler) CreateWebhook(_ context.Context, req *v1.CreateWebhookRequest) (*v1.CreateWebhookResponse, error) {
+	s := h.s
+	err := s.beginWebhookChange(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if err := itemOK("name", req.GetName()); err != nil {
+		return nil, err
+	}
+	if _, ok := s.hooks.made[key(req.GetTenant(), req.GetName())]; ok {
+		return nil, fault.New(fault.Conflict, "the tenant has a webhook named "+req.GetName())
+	}
+	now := timestamppb.New(s.now())
+	w := &v1.Webhook{Name: req.GetName(), Url: req.GetUrl(), EventTypes: req.GetEventTypes(), State: v1.WebhookState_WEBHOOK_STATE_ACTIVE,
+		History: "history-1", Cursor: FakeWebhookCursor, SecretVersions: []*v1.WebhookSecretVersion{{Version: 1}}, CreateTime: now, UpdateTime: now}
+	s.hooks.made[key(req.GetTenant(), req.GetName())] = w
+	return &v1.CreateWebhookResponse{Webhook: proto.CloneOf(w), Secret: s.newWebhookSecret()}, nil
+}
+
+// GetWebhook answers one webhook.
+func (h webhookHandler) GetWebhook(_ context.Context, req *v1.GetWebhookRequest) (*v1.GetWebhookResponse, error) {
+	s := h.s
+	err := s.begin(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	w, err := s.webhook(req.GetTenant(), req.GetName())
+	if err != nil {
+		return nil, err
+	}
+	return &v1.GetWebhookResponse{Webhook: proto.CloneOf(w)}, nil
+}
+
+// ListWebhooks answers every webhook of the tenant, ordered by name, in one
+// page.
+func (h webhookHandler) ListWebhooks(_ context.Context, req *v1.ListWebhooksRequest) (*v1.ListWebhooksResponse, error) {
+	s := h.s
+	err := s.begin(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	var out []*v1.Webhook
+	for k, w := range s.hooks.made {
+		if k == key(req.GetTenant(), w.GetName()) {
+			out = append(out, proto.CloneOf(w))
+		}
+	}
+	slices.SortFunc(out, func(a, b *v1.Webhook) int {
+		if a.GetName() < b.GetName() {
+			return -1
+		}
+		return 1
+	})
+	return &v1.ListWebhooksResponse{Webhooks: out}, nil
+}
+
+// UpdateWebhook sets the URL or the types the mask names.
+func (h webhookHandler) UpdateWebhook(_ context.Context, req *v1.UpdateWebhookRequest) (*v1.UpdateWebhookResponse, error) {
+	s := h.s
+	err := s.beginWebhookChange(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	w, err := s.webhook(req.GetTenant(), req.GetWebhook().GetName())
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range req.GetUpdateMask().GetPaths() {
+		switch p {
+		case "url":
+			w.Url = req.GetWebhook().GetUrl()
+		case "event_types":
+			w.EventTypes = req.GetWebhook().GetEventTypes()
+		default:
+			return nil, fault.New(fault.Invalid, "update_mask: "+strconv.Quote(p)+" names no field that can be changed")
+		}
+	}
+	return &v1.UpdateWebhookResponse{Webhook: proto.CloneOf(w)}, nil
+}
+
+// DeleteWebhook removes a webhook.
+func (h webhookHandler) DeleteWebhook(_ context.Context, req *v1.DeleteWebhookRequest) (*v1.DeleteWebhookResponse, error) {
+	s := h.s
+	err := s.beginWebhookChange(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	w, err := s.webhook(req.GetTenant(), req.GetName())
+	if err != nil {
+		return nil, err
+	}
+	delete(s.hooks.made, key(req.GetTenant(), req.GetName()))
+	return &v1.DeleteWebhookResponse{Webhook: w}, nil
+}
+
+// RotateWebhookSecret adds a secret version and answers the new secret.
+func (h webhookHandler) RotateWebhookSecret(_ context.Context, req *v1.RotateWebhookSecretRequest) (*v1.RotateWebhookSecretResponse, error) {
+	s := h.s
+	err := s.beginWebhookChange(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	w, err := s.webhook(req.GetTenant(), req.GetName())
+	if err != nil {
+		return nil, err
+	}
+	overlap := 24 * time.Hour
+	if req.GetOverlap() != nil {
+		overlap = req.GetOverlap().AsDuration()
+	}
+	prev := w.GetSecretVersions()[0]
+	prev.NotAfterTime = timestamppb.New(s.now().Add(overlap))
+	w.SecretVersions = []*v1.WebhookSecretVersion{{Version: prev.GetVersion() + 1}, prev}
+	return &v1.RotateWebhookSecretResponse{Webhook: proto.CloneOf(w), Secret: s.newWebhookSecret()}, nil
+}
+
+// PauseWebhook pauses an active webhook.
+func (h webhookHandler) PauseWebhook(_ context.Context, req *v1.PauseWebhookRequest) (*v1.PauseWebhookResponse, error) {
+	s := h.s
+	err := s.beginWebhookChange(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	w, err := s.webhook(req.GetTenant(), req.GetName())
+	if err != nil {
+		return nil, err
+	}
+	if w.GetState() == v1.WebhookState_WEBHOOK_STATE_ACTIVE {
+		w.State, w.Reason = v1.WebhookState_WEBHOOK_STATE_PAUSED, v1.WebhookReason_WEBHOOK_REASON_REQUESTED
+	}
+	return &v1.PauseWebhookResponse{Webhook: proto.CloneOf(w)}, nil
+}
+
+// ResumeWebhook makes a webhook active; from now moves its place.
+func (h webhookHandler) ResumeWebhook(_ context.Context, req *v1.ResumeWebhookRequest) (*v1.ResumeWebhookResponse, error) {
+	s := h.s
+	err := s.beginWebhookChange(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	w, err := s.webhook(req.GetTenant(), req.GetName())
+	if err != nil {
+		return nil, err
+	}
+	if w.GetState() == v1.WebhookState_WEBHOOK_STATE_EXPIRED && !req.GetFromNow() {
+		return nil, fault.New(fault.Precondition, "the webhook's place in the feed is past what the feed keeps; resume it from now")
+	}
+	if req.GetFromNow() {
+		w.Cursor = "cursor-now"
+	}
+	w.State, w.Reason, w.Attempt, w.ConsecutiveFailures = v1.WebhookState_WEBHOOK_STATE_ACTIVE, v1.WebhookReason_WEBHOOK_REASON_UNSPECIFIED, 0, 0
+	return &v1.ResumeWebhookResponse{Webhook: proto.CloneOf(w)}, nil
+}
+
+// SkipWebhookEvent moves a webhook from the place given past one event of
+// type session_settled.
+func (h webhookHandler) SkipWebhookEvent(_ context.Context, req *v1.SkipWebhookEventRequest) (*v1.SkipWebhookEventResponse, error) {
+	s := h.s
+	err := s.beginWebhookChange(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	w, err := s.webhook(req.GetTenant(), req.GetName())
+	if err != nil {
+		return nil, err
+	}
+	if req.GetCursor() == "" {
+		return nil, fault.New(fault.Invalid, "cursor: is required")
+	}
+	if req.GetCursor() != w.GetCursor() {
+		return nil, fault.New(fault.Precondition, "the webhook's place in the feed is not the cursor given: it moved since it was read; read it again")
+	}
+	w.Cursor += "+1"
+	return &v1.SkipWebhookEventResponse{Webhook: proto.CloneOf(w), SkippedType: v1.EventType_EVENT_TYPE_SESSION_SETTLED, SkippedCursor: w.GetCursor()}, nil
+}
+
+// TestWebhook answers a delivery taken with 204, unless the webhook's URL
+// says "refuses", which is answered 500.
+func (h webhookHandler) TestWebhook(_ context.Context, req *v1.TestWebhookRequest) (*v1.TestWebhookResponse, error) {
+	s := h.s
+	err := s.beginWebhookChange(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	w, err := s.webhook(req.GetTenant(), req.GetName())
+	if err != nil {
+		return nil, err
+	}
+	res := &v1.TestWebhookResponse{Delivered: true, Code: 204, Phrase: "delivered", Duration: durationpb.New(12 * time.Millisecond), WebhookId: "evt_test"}
+	if strings.Contains(w.GetUrl(), "refuses") {
+		res.Delivered, res.Code, res.Phrase = false, 500, "the endpoint answered an error"
+	}
+	return res, nil
+}

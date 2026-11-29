@@ -15,11 +15,14 @@ import (
 // asks first; the list refreshes itself, so the new report appears when the job
 // ends.
 func newCoverage(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, "De-identification coverage of "+clean(tenant), []column{{"TAG", 9, 24}, {"VR", 2, 4}, {"PRIVATE CREATOR", 8, 40}, {"INSTANCES", 9, 10}, {"OCCURRENCES", 11, 12}},
+	l := newList(c, topicCoverage, "De-identification coverage of "+clean(tenant), []column{{"TAG", 9, 24}, {"VR", 2, 4}, {"PRIVATE CREATOR", 8, 40}, {"INSTANCES", 9, 10}, {"OCCURRENCES", 11, 12}},
 		"no coverage report yet; r builds one")
 	l.live = true
+	l.crumbText = "coverage"
+	l.cmd = "nopacs deid coverage " + clean(tenant) + "     (--refresh builds a new report)"
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return coveragePage(c, l.id, l.gen, token, tenant) }
-	l.note = func(row) string { return "" }
+	l.paneRows = 7
+	l.pane = func(*ctx, listScreen, *row) []string { return nil }
 	l.onMsg = func(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
 		m, ok := msg.(coveragePageMsg)
 		if !ok {
@@ -27,7 +30,10 @@ func newCoverage(c *ctx, tenant string) (screen, tea.Cmd) {
 		}
 		if m.first {
 			text := coverageSummary(c, m)
-			l.note = func(row) string { return text }
+			ps := coveragePairs(c, m)
+			// The report's summary stands under the table whichever element is
+			// selected: it is about the report, not the row.
+			l.pane = func(c *ctx, l listScreen, _ *row) []string { return paneCard(c, l.paneRoom(c), "report", ps) }
 			l.empty = text
 			if m.report != nil {
 				l.empty = text + "; no element lacks a rule"
@@ -74,8 +80,10 @@ func newRefreshCoverage(c *ctx, tenant string) screen {
 // a pixel rule fills for each device and image size. An admin adds templates
 // from a file and removes one, each after asking.
 func newTemplateList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, "Pixel templates of "+clean(tenant), []column{{"MANUFACTURER", 12, 30}, {"MODEL", 5, 30}, {"SIZE", 4, 11}, {"SOP CLASS", 9, 30}, {"RECTANGLES", 10, 60}},
+	l := newList(c, topicTemplates, "Pixel templates of "+clean(tenant), []column{{"MANUFACTURER", 12, 30}, {"MODEL", 5, 30}, {"SIZE", 4, 11}, {"SOP CLASS", 9, 30}, {"RECTANGLES", 10, 60}},
 		"no pixel template yet; a: add a file of them")
+	l.crumbText = "pixel templates"
+	l.cmd = "nopacs deid template list " + clean(tenant)
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return templatesPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		t, _ := r.ref.(*v1.PixelTemplate)

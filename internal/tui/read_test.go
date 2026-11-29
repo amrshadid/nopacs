@@ -45,10 +45,10 @@ func TestBrowseScansAndHeaders(t *testing.T) {
 		r.expect("Sessions of sub-a", "ses-1", "20240105", "MR")
 		r.key("enter")
 		r.expect("Scans of sub-a/ses-1", "scan-1", "T1 axial")
-		r.key("enter")
-		r.expect("Scan sub-a/ses-1/scan-1", "Series number:", "7", "Instances:", "m headers", "d download")
+		r.key("i")
+		r.expect("Scan sub-a/ses-1/scan-1", "Series number:", "7", "Instances:", "m instances", "d download")
 		r.key("m")
-		r.expect("Headers of scan-1", "1.2.3.1", "whole", "1.2.3.2", "too large")
+		r.expect("Instances of scan-1", "NUMBER", "SOP CLASS", "1.2.3.1", "whole", "1.2.3.2", "too large")
 		r.key("enter")
 		r.expect("Header of 1.2.3.1", "(0008,0060)", "CS: MR", "(0010,0010)", "PN: Doe^Jane", "(0008,2112)", "SQ: 2 item(s)", "(7FE0,0010)", "OB: bulk data")
 		lines := r.lines()
@@ -141,7 +141,7 @@ func TestKeyScreensShowRules(t *testing.T) {
 		r.key("down", "enter")
 		r.expect("Keys", "k00000000100", "expiring", "k00000000101", "active")
 		r.key("enter")
-		r.expect("Key k00000000100", "Last used:", "from 10.20.0.7", "Warning:", "expires in 3 days", "nopacs key rotate",
+		r.expect("Key k00000000100", "Last used:", "from 10.20.0.7", "Warning:", "expires in 3 days", "press w to renew it",
 			"Networks:", "10.20.0.0/16, 192.0.2.0/24", "Client cert:", "sha256", "abcdcd", "Successor:", "k00000000101")
 		r.key("esc", "down", "enter")
 		r.expect("Key k00000000101")

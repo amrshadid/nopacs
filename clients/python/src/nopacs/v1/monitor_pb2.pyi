@@ -57,6 +57,8 @@ class EventType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     EVENT_TYPE_QUOTA: _ClassVar[EventType]
     EVENT_TYPE_SESSION_MOVED: _ClassVar[EventType]
     EVENT_TYPE_SUBJECT_MERGED: _ClassVar[EventType]
+    EVENT_TYPE_SESSION_SETTLED: _ClassVar[EventType]
+    EVENT_TYPE_WEBHOOK_HEALTH: _ClassVar[EventType]
 
 class AssociationFailure(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -76,6 +78,23 @@ class StorageSpaceState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     STORAGE_SPACE_STATE_UNSPECIFIED: _ClassVar[StorageSpaceState]
     STORAGE_SPACE_STATE_NEARLY_FULL: _ClassVar[StorageSpaceState]
     STORAGE_SPACE_STATE_RECOVERED: _ClassVar[StorageSpaceState]
+
+class WebhookState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WEBHOOK_STATE_UNSPECIFIED: _ClassVar[WebhookState]
+    WEBHOOK_STATE_ACTIVE: _ClassVar[WebhookState]
+    WEBHOOK_STATE_PAUSED: _ClassVar[WebhookState]
+    WEBHOOK_STATE_EXPIRED: _ClassVar[WebhookState]
+    WEBHOOK_STATE_DISABLED: _ClassVar[WebhookState]
+
+class WebhookReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WEBHOOK_REASON_UNSPECIFIED: _ClassVar[WebhookReason]
+    WEBHOOK_REASON_REQUESTED: _ClassVar[WebhookReason]
+    WEBHOOK_REASON_ATTEMPTS_RAN_OUT: _ClassVar[WebhookReason]
+    WEBHOOK_REASON_CURSOR_EXPIRED: _ClassVar[WebhookReason]
+    WEBHOOK_REASON_GONE: _ClassVar[WebhookReason]
+    WEBHOOK_REASON_BODY_TOO_LARGE: _ClassVar[WebhookReason]
 STORAGE_VERSIONING_UNSPECIFIED: StorageVersioning
 STORAGE_VERSIONING_DIRECTORY: StorageVersioning
 STORAGE_VERSIONING_OFF: StorageVersioning
@@ -105,6 +124,8 @@ EVENT_TYPE_SENDER_ALLOW_IDENTIFIED: EventType
 EVENT_TYPE_QUOTA: EventType
 EVENT_TYPE_SESSION_MOVED: EventType
 EVENT_TYPE_SUBJECT_MERGED: EventType
+EVENT_TYPE_SESSION_SETTLED: EventType
+EVENT_TYPE_WEBHOOK_HEALTH: EventType
 ASSOCIATION_FAILURE_UNSPECIFIED: AssociationFailure
 ASSOCIATION_FAILURE_CALLER_NOT_ALLOWED: AssociationFailure
 ASSOCIATION_FAILURE_CALLED_AE_TITLE_NOT_RECOGNIZED: AssociationFailure
@@ -118,6 +139,17 @@ ASSOCIATION_FAILURE_STORAGE_SWITCHING: AssociationFailure
 STORAGE_SPACE_STATE_UNSPECIFIED: StorageSpaceState
 STORAGE_SPACE_STATE_NEARLY_FULL: StorageSpaceState
 STORAGE_SPACE_STATE_RECOVERED: StorageSpaceState
+WEBHOOK_STATE_UNSPECIFIED: WebhookState
+WEBHOOK_STATE_ACTIVE: WebhookState
+WEBHOOK_STATE_PAUSED: WebhookState
+WEBHOOK_STATE_EXPIRED: WebhookState
+WEBHOOK_STATE_DISABLED: WebhookState
+WEBHOOK_REASON_UNSPECIFIED: WebhookReason
+WEBHOOK_REASON_REQUESTED: WebhookReason
+WEBHOOK_REASON_ATTEMPTS_RAN_OUT: WebhookReason
+WEBHOOK_REASON_CURSOR_EXPIRED: WebhookReason
+WEBHOOK_REASON_GONE: WebhookReason
+WEBHOOK_REASON_BODY_TOO_LARGE: WebhookReason
 
 class ReceptionStepCount(_message.Message):
     __slots__ = ("step", "receptions")
@@ -677,6 +709,30 @@ class SubjectMerged(_message.Message):
     instances: int
     def __init__(self, correction: _Optional[str] = ..., state: _Optional[_Union[_correction_pb2.CorrectionState, str]] = ..., from_subject_label: _Optional[str] = ..., to_subject_label: _Optional[str] = ..., sessions: _Optional[int] = ..., scans: _Optional[int] = ..., instances: _Optional[int] = ...) -> None: ...
 
+class SessionSettled(_message.Message):
+    __slots__ = ("reception", "receiver", "arrival", "first_arrival", "subject_label", "session_label", "end", "counts", "summary", "retry_of")
+    RECEPTION_FIELD_NUMBER: _ClassVar[int]
+    RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    ARRIVAL_FIELD_NUMBER: _ClassVar[int]
+    FIRST_ARRIVAL_FIELD_NUMBER: _ClassVar[int]
+    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    END_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_FIELD_NUMBER: _ClassVar[int]
+    SUMMARY_FIELD_NUMBER: _ClassVar[int]
+    RETRY_OF_FIELD_NUMBER: _ClassVar[int]
+    reception: str
+    receiver: str
+    arrival: int
+    first_arrival: bool
+    subject_label: str
+    session_label: str
+    end: _reception_pb2.ReceptionStep
+    counts: _reception_pb2.ReceptionCounts
+    summary: _reception_pb2.IngestSummary
+    retry_of: str
+    def __init__(self, reception: _Optional[str] = ..., receiver: _Optional[str] = ..., arrival: _Optional[int] = ..., first_arrival: _Optional[bool] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., end: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., counts: _Optional[_Union[_reception_pb2.ReceptionCounts, _Mapping]] = ..., summary: _Optional[_Union[_reception_pb2.IngestSummary, _Mapping]] = ..., retry_of: _Optional[str] = ...) -> None: ...
+
 class QuotaChanged(_message.Message):
     __slots__ = ("state", "used_bytes", "used_instances", "bytes_bound", "instances_bound")
     STATE_FIELD_NUMBER: _ClassVar[int]
@@ -702,7 +758,7 @@ class CatalogRebuilt(_message.Message):
     def __init__(self, job: _Optional[str] = ..., instances: _Optional[int] = ..., new_history: _Optional[bool] = ...) -> None: ...
 
 class Event(_message.Message):
-    __slots__ = ("cursor", "time", "tenant", "type", "association_failed", "reception_step", "file_quarantined", "quarantine_decided", "receiver_health", "storage_space", "frames_added", "job_step", "job_progress", "sender_health", "scrub_finding", "catalog_changed", "catalog_rebuilt", "replica_behind", "storage_switched", "hold_changed", "retention_clock", "quarantine_aging", "sender_allow_identified", "quota", "session_moved", "subject_merged")
+    __slots__ = ("cursor", "time", "tenant", "type", "association_failed", "reception_step", "file_quarantined", "quarantine_decided", "receiver_health", "storage_space", "frames_added", "job_step", "job_progress", "sender_health", "scrub_finding", "catalog_changed", "catalog_rebuilt", "replica_behind", "storage_switched", "hold_changed", "retention_clock", "quarantine_aging", "sender_allow_identified", "quota", "session_moved", "subject_merged", "session_settled", "webhook_health")
     CURSOR_FIELD_NUMBER: _ClassVar[int]
     TIME_FIELD_NUMBER: _ClassVar[int]
     TENANT_FIELD_NUMBER: _ClassVar[int]
@@ -729,6 +785,8 @@ class Event(_message.Message):
     QUOTA_FIELD_NUMBER: _ClassVar[int]
     SESSION_MOVED_FIELD_NUMBER: _ClassVar[int]
     SUBJECT_MERGED_FIELD_NUMBER: _ClassVar[int]
+    SESSION_SETTLED_FIELD_NUMBER: _ClassVar[int]
+    WEBHOOK_HEALTH_FIELD_NUMBER: _ClassVar[int]
     cursor: str
     time: _timestamp_pb2.Timestamp
     tenant: str
@@ -755,7 +813,23 @@ class Event(_message.Message):
     quota: QuotaChanged
     session_moved: SessionMoved
     subject_merged: SubjectMerged
-    def __init__(self, cursor: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., tenant: _Optional[str] = ..., type: _Optional[_Union[EventType, str]] = ..., association_failed: _Optional[_Union[AssociationFailed, _Mapping]] = ..., reception_step: _Optional[_Union[ReceptionStepReached, _Mapping]] = ..., file_quarantined: _Optional[_Union[FileQuarantined, _Mapping]] = ..., quarantine_decided: _Optional[_Union[QuarantineDecided, _Mapping]] = ..., receiver_health: _Optional[_Union[ReceiverHealthChanged, _Mapping]] = ..., storage_space: _Optional[_Union[StorageSpaceChanged, _Mapping]] = ..., frames_added: _Optional[_Union[FramesAdded, _Mapping]] = ..., job_step: _Optional[_Union[JobStepReached, _Mapping]] = ..., job_progress: _Optional[_Union[JobProgressed, _Mapping]] = ..., sender_health: _Optional[_Union[SenderHealthChanged, _Mapping]] = ..., scrub_finding: _Optional[_Union[ScrubFindingChanged, _Mapping]] = ..., catalog_changed: _Optional[_Union[CatalogChanged, _Mapping]] = ..., catalog_rebuilt: _Optional[_Union[CatalogRebuilt, _Mapping]] = ..., replica_behind: _Optional[_Union[ReplicaBehind, _Mapping]] = ..., storage_switched: _Optional[_Union[StorageSwitched, _Mapping]] = ..., hold_changed: _Optional[_Union[HoldChanged, _Mapping]] = ..., retention_clock: _Optional[_Union[RetentionClock, _Mapping]] = ..., quarantine_aging: _Optional[_Union[QuarantineAging, _Mapping]] = ..., sender_allow_identified: _Optional[_Union[SenderAllowIdentifiedChanged, _Mapping]] = ..., quota: _Optional[_Union[QuotaChanged, _Mapping]] = ..., session_moved: _Optional[_Union[SessionMoved, _Mapping]] = ..., subject_merged: _Optional[_Union[SubjectMerged, _Mapping]] = ...) -> None: ...
+    session_settled: SessionSettled
+    webhook_health: WebhookHealthChanged
+    def __init__(self, cursor: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., tenant: _Optional[str] = ..., type: _Optional[_Union[EventType, str]] = ..., association_failed: _Optional[_Union[AssociationFailed, _Mapping]] = ..., reception_step: _Optional[_Union[ReceptionStepReached, _Mapping]] = ..., file_quarantined: _Optional[_Union[FileQuarantined, _Mapping]] = ..., quarantine_decided: _Optional[_Union[QuarantineDecided, _Mapping]] = ..., receiver_health: _Optional[_Union[ReceiverHealthChanged, _Mapping]] = ..., storage_space: _Optional[_Union[StorageSpaceChanged, _Mapping]] = ..., frames_added: _Optional[_Union[FramesAdded, _Mapping]] = ..., job_step: _Optional[_Union[JobStepReached, _Mapping]] = ..., job_progress: _Optional[_Union[JobProgressed, _Mapping]] = ..., sender_health: _Optional[_Union[SenderHealthChanged, _Mapping]] = ..., scrub_finding: _Optional[_Union[ScrubFindingChanged, _Mapping]] = ..., catalog_changed: _Optional[_Union[CatalogChanged, _Mapping]] = ..., catalog_rebuilt: _Optional[_Union[CatalogRebuilt, _Mapping]] = ..., replica_behind: _Optional[_Union[ReplicaBehind, _Mapping]] = ..., storage_switched: _Optional[_Union[StorageSwitched, _Mapping]] = ..., hold_changed: _Optional[_Union[HoldChanged, _Mapping]] = ..., retention_clock: _Optional[_Union[RetentionClock, _Mapping]] = ..., quarantine_aging: _Optional[_Union[QuarantineAging, _Mapping]] = ..., sender_allow_identified: _Optional[_Union[SenderAllowIdentifiedChanged, _Mapping]] = ..., quota: _Optional[_Union[QuotaChanged, _Mapping]] = ..., session_moved: _Optional[_Union[SessionMoved, _Mapping]] = ..., subject_merged: _Optional[_Union[SubjectMerged, _Mapping]] = ..., session_settled: _Optional[_Union[SessionSettled, _Mapping]] = ..., webhook_health: _Optional[_Union[WebhookHealthChanged, _Mapping]] = ...) -> None: ...
+
+class WebhookHealthChanged(_message.Message):
+    __slots__ = ("webhook", "state", "reason", "last_code", "consecutive_failures")
+    WEBHOOK_FIELD_NUMBER: _ClassVar[int]
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    LAST_CODE_FIELD_NUMBER: _ClassVar[int]
+    CONSECUTIVE_FAILURES_FIELD_NUMBER: _ClassVar[int]
+    webhook: str
+    state: WebhookState
+    reason: WebhookReason
+    last_code: int
+    consecutive_failures: int
+    def __init__(self, webhook: _Optional[str] = ..., state: _Optional[_Union[WebhookState, str]] = ..., reason: _Optional[_Union[WebhookReason, str]] = ..., last_code: _Optional[int] = ..., consecutive_failures: _Optional[int] = ...) -> None: ...
 
 class WatchKeepAlive(_message.Message):
     __slots__ = ("time", "cursor", "tenant_cursors", "unanswered_tenants", "full", "event_history", "tenant_event_histories")

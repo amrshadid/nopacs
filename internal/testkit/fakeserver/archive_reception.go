@@ -84,6 +84,42 @@ func (h receptionHandler) GetReception(_ context.Context, req *v1.GetReceptionRe
 	return out, nil
 }
 
+// GetSessionIngest answers the receptions of the study of the session with
+// the labels given, with one scan for a reception that is done.
+func (h receptionHandler) GetSessionIngest(_ context.Context, req *v1.GetSessionIngestRequest) (*v1.GetSessionIngestResponse, error) {
+	s := h.s
+	err := s.begin(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	out := &v1.GetSessionIngestResponse{Settled: true}
+	for _, k := range forTenant(s.arch.receptions, req.GetTenant()) {
+		r := s.arch.receptions[k]
+		if r.GetSubjectLabel() != req.GetSubjectLabel() || r.GetSessionLabel() != req.GetSessionLabel() {
+			continue
+		}
+		switch r.GetStep() {
+		case v1.ReceptionStep_RECEPTION_STEP_DONE, v1.ReceptionStep_RECEPTION_STEP_QUARANTINED, v1.ReceptionStep_RECEPTION_STEP_FAILED:
+		default:
+			out.Settled = false
+		}
+		summary := &v1.IngestSummary{}
+		if r.GetStep() == v1.ReceptionStep_RECEPTION_STEP_DONE {
+			n := r.GetCounts().GetFilesArchived()
+			summary.Scans = []*v1.IngestScan{{Label: "scan-aaaa", InstancesArchivedNow: n, InstancesInScanNow: n, Bytes: r.GetCounts().GetBytesArchived()}}
+		}
+		out.Arrivals = append(out.Arrivals, &v1.SessionArrival{Reception: r.GetId(), Receiver: r.GetReceiver(), Arrival: r.GetArrival(),
+			FirstArrival: r.GetArrival() == 1, Step: r.GetStep(), Counts: r.GetCounts(), StartTime: r.GetStartTime(), EndTime: r.GetEndTime(),
+			Failure: r.GetFailure(), RetryOf: r.GetRetryOf(), Summary: summary})
+	}
+	if len(out.Arrivals) == 0 {
+		return nil, fault.New(fault.NotFound, "the tenant has no session with these labels")
+	}
+	sort.SliceStable(out.Arrivals, func(i, j int) bool { return out.Arrivals[i].GetArrival() < out.Arrivals[j].GetArrival() })
+	return out, nil
+}
+
 // RetryReception makes a new reception from a failed one, once.
 func (h receptionHandler) RetryReception(_ context.Context, req *v1.RetryReceptionRequest) (*v1.RetryReceptionResponse, error) {
 	s := h.s

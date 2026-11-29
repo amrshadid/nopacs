@@ -9,9 +9,11 @@ import (
 
 // newSettingList makes the list of the settings set on a scope.
 func newSettingList(c *ctx, scope *v1.Scope) (screen, tea.Cmd) {
-	l := newList(c, "Settings of "+scopeName(scope), []column{{"NAME", 8, 40}, {"VALUE", 5, 60}, {"FROM", 4, 30}},
+	l := newList(c, topicSettings, "Settings of "+scopeName(scope), []column{{"NAME", 8, 40}, {"VALUE", 5, 60}, {"FROM", 4, 30}},
 		"nothing is set here")
 	l.params = scope
+	l.crumbText = "settings"
+	l.cmd = "nopacs setting list" + auditScopeFlag(scope)
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return settingsPage(c, l.id, l.gen, token, l.params.(*v1.Scope))
 	}

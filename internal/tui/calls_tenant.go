@@ -68,17 +68,30 @@ func storagesPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 		res, err := client.Call(ctx, cl, "storage list", func(ctx context.Context) (*v1.ListStoragesResponse, error) {
 			return cl.Storages.ListStorages(ctx, &v1.ListStoragesRequest{Tenant: tenant, PageSize: pageSize, PageToken: token})
 		})
-		return answer(res, err, func(r *v1.ListStoragesResponse) tea.Msg {
-			rows := make([]row, 0, len(r.GetStorages()))
-			for _, s := range r.GetStorages() {
-				capacity := "no limit"
-				if s.GetCapacityBytes() > 0 {
-					capacity = output.Bytes(s.GetCapacityBytes())
-				}
-				rows = append(rows, row{cells: []string{s.GetName(), output.StorageType(s), output.StorageWhere(s), capacity}, ref: s})
+		if err != nil {
+			return failMsg{err}
+		}
+		// The use of each storage comes from the tenant's status; a caller who
+		// may not read it, or a status that does not answer, leaves the column
+		// without a bar and the list is still the list.
+		use := map[string]*v1.StorageStatus{}
+		if st, err := client.Call(ctx, cl, "status", func(ctx context.Context) (*v1.GetStatusResponse, error) {
+			return cl.Monitor.GetStatus(ctx, &v1.GetStatusRequest{Scope: tenantScope(tenant)})
+		}); err == nil && len(st.GetTenants()) > 0 {
+			for _, s := range st.GetTenants()[0].GetStorages() {
+				use[s.GetStorage()] = s
 			}
-			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
-		})
+		}
+		rows := make([]row, 0, len(res.GetStorages()))
+		for _, s := range res.GetStorages() {
+			capacity := "no limit"
+			if s.GetCapacityBytes() > 0 {
+				capacity = output.Bytes(s.GetCapacityBytes())
+			}
+			rows = append(rows, row{cells: []string{s.GetName(), output.StorageType(s), output.StorageWhere(s), capacity, storageBar(use[s.GetName()])},
+				ref: storageRef{storage: s, use: use[s.GetName()]}})
+		}
+		return pageMsg{gen: gen, rows: rows, next: res.GetNextPageToken()}
 	})
 }
 

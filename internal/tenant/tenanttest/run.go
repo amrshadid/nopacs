@@ -82,4 +82,10 @@ func Run(t *testing.T, d Driver) {
 	t.Run("ImportingShared", func(t *testing.T) {
 		runImportingShared(t, func(tb testing.TB, id string) (EventStore, EventStore) { return d.OpenPair(tb, id) })
 	})
+	t.Run("Webhooks", func(t *testing.T) {
+		runWebhooks(t, func(tb testing.TB, id string) EventStore { return d.Open(tb, id) })
+	})
+	t.Run("WebhooksShared", func(t *testing.T) {
+		runWebhooksShared(t, func(tb testing.TB, id string) (EventStore, EventStore) { return d.OpenPair(tb, id) })
+	})
 }

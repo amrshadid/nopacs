@@ -543,6 +543,20 @@ Usage: `nopacs download <tenant> [<subject>[/<session>[/<scan>]]...] --to <dir> 
 | `--selection` | string |  | the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again |
 | `--to` | string |  | the directory to download into (made when missing) |
 
+### `nopacs export`
+
+Write the rows of a search, with their values, as CSV or JSON Lines
+
+Usage: `nopacs export <tenant> [<condition>] [--level scan|session|subject] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--to FILE] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--fields` | string |  | the search fields to write, comma separated (default: every indexed attribute of the level and above) |
+| `--format` | string |  | csv (default) or jsonl |
+| `--level` | string |  | what each row is: scan (default), session or subject |
+| `--spreadsheet-safe` | bool |  | write a CSV cell that starts with = + - @, a tab or a carriage return with a leading apostrophe |
+| `--to` | string |  | write to this file, kept only when the export is whole (default: standard output) |
+
 ### `nopacs grant`
 
 Give a key a role on a tenant or on the installation, and take it back
@@ -832,6 +846,17 @@ Usage: `nopacs key create --holder TEXT [--masked] [--expires 90d | --no-expiry]
 | `--masked` | bool |  | make a masked key, for an AI agent or another outside service: never answered an original value; cannot be removed later |
 | `--network` | stringArray |  | a network the key may be used from, such as 10.0.0.0/8 or 192.0.2.7; give it once per network (default: every network) |
 | `--no-expiry` | bool |  | make a key that never expires (admin on the installation only) |
+
+#### `nopacs key extend`
+
+Move the end of a key to a later time, in place
+
+Usage: `nopacs key extend <id> (--by 30d | --until TIME) [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--by` | string |  | add this length of time to the key's present end: a number and s, m, h, d or w, such as 30d |
+| `--until` | string |  | the new end: a date (2027-01-31) or a time with its offset (RFC 3339) |
 
 #### `nopacs key list`
 
@@ -1626,6 +1651,12 @@ Usage: `nopacs search <tenant> [<condition>] [--level scan|session|subject] [--c
 | `--level` | string |  | what to list: scan (default), session or subject |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 
+#### `nopacs search attributes`
+
+List the fields a search can name, with what each holds
+
+Usage: `nopacs search attributes <tenant>`
+
 #### `nopacs search backfill`
 
 Fill a search attribute added after scans were archived
@@ -1741,6 +1772,18 @@ Usage: `nopacs sender show <tenant> <name>`
 Try the sender's peer as a send would reach it, sending no instance
 
 Usage: `nopacs sender test <tenant> <name>`
+
+### `nopacs session`
+
+Show how a session's study arrived
+
+Usage: `nopacs session`
+
+#### `nopacs session ingest`
+
+List every arrival of a session, with its step and what it brought
+
+Usage: `nopacs session ingest <tenant> <subject>/<session>`
 
 ### `nopacs setting`
 
@@ -2025,6 +2068,103 @@ Usage: `nopacs watch <tenant> [--type TYPE]... [--cursor CURSOR] [--count N] [fl
 | `--count` | int |  | end after this many events; zero follows until interrupted |
 | `--cursor` | string |  | start after this position of the feed, as an event or a status gave it, instead of now |
 | `--type` | stringArray |  | follow only events of this type; repeat to follow more types |
+
+### `nopacs webhook`
+
+Make, list, show, change and control a tenant's webhooks
+
+Usage: `nopacs webhook`
+
+#### `nopacs webhook create`
+
+Make a webhook and show its secret once
+
+Usage: `nopacs webhook create <tenant> <name> <url> [--type TYPE]... [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--type` | stringArray |  | deliver only events of this type; repeat for more types (default: every type) |
+
+#### `nopacs webhook delete`
+
+Remove a webhook and its secrets
+
+Usage: `nopacs webhook delete <tenant> <name> --yes [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--yes` | bool |  | really remove the webhook; without it the command only says what it would do |
+
+#### `nopacs webhook list`
+
+List a tenant's webhooks with where their delivery stands
+
+Usage: `nopacs webhook list <tenant> [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+#### `nopacs webhook pause`
+
+Stop a webhook's deliveries, keeping its place
+
+Usage: `nopacs webhook pause <tenant> <name>`
+
+#### `nopacs webhook resume`
+
+Make a webhook deliver again
+
+Usage: `nopacs webhook resume <tenant> <name> [--from-now] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--from-now` | bool |  | resume from the feed's place now, leaving the events between undelivered |
+
+#### `nopacs webhook rotate`
+
+Make a webhook's next secret and show it once
+
+Usage: `nopacs webhook rotate <tenant> <name> [--overlap SPAN] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--overlap` | string |  | how long the secret before keeps signing beside the new one, 0s to 7d (default 24h) |
+
+#### `nopacs webhook show`
+
+Show one webhook and where its delivery stands
+
+Usage: `nopacs webhook show <tenant> <name>`
+
+#### `nopacs webhook skip`
+
+Move a webhook past the one event its platform refuses
+
+Usage: `nopacs webhook skip <tenant> <name> --yes [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--yes` | bool |  | really skip the event; without it the command only says what it would do |
+
+#### `nopacs webhook test`
+
+Make one test delivery and show what the platform answered
+
+Usage: `nopacs webhook test <tenant> <name>`
+
+#### `nopacs webhook update`
+
+Change a webhook's URL or event types
+
+Usage: `nopacs webhook update <tenant> <name> [--url URL] [--type TYPE]... [--all-types] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all-types` | bool |  | deliver every type |
+| `--type` | stringArray |  | deliver only events of this type; repeat for more types |
+| `--url` | string |  | the new URL |
 
 ### `nopacs whoami`
 

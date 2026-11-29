@@ -97,6 +97,37 @@ func coverageSummary(c *ctx, m coveragePageMsg) string {
 	return text
 }
 
+// coveragePairs are the lines of the coverage report's card: when it was
+// made and whether it is whole, the scans it read as a bar of those it could
+// read, the instances and elements it counted, and a refresh running.
+func coveragePairs(c *ctx, m coveragePageMsg) []pair {
+	var ps []pair
+	if j := m.refreshing; j != nil {
+		ps = append(ps, pair{"Refresh", "running: job " + j.GetId() + ", " + output.JobProgressOf(j)})
+	}
+	rep := m.report
+	if rep == nil {
+		return append(ps, pair{"Report", "none yet; r builds one"})
+	}
+	made := "complete"
+	if rep.GetScansSkipped() > 0 {
+		made = "partial: " + num(rep.GetScansSkipped()) + " scan(s) could not be read"
+	}
+	scans := num(rep.GetScansRead()) + " read"
+	if total := rep.GetScansRead() + rep.GetScansSkipped(); total > 0 {
+		scans = percentBar(rep.GetScansRead(), total, barCells) + "  " + num(rep.GetScansRead()) + " of " + num(total) + " read"
+	}
+	elements := num(rep.GetDistinctElements()) + " without a rule"
+	if rep.GetInstancesCapped() > 0 || rep.GetElementsNotListed() > 0 {
+		elements += ", " + num(rep.GetElementsNotListed()) + " occurrences not listed"
+	}
+	return append(ps,
+		pair{"Report", "made " + listTime(rep.GetEndTime(), c.loc) + ", " + made},
+		pair{"Scans", scans},
+		pair{"Instances", num(rep.GetInstances()) + " (" + num(rep.GetInstancesRecorded()) + " with a record)"},
+		pair{"Elements", elements})
+}
+
 // templateRow is a pixel template as the cells of a row.
 func templateRow(t *v1.PixelTemplate) row {
 	class := t.GetSopClass()

@@ -1,6 +1,7 @@
 import datetime
 
 from google.protobuf import timestamp_pb2 as _timestamp_pb2
+from nopacs.v1 import quarantine_pb2 as _quarantine_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from google.protobuf import descriptor as _descriptor
@@ -172,6 +173,88 @@ class GetReceptionResponse(_message.Message):
     scans_truncated: bool
     arrivals: _containers.RepeatedCompositeFieldContainer[ReceptionArrival]
     def __init__(self, reception: _Optional[_Union[Reception, _Mapping]] = ..., scans: _Optional[_Iterable[_Union[ReceptionScan, _Mapping]]] = ..., scans_truncated: _Optional[bool] = ..., arrivals: _Optional[_Iterable[_Union[ReceptionArrival, _Mapping]]] = ...) -> None: ...
+
+class IngestScan(_message.Message):
+    __slots__ = ("label", "instances_archived_now", "instances_in_scan_now", "bytes")
+    LABEL_FIELD_NUMBER: _ClassVar[int]
+    INSTANCES_ARCHIVED_NOW_FIELD_NUMBER: _ClassVar[int]
+    INSTANCES_IN_SCAN_NOW_FIELD_NUMBER: _ClassVar[int]
+    BYTES_FIELD_NUMBER: _ClassVar[int]
+    label: str
+    instances_archived_now: int
+    instances_in_scan_now: int
+    bytes: int
+    def __init__(self, label: _Optional[str] = ..., instances_archived_now: _Optional[int] = ..., instances_in_scan_now: _Optional[int] = ..., bytes: _Optional[int] = ...) -> None: ...
+
+class IngestQuarantine(_message.Message):
+    __slots__ = ("code", "files")
+    CODE_FIELD_NUMBER: _ClassVar[int]
+    FILES_FIELD_NUMBER: _ClassVar[int]
+    code: _quarantine_pb2.QuarantineReason
+    files: int
+    def __init__(self, code: _Optional[_Union[_quarantine_pb2.QuarantineReason, str]] = ..., files: _Optional[int] = ...) -> None: ...
+
+class IngestSummary(_message.Message):
+    __slots__ = ("scans", "scans_truncated", "quarantined", "rule_set", "profile", "profile_version")
+    SCANS_FIELD_NUMBER: _ClassVar[int]
+    SCANS_TRUNCATED_FIELD_NUMBER: _ClassVar[int]
+    QUARANTINED_FIELD_NUMBER: _ClassVar[int]
+    RULE_SET_FIELD_NUMBER: _ClassVar[int]
+    PROFILE_FIELD_NUMBER: _ClassVar[int]
+    PROFILE_VERSION_FIELD_NUMBER: _ClassVar[int]
+    scans: _containers.RepeatedCompositeFieldContainer[IngestScan]
+    scans_truncated: bool
+    quarantined: _containers.RepeatedCompositeFieldContainer[IngestQuarantine]
+    rule_set: int
+    profile: str
+    profile_version: int
+    def __init__(self, scans: _Optional[_Iterable[_Union[IngestScan, _Mapping]]] = ..., scans_truncated: _Optional[bool] = ..., quarantined: _Optional[_Iterable[_Union[IngestQuarantine, _Mapping]]] = ..., rule_set: _Optional[int] = ..., profile: _Optional[str] = ..., profile_version: _Optional[int] = ...) -> None: ...
+
+class SessionArrival(_message.Message):
+    __slots__ = ("reception", "receiver", "arrival", "first_arrival", "step", "counts", "start_time", "end_time", "failure", "retry_of", "summary")
+    RECEPTION_FIELD_NUMBER: _ClassVar[int]
+    RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    ARRIVAL_FIELD_NUMBER: _ClassVar[int]
+    FIRST_ARRIVAL_FIELD_NUMBER: _ClassVar[int]
+    STEP_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_FIELD_NUMBER: _ClassVar[int]
+    START_TIME_FIELD_NUMBER: _ClassVar[int]
+    END_TIME_FIELD_NUMBER: _ClassVar[int]
+    FAILURE_FIELD_NUMBER: _ClassVar[int]
+    RETRY_OF_FIELD_NUMBER: _ClassVar[int]
+    SUMMARY_FIELD_NUMBER: _ClassVar[int]
+    reception: str
+    receiver: str
+    arrival: int
+    first_arrival: bool
+    step: ReceptionStep
+    counts: ReceptionCounts
+    start_time: _timestamp_pb2.Timestamp
+    end_time: _timestamp_pb2.Timestamp
+    failure: str
+    retry_of: str
+    summary: IngestSummary
+    def __init__(self, reception: _Optional[str] = ..., receiver: _Optional[str] = ..., arrival: _Optional[int] = ..., first_arrival: _Optional[bool] = ..., step: _Optional[_Union[ReceptionStep, str]] = ..., counts: _Optional[_Union[ReceptionCounts, _Mapping]] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., failure: _Optional[str] = ..., retry_of: _Optional[str] = ..., summary: _Optional[_Union[IngestSummary, _Mapping]] = ...) -> None: ...
+
+class GetSessionIngestRequest(_message.Message):
+    __slots__ = ("tenant", "subject_label", "session_label")
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    subject_label: str
+    session_label: str
+    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ...) -> None: ...
+
+class GetSessionIngestResponse(_message.Message):
+    __slots__ = ("arrivals", "arrivals_truncated", "settled")
+    ARRIVALS_FIELD_NUMBER: _ClassVar[int]
+    ARRIVALS_TRUNCATED_FIELD_NUMBER: _ClassVar[int]
+    SETTLED_FIELD_NUMBER: _ClassVar[int]
+    arrivals: _containers.RepeatedCompositeFieldContainer[SessionArrival]
+    arrivals_truncated: bool
+    settled: bool
+    def __init__(self, arrivals: _Optional[_Iterable[_Union[SessionArrival, _Mapping]]] = ..., arrivals_truncated: _Optional[bool] = ..., settled: _Optional[bool] = ...) -> None: ...
 
 class RetryReceptionRequest(_message.Message):
     __slots__ = ("tenant", "id", "receiver")

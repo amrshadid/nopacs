@@ -33,8 +33,9 @@ func newGrantList(c *ctx, f grantFilter) (screen, tea.Cmd) {
 	if f.scope != nil {
 		heading = "Grants on " + scopeName(f.scope)
 	}
-	l := newList(c, heading, []column{{"KEY", 12, 14}, {"SCOPE", 10, 40}, {"ROLE", 4, 8}}, "no grant")
+	l := newList(c, topicGrants, heading, []column{{"KEY", 12, 14}, {"SCOPE", 10, 40}, {"ROLE", 4, 8}}, "no grant")
 	l.params = f
+	l.cmd = "nopacs grant list" + grantScopeFlag(f)
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return grantsPage(c, l.id, l.gen, token, l.params.(grantFilter))
 	}

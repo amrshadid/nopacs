@@ -436,6 +436,26 @@ service AccessService {
   // rotated), unavailable (the master database does not answer).
   rpc RotateKey(RotateKeyRequest) returns (RotateKeyResponse);
 
+  // ExtendKey moves the end of a key that works and does expire to a later
+  // time, in place: its id, its secret, its grants and its rules stay, so
+  // whoever holds it changes nothing. RotateKey is the way to renew a key and
+  // hand its holder a new secret; this one only gives the key more time. The
+  // new end must be later than the key's present end and no further from now
+  // than the installation's setting key.max-lifetime (built-in default 3650
+  // days). A key made never to expire has nothing to extend, and a key that
+  // has expired or been revoked is not brought back by it.
+  //
+  // Role: admin on the installation.
+  // Audit: one entry in the installation's log, with the key's id as its
+  // object and the new end and the end it replaces in details.
+  // Errors: unauthenticated, permission denied, invalid (also an id that is
+  // not a key id, such as a whole key or more than 12 characters, which is
+  // never repeated in the answer or the log; and an end that is not later
+  // than the present one or is beyond key.max-lifetime), not found (no key
+  // has that id), conflict (the key is revoked, has expired, never expires or
+  // was already rotated), unavailable (the master database does not answer).
+  rpc ExtendKey(ExtendKeyRequest) returns (ExtendKeyResponse);
+
   // SetKeyRules replaces where a key may be used from: its networks and the
   // client certificate it must come with. The key's next request is judged
   // by the new rules.
@@ -567,6 +587,14 @@ message Key {
   // to its successor by RotateKey, and never removed: a key without it is
   // made in its place.
   bool masked = 13;
+
+  // The grants the key holds, the installation's first and then by tenant, as
+  // ListGrants answers them, at most 100. Answered by ListKeys without a
+  // tenant, to an admin on the installation, so a list of keys says what each
+  // may do without a call for each; empty in every other answer, a tenant's
+  // list of keys and GetKey included, where the grants are asked for with
+  // ListGrants.
+  repeated Grant grants = 14;
 }
 
 // Grant gives one key one role on one scope.
@@ -817,6 +845,23 @@ message RotateKeyResponse {
   // The rotated key as it now stands, with its new expire_time and its
   // successor_id.
   Key rotated = 3;
+}
+
+// ExtendKeyRequest names the key and the time it should now end.
+message ExtendKeyRequest {
+  // The key's id. Required.
+  string id = 1;
+
+  // The new end of the key, as Key.expire_time: required, later than the
+  // key's present end, and no later than the installation's key.max-lifetime
+  // from now.
+  google.protobuf.Timestamp expire_time = 2;
+}
+
+// ExtendKeyResponse is the key with its new end.
+message ExtendKeyResponse {
+  // The key, with its new expire_time.
+  Key key = 1;
 }
 
 // SetKeyRulesRequest is where a key may now be used from.

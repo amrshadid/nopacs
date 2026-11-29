@@ -358,7 +358,7 @@ func (h metadataHandler) GetScanMetadata(_ context.Context, req *v1.GetScanMetad
 	}
 	res := &v1.GetScanMetadataResponse{NextPageToken: next, ManifestSha256: strings.Repeat("cd", 32)}
 	for _, in := range all[from:to] {
-		m := &v1.InstanceMetadata{InstanceId: in.ID, SopInstanceUid: in.sop(), DicomJson: in.JSON, JsonTooLarge: in.TooLarge, TransferSyntaxUid: in.TransferSyntax, BulkDataOmitted: in.BulkOmitted}
+		m := &v1.InstanceMetadata{InstanceId: in.ID, SopInstanceUid: in.sop(), DicomJson: in.JSON, JsonTooLarge: in.TooLarge, TransferSyntaxUid: in.TransferSyntax, BulkDataOmitted: in.BulkOmitted, SizeBytes: int64(len(in.Data))}
 		if in.TooLarge {
 			m.DicomJson = ""
 		}

@@ -1,0 +1,181 @@
+# Webhooks: events pushed to a platform
+
+[Documentation index](../README.md) · [Knowing a study has arrived](study-complete.md) · [The command line](command-line.md) · [Events](../reference/events.md) · [Settings](../operate/settings.md)
+
+A platform built on NoPACs (a pipeline, a viewer's index, a research
+database) wants to hear of what happens in a tenant without holding a stream
+open. A *webhook* delivers each event of the tenant's feed, the same events
+`nopacs watch` follows, to a URL the platform serves, as one HTTP `POST`.
+
+- **In order, one at a time, at least once.** A webhook keeps its own place in
+  the feed, in the tenant's database, and moves it only after the platform
+  answered `2xx`. An event may arrive twice (after a failure, a restart, or an
+  answer lost on the way), always with the same `webhook-id`: deduplicate by it.
+- **Signed by a published scheme.** Each delivery follows
+  [Standard Webhooks](https://www.standardwebhooks.com/), so the platform checks
+  it with that scheme's libraries, in any language, and no NoPACs code.
+- **Never dropped.** A delivery that fails is tried again for about three
+  days; then the webhook is *paused* and waits for a person. A resume
+  continues from the event it had not delivered.
+
+## Making one
+
+Where a webhook may deliver is the installation's choice, not a tenant's: an
+admin on the installation lists the hosts in `webhook.destinations`, in the
+form of `sender.destinations` (a host name, an address or a range, then
+`ports=...` and the flags `private-address` and `link-local`). It is empty by
+default, so no webhook can be made until it is set:
+
+```sh
+nopacs setting set webhook.destinations 'platform.lab.example ports=443'
+```
+
+Then an admin of the tenant makes the webhook. `--type`, repeated, delivers only
+those types; without it every type. The answer is the webhook's *secret*,
+written alone on standard output: the only time it is shown.
+
+```sh
+nopacs webhook create lab1 platform https://platform.lab.example/nopacs \
+    --type session-settled > platform.secret
+nopacs webhook test lab1 platform      # one test delivery, recorded nowhere
+nopacs webhook show lab1 platform
+```
+
+A webhook delivers what happens from the moment it is made, never the feed's
+past. The URL is `https` (plain `http` only where `webhook.allow-plain-http` is
+`true`); the server connects with TLS 1.2 or later, verified against the
+system's roots, uses no proxy from the environment and never follows a
+redirect. Each connection resolves the host again and connects only to an
+address `webhook.destinations` allows: a name listed without
+`private-address` that resolves to a loopback or private address is refused,
+and the cloud metadata, unspecified, multicast and broadcast addresses never
+are. A change of `webhook.destinations` reaches a connection already open:
+before each delivery the server drops the connections made under another
+value, so the next one is checked against the list as it stands. A change
+that would cut a webhook off is refused until the webhook is changed or
+removed: a value that no longer lists its host or port, a plain `http` URL
+while `webhook.allow-plain-http` is turned off, and, for a webhook whose URL
+names a host, a line that loses `private-address` or `link-local` (whether the
+name resolves to such an address is known only when it connects). A changed
+URL is tried at once, without waiting out a retry the old one was due. Do not
+put a secret in the URL: a reader of the tenant sees it, and the signature
+already proves who sent a delivery.
+
+A masked key can read webhooks but never make or change one: where the
+archive's events go is a person's choice.
+
+## What a delivery is
+
+```http
+POST /nopacs HTTP/1.1
+Content-Type: application/json
+webhook-id: evt_k5t2u3g3wqycy2c6yj2gq4dvhe
+webhook-timestamp: 1764410400
+webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
+
+{"type":"nopacs.session_settled","timestamp":"2026-11-29T10:00:00Z",
+ "data":{"tenant":"lab1","history":"7b10cc6465348b797560b0f15a5eb549",
+         "event":{"cursor":"...","time":"2026-11-29T10:00:00Z","tenant":"lab1",
+                  "type":"EVENT_TYPE_SESSION_SETTLED","sessionSettled":{...}}}}
+```
+
+- `webhook-id`: `evt_` and 26 characters derived from the feed's history and
+  the event's cursor. The same on every attempt at one event, and for every
+  webhook of the tenant that delivers it.
+- `webhook-timestamp`: the attempt's time in Unix seconds.
+- `webhook-signature`: `v1,` and the base64 of HMAC-SHA256, keyed with the
+  secret's bytes, over `<id>.<timestamp>.<body>`. During a rotation's overlap
+  two signatures, separated by a space; either one verifies.
+- The body: `type` is `nopacs.` and the event's type in lowercase;
+  `data.event` is the event exactly as the API's JSON answers it (the `Event`
+  message, see [events](../reference/events.md)), at most 64 KiB. Events carry
+  the archive's labels, ids, codes and counts only, never a name or a UID a
+  sender gave. `data.history` changes when the tenant's catalog begins a new
+  history (a restore, an import, a rebuild): its first event is
+  `catalog_rebuilt`, and a platform then reads the catalog again.
+
+Answer `2xx` once the event is safely kept. Anything else is a failure, a
+redirect included.
+
+## Verifying a delivery
+
+With the reference library for Python (`pip install standardwebhooks`), a
+platform needs the secret and the raw body as received:
+
+```python
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from standardwebhooks.webhooks import Webhook, WebhookVerificationError
+
+hook = Webhook(open("platform.secret").read().strip())
+seen = set()  # in a real platform, a table with a unique key
+
+class Receiver(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        try:
+            delivery = hook.verify(body, dict(self.headers))
+        except WebhookVerificationError:
+            self.send_response(401)
+            self.end_headers()
+            return
+        delivery_id = self.headers["webhook-id"]
+        if delivery_id not in seen:  # at least once: skip a repeat
+            seen.add(delivery_id)
+            print(delivery["type"], delivery["data"]["event"]["cursor"])
+        self.send_response(204)
+        self.end_headers()
+
+HTTPServer(("", 8443), Receiver).serve_forever()  # behind TLS in production
+```
+
+`verify` checks the signature over the exact bytes and refuses a timestamp more
+than five minutes away from the platform's clock, which keeps a captured
+delivery from being sent again later. The libraries of other languages are
+listed on the scheme's site.
+
+## When deliveries fail
+
+| Answer | What the server does |
+|---|---|
+| `2xx` | Delivered: the place moves to this event; the next follows at once |
+| no answer, `3xx`, `4xx`, `5xx` | Tried again after 5 s, 5 min, 30 min, 2 h, 5 h, 10 h, 14 h, 20 h and 24 h (each moved up to 20% either way), or after the answer's `Retry-After` when that is longer, up to 24 h; the tenth failure pauses the webhook |
+| `429`, `502`, `504` | Not counted toward the pause: the platform is busy or restarting. Tried again after the answer's `Retry-After`, up to 24 h, or without one after the same waits, by failures in a row |
+| `410 Gone` | The webhook is disabled: the platform asked for no more |
+
+Each change of a webhook's state is an event, `webhook_health`, which `nopacs
+watch` shows and another webhook can deliver. `nopacs webhook show` says the
+attempts at the waiting event, when the next is due and what the last one was
+answered, in fixed words (never what the platform sent).
+
+- `nopacs webhook resume lab1 platform` continues from the waiting event.
+- A webhook paused longer than the feed keeps events (`events.retention`, 90
+  days) is *expired*: the events after its place are gone, so it resumes only
+  with `--from-now`, and the platform reads the catalog for what it missed.
+- Delivery is in order, so one event the platform refuses whatever it is sent
+  holds back the rest. `nopacs webhook skip lab1 platform --yes` moves past
+  exactly that one event, audited.
+- `nopacs webhook pause` stops deliveries for a maintenance; `delete --yes`
+  removes the webhook and its secrets.
+
+## Rotating the secret
+
+```sh
+nopacs webhook rotate lab1 platform --overlap 24h > platform.secret.new
+```
+
+The new secret signs from now; the one before keeps signing beside it for the
+overlap (24 hours unless given, at most 7 days), so each delivery meanwhile
+carries both signatures and the platform switches without refusing one. An
+older secret stops at once. The server keeps every secret sealed with the
+installation's key and never shows one again: not in `show`, `list`, a log, an
+event or the audit log, which records only the secret's version.
+
+## Limits
+
+One event is in flight per webhook, so a webhook delivers at most one event
+per round trip to its platform; events are per arrival and per step, never per
+file, which keeps this far from a bound in practice, but a slow platform falls
+behind (visible as a growing gap in `show`). An idle webhook reads its feed
+every two seconds, so an event reaches the platform within a few seconds of its
+commit. Every change of a webhook is audited; deliveries are counted on the
+webhook, not audited one by one.

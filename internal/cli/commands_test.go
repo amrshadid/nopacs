@@ -249,10 +249,25 @@ func TestKeyCommands(t *testing.T) {
 	}
 
 	expect(t, r.run("key", "list"), 0,
-		"ID            HOLDER          STATUS  CREATED                     EXPIRES                     LAST USED\n"+
-			"k00000000001  ci              active  2026-11-17 15:00:00 +03:00  2027-02-15 15:00:00 +03:00  never\n"+
-			"k00000000002  nightly export  active  2026-11-17 15:00:00 +03:00  2026-12-17 15:00:00 +03:00  never\n"+
-			"k00000000003  svc             active  2026-11-17 15:00:00 +03:00  never                       never\n", "")
+		"ID            HOLDER          STATUS  ROLES  CREATED                     EXPIRES                     LAST USED\n"+
+			"k00000000001  ci              active  -      2026-11-17 15:00:00 +03:00  2027-02-15 15:00:00 +03:00  never\n"+
+			"k00000000002  nightly export  active  -      2026-11-17 15:00:00 +03:00  2026-12-17 15:00:00 +03:00  never\n"+
+			"k00000000003  svc             active  -      2026-11-17 15:00:00 +03:00  never                       never\n", "")
+	// Extending moves the end of a key that expires, by a length of time or to a
+	// date, and refuses one that never expires and an end that is not later.
+	expect(t, r.run("key", "extend", "k00000000002", "--by", "10d"), 0,
+		"key k00000000002 (nightly export) now expires 2026-12-27 15:00:00 +03:00\n", "")
+	expect(t, r.run("key", "extend", "k00000000002", "--until", "2027-01-31"), 0,
+		"key k00000000002 (nightly export) now expires 2027-01-31 00:00:00 +03:00\n", "")
+	if res := r.run("key", "extend", "k00000000002", "--until", "2026-12-01"); res.code == 0 || !strings.Contains(res.stderr, "later") {
+		t.Errorf("an end that is not later: %d %q", res.code, res.stderr)
+	}
+	if res := r.run("key", "extend", "k00000000003", "--by", "10d"); res.code == 0 || !strings.Contains(res.stderr, "never expires") {
+		t.Errorf("a key that never expires: %d %q", res.code, res.stderr)
+	}
+	if res := r.run("key", "extend", "k00000000002"); res.code != 2 {
+		t.Errorf("neither --by nor --until: exit %d, want 2", res.code)
+	}
 	if keys := document(t, r.run("key", "list", "--json"))["keys"].([]any); len(keys) != 3 {
 		t.Errorf("list --json has %d keys", len(keys))
 	}
@@ -471,7 +486,9 @@ func TestSettingCommands(t *testing.T) {
 			"storage.reserve                 10%,10GiB        built-in default\n"+
 			"storage.s3-endpoints                             built-in default\n"+
 			"test.retention                  400d             installation\n"+
-			"transfer.wait                   24h              built-in default\n", "")
+			"transfer.wait                   24h              built-in default\n"+
+			"webhook.allow-plain-http        false            built-in default\n"+
+			"webhook.destinations                             built-in default\n", "")
 	expect(t, r.run("setting", "unset", "test.retention", "--tenant", "lab1"), 0,
 		"tenant lab1 has no override of test.retention; now applies: 400d (installation)\n", "")
 	expect(t, r.run("setting", "list", "--tenant", "lab1"), 0, "NAME  VALUE  FROM\n", "")
@@ -483,7 +500,7 @@ func TestSettingCommands(t *testing.T) {
 		t.Errorf("get --json: %v", doc)
 	}
 	document(t, r.run("setting", "set", "key.default-lifetime", "30d", "--json"))
-	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 63 {
+	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 65 {
 		t.Errorf("list --json: %v", ss)
 	}
 	document(t, r.run("setting", "unset", "test.retention", "--tenant", "lab1", "--json"))

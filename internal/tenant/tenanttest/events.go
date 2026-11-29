@@ -37,6 +37,9 @@ func runEvents(t *testing.T, open OpenEvents) {
 	}{
 		{"EventsWithTheirChanges", testEventsWithTheirChanges},
 		{"StepEventBothOrNeither", testStepEventBothOrNeither},
+		{"SessionSettled", testSessionSettled},
+		{"SessionSettledOnGiveUpAndRetry", testSessionSettledOnGiveUpAndRetry},
+		{"SessionIngest", testSessionIngest},
 		{"EventPayloadsHoldNoUID", testEventPayloadsHoldNoUID},
 		{"EventPaging", testEventPaging},
 		{"EventFilterAdvances", testEventFilterAdvances},
@@ -230,9 +233,11 @@ func testEventsWithTheirChanges(e *eenv) {
 	got, end := e.readAll(start, 3)
 	want := []tenant.EventType{
 		tenant.EventReceptionStep, tenant.EventReceptionStep, tenant.EventReceptionStep, tenant.EventReceptionStep, // open, quiet, identify, fail
+		tenant.EventSessionSettled,                                                              // the failure settles the arrival
 		tenant.EventFileQuarantined, tenant.EventFileQuarantined, tenant.EventQuarantineDecided, // hold, hold, reject
 		tenant.EventFileQuarantined, tenant.EventReceptionStep, tenant.EventQuarantineDecided, // hold, release opens, release
 		tenant.EventReceptionStep, tenant.EventReceptionStep, // retry, gives up
+		tenant.EventSessionSettled, // the give-up settles the retry
 	}
 	if fmt.Sprint(types(got)) != fmt.Sprint(want) {
 		e.Fatalf("the events are %v, want %v", types(got), want)
@@ -257,34 +262,43 @@ func testEventsWithTheirChanges(e *eenv) {
 	if ident.Step != reception.Identified || ident.SubjectLabel != "sub-01" || ident.SessionLabel != "ses-01" {
 		e.Errorf("the identify step's event = %+v", ident)
 	}
-	for i, wantFiles := range map[int]int64{4: 1, 5: 2} {
+	for i, wantFiles := range map[int]int64{5: 1, 6: 2} {
 		p, ok := got[i].Payload.(*tenant.FileQuarantined)
 		if !ok || p.HeldFiles != wantFiles {
 			e.Errorf("held file event %d = %+v, want %d files held", i, got[i].Payload, wantFiles)
 		}
 	}
-	if p := got[5].Payload.(*tenant.FileQuarantined); p.File != q2.ID || p.Reception != r.ID || p.Receiver != "a" ||
-		p.Reason != tenant.QuarantineNotDICOM || p.SizeBytes != 200 || p.HeldBytes != 300 || !got[5].Time.Equal(at(101)) {
-		e.Errorf("the second held file's event = %+v at %v", p, got[5].Time)
+	if p := got[6].Payload.(*tenant.FileQuarantined); p.File != q2.ID || p.Reception != r.ID || p.Receiver != "a" ||
+		p.Reason != tenant.QuarantineNotDICOM || p.SizeBytes != 200 || p.HeldBytes != 300 || !got[6].Time.Equal(at(101)) {
+		e.Errorf("the second held file's event = %+v at %v", p, got[6].Time)
 	}
-	if p := got[6].Payload.(*tenant.QuarantineDecided); p.File != q1.ID || p.State != tenant.QuarantineRejected ||
-		p.ReleaseMode != "" || p.HeldFiles != 1 || p.HeldBytes != 200 || !got[6].Time.Equal(at(110)) {
-		e.Errorf("the rejection's event = %+v at %v, want 1 file of 200 bytes held after it", p, got[6].Time)
+	if p := got[7].Payload.(*tenant.QuarantineDecided); p.File != q1.ID || p.State != tenant.QuarantineRejected ||
+		p.ReleaseMode != "" || p.HeldFiles != 1 || p.HeldBytes != 200 || !got[7].Time.Equal(at(110)) {
+		e.Errorf("the rejection's event = %+v at %v, want 1 file of 200 bytes held after it", p, got[7].Time)
 	}
-	if p := e.stepOf(got[8]); p.Reception != released.ReleaseReception || p.Step != reception.Receiving {
+	if p := e.stepOf(got[9]); p.Reception != released.ReleaseReception || p.Step != reception.Receiving {
 		e.Errorf("the reception the release opened has event %+v, want %s receiving", p, released.ReleaseReception)
 	}
-	if p := got[9].Payload.(*tenant.QuarantineDecided); p.File != d.ID || p.State != tenant.QuarantineReleased ||
+	if p := got[10].Payload.(*tenant.QuarantineDecided); p.File != d.ID || p.State != tenant.QuarantineReleased ||
 		p.ReleaseMode != tenant.ReleaseAsIs || p.ReleaseReception != released.ReleaseReception || p.HeldFiles != 1 || p.HeldBytes != 200 {
 		e.Errorf("the release's event = %+v", p)
 	}
 	// Arrival 3: the release opened the study's second.
-	if p := e.stepOf(got[10]); p.Reception != retry.ID || p.RetryOf != failed.ID || p.Step != reception.Complete ||
-		p.PreviousStep != "" || p.Arrival != 3 || p.Counts.FilesReceived != 2 || !got[10].Time.Equal(at(130)) {
-		e.Errorf("the retry's event = %+v at %v", p, got[10].Time)
+	if p := e.stepOf(got[11]); p.Reception != retry.ID || p.RetryOf != failed.ID || p.Step != reception.Complete ||
+		p.PreviousStep != "" || p.Arrival != 3 || p.Counts.FilesReceived != 2 || !got[11].Time.Equal(at(130)) {
+		e.Errorf("the retry's event = %+v at %v", p, got[11].Time)
 	}
-	if p := e.stepOf(got[11]); p.Reception != retry.ID || p.Step != reception.Failed || p.PreviousStep != reception.Complete || !got[11].Time.Equal(at(141)) {
-		e.Errorf("the event of the unit that gave up = %+v at %v", p, got[11].Time)
+	if p := e.stepOf(got[12]); p.Reception != retry.ID || p.Step != reception.Failed || p.PreviousStep != reception.Complete || !got[12].Time.Equal(at(141)) {
+		e.Errorf("the event of the unit that gave up = %+v at %v", p, got[12].Time)
+	}
+	if p, ok := got[4].Payload.(*tenant.SessionSettled); !ok || p.Reception != r.ID || !p.FirstArrival || p.Arrival != 1 ||
+		p.State != reception.Failed || p.SubjectLabel != "sub-01" || p.SessionLabel != "ses-01" || p.Counts.FilesReceived != 2 ||
+		len(p.Scans) != 0 || len(p.Quarantined) != 0 || p.RetryOf != "" || !got[4].Time.Equal(at(90)) {
+		e.Errorf("the failed arrival's settled event = %+v at %v, want the first arrival failed with 2 files and nothing archived", got[4].Payload, got[4].Time)
+	}
+	if p, ok := got[13].Payload.(*tenant.SessionSettled); !ok || p.Reception != retry.ID || p.FirstArrival || p.Arrival != 3 ||
+		p.State != reception.Failed || p.RetryOf != failed.ID || !got[13].Time.Equal(at(141)) {
+		e.Errorf("the retry's settled event = %+v at %v, want arrival 3, not the first, failed, naming the reception it retries", got[13].Payload, got[13].Time)
 	}
 }
 

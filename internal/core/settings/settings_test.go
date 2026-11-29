@@ -99,6 +99,8 @@ func TestBuiltin(t *testing.T) {
 		QuotaInstances:         {SetByInstallation, "", false},
 		QuotaWarn:              {Ordinary, "90%", false},
 		TransferWait:           {Ordinary, "24h", false},
+		WebhookDestinations:    {InstallationOnly, "", false},
+		WebhookAllowPlainHTTP:  {InstallationOnly, "false", false},
 	}
 	if got := tab.Names(); len(got) != len(want) {
 		t.Errorf("names %v, want the %d this test knows", got, len(want))

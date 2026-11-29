@@ -218,7 +218,7 @@ func TestEventFeedUnderAdversaries(t *testing.T) {
 				var types []tenant.EventType
 				if rng.IntN(2) == 0 {
 					for _, ty := range all {
-						if rng.IntN(3) == 0 {
+						if len(types) < tenant.MaxEventTypes && rng.IntN(3) == 0 {
 							types = append(types, ty)
 						}
 					}

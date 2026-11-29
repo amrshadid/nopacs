@@ -21,6 +21,11 @@ holds it. Keys never appear in a log, an event, an error or an answer.
 - A key is **rotated** (`nopacs key rotate <id> --overlap 24h`): a successor with
   the same grants and rules is made, and the old key keeps working for the
   overlap.
+- A key's end is **extended** in place (`nopacs key extend <id> --by 30d`): its id,
+  secret, grants and rules stay, so its holder does nothing. The new end must be later
+  than the present one and no further from now than `key.max-lifetime`; a key that never
+  expires, has expired, was revoked or was rotated is refused, so an extension never
+  brings back a key that stopped. It is audited with both ends.
 - A key is **revoked** (`nopacs key revoke`); it stops working on its next request.
   The server never caches a key or a grant.
 - A key a restore *suspended* stays unusable until the local operator reinstates

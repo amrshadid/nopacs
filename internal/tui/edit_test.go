@@ -109,8 +109,8 @@ func TestEditRefusalAtTheConfirmationShowsItsMessage(t *testing.T) {
 // only the change.
 func TestEditFromACatalogRowStartsFilledIn(t *testing.T) {
 	r := newRig(t, 120, 40, catalogSetup)
-	r.key("enter", "enter", "c", "enter", "enter", "enter", "m")
-	r.expect("Headers of scan-1")
+	r.key("enter", "enter", "c", "enter", "enter", "enter")
+	r.expect("Instances of scan-1")
 	r.key("e")
 	r.expect("Edit headers in t000", "sub-a/ses-1/scan-1", "1.2.3.1")
 	r.key("esc", "esc", "e")

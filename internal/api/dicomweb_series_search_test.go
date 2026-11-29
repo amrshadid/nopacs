@@ -97,7 +97,7 @@ func (st *seriesTenant) values(t *testing.T, a search.Attribute) []string {
 			// A person's name is matched without regard to case by the search
 			// tables (query.FromQIDO) and exactly at the instance level;
 			// TestSeriesSearchMatchesNamesWithoutRegardToCase holds that.
-			if a.Keyword != "OperatorsName" {
+			if a.Keyword != "OperatorsName" && a.Keyword != "PatientName" {
 				out = append(out, strings.ToLower(v), strings.ToUpper(v))
 			}
 			if len([]rune(v)) >= 3 {
@@ -105,6 +105,13 @@ func (st *seriesTenant) values(t *testing.T, a search.Attribute) []string {
 			}
 		case query.TypeDate:
 			out = append(out, v+"-", "-"+v, v+"-"+v)
+		case query.TypeTime:
+			// A bound with a fraction is read by the search tables as the
+			// whole second, and at the instance level as written: the
+			// ranges are tried with times to the second.
+			if len(v) == 6 {
+				out = append(out, v+"-", "-"+v, v+"-"+v)
+			}
 		case query.TypeDateTime:
 			// A bound written to less than the second ("202304") is the start
 			// of the period in the search tables, as routing reads it, and the
@@ -124,6 +131,9 @@ func (st *seriesTenant) values(t *testing.T, a search.Attribute) []string {
 	}
 	if a.Type == query.TypeDateTime {
 		out[len(out)-1] = "19000101120000"
+	}
+	if a.Type == query.TypeTime {
+		out[len(out)-1] = "235959"
 	}
 	slices.Sort(out)
 	return slices.Compact(out)

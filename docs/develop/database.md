@@ -118,7 +118,7 @@ another log this one keeps.
 
 ## A tenant database
 
-A tenant database has 110 tables across the two drivers (109 in each; see
+A tenant database has 112 tables across the two drivers (111 in each; see
 [the differences](#where-sqlite-and-postgres-differ)). **No tenant table refers to another
 by a foreign key**: a reception and a quarantine record keep the name of a receiver that
 was removed, a job keeps the name of a sender that was removed, and every other reference
@@ -126,7 +126,7 @@ is checked by the change that makes it, inside its transaction. So every line in
 diagrams below is dotted. The migration runner also keeps a `schema_migrations` table in
 each database; no baseline file creates it, so it is not drawn.
 
-The tenant's tables are drawn in fourteen areas. Every table is in exactly one.
+The tenant's tables are drawn in fifteen areas. Every table is in exactly one.
 
 | Area | Tables |
 |---|---|
@@ -137,6 +137,7 @@ The tenant's tables are drawn in fourteen areas. Every table is in exactly one.
 | [Work and events](#work-and-events) | 5 |
 | [De-identification](#de-identification) | 8 |
 | [Send jobs](#send-jobs) | 6 |
+| [Webhooks](#webhooks) | 2 |
 | [Imports and transfers](#imports-and-transfers) | 8 |
 | [Scrub and rebuild](#scrub-and-rebuild) | 5 |
 | [Replicas and repair](#replicas-and-repair) | 10 |
@@ -647,6 +648,43 @@ once per reception and sender. Checks hold that a job is of kind `deid` exactly 
 more than its instances and bytes. `job_scans` is one scan of a job and the unit of work that
 carries it (`work_id` is unique). `job_failures` lists the instances that failed or warned, and
 `job_tallies` holds a de-identification job's counts per key.
+
+### Webhooks
+
+```mermaid
+erDiagram
+    webhooks {
+        text name PK
+        text url
+        text event_types "comma-separated, empty for all"
+        text state
+        text paused_reason "empty exactly when active"
+        text history "the feed's history of cursor"
+        text cursor "the last event delivered"
+        int attempt
+        int next_attempt
+        int last_attempt
+        int last_code
+        text last_phrase
+        int consecutive_failures
+    }
+    webhook_secrets {
+        text name PK "names webhooks.name"
+        int version PK
+        blob sealed
+        int not_after "null for the newest"
+    }
+    events
+    webhooks ||..o{ webhook_secrets : "name"
+    webhooks }o..o{ events : "reads after cursor"
+```
+
+A webhook is a durable reader of the tenant's [event feed](#work-and-events): its row holds its place
+(`history`, `cursor`) and where its delivery stands, moved only by an update conditional on
+the place the worker read, so two workers never both deliver one event as delivered. Its
+secrets are one row per version, each sealed under a context naming the tenant, the webhook
+and the version; a rotation gives the version before it a `not_after` (at most seven days
+away) and stops any older at once, so a delivery carries at most two signatures.
 
 ### Imports and transfers
 
@@ -1221,6 +1259,8 @@ erDiagram
         real magnetic_field_strength
         real echo_time
         text acquisition_date
+        text patient_id
+        text study_time
     }
     scan_search_image_type {
         int scan_id
@@ -1234,6 +1274,10 @@ erDiagram
     scan_search_operators_name {
         int scan_id
         text operators_name
+    }
+    scan_search_patient_name {
+        int scan_id
+        text patient_name
     }
     hidden_scan_search {
         text correction_id
@@ -1256,6 +1300,11 @@ erDiagram
         int scan_id
         text operators_name
     }
+    hidden_scan_search_patient_name {
+        text correction_id
+        int scan_id
+        text patient_name
+    }
     correction_search {
         text correction_id PK
         text series_uid PK
@@ -1275,17 +1324,19 @@ erDiagram
     scan_search ||..o{ scan_search_image_type : "scan_id"
     scan_search ||..o{ scan_search_scanning_sequence : "scan_id"
     scan_search ||..o{ scan_search_operators_name : "scan_id"
+    scan_search ||..o{ scan_search_patient_name : "scan_id"
     corrections ||..o{ hidden_scan_search : "correction_id"
     hidden_scan_search ||..o{ hidden_scan_search_image_type : "correction_id, scan_id"
     hidden_scan_search ||..o{ hidden_scan_search_scanning_sequence : "correction_id, scan_id"
     hidden_scan_search ||..o{ hidden_scan_search_operators_name : "correction_id, scan_id"
+    hidden_scan_search ||..o{ hidden_scan_search_patient_name : "correction_id, scan_id"
     corrections ||..o{ correction_search : "correction_id"
     jobs ||..o| search_backfill_jobs : "job_id"
 ```
 
 `scan_search` holds one row per scan with the header values a search reads, each text value
-with a folded copy for case-insensitive compare; the three child tables hold the attributes
-that have several values (image type, scanning sequence, operators' names). The hidden tables
+with a folded copy for case-insensitive compare; the four child tables hold the attributes
+that have several values (image type, scanning sequence, operators' names, patient's name). The hidden tables
 are what a delete moves out, as the hidden catalog tables are. `correction_search` keeps the edits a correction made to a scan's row, as the row was before, so an
 undo gives the values back. The tables with a `scan_id` and no primary key are indexed by it and by value. Three text columns are also searched by
 substring: SQLite keeps three trigram full-text tables beside `scan_search`, with three

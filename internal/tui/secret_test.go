@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
@@ -85,7 +86,7 @@ func makeKey(r *rig, holder string) {
 	r.t.Helper()
 	r.key("2", "n")
 	r.typeText(holder)
-	r.key("enter", "enter")
+	r.key("enter", "enter", "enter")
 }
 
 // TestNewKeyIsShownOnOneScreenOnly guards the central secret rule over a
@@ -206,29 +207,59 @@ func TestSecretScreenQuitKeysAsk(t *testing.T) {
 	}
 }
 
-// TestNewKeyFormValidates guards the form before any call: an empty holder and
-// an expiry that is not a length of time are refused on the form, and "never"
-// is accepted.
+// TestNewKeyFormValidates guards the form before any call: an empty holder is
+// refused on the form, the default expiry is 90 days and says so, a date is
+// asked for only with the choice of a date and must be a day to come, and
+// "never" is accepted.
 func TestNewKeyFormValidates(t *testing.T) {
 	r := newRig(t, 80, 24, nil)
 	r.key("2", "n")
-	r.expect("New key", "Holder", "Expires", "90d")
-	r.key("enter", "enter")
+	r.expect("New key", "Holder", "Expires", "[90 days]", "90 days is the default", "$ nopacs key create")
+	r.key("enter", "enter", "enter")
 	r.expect("the holder is required")
 	if got := r.calls("CreateKey"); got != 0 {
 		t.Fatalf("CreateKey was called with no holder")
 	}
-	r.key("shift+tab")
+	r.key("shift+tab", "shift+tab")
 	r.typeText("ci")
-	r.key("enter", "ctrl+u")
+	r.key("enter", "right", "right", "right", "right", "enter")
 	r.typeText("soon")
 	r.key("enter")
-	r.expect("the expiry is not a length of time")
-	if got := r.calls("CreateKey"); got != 0 {
-		t.Fatalf("CreateKey was called with a bad expiry")
-	}
+	r.expect("the date is not a date")
 	r.key("ctrl+u")
-	r.typeText("never")
+	r.typeText("2020-01-01")
 	r.key("enter")
+	r.expect("the date is in the past")
+	if got := r.calls("CreateKey"); got != 0 {
+		t.Fatalf("CreateKey was called with a bad date")
+	}
+	r.key("shift+tab", "left", "enter", "enter")
 	r.expect(testSecret, "Expires  never")
+}
+
+// TestKeyFlowShowsExpiryAndRenews guards the flow of a key's life: the list
+// says when each key stops as a date and as how far off (or how long ago), the
+// key's screen says its roles, its expiry and its last use in the same words,
+// a renew states what it will do before it does it, makes the successor,
+// shows its secret once, and leaves the old key to stop after the overlap.
+func TestKeyFlowShowsExpiryAndRenews(t *testing.T) {
+	r := newRig(t, 120, 30, func(f *fakeserver.Server) {
+		f.AddKey(&v1.Key{Id: "k00000000100", Holder: "bridge", CreateTime: timestamp(-100), ExpireTime: timestamp(24 * 12), LastUseTime: timestamp(-72)})
+		f.AddKey(&v1.Key{Id: "k00000000101", Holder: "old", CreateTime: timestamp(-1000), ExpireTime: timestamp(-24 * 3)})
+		f.AddGrant("k00000000100", installationScope(), v1.Role_ROLE_READER)
+	})
+	r.key("2")
+	r.expect("2026-11-29 in 12 days", "2026-11-14 expired 3 days ago", "3 days ago", "never")
+	r.key("enter")
+	r.expect("Roles:", "reader on installation", "(in 12 days)", "(3 days ago)", "w renew")
+	r.key("w")
+	r.expect("Renew key k00000000100", "same holder and the same roles", "shown once", "Overlap", "[1 day]", "$ nopacs key rotate k00000000100")
+	if r.calls("RotateKey") != 0 {
+		t.Fatalf("the key was renewed before the person confirmed")
+	}
+	r.key("enter")
+	if r.calls("RotateKey") != 1 {
+		t.Fatalf("RotateKey was called %d times, want 1", r.calls("RotateKey"))
+	}
+	r.expect("This is the only time the key is shown. It will not be shown again.", "nopacs_")
 }

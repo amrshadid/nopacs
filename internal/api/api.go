@@ -163,6 +163,11 @@ type Config struct {
 	// every primary its target touches before its row commits. Nil answers
 	// both unavailable.
 	Holds func(ctx context.Context, tenant string) (*holds.Writer, error)
+	// Webhooks is the part of the server that delivers webhooks, told of
+	// each change of a tenant's webhooks and making TestWebhook's delivery.
+	// Nil stores every change and answers every test unavailable
+	// (noWebhooks).
+	Webhooks WebhookDeliveries
 }
 
 // Handlers is the services of the contract this package serves, each an
@@ -217,6 +222,8 @@ type Handlers struct {
 	Transfers nopacsv1connect.TransferServiceHandler
 	// Search is SearchService.
 	Search nopacsv1connect.SearchServiceHandler
+	// Webhooks is WebhookService.
+	Webhooks nopacsv1connect.WebhookServiceHandler
 
 	// c is what the services share, kept for the test seams
 	// (export_test.go).
@@ -244,7 +251,10 @@ func New(cfg Config) (Handlers, error) {
 		reads: cfg.Reads, readCounts: cfg.ReadCounts, heldFiles: cfg.HeldFiles, trials: make(chan struct{}, MaxTrialsAtOnce), deidMemory: cfg.DeidMemory,
 		installation: cfg.Installation, importGuarded: cfg.ImportGuarded, corrections: cfg.Corrections, replaceSources: cfg.ReplaceSources,
 		handoffs: cfg.Handoffs, cleanups: cfg.StorageCleanups, sealPause: cfg.SealPause,
-		switches: cfg.Switches, storageReports: cfg.StorageReports, holds: cfg.Holds,
+		switches: cfg.Switches, storageReports: cfg.StorageReports, holds: cfg.Holds, webhooks: cfg.Webhooks,
+	}
+	if c.webhooks == nil {
+		c.webhooks = noWebhooks{}
 	}
 	if c.cleanups == nil {
 		c.cleanups = &place.Cleanups{}
@@ -307,6 +317,7 @@ func New(cfg Config) (Handlers, error) {
 		Routes:      routeService{c: c},
 		Transfers:   transferService{c: c},
 		Search:      searchService{c},
+		Webhooks:    webhookService{c},
 		c:           c,
 	}, nil
 }
@@ -337,6 +348,7 @@ func (h Handlers) Register(srv *connect.Server) {
 	nopacsv1connect.RegisterRouteServiceHandler(srv, h.Routes)
 	nopacsv1connect.RegisterTransferServiceHandler(srv, h.Transfers)
 	nopacsv1connect.RegisterSearchServiceHandler(srv, h.Search)
+	nopacsv1connect.RegisterWebhookServiceHandler(srv, h.Webhooks)
 }
 
 // decisionKey is the context key of the Decision. Unexported, so only
@@ -441,6 +453,8 @@ type core struct {
 	storageReports StorageReports
 	// holds returns a tenant's hold writer (Config.Holds); nil for none.
 	holds func(ctx context.Context, tenant string) (*holds.Writer, error)
+	// webhooks delivers the tenants' webhooks (Config.Webhooks).
+	webhooks WebhookDeliveries
 	// places orders the changes that depend on where the installation lets
 	// data go (its roots, endpoints, ports and bind addresses) against the
 	// changes of those settings: a storage or a receiver is checked and
@@ -451,6 +465,9 @@ type core struct {
 	places sync.RWMutex
 	// seams are set by tests only (export_test.go).
 	seams struct {
+		// exportPage, when positive, stands for the rows of a page of a
+		// bulk export, so a small tenant is read in several pages.
+		exportPage int
 		// probe, when set, stands for place.SystemProbe in the choice of a
 		// free port.
 		probe place.Probe

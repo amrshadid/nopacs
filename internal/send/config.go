@@ -3,12 +3,12 @@ package send
 import (
 	"context"
 	"log/slog"
-	"net"
 	"net/netip"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/settings"
+	"github.com/amrshadid/nopacs/internal/dialer"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -153,7 +153,7 @@ type Config struct {
 
 // seams are the parts of a Config only a test sets (export_test.go).
 type seams struct {
-	// lookup resolves a host name; nil is net.DefaultResolver.
+	// lookup resolves a host name; nil is dialer.SystemLookup.
 	lookup func(ctx context.Context, host string) ([]netip.Addr, error)
 	// renew is the interval of lease renewal; 0 is RenewInterval.
 	renew time.Duration
@@ -193,9 +193,7 @@ func (c Config) check() (Config, error) {
 		c.Logger = slog.New(slog.DiscardHandler)
 	}
 	if c.seams.lookup == nil {
-		c.seams.lookup = func(ctx context.Context, host string) ([]netip.Addr, error) {
-			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-		}
+		c.seams.lookup = dialer.SystemLookup
 	}
 	if c.seams.renew <= 0 {
 		c.seams.renew = RenewInterval

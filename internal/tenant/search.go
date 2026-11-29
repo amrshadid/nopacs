@@ -55,10 +55,18 @@ type SearchQuery struct {
 	// search.facet-rows): a count that reaches it says so and stops, and a
 	// facet of more rows is refused with the bound. It is at least one.
 	CountRows int64
+	// Fields, when not empty, asks for the values the search tables hold
+	// of each row of the page: the fields (as a condition names them) held
+	// at Level or at a level above it. They come back in SearchResult.Values.
+	// A field that is not a search field, or is held below Level, is Invalid.
+	Fields []string
 	// Hide keeps from the search every scan with a file archived as
 	// received, and every session with such a scan, so what a condition
 	// matches says nothing of a value read from those files: for a caller
-	// that may not learn the original values.
+	// that may not learn the original values. A subject with no session
+	// left is hidden too, and one with some is answered the totals of
+	// those sessions alone; a scan's fields of a session archived as
+	// received are left out of its Values.
 	Hide bool
 	// Now is when the search runs: relative dates count back from its day.
 	Now time.Time
@@ -71,6 +79,9 @@ type SearchResult struct {
 	Subjects []CatalogSubject
 	Sessions []CatalogSession
 	Scans    []CatalogScan
+	// Values holds, when SearchQuery.Fields asked, one entry for each row of
+	// the page, in its order.
+	Values []SearchValues
 	// Next is the cursor of the next page, empty after the last.
 	Next string
 	// Total is how many rows match, when counted. AtLeast says the count
@@ -82,6 +93,12 @@ type SearchResult struct {
 	// most frequent first.
 	Facet []FacetCount
 }
+
+// SearchValues are the values the search tables hold of one row, by field:
+// each text as its column holds it, a number written in its shortest exact
+// form. A field the row has no value for is absent; a field with several
+// values lists them in byte order.
+type SearchValues map[string][]string
 
 // FacetCount is one value of a facet and how many rows have it.
 type FacetCount struct {

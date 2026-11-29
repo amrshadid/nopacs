@@ -83,6 +83,12 @@ type pageMsg struct {
 	gen  int
 	rows []row
 	next string
+	// capped says the screen stopped following pages and the server has more:
+	// the count is shown as "N+" though no next page can be asked for.
+	capped bool
+	// whole says the page is every row the list has, already joined from
+	// several reads: it replaces the rows instead of following them.
+	whole bool
 }
 
 // actionDoneMsg is the answer of a change that worked, with the sentence to

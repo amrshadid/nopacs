@@ -21,10 +21,12 @@ func transferAction(tenant string, ref func(any) []string) action {
 // newTransferList makes the list of a tenant's transfers, newest first; a
 // transfer opens on its steps and outcomes, and n starts one.
 func newTransferList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, "Transfers of "+clean(tenant), []column{{"ID", 8, 26}, {"TRANSFERS", 8, 40}, {"MODE", 4, 4}, {"TO", 6, 40}, {"STATE", 5, 8},
+	l := newList(c, topicTransfers, "Transfers of "+clean(tenant), []column{{"ID", 8, 26}, {"TRANSFERS", 8, 40}, {"MODE", 4, 4}, {"TO", 6, 40}, {"STATE", 5, 8},
 		{"STEP", 4, 10}, {"CONFIRMED", 9, 14}, {"MADE", 8, 19}},
 		"no transfer yet; n: copy or move a subject or a session into another tenant")
 	l.live = true
+	l.crumbText = "transfers"
+	l.cmd = "nopacs transfer list " + clean(tenant)
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return transfersPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		t, _ := r.ref.(*v1.Transfer)

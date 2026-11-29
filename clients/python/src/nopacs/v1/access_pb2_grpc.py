@@ -90,6 +90,11 @@ class AccessServiceStub:
                 request_serializer=nopacs_dot_v1_dot_access__pb2.RotateKeyRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_access__pb2.RotateKeyResponse.FromString,
                 _registered_method=True)
+        self.ExtendKey = channel.unary_unary(
+                '/nopacs.v1.AccessService/ExtendKey',
+                request_serializer=nopacs_dot_v1_dot_access__pb2.ExtendKeyRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_access__pb2.ExtendKeyResponse.FromString,
+                _registered_method=True)
         self.SetKeyRules = channel.unary_unary(
                 '/nopacs.v1.AccessService/SetKeyRules',
                 request_serializer=nopacs_dot_v1_dot_access__pb2.SetKeyRulesRequest.SerializeToString,
@@ -300,6 +305,30 @@ class AccessServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ExtendKey(self, request, context):
+        """ExtendKey moves the end of a key that works and does expire to a later
+        time, in place: its id, its secret, its grants and its rules stay, so
+        whoever holds it changes nothing. RotateKey is the way to renew a key and
+        hand its holder a new secret; this one only gives the key more time. The
+        new end must be later than the key's present end and no further from now
+        than the installation's setting key.max-lifetime (built-in default 3650
+        days). A key made never to expire has nothing to extend, and a key that
+        has expired or been revoked is not brought back by it.
+
+        Role: admin on the installation.
+        Audit: one entry in the installation's log, with the key's id as its
+        object and the new end and the end it replaces in details.
+        Errors: unauthenticated, permission denied, invalid (also an id that is
+        not a key id, such as a whole key or more than 12 characters, which is
+        never repeated in the answer or the log; and an end that is not later
+        than the present one or is beyond key.max-lifetime), not found (no key
+        has that id), conflict (the key is revoked, has expired, never expires or
+        was already rotated), unavailable (the master database does not answer).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def SetKeyRules(self, request, context):
         """SetKeyRules replaces where a key may be used from: its networks and the
         client certificate it must come with. The key's next request is judged
@@ -388,6 +417,11 @@ def add_AccessServiceServicer_to_server(servicer, server):
                     servicer.RotateKey,
                     request_deserializer=nopacs_dot_v1_dot_access__pb2.RotateKeyRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_access__pb2.RotateKeyResponse.SerializeToString,
+            ),
+            'ExtendKey': grpc.unary_unary_rpc_method_handler(
+                    servicer.ExtendKey,
+                    request_deserializer=nopacs_dot_v1_dot_access__pb2.ExtendKeyRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_access__pb2.ExtendKeyResponse.SerializeToString,
             ),
             'SetKeyRules': grpc.unary_unary_rpc_method_handler(
                     servicer.SetKeyRules,
@@ -654,6 +688,33 @@ class AccessService:
             '/nopacs.v1.AccessService/RotateKey',
             nopacs_dot_v1_dot_access__pb2.RotateKeyRequest.SerializeToString,
             nopacs_dot_v1_dot_access__pb2.RotateKeyResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ExtendKey(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.AccessService/ExtendKey',
+            nopacs_dot_v1_dot_access__pb2.ExtendKeyRequest.SerializeToString,
+            nopacs_dot_v1_dot_access__pb2.ExtendKeyResponse.FromString,
             options,
             channel_credentials,
             insecure,

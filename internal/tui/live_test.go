@@ -1,0 +1,132 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
+)
+
+// armTimers makes the rig's screens live: the refresh interval is set and the
+// timers it would arm are counted, never waited for.
+func armTimers(r *rig) *int {
+	armed := 0
+	r.m.c.refresh = time.Second
+	r.m.c.after = func(int) tea.Cmd { armed++; return nil }
+	return &armed
+}
+
+// selectedLine is the line of the current frame the cursor is on, the one that
+// starts with the cursor mark.
+func selectedLine(r *rig) string {
+	for _, l := range r.lines() {
+		if strings.HasPrefix(l, "> ") {
+			return l
+		}
+	}
+	return ""
+}
+
+// TestLiveRefreshKeepsTheSelectionOnTheSameRow guards the refresh a live list
+// makes by itself: a row that appears above the selected one moves the rows down
+// and the cursor goes with its row, so the person is never moved to another
+// tenant by the screen changing under them.
+func TestLiveRefreshKeepsTheSelectionOnTheSameRow(t *testing.T) {
+	forSizes2(t, func(t *testing.T, w, h int) {
+		r := newRig(t, w, h, func(f *fakeserver.Server) { addTenants(f, 6) })
+		r.key("1", "down", "down")
+		if got := selectedLine(r); !strings.Contains(got, "t002") {
+			t.Fatalf("the cursor is not on t002: %q", got)
+		}
+		id := r.m.top().sid()
+		armTimers(r)
+		r.fake.AddTenant(&v1.Tenant{Name: "a000", DatabaseType: v1.DatabaseType_DATABASE_TYPE_SQLITE,
+			State: v1.TenantState_TENANT_STATE_READY, CreateTime: timestamp(0)})
+		r.send(tickMsg{to: id})
+		r.expect("a000", "Tenants  [7 rows]")
+		if got := selectedLine(r); !strings.Contains(got, "t002") {
+			t.Errorf("a row came in above and the cursor moved to another row: %q\n%s", got, r.screen())
+		}
+		// The row's place on the screen is kept as well as the row.
+		if !strings.Contains(r.screen(), "row 4 of 7") {
+			t.Errorf("the position does not follow the row:\n%s", r.screen())
+		}
+	})
+}
+
+// TestLiveHeaderAndPause guards what the top line says of a screen that refreshes
+// itself: live with the time of the last answer, paused after ctrl+p with the
+// word beside the hollow dot, nothing fetched while it is paused, and one fetch
+// as it is resumed; a screen that does not change on its own says nothing.
+func TestLiveHeaderAndPause(t *testing.T) {
+	forSizes2(t, func(t *testing.T, w, h int) {
+		r := newRig(t, w, h, func(f *fakeserver.Server) { addTenants(f, 3) })
+		r.key("1")
+		first := func() string { return strings.TrimRight(strings.Split(r.screen(), "\n")[0], " ") }
+		if got := first(); strings.Contains(got, "live") {
+			t.Errorf("a screen with no timer says it is live: %q", got)
+		}
+		id := r.m.top().sid()
+		armTimers(r)
+		if got := first(); !strings.HasSuffix(got, "● live  updated 15:00:00") {
+			t.Errorf("a live list: %q", got)
+		}
+		before := r.calls("ListTenants")
+		r.key("ctrl+p")
+		if got := first(); !strings.HasSuffix(got, "○ paused  updated 15:00:00") {
+			t.Errorf("a paused list: %q", got)
+		}
+		r.send(tickMsg{to: id})
+		if r.calls("ListTenants") != before {
+			t.Errorf("a paused list fetched on its timer")
+		}
+		r.expect("live refresh paused")
+		r.key("ctrl+p")
+		if r.calls("ListTenants") != before+1 {
+			t.Errorf("resuming fetched %d times, want once", r.calls("ListTenants")-before)
+		}
+		if got := first(); !strings.Contains(got, "● live") {
+			t.Errorf("a resumed list: %q", got)
+		}
+		// The home screen is live too, and a settings screen is not.
+		r.key("esc", "ctrl+r")
+		if got := first(); !strings.Contains(got, "● live") || !strings.Contains(got, "server unknown") {
+			t.Errorf("the home screen: %q", got)
+		}
+	})
+}
+
+// TestLiveListFollowsTheTenantsEvents guards the receptions and quarantine lists:
+// an event of the tenant makes them fetch again at once and follow on from the
+// event, and none is fetched under another screen or while paused.
+func TestLiveListFollowsTheTenantsEvents(t *testing.T) {
+	r := newRig(t, 100, 30, addLab)
+	r.key("1", "enter", "h")
+	r.expect("Quarantine of lab1")
+	l := r.m.top().(listScreen)
+	if l.watch != "lab1" || !l.isLive() {
+		t.Fatalf("the quarantine list does not follow its tenant: watch %q", l.watch)
+	}
+	id := l.id
+	armTimers(r)
+	r.fake.AddQuarantined("lab1", &v1.QuarantinedFile{Id: "q-0002", Reason: v1.QuarantineReason_QUARANTINE_REASON_NOT_DICOM,
+		State: v1.QuarantineState_QUARANTINE_STATE_HELD, Receiver: "scanner1", SizeBytes: 10, QuarantineTime: timestamp(0)}, "")
+	before := r.calls("ListQuarantinedFiles")
+	r.send(deliverMsg{to: id, msg: eventSeenMsg{cursor: "c1"}})
+	if r.calls("ListQuarantinedFiles") != before+1 {
+		t.Errorf("an event made %d fetches, want 1", r.calls("ListQuarantinedFiles")-before)
+	}
+	r.expect("q-0002", "Quarantine of lab1  [2 rows]")
+	if got := r.m.top().(listScreen).evCursor; got != "c1" {
+		t.Errorf("the stream does not follow on from the event: %q", got)
+	}
+	r.key("ctrl+p")
+	r.send(deliverMsg{to: id, msg: eventSeenMsg{cursor: "c2"}})
+	if r.calls("ListQuarantinedFiles") != before+1 {
+		t.Errorf("an event fetched while paused")
+	}
+}

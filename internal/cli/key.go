@@ -28,7 +28,7 @@ own: grants give it roles (see "nopacs grant"). These commands need the admin
 role on the installation, but a key may rotate itself, and only the local
 operator may reinstate the keys a restore suspended. A key's secret is shown
 once, when it is made or rotated, and cannot be shown again.`,
-		a.newKeyCreate(), a.newKeyList(), a.newKeyShow(), a.newKeyRevoke(), a.newKeyRotate(), a.newKeySet(), a.newKeyReinstate())
+		a.newKeyCreate(), a.newKeyList(), a.newKeyShow(), a.newKeyRevoke(), a.newKeyRotate(), a.newKeyExtend(), a.newKeySet(), a.newKeyReinstate())
 }
 
 // keyDetails writes one key as labeled lines: its rules and its successor
@@ -212,10 +212,10 @@ key to give a role to. Such a listing shows each key's id and holder only;
 				}
 				rows := make([][]string, 0, len(keys))
 				for _, k := range keys {
-					rows = append(rows, []string{k.GetId(), k.GetHolder(), a.keyStatus(k), a.when(k.GetCreateTime()), a.whenOr(k.GetExpireTime(), "never"), a.lastUse(k)})
+					rows = append(rows, []string{k.GetId(), k.GetHolder(), a.keyStatus(k), grantsText(k.GetGrants()), a.when(k.GetCreateTime()), a.whenOr(k.GetExpireTime(), "never"), a.lastUse(k)})
 				}
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"ID", "HOLDER", "STATUS", "CREATED", "EXPIRES", "LAST USED"}, rows)
+					return output.Table(w, a.style(), []string{"ID", "HOLDER", "STATUS", "ROLES", "CREATED", "EXPIRES", "LAST USED"}, rows)
 				})
 			})
 		}),

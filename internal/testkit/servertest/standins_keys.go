@@ -35,6 +35,24 @@ func (s *accessService) SetKeyRules(ctx context.Context, req *nopacsv1.SetKeyRul
 	return &nopacsv1.SetKeyRulesResponse{Key: keyOf(k)}, nil
 }
 
+// ExtendKey moves a key's end through the access package, with the longest
+// lifetime a key may have.
+func (s *accessService) ExtendKey(ctx context.Context, req *nopacsv1.ExtendKeyRequest) (*nopacsv1.ExtendKeyResponse, error) {
+	c, err := s.h.call(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ends time.Time
+	if t := req.GetExpireTime(); t != nil {
+		ends = t.AsTime()
+	}
+	k, err := s.h.Access.ExtendKey(ctx, c.Decision, req.GetId(), ends, 3650*24*time.Hour)
+	if err != nil {
+		return nil, err
+	}
+	return &nopacsv1.ExtendKeyResponse{Key: keyOf(k)}, nil
+}
+
 // RotateKey rotates a key through the access package, with the overlap
 // asked for (a day when none) and the longest lifetime a key may have.
 func (s *accessService) RotateKey(ctx context.Context, req *nopacsv1.RotateKeyRequest) (*nopacsv1.RotateKeyResponse, error) {

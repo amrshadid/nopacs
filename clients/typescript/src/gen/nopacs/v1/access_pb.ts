@@ -271,7 +271,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/access.proto.
  */
 export const file_nopacs_v1_access: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvYWNjZXNzLnByb3RvEglub3BhY3MudjEimgMKA0tleRIKCgJpZBgBIAEoCRIOCgZob2xkZXIYAiABKAkSLwoLY3JlYXRlX3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2V4cGlyZV90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCg1sYXN0X3VzZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtyZXZva2VfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIbmV0d29ya3MYByADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAggASgJEhgKEGxhc3RfdXNlX2FkZHJlc3MYCSABKAkSFAoMc3VjY2Vzc29yX2lkGAogASgJEhEKCXN1c3BlbmRlZBgLIAEoCBIwCgxzdXNwZW5kX3RpbWUYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBm1hc2tlZBgNIAEoCCJXCgVHcmFudBIOCgZrZXlfaWQYASABKAkSHwoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGUSHQoEcm9sZRgDIAEoDjIPLm5vcGFjcy52MS5Sb2xlIooBCglQcmluY2lwYWwSHQoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleUgAEjIKDmxvY2FsX29wZXJhdG9yGAIgASgLMhgubm9wYWNzLnYxLkxvY2FsT3BlcmF0b3JIABIgCgZncmFudHMYAyADKAsyEC5ub3BhY3MudjEuR3JhbnRCCAoGY2FsbGVyIiAKDUxvY2FsT3BlcmF0b3ISDwoHdXNlcl9pZBgBIAEoCSK1AQoQQ3JlYXRlS2V5UmVxdWVzdBIOCgZob2xkZXIYASABKAkSMQoMZXhwaXJlX2FmdGVyGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uSAASFgoMbmV2ZXJfZXhwaXJlGAMgASgISAASEAoIbmV0d29ya3MYBCADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAUgASgJEg4KBm1hc2tlZBgGIAEoCEIICgZleHBpcnkiRQoRQ3JlYXRlS2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleRITCgZzZWNyZXQYAiABKAlCA4ABASIbCg1HZXRLZXlSZXF1ZXN0EgoKAmlkGAEgASgJIi0KDkdldEtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkiSAoPTGlzdEtleXNSZXF1ZXN0EhEKCXBhZ2Vfc2l6ZRgBIAEoBRISCgpwYWdlX3Rva2VuGAIgASgJEg4KBnRlbmFudBgDIAEoCSJJChBMaXN0S2V5c1Jlc3BvbnNlEhwKBGtleXMYASADKAsyDi5ub3BhY3MudjEuS2V5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIeChBSZXZva2VLZXlSZXF1ZXN0EgoKAmlkGAEgASgJIjAKEVJldm9rZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkiYQoPU2V0R3JhbnRSZXF1ZXN0Eg4KBmtleV9pZBgBIAEoCRIfCgVzY29wZRgCIAEoCzIQLm5vcGFjcy52MS5TY29wZRIdCgRyb2xlGAMgASgOMg8ubm9wYWNzLnYxLlJvbGUiWwoQU2V0R3JhbnRSZXNwb25zZRIfCgVncmFudBgBIAEoCzIQLm5vcGFjcy52MS5HcmFudBImCg1wcmV2aW91c19yb2xlGAIgASgOMg8ubm9wYWNzLnYxLlJvbGUieQoRTGlzdEdyYW50c1JlcXVlc3QSEAoGa2V5X2lkGAEgASgJSAASIQoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGVIABIRCglwYWdlX3NpemUYAyABKAUSEgoKcGFnZV90b2tlbhgEIAEoCUIICgZmaWx0ZXIiTwoSTGlzdEdyYW50c1Jlc3BvbnNlEiAKBmdyYW50cxgBIAMoCzIQLm5vcGFjcy52MS5HcmFudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiRQoSUmVtb3ZlR3JhbnRSZXF1ZXN0Eg4KBmtleV9pZBgBIAEoCRIfCgVzY29wZRgCIAEoCzIQLm5vcGFjcy52MS5TY29wZSI9ChNSZW1vdmVHcmFudFJlc3BvbnNlEiYKDXByZXZpb3VzX3JvbGUYASABKA4yDy5ub3BhY3MudjEuUm9sZSIPCg1XaG9BbUlSZXF1ZXN0ImgKDldob0FtSVJlc3BvbnNlEicKCXByaW5jaXBhbBgBIAEoCzIULm5vcGFjcy52MS5QcmluY2lwYWwSFgoOc2VydmVyX3ZlcnNpb24YAiABKAkSFQoNc2VydmVyX2NvbW1pdBgDIAEoCSJKChBSb3RhdGVLZXlSZXF1ZXN0EgoKAmlkGAEgASgJEioKB292ZXJsYXAYAiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24iZgoRUm90YXRlS2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleRITCgZzZWNyZXQYAiABKAlCA4ABARIfCgdyb3RhdGVkGAMgASgLMg4ubm9wYWNzLnYxLktleSJOChJTZXRLZXlSdWxlc1JlcXVlc3QSCgoCaWQYASABKAkSEAoIbmV0d29ya3MYAiADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAMgASgJIjIKE1NldEtleVJ1bGVzUmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSI0ChRSZWluc3RhdGVLZXlzUmVxdWVzdBIPCgdrZXlfaWRzGAEgAygJEgsKA2FsbBgCIAEoCCJJChVSZWluc3RhdGVLZXlzUmVzcG9uc2USHAoEa2V5cxgBIAMoCzIOLm5vcGFjcy52MS5LZXkSEgoKcmVpbnN0YXRlZBgCIAEoAyphCgRSb2xlEhQKEFJPTEVfVU5TUEVDSUZJRUQQABIPCgtST0xFX1JFQURFUhABEg8KC1JPTEVfV1JJVEVSEAISEQoNUk9MRV9PUEVSQVRPUhADEg4KClJPTEVfQURNSU4QBDLXBgoNQWNjZXNzU2VydmljZRJGCglDcmVhdGVLZXkSGy5ub3BhY3MudjEuQ3JlYXRlS2V5UmVxdWVzdBocLm5vcGFjcy52MS5DcmVhdGVLZXlSZXNwb25zZRJCCgZHZXRLZXkSGC5ub3BhY3MudjEuR2V0S2V5UmVxdWVzdBoZLm5vcGFjcy52MS5HZXRLZXlSZXNwb25zZSIDkAIBEkgKCExpc3RLZXlzEhoubm9wYWNzLnYxLkxpc3RLZXlzUmVxdWVzdBobLm5vcGFjcy52MS5MaXN0S2V5c1Jlc3BvbnNlIgOQAgESSwoJUmV2b2tlS2V5Ehsubm9wYWNzLnYxLlJldm9rZUtleVJlcXVlc3QaHC5ub3BhY3MudjEuUmV2b2tlS2V5UmVzcG9uc2UiA5ACAhJICghTZXRHcmFudBIaLm5vcGFjcy52MS5TZXRHcmFudFJlcXVlc3QaGy5ub3BhY3MudjEuU2V0R3JhbnRSZXNwb25zZSIDkAICEk4KCkxpc3RHcmFudHMSHC5ub3BhY3MudjEuTGlzdEdyYW50c1JlcXVlc3QaHS5ub3BhY3MudjEuTGlzdEdyYW50c1Jlc3BvbnNlIgOQAgESUQoLUmVtb3ZlR3JhbnQSHS5ub3BhY3MudjEuUmVtb3ZlR3JhbnRSZXF1ZXN0Gh4ubm9wYWNzLnYxLlJlbW92ZUdyYW50UmVzcG9uc2UiA5ACAhJCCgZXaG9BbUkSGC5ub3BhY3MudjEuV2hvQW1JUmVxdWVzdBoZLm5vcGFjcy52MS5XaG9BbUlSZXNwb25zZSIDkAIBEkYKCVJvdGF0ZUtleRIbLm5vcGFjcy52MS5Sb3RhdGVLZXlSZXF1ZXN0Ghwubm9wYWNzLnYxLlJvdGF0ZUtleVJlc3BvbnNlElEKC1NldEtleVJ1bGVzEh0ubm9wYWNzLnYxLlNldEtleVJ1bGVzUmVxdWVzdBoeLm5vcGFjcy52MS5TZXRLZXlSdWxlc1Jlc3BvbnNlIgOQAgISVwoNUmVpbnN0YXRlS2V5cxIfLm5vcGFjcy52MS5SZWluc3RhdGVLZXlzUmVxdWVzdBogLm5vcGFjcy52MS5SZWluc3RhdGVLZXlzUmVzcG9uc2UiA5ACAmIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_nopacs_v1_scope]);
+  fileDesc("ChZub3BhY3MvdjEvYWNjZXNzLnByb3RvEglub3BhY3MudjEivAMKA0tleRIKCgJpZBgBIAEoCRIOCgZob2xkZXIYAiABKAkSLwoLY3JlYXRlX3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2V4cGlyZV90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCg1sYXN0X3VzZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtyZXZva2VfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIbmV0d29ya3MYByADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAggASgJEhgKEGxhc3RfdXNlX2FkZHJlc3MYCSABKAkSFAoMc3VjY2Vzc29yX2lkGAogASgJEhEKCXN1c3BlbmRlZBgLIAEoCBIwCgxzdXNwZW5kX3RpbWUYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBm1hc2tlZBgNIAEoCBIgCgZncmFudHMYDiADKAsyEC5ub3BhY3MudjEuR3JhbnQiVwoFR3JhbnQSDgoGa2V5X2lkGAEgASgJEh8KBXNjb3BlGAIgASgLMhAubm9wYWNzLnYxLlNjb3BlEh0KBHJvbGUYAyABKA4yDy5ub3BhY3MudjEuUm9sZSKKAQoJUHJpbmNpcGFsEh0KA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXlIABIyCg5sb2NhbF9vcGVyYXRvchgCIAEoCzIYLm5vcGFjcy52MS5Mb2NhbE9wZXJhdG9ySAASIAoGZ3JhbnRzGAMgAygLMhAubm9wYWNzLnYxLkdyYW50QggKBmNhbGxlciIgCg1Mb2NhbE9wZXJhdG9yEg8KB3VzZXJfaWQYASABKAkitQEKEENyZWF0ZUtleVJlcXVlc3QSDgoGaG9sZGVyGAEgASgJEjEKDGV4cGlyZV9hZnRlchgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbkgAEhYKDG5ldmVyX2V4cGlyZRgDIAEoCEgAEhAKCG5ldHdvcmtzGAQgAygJEhoKEmNsaWVudF9jZXJ0X3NoYTI1NhgFIAEoCRIOCgZtYXNrZWQYBiABKAhCCAoGZXhwaXJ5IkUKEUNyZWF0ZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkSEwoGc2VjcmV0GAIgASgJQgOAAQEiGwoNR2V0S2V5UmVxdWVzdBIKCgJpZBgBIAEoCSItCg5HZXRLZXlSZXNwb25zZRIbCgNrZXkYASABKAsyDi5ub3BhY3MudjEuS2V5IkgKD0xpc3RLZXlzUmVxdWVzdBIRCglwYWdlX3NpemUYASABKAUSEgoKcGFnZV90b2tlbhgCIAEoCRIOCgZ0ZW5hbnQYAyABKAkiSQoQTGlzdEtleXNSZXNwb25zZRIcCgRrZXlzGAEgAygLMg4ubm9wYWNzLnYxLktleRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiHgoQUmV2b2tlS2V5UmVxdWVzdBIKCgJpZBgBIAEoCSIwChFSZXZva2VLZXlSZXNwb25zZRIbCgNrZXkYASABKAsyDi5ub3BhY3MudjEuS2V5ImEKD1NldEdyYW50UmVxdWVzdBIOCgZrZXlfaWQYASABKAkSHwoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGUSHQoEcm9sZRgDIAEoDjIPLm5vcGFjcy52MS5Sb2xlIlsKEFNldEdyYW50UmVzcG9uc2USHwoFZ3JhbnQYASABKAsyEC5ub3BhY3MudjEuR3JhbnQSJgoNcHJldmlvdXNfcm9sZRgCIAEoDjIPLm5vcGFjcy52MS5Sb2xlInkKEUxpc3RHcmFudHNSZXF1ZXN0EhAKBmtleV9pZBgBIAEoCUgAEiEKBXNjb3BlGAIgASgLMhAubm9wYWNzLnYxLlNjb3BlSAASEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAlCCAoGZmlsdGVyIk8KEkxpc3RHcmFudHNSZXNwb25zZRIgCgZncmFudHMYASADKAsyEC5ub3BhY3MudjEuR3JhbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIkUKElJlbW92ZUdyYW50UmVxdWVzdBIOCgZrZXlfaWQYASABKAkSHwoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGUiPQoTUmVtb3ZlR3JhbnRSZXNwb25zZRImCg1wcmV2aW91c19yb2xlGAEgASgOMg8ubm9wYWNzLnYxLlJvbGUiDwoNV2hvQW1JUmVxdWVzdCJoCg5XaG9BbUlSZXNwb25zZRInCglwcmluY2lwYWwYASABKAsyFC5ub3BhY3MudjEuUHJpbmNpcGFsEhYKDnNlcnZlcl92ZXJzaW9uGAIgASgJEhUKDXNlcnZlcl9jb21taXQYAyABKAkiSgoQUm90YXRlS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIqCgdvdmVybGFwGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uImYKEVJvdGF0ZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkSEwoGc2VjcmV0GAIgASgJQgOAAQESHwoHcm90YXRlZBgDIAEoCzIOLm5vcGFjcy52MS5LZXkiTwoQRXh0ZW5kS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIvCgtleHBpcmVfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiMAoRRXh0ZW5kS2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSJOChJTZXRLZXlSdWxlc1JlcXVlc3QSCgoCaWQYASABKAkSEAoIbmV0d29ya3MYAiADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAMgASgJIjIKE1NldEtleVJ1bGVzUmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSI0ChRSZWluc3RhdGVLZXlzUmVxdWVzdBIPCgdrZXlfaWRzGAEgAygJEgsKA2FsbBgCIAEoCCJJChVSZWluc3RhdGVLZXlzUmVzcG9uc2USHAoEa2V5cxgBIAMoCzIOLm5vcGFjcy52MS5LZXkSEgoKcmVpbnN0YXRlZBgCIAEoAyphCgRSb2xlEhQKEFJPTEVfVU5TUEVDSUZJRUQQABIPCgtST0xFX1JFQURFUhABEg8KC1JPTEVfV1JJVEVSEAISEQoNUk9MRV9PUEVSQVRPUhADEg4KClJPTEVfQURNSU4QBDKfBwoNQWNjZXNzU2VydmljZRJGCglDcmVhdGVLZXkSGy5ub3BhY3MudjEuQ3JlYXRlS2V5UmVxdWVzdBocLm5vcGFjcy52MS5DcmVhdGVLZXlSZXNwb25zZRJCCgZHZXRLZXkSGC5ub3BhY3MudjEuR2V0S2V5UmVxdWVzdBoZLm5vcGFjcy52MS5HZXRLZXlSZXNwb25zZSIDkAIBEkgKCExpc3RLZXlzEhoubm9wYWNzLnYxLkxpc3RLZXlzUmVxdWVzdBobLm5vcGFjcy52MS5MaXN0S2V5c1Jlc3BvbnNlIgOQAgESSwoJUmV2b2tlS2V5Ehsubm9wYWNzLnYxLlJldm9rZUtleVJlcXVlc3QaHC5ub3BhY3MudjEuUmV2b2tlS2V5UmVzcG9uc2UiA5ACAhJICghTZXRHcmFudBIaLm5vcGFjcy52MS5TZXRHcmFudFJlcXVlc3QaGy5ub3BhY3MudjEuU2V0R3JhbnRSZXNwb25zZSIDkAICEk4KCkxpc3RHcmFudHMSHC5ub3BhY3MudjEuTGlzdEdyYW50c1JlcXVlc3QaHS5ub3BhY3MudjEuTGlzdEdyYW50c1Jlc3BvbnNlIgOQAgESUQoLUmVtb3ZlR3JhbnQSHS5ub3BhY3MudjEuUmVtb3ZlR3JhbnRSZXF1ZXN0Gh4ubm9wYWNzLnYxLlJlbW92ZUdyYW50UmVzcG9uc2UiA5ACAhJCCgZXaG9BbUkSGC5ub3BhY3MudjEuV2hvQW1JUmVxdWVzdBoZLm5vcGFjcy52MS5XaG9BbUlSZXNwb25zZSIDkAIBEkYKCVJvdGF0ZUtleRIbLm5vcGFjcy52MS5Sb3RhdGVLZXlSZXF1ZXN0Ghwubm9wYWNzLnYxLlJvdGF0ZUtleVJlc3BvbnNlEkYKCUV4dGVuZEtleRIbLm5vcGFjcy52MS5FeHRlbmRLZXlSZXF1ZXN0Ghwubm9wYWNzLnYxLkV4dGVuZEtleVJlc3BvbnNlElEKC1NldEtleVJ1bGVzEh0ubm9wYWNzLnYxLlNldEtleVJ1bGVzUmVxdWVzdBoeLm5vcGFjcy52MS5TZXRLZXlSdWxlc1Jlc3BvbnNlIgOQAgISVwoNUmVpbnN0YXRlS2V5cxIfLm5vcGFjcy52MS5SZWluc3RhdGVLZXlzUmVxdWVzdBogLm5vcGFjcy52MS5SZWluc3RhdGVLZXlzUmVzcG9uc2UiA5ACAmIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_nopacs_v1_scope]);
 
 /**
  * Key is a credential held by a person or a system. It never carries its
@@ -391,6 +391,18 @@ export type Key = Message<"nopacs.v1.Key"> & {
    * @generated from field: bool masked = 13;
    */
   masked: boolean;
+
+  /**
+   * The grants the key holds, the installation's first and then by tenant, as
+   * ListGrants answers them, at most 100. Answered by ListKeys without a
+   * tenant, to an admin on the installation, so a list of keys says what each
+   * may do without a call for each; empty in every other answer, a tenant's
+   * list of keys and GetKey included, where the grants are asked for with
+   * ListGrants.
+   *
+   * @generated from field: repeated nopacs.v1.Grant grants = 14;
+   */
+  grants: Grant[];
 };
 
 /**
@@ -1085,6 +1097,57 @@ export const RotateKeyResponseSchema: GenMessage<RotateKeyResponse> = /*@__PURE_
   messageDesc(file_nopacs_v1_access, 21);
 
 /**
+ * ExtendKeyRequest names the key and the time it should now end.
+ *
+ * @generated from message nopacs.v1.ExtendKeyRequest
+ */
+export type ExtendKeyRequest = Message<"nopacs.v1.ExtendKeyRequest"> & {
+  /**
+   * The key's id. Required.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * The new end of the key, as Key.expire_time: required, later than the
+   * key's present end, and no later than the installation's key.max-lifetime
+   * from now.
+   *
+   * @generated from field: google.protobuf.Timestamp expire_time = 2;
+   */
+  expireTime?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.ExtendKeyRequest.
+ * Use `create(ExtendKeyRequestSchema)` to create a new message.
+ */
+export const ExtendKeyRequestSchema: GenMessage<ExtendKeyRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 22);
+
+/**
+ * ExtendKeyResponse is the key with its new end.
+ *
+ * @generated from message nopacs.v1.ExtendKeyResponse
+ */
+export type ExtendKeyResponse = Message<"nopacs.v1.ExtendKeyResponse"> & {
+  /**
+   * The key, with its new expire_time.
+   *
+   * @generated from field: nopacs.v1.Key key = 1;
+   */
+  key?: Key | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.ExtendKeyResponse.
+ * Use `create(ExtendKeyResponseSchema)` to create a new message.
+ */
+export const ExtendKeyResponseSchema: GenMessage<ExtendKeyResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 23);
+
+/**
  * SetKeyRulesRequest is where a key may now be used from.
  *
  * @generated from message nopacs.v1.SetKeyRulesRequest
@@ -1118,7 +1181,7 @@ export type SetKeyRulesRequest = Message<"nopacs.v1.SetKeyRulesRequest"> & {
  * Use `create(SetKeyRulesRequestSchema)` to create a new message.
  */
 export const SetKeyRulesRequestSchema: GenMessage<SetKeyRulesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_access, 22);
+  messageDesc(file_nopacs_v1_access, 24);
 
 /**
  * SetKeyRulesResponse is the key with its new rules.
@@ -1139,7 +1202,7 @@ export type SetKeyRulesResponse = Message<"nopacs.v1.SetKeyRulesResponse"> & {
  * Use `create(SetKeyRulesResponseSchema)` to create a new message.
  */
 export const SetKeyRulesResponseSchema: GenMessage<SetKeyRulesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_access, 23);
+  messageDesc(file_nopacs_v1_access, 25);
 
 /**
  * ReinstateKeysRequest names the suspended keys to reinstate: by id, or
@@ -1168,7 +1231,7 @@ export type ReinstateKeysRequest = Message<"nopacs.v1.ReinstateKeysRequest"> & {
  * Use `create(ReinstateKeysRequestSchema)` to create a new message.
  */
 export const ReinstateKeysRequestSchema: GenMessage<ReinstateKeysRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_access, 24);
+  messageDesc(file_nopacs_v1_access, 26);
 
 /**
  * ReinstateKeysResponse is what was reinstated.
@@ -1198,7 +1261,7 @@ export type ReinstateKeysResponse = Message<"nopacs.v1.ReinstateKeysResponse"> &
  * Use `create(ReinstateKeysResponseSchema)` to create a new message.
  */
 export const ReinstateKeysResponseSchema: GenMessage<ReinstateKeysResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_access, 25);
+  messageDesc(file_nopacs_v1_access, 27);
 
 /**
  * Role is what a grant allows. Each role includes every role listed before it.
@@ -1487,6 +1550,33 @@ export const AccessService: GenService<{
     methodKind: "unary";
     input: typeof RotateKeyRequestSchema;
     output: typeof RotateKeyResponseSchema;
+  },
+  /**
+   * ExtendKey moves the end of a key that works and does expire to a later
+   * time, in place: its id, its secret, its grants and its rules stay, so
+   * whoever holds it changes nothing. RotateKey is the way to renew a key and
+   * hand its holder a new secret; this one only gives the key more time. The
+   * new end must be later than the key's present end and no further from now
+   * than the installation's setting key.max-lifetime (built-in default 3650
+   * days). A key made never to expire has nothing to extend, and a key that
+   * has expired or been revoked is not brought back by it.
+   *
+   * Role: admin on the installation.
+   * Audit: one entry in the installation's log, with the key's id as its
+   * object and the new end and the end it replaces in details.
+   * Errors: unauthenticated, permission denied, invalid (also an id that is
+   * not a key id, such as a whole key or more than 12 characters, which is
+   * never repeated in the answer or the log; and an end that is not later
+   * than the present one or is beyond key.max-lifetime), not found (no key
+   * has that id), conflict (the key is revoked, has expired, never expires or
+   * was already rotated), unavailable (the master database does not answer).
+   *
+   * @generated from rpc nopacs.v1.AccessService.ExtendKey
+   */
+  extendKey: {
+    methodKind: "unary";
+    input: typeof ExtendKeyRequestSchema;
+    output: typeof ExtendKeyResponseSchema;
   },
   /**
    * SetKeyRules replaces where a key may be used from: its networks and the

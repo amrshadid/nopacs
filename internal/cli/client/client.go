@@ -79,6 +79,8 @@ type Client struct {
 	Transfers nopacsv1connect.TransferServiceClient
 	// Search is the SearchService.
 	Search nopacsv1connect.SearchServiceClient
+	// Webhooks is the WebhookService.
+	Webhooks nopacsv1connect.WebhookServiceClient
 	// Backups is the BackupService.
 	Backups nopacsv1connect.BackupServiceClient
 
@@ -195,6 +197,7 @@ func New(cfg Config) (*Client, error) {
 		Routes:      nopacsv1connect.NewRouteServiceClient(c),
 		Transfers:   nopacsv1connect.NewTransferServiceClient(c),
 		Search:      nopacsv1connect.NewSearchServiceClient(c),
+		Webhooks:    nopacsv1connect.NewWebhookServiceClient(c),
 		health:      grpchealth.NewClient(connect.NewClient(transport)),
 		base:        strings.TrimSuffix(base, "/"),
 		key:         bearerK,

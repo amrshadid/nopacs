@@ -31,6 +31,10 @@ func HoldServerReads(h Handlers) func() {
 	}
 }
 
+// SetExportPage makes the bulk export of h read n rows a page instead of the
+// most a page holds.
+func SetExportPage(h Handlers, n int) { h.c.seams.exportPage = n }
+
 // SetPortProbe makes the services of h probe a port with probe instead of
 // binding it, so a test sees each port tried and on which address.
 func SetPortProbe(h Handlers, probe place.Probe) { h.c.seams.probe = probe }
@@ -72,6 +76,11 @@ func SetSenderHealths(h Handlers, healths SenderHealths) { h.c.senders = healths
 // SetSenderTests makes the services of h test a sender's peer through
 // tester, as the part of the server that sends would.
 func SetSenderTests(h Handlers, tester SenderTester) { h.c.senderTests = tester }
+
+// SetWebhooks makes the services of h tell w of each change of a tenant's
+// webhooks and test a webhook through it, as the part of the server that
+// delivers would.
+func SetWebhooks(h Handlers, w WebhookDeliveries) { h.c.webhooks = w }
 
 // Pending is the table of the methods whose service is not served yet,
 // with the methods of Methods, so a test holds each of its lines to the

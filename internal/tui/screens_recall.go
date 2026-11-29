@@ -142,7 +142,7 @@ type startSampleMsg struct {
 
 // newSampleList makes the list of a sample of a storage's objects.
 func newSampleList(c *ctx, tenant, storage string, count int32, seed *int64) (screen, tea.Cmd) {
-	l := newList(c, "Sample of "+clean(storage), []column{{"KEY", 8, 70}, {"SIZE", 4, 12}, {"SHA-256", 8, 64}, {"REV", 3, 4}, {"SCAN", 8, 60}},
+	l := newList(c, topicRecall, "Sample of "+clean(storage), []column{{"KEY", 8, 70}, {"SIZE", 4, 12}, {"SHA-256", 8, 64}, {"REV", 3, 4}, {"SCAN", 8, 60}},
 		"the storage holds no object to sample")
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd {
 		return samplePage(c, l.id, l.gen, tenant, storage, count, seed)

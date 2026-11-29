@@ -143,6 +143,7 @@ every row of the level is listed.`,
 	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"scan", "session", "subject"}, cobra.ShellCompDirectiveNoFileComp))
 	l.add(cmd)
 	cmd.AddCommand(a.newSearchBackfill())
+	cmd.AddCommand(a.newSearchAttributes())
 	return cmd
 }
 

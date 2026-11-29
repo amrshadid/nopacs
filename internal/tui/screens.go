@@ -60,8 +60,18 @@ func listTime(ts *timestamppb.Timestamp, loc *time.Location) string {
 }
 
 // newList makes the common part of every list.
-func newList(c *ctx, heading string, cols []column, empty string) listScreen {
-	return listScreen{base: base{c.newID()}, heading: heading, cols: cols, empty: empty}
+func newList(c *ctx, tp topic, heading string, cols []column, empty string) listScreen {
+	// A state column has room for its dot as well as its word.
+	cols = append([]column(nil), cols...)
+	for i := range cols {
+		if toned(cols[i].name) {
+			cols[i].min += dotWidth
+			if cols[i].max > 0 {
+				cols[i].max += dotWidth
+			}
+		}
+	}
+	return listScreen{base: base{c.newID()}, topic: tp, heading: heading, cols: cols, empty: empty}
 }
 
 // ---- tenants ----
@@ -70,9 +80,11 @@ func newList(c *ctx, heading string, cols []column, empty string) listScreen {
 // a tenant whose database goes down shows its state and reason without a key
 // being pressed.
 func newTenantList(c *ctx) (screen, tea.Cmd) {
-	l := newList(c, "Tenants", []column{{"NAME", 8, 40}, {"DB", 2, 8}, {"STATE", 8, 40}, {"CREATED", 19, 19}},
+	l := newList(c, topicTenants, "Tenants", []column{{"NAME", 8, 40}, {"DB", 2, 8}, {"STATE", 8, 40}, {"CREATED", 19, 19}},
 		"no tenant yet; \"nopacs tenant create\" makes one")
 	l.live = true
+	l.cmd = "nopacs tenant list"
+	l.openWhat = "open tenant"
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return tenantsPage(c, l.id, l.gen, token) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		t, _ := r.ref.(*v1.Tenant)
@@ -97,76 +109,6 @@ func newTenantList(c *ctx) (screen, tea.Cmd) {
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
-}
-
-// newTenantDetail makes the screen of one tenant: its registration and state,
-// with a key for each of its grants, settings and audit log. fetch is true when
-// only the name is known and the rest must be asked for.
-func newTenantDetail(c *ctx, t *v1.Tenant, fetch bool) (screen, tea.Cmd) {
-	d := detailScreen{base: base{c.newID()}, heading: "Tenant " + clean(t.GetName()), ref: t}
-	d.pairs = func(c *ctx, ref any) []pair {
-		t, _ := ref.(*v1.Tenant)
-		ps := []pair{
-			{"Name", t.GetName()},
-			{"Database", output.Database(t.GetDatabaseType())},
-			{"State", output.State(t.GetState())},
-		}
-		if t.GetStateReason() != "" {
-			ps = append(ps, pair{"Reason", t.GetStateReason()})
-		}
-		ps = append(ps, pair{"Created", output.Time(t.GetCreateTime(), c.loc)})
-		return append(ps, quotaPairs(t.GetQuota())...)
-	}
-	d.refetch = func(c *ctx, id int, ref any) tea.Cmd {
-		t, _ := ref.(*v1.Tenant)
-		return getTenant(c, id, t.GetName())
-	}
-	d.actions = []action{
-		{key: "g", help: "grants", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			t, _ := ref.(*v1.Tenant)
-			s, cmd := newGrantList(c, grantFilter{scope: tenantScope(t.GetName())})
-			return push(s, cmd)
-		}},
-		{key: "s", help: "settings", need: v1.Role_ROLE_READER, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			t, _ := ref.(*v1.Tenant)
-			s, cmd := newSettingList(c, tenantScope(t.GetName()))
-			return push(s, cmd)
-		}},
-		{key: "a", help: "audit", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			t, _ := ref.(*v1.Tenant)
-			s, cmd := newAuditList(c, tenantScope(t.GetName()))
-			return push(s, cmd)
-		}},
-		{key: "d", help: "remove", installation: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			t, _ := ref.(*v1.Tenant)
-			s, cmd := newRemoveTenant(c, t.GetName(), 2)
-			return push(s, cmd)
-		}},
-	}
-	d.actions = append(d.actions, tenantActions(c, t.GetName())...)
-	d.actions = allowed(c, t.GetName(), d.actions)
-	if fetch {
-		d.loading = true
-		return d, d.refetch(c, d.id, t)
-	}
-	return d, nil
-}
-
-// quotaPairs are the labeled lines of a tenant's storage quota: its use against
-// its bounds, what its purges will give back, and its warning; none when the
-// server sent no quota.
-func quotaPairs(q *v1.TenantQuota) []pair {
-	if q == nil {
-		return nil
-	}
-	ps := []pair{{"Quota", output.Quota(q)}}
-	if purge := output.QuotaPurge(q); purge != "" {
-		ps = append(ps, pair{"To purge", purge})
-	}
-	if warn := output.QuotaWarning(q); warn != "" {
-		ps = append(ps, pair{"Quota warning", warn})
-	}
-	return ps
 }
 
 // newRemoveTenant asks for the tenant's name to be typed before it is

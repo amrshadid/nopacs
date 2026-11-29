@@ -40,9 +40,25 @@ file changes it.
 | `SeriesDescription`, `ProtocolName`, `StudyDescription` | text | the same, and `contains`, `words` and a `like` that begins with `*` |
 | `ImageType`, `ScanningSequence`, `OperatorsName` | text, with several values a scan | the same as the first row; a comparison holds when one value does |
 | `PatientSex`, `PatientAge` | text | `==`, `in`, `prefix` (exact only) |
+| `PatientID`, `AccessionNumber`, `StudyID` | text | the same as the first row |
+| `PatientName` | person's name, with several values a scan | the same as the first row; a name matches by each of its component groups (alphabetic, ideographic, phonetic), as `OperatorsName` does |
 | `SeriesNumber`, `MagneticFieldStrength`, `SliceThickness`, `RepetitionTime`, `EchoTime`, `FlipAngle` | number | `==`, `in`, `<`, `<=`, `>`, `>=`, `between` |
 | `AcquisitionDate` | date | the same, with dates |
 | `AcquisitionDateTime` | date and time | the same, with dates and times |
+| `StudyTime` | time | the same, with times of day (`StudyTime between 09:00:00 and 10:00:00`) |
+
+`PatientID` and `PatientName` are the values the archive holds, which are the
+de-identified ones when the receiver's profile changed them: a search never
+reads who the patient was before de-identification. A scan archived as received
+(no profile) holds the values as they arrived, so a [masked key](#masked-keys)
+never sees it. The patient's, accession and study attributes are those of the
+scan's file with the lowest SOP Instance UID like the others, and are what a
+DICOM query by patient or study matches.
+
+`nopacs search attributes <tenant>` lists every field a search can name with
+what it holds, its kind (text, code, person name, number, date, time, date and
+time), an example value and whether it is ready; the API's
+`SearchService.ListSearchAttributes` answers the same, with the catalog fields.
 
 The catalog fields `session.date`, `session.receiver`, `calling_ae` and `called_ae`
 belong to the session, and `subject.label` to the subject. An attribute a file
@@ -133,7 +149,8 @@ them. See [the security model](../concepts/security.md).
 
 ## The command
 
-`nopacs search <tenant> [<condition>] [--level scan|session|subject] [--count] [--facet FIELD] [--limit N | --all]`.
+`nopacs search <tenant> [<condition>] [--level scan|session|subject] [--count] [--facet FIELD] [--limit N | --all]`;
+`nopacs search attributes <tenant>` lists the fields.
 Quote the condition for the shell. Without a condition every row of the level is
 listed. `--json` writes the rows as `{"scans": [...], "more": ..., "totalCount": ...}`
 (or `sessions`, `subjects`) and, with `--facet`, the facet as a second document

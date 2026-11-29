@@ -50,10 +50,8 @@ func TestCoverageShowsTheReportAndRefreshAsksFirst(t *testing.T) {
 		}
 		r.expect("coverage job job_1 queued; the report follows it")
 		r.expect("De-identification coverage of t000", "0008,0080", "0029,xx10", "ACME CSA", "(withheld)", "40", "24",
-			"Made 2026-11-17 15:00,", "partial: 1 scan(s) could not be read")
-		if w >= 200 {
-			r.expect("4 scans read", "40 instances (38 with a record)", "3 elements")
-		}
+			"─ report ", "made 2026-11-17 15:00:00,", "partial: 1 scan(s) could not be read",
+			"Scans      ████████░░ 80%  4 of 5 read", "Instances  40 (38 with a record)", "Elements   3 without a rule")
 		r.refuse("No coverage report yet")
 	})
 }

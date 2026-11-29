@@ -1,0 +1,110 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+)
+
+// addCondition walks the steps of one condition on the attribute under the
+// cursor: choose how to match with the right key presses, type the value, and
+// confirm on the last field.
+func addCondition(r *rig, rights int, value string) {
+	r.t.Helper()
+	r.key("enter")
+	for range rights {
+		r.key("right")
+	}
+	r.key("tab")
+	r.typeText(value)
+	r.key("enter", "enter")
+}
+
+// TestSearchIsBuiltInSteps guards the guided search: each attribute says what it
+// means and gives an example; a condition is built from the attribute, how to
+// match and a value, and is shown in words and as the command that runs it
+// before anything is sent; the run counts the rows and the screen keeps the
+// count; a level change and a condition that reaches across levels are written
+// the way the condition language takes them.
+func TestSearchIsBuiltInSteps(t *testing.T) {
+	r := newRig(t, 100, 30, searchSetup)
+	r.key("enter", "enter", "m")
+	r.expect("Search attributes of t000", "MEANING", "EXAMPLE", "kind of scan, such as MR, CT or PT", "session.date",
+		"Looking for scans: every one, no condition yet", "Matches: not counted yet", "$ nopacs search t000 --count")
+	// Step 1: the attribute under the cursor; step 2 and 3: how, and the value.
+	r.key("enter")
+	r.expect("Add a condition on Modality", "kind of scan", "Example: Modality is MR", "Match", "is exactly", "starts with", "Value", "e.g. MR")
+	r.key("tab", "esc")
+	addCondition(r, 0, "MR")
+	r.expect(`Looking for scans where Modality is "MR"`, `$ nopacs search t000 'Modality = "MR"' --count`, "condition added")
+	r.refuse("Search of t000")
+	if len(r.fake.SearchRequests()) != 0 {
+		t.Fatalf("a search was sent before the person ran it")
+	}
+	// A refused value is said on the form and nothing is added.
+	r.key("enter", "right", "right", "right", "right")
+	r.key("tab")
+	r.typeText("ab")
+	r.key("enter", "enter")
+	r.expect(`"contains" needs at least 3 characters`)
+	r.key("esc")
+	// The level and a condition of another level.
+	r.key("l")
+	r.expect(`Looking for sessions where Modality is "MR" (in one of its scans)`, `'has scan (Modality = "MR")' --level session --count`)
+	r.key("l")
+	r.expect("subjects where", `has session (has scan (Modality = "MR"))`)
+	r.key("l")
+	// Run: the request is the one the command sends, and the count is kept.
+	r.key("r")
+	reqs := r.fake.SearchRequests()
+	if q := reqs[len(reqs)-1]; q.GetQuery() != `Modality = "MR"` || !q.GetCount() || q.GetLevel() != v1.SearchLevel_SEARCH_LEVEL_SCAN {
+		t.Fatalf("the search asked: %v", q)
+	}
+	r.expect("Search of t000: scans", "105 rows match")
+	r.key("esc")
+	r.expect("Matches: 105 scans")
+	// Remove the last condition, then take a ready example.
+	r.key("x")
+	r.expect("no condition yet")
+	r.key("e")
+	r.expect("Search examples", "MR scans", "Sessions that hold a CT scan", "Subjects that have a PET scan")
+	r.key("down", "down", "down", "enter")
+	r.expect(`sessions where Modality is "CT" (in one of its scans)`, "example taken")
+}
+
+// TestSearchConditionValuesAreChecked guards the value of a condition: a number,
+// a date and a list are written the way the condition language reads them, and a
+// value that is not of the attribute's kind is refused on the form with the form
+// to write instead.
+func TestSearchConditionValuesAreChecked(t *testing.T) {
+	cases := []struct {
+		kind, in, want, bad string
+	}{
+		{"text", "MR", `"MR"`, ""},
+		{"text", `a"b`, "", "double quote"},
+		{"number", "1.5", "1.5", ""},
+		{"number", "thin", "", "is not a number"},
+		{"date", "20240131", "2024-01-31", ""},
+		{"date", "2024-02-30", "", "is not a date"},
+		{"text", "  ", "", "type a value"},
+	}
+	for _, tc := range cases {
+		got, err := valueFor(tc.kind, tc.in)
+		if tc.bad == "" && (err != nil || got != tc.want) {
+			t.Errorf("valueFor(%q, %q) = %q, %v; want %q", tc.kind, tc.in, got, err, tc.want)
+		}
+		if tc.bad != "" && (err == nil || !strings.Contains(err.Error(), tc.bad)) {
+			t.Errorf("valueFor(%q, %q) = %q, %v; want an error holding %q", tc.kind, tc.in, got, err, tc.bad)
+		}
+	}
+	b := searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_SESSION, conds: []searchCond{
+		{"session.date", opsFor("date")[3], []string{"2024-01-01", "2024-12-31"}},
+		{"Modality", opsFor("text")[5], []string{`"MR"`, `"CT"`}},
+		{"SliceThickness", opsFor("number")[4], []string{"1.5"}},
+	}}
+	want := `session.date between 2024-01-01 and 2024-12-31 and has scan (Modality in ("MR", "CT") and SliceThickness < 1.5)`
+	if got := b.queryText(); got != want {
+		t.Errorf("queryText = %q, want %q", got, want)
+	}
+}

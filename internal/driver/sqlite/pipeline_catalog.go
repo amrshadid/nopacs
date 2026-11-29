@@ -332,6 +332,16 @@ func (t *Tenant) ReceptionScans(ctx context.Context, receptionID string) ([]tena
 	return out, false, nil
 }
 
+// SessionIngest implements tenant.Pipeline.
+func (t *Tenant) SessionIngest(ctx context.Context, subjectLabel, sessionLabel string) (tenant.SessionIngest, error) {
+	s, err := t.CatalogSession(ctx, subjectLabel, sessionLabel)
+	if err != nil {
+		return tenant.SessionIngest{}, err
+	}
+	return t.sending().SessionIngest(ctx, s.StudyUID, receptionColumns,
+		func(row sqlkit.Row) (tenant.Reception, error) { return scanReception(row) })
+}
+
 // scanInstancesSQL pages the instances held in the scan of a series: the
 // scans' unique index on series_uid, then the instances' primary key, in
 // order of SOP Instance UID. The storage and the labels the key is made

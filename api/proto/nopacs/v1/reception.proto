@@ -6,6 +6,7 @@ syntax = "proto3";
 package nopacs.v1;
 
 import "google/protobuf/timestamp.proto";
+import "nopacs/v1/quarantine.proto";
 
 // ReceptionService reads a tenant's receptions, and settles those that
 // failed. A reception is the files of one study (one Study Instance UID)
@@ -57,6 +58,32 @@ service ReceptionService {
   // not exist, for a caller who may list every tenant), unavailable (the
   // tenant's database does not answer, or the tenant is not ready).
   rpc GetReception(GetReceptionRequest) returns (GetReceptionResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetSessionIngest answers every arrival of a session, the earliest first,
+  // each with its step, its counts and what it brought: the scans it
+  // archived into and the files it quarantined, by reason. It is the read
+  // behind the session_settled event (EVENT_TYPE_SESSION_SETTLED): a platform
+  // that missed the event, or started after it, reads the same facts here.
+  // An arrival that has not ended shows what it holds so far, and settled
+  // says whether every arrival has ended. The session is found by its
+  // present labels; the arrivals are those of its study, so one that failed
+  // before anything was archived has no session to name and is read through
+  // ListReceptions. It answers labels, codes and counts only, so a masked
+  // key (Key.masked) may call it.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the session's labels as its
+  // object.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid,
+  // not found (the tenant has no session with those labels, or the session
+  // was renamed or moved, in which case the error names its present
+  // labels; a tenant that does not exist, for a caller who may list every
+  // tenant), unavailable (the tenant's database does not answer, or the tenant is
+  // not ready).
+  rpc GetSessionIngest(GetSessionIngestRequest) returns (GetSessionIngestResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
@@ -398,6 +425,122 @@ message GetReceptionResponse {
   // others are listed by ListReceptions with study_instance_uid, which
   // needs operator.
   repeated ReceptionArrival arrivals = 4;
+}
+
+// IngestScan is what one reception did to one scan. It holds the scan's
+// label and counts, never a value read from a file.
+message IngestScan {
+  // The scan's label.
+  string label = 1;
+
+  // The instances the reception confirmed in the scan.
+  int64 instances_archived_now = 2;
+
+  // The instances the scan holds now, whichever arrival brought them.
+  int64 instances_in_scan_now = 3;
+
+  // The bytes the reception archived into the scan.
+  int64 bytes = 4;
+}
+
+// IngestQuarantine is the files a reception quarantined for one reason.
+message IngestQuarantine {
+  // The reason.
+  QuarantineReason code = 1;
+
+  // How many files, at least 1.
+  int64 files = 2;
+}
+
+// IngestSummary is what a reception brought, from its own records. It names
+// labels, codes and counts only: no UID, Patient ID or name.
+message IngestSummary {
+  // The scans it archived into, in the order they were made. At most 1000;
+  // a reception into more sets scans_truncated.
+  repeated IngestScan scans = 1;
+
+  // Whether scans holds only the first 1000.
+  bool scans_truncated = 2;
+
+  // The files it quarantined, by reason, each reason once, in the order of
+  // the reasons' codes' names.
+  repeated IngestQuarantine quarantined = 3;
+
+  // The version of the receiver's rule set that routed it; 0 when none did.
+  int32 rule_set = 4;
+
+  // The profile its files were de-identified with, and its version; empty
+  // and 0 when the receiver archives as received. In a settled event this
+  // is what the arrival was de-identified with when it ended. In a read of
+  // a session's arrivals it is worked out when asked, from the arrival's
+  // routing and the receiver's present configuration, so it names the
+  // present profile if the receiver's was changed or removed since.
+  string profile = 5;
+
+  // The version of profile.
+  int32 profile_version = 6;
+}
+
+// SessionArrival is one arrival of a session, as GetSessionIngest lists it.
+message SessionArrival {
+  // The reception's id.
+  string reception = 1;
+
+  // The name of the receiver it arrived at.
+  string receiver = 2;
+
+  // Its arrival number among the receptions of the study, from 1.
+  int32 arrival = 3;
+
+  // Whether it is the study's first arrival at the tenant.
+  bool first_arrival = 4;
+
+  // Its step now; done, quarantined and failed are ends.
+  ReceptionStep step = 5;
+
+  // Its counts now.
+  ReceptionCounts counts = 6;
+
+  // When its first file arrived.
+  google.protobuf.Timestamp start_time = 7;
+
+  // When it ended; absent while it has not.
+  google.protobuf.Timestamp end_time = 8;
+
+  // Why it failed, a phrase for a person; empty unless it failed.
+  string failure = 9;
+
+  // The failed reception it runs again; empty unless made by RetryReception.
+  string retry_of = 10;
+
+  // What it brought, so far when it has not ended.
+  IngestSummary summary = 11;
+}
+
+// GetSessionIngestRequest names a session.
+message GetSessionIngestRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The subject's label. Required.
+  string subject_label = 2;
+
+  // The session's label. Required.
+  string session_label = 3;
+}
+
+// GetSessionIngestResponse is every arrival of a session.
+message GetSessionIngestResponse {
+  // The arrivals, the earliest first. At most the first 50.
+  repeated SessionArrival arrivals = 1;
+
+  // Whether the session was received more than 50 times and arrivals holds
+  // only the first 50.
+  bool arrivals_truncated = 2;
+
+  // Whether every arrival listed has ended. A later arrival can still
+  // come: settled is quiet, not whole.
+  bool settled = 3;
 }
 
 // RetryReceptionRequest names the failed reception to run again.

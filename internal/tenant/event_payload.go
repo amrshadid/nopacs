@@ -64,7 +64,8 @@ func EventTypes() []EventType {
 	return []EventType{EventAssociationFailed, EventReceptionStep, EventFileQuarantined, EventQuarantineDecided,
 		EventReceiverHealth, EventStorageSpace, EventFramesAdded, EventJobStep, EventJobProgress, EventSenderHealth,
 		EventScrubFinding, EventCatalogChanged, EventCatalogRebuilt, EventReplicaBehind, EventStorageSwitched,
-		EventQuarantineAging, EventSenderAllowIdentified, EventQuota, EventSessionMoved, EventSubjectMerged}
+		EventQuarantineAging, EventSenderAllowIdentified, EventQuota, EventSessionMoved, EventSubjectMerged, EventSessionSettled,
+		EventWebhookHealth}
 }
 
 // Valid reports whether t is one of EventTypes.
@@ -86,7 +87,7 @@ func ValidateEventTypes(types []EventType) error {
 	}
 	for _, t := range types {
 		if !t.Valid() {
-			return invalid("an event type is one of association_failed, reception_step, file_quarantined, quarantine_decided, receiver_health, storage_space, frames_added, job_step, job_progress, sender_health, scrub_finding, catalog_changed, catalog_rebuilt, replica_behind, storage_switched, quarantine_aging, sender_allow_identified, quota, session_moved, subject_merged")
+			return invalid("an event type is one of association_failed, reception_step, file_quarantined, quarantine_decided, receiver_health, storage_space, frames_added, job_step, job_progress, sender_health, scrub_finding, catalog_changed, catalog_rebuilt, replica_behind, storage_switched, quarantine_aging, sender_allow_identified, quota, session_moved, subject_merged, session_settled, webhook_health")
 		}
 	}
 	return nil
@@ -215,6 +216,10 @@ func DecodeEvent(t EventType, payload string) (EventPayload, bool) {
 		p = &SubjectMerged{}
 	case EventQuota:
 		p = &QuotaChanged{}
+	case EventSessionSettled:
+		p = &SessionSettled{}
+	case EventWebhookHealth:
+		p = &WebhookHealthChanged{}
 	default:
 		return nil, true
 	}

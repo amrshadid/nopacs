@@ -39,7 +39,7 @@ func maskedKeySetup(setup func(*fakeserver.Server)) func(*fakeserver.Server) {
 func helpOf(r *rig, heading string) {
 	r.t.Helper()
 	r.key("?")
-	r.expect("Keys of: " + heading)
+	r.expect("Help: " + heading)
 }
 
 // catalogSetup is tenant t000 with one subject holding one session of two

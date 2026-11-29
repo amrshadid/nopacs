@@ -21,29 +21,6 @@ type searchState struct {
 	facet  []*v1.FacetValue
 }
 
-// newSearchAttributes makes the entry of the search: the attributes the
-// tenant's search tables hold and whether each is filled for every scan (a
-// search that names one before it is filled is refused). s opens the search
-// form; enter on an attribute opens it with that attribute asked for as the
-// facet, which lists its values and how many rows have each.
-func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, "Search attributes of "+clean(tenant), []column{{"ATTRIBUTE", 9, 40}, {"READY", 5, 12}, {"SCANS WITHOUT A VALUE", 8, 22}},
-		"the tenant's search tables hold no attribute")
-	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd { return searchAttributesPage(c, l.id, l.gen, tenant) }
-	l.note = func(row) string {
-		return "enter: search with this attribute as the facet; s: search; a condition names a keyword, a tag or a catalog field"
-	}
-	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
-		a, _ := r.ref.(*v1.SearchAttribute)
-		return push(newSearchForm(c, tenant, searchParams{}, a.GetField()), nil)
-	}
-	l.actions = []action{{key: "s", help: "search", do: func(c *ctx, _ screen, _ any) tea.Cmd {
-		return push(newSearchForm(c, tenant, searchParams{}, ""), nil)
-	}}}
-	nl, cmd := l.start(c)
-	return nl, cmd
-}
-
 // newSearchForm asks for what to search: the level whose rows are listed, the
 // condition, whether to count the rows that match and a facet. It sends the
 // first page and shows the results only when the server has answered, so a
@@ -143,7 +120,8 @@ func searchSummary(st searchState) string {
 // facet's values whole. It is not started: its first page comes from the form
 // that asked for it.
 func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
-	l := newList(c, searchHeading(tenant, p), searchColumns(p.level), "no row matches")
+	l := newList(c, topicSearch, searchHeading(tenant, p), searchColumns(p.level), "no row matches")
+	l.crumbText = "results"
 	l.params = searchState{params: p}
 	l.note = func(row) string { return searchSummary(searchState{params: p}) }
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
@@ -177,6 +155,9 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 			return push(ns, cmd)
 		case *v1.Session:
 			ns, cmd := newScanList(c, tenant, s.GetSubjectLabel(), s.GetLabel())
+			return push(ns, cmd)
+		case *v1.Scan:
+			ns, cmd := newHeaderList(c, tenant, s)
 			return push(ns, cmd)
 		}
 		return nil

@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/search.proto.
  */
 export const file_nopacs_v1_search: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIp8BCg1TZWFyY2hSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEg0KBWNvdW50GAYgASgIEg0KBWZhY2V0GAcgASgJIoMCCg5TZWFyY2hSZXNwb25zZRIkCghzdWJqZWN0cxgBIAMoCzISLm5vcGFjcy52MS5TdWJqZWN0EiQKCHNlc3Npb25zGAIgAygLMhIubm9wYWNzLnYxLlNlc3Npb24SHgoFc2NhbnMYAyADKAsyDy5ub3BhY3MudjEuU2NhbhIXCg9uZXh0X3BhZ2VfdG9rZW4YBCABKAkSGAoLdG90YWxfY291bnQYBSABKANIAIgBARIcChR0b3RhbF9pc19sb3dlcl9ib3VuZBgGIAEoCBIkCgVmYWNldBgHIAMoCzIVLm5vcGFjcy52MS5GYWNldFZhbHVlQg4KDF90b3RhbF9jb3VudCIvCgpGYWNldFZhbHVlEhIKBXZhbHVlGAEgASgJQgOAAQESDQoFY291bnQYAiABKAMiLQobTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSJOChxMaXN0U2VhcmNoQXR0cmlidXRlc1Jlc3BvbnNlEi4KCmF0dHJpYnV0ZXMYASADKAsyGi5ub3BhY3MudjEuU2VhcmNoQXR0cmlidXRlIkYKD1NlYXJjaEF0dHJpYnV0ZRINCgVmaWVsZBgBIAEoCRINCgVyZWFkeRgCIAEoCBIVCg1zY2Fuc19za2lwcGVkGAMgASgDKnYKC1NlYXJjaExldmVsEhwKGFNFQVJDSF9MRVZFTF9VTlNQRUNJRklFRBAAEhUKEVNFQVJDSF9MRVZFTF9TQ0FOEAESGAoUU0VBUkNIX0xFVkVMX1NFU1NJT04QAhIYChRTRUFSQ0hfTEVWRUxfU1VCSkVDVBADMqECCg1TZWFyY2hTZXJ2aWNlEkIKBlNlYXJjaBIYLm5vcGFjcy52MS5TZWFyY2hSZXF1ZXN0Ghkubm9wYWNzLnYxLlNlYXJjaFJlc3BvbnNlIgOQAgESbAoUTGlzdFNlYXJjaEF0dHJpYnV0ZXMSJi5ub3BhY3MudjEuTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Gicubm9wYWNzLnYxLkxpc3RTZWFyY2hBdHRyaWJ1dGVzUmVzcG9uc2UiA5ACARJeChFCYWNrZmlsbEF0dHJpYnV0ZRIjLm5vcGFjcy52MS5CYWNrZmlsbEF0dHJpYnV0ZVJlcXVlc3QaJC5ub3BhY3MudjEuQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZWIGcHJvdG8z", [file_nopacs_v1_catalog, file_nopacs_v1_job]);
+  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIp8BCg1TZWFyY2hSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEg0KBWNvdW50GAYgASgIEg0KBWZhY2V0GAcgASgJIoMCCg5TZWFyY2hSZXNwb25zZRIkCghzdWJqZWN0cxgBIAMoCzISLm5vcGFjcy52MS5TdWJqZWN0EiQKCHNlc3Npb25zGAIgAygLMhIubm9wYWNzLnYxLlNlc3Npb24SHgoFc2NhbnMYAyADKAsyDy5ub3BhY3MudjEuU2NhbhIXCg9uZXh0X3BhZ2VfdG9rZW4YBCABKAkSGAoLdG90YWxfY291bnQYBSABKANIAIgBARIcChR0b3RhbF9pc19sb3dlcl9ib3VuZBgGIAEoCBIkCgVmYWNldBgHIAMoCzIVLm5vcGFjcy52MS5GYWNldFZhbHVlQg4KDF90b3RhbF9jb3VudCIvCgpGYWNldFZhbHVlEhIKBXZhbHVlGAEgASgJQgOAAQESDQoFY291bnQYAiABKAMiLQobTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSKFAQocTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZRIuCgphdHRyaWJ1dGVzGAEgAygLMhoubm9wYWNzLnYxLlNlYXJjaEF0dHJpYnV0ZRI1Cg5jYXRhbG9nX2ZpZWxkcxgCIAMoCzIdLm5vcGFjcy52MS5TZWFyY2hDYXRhbG9nRmllbGQiiQEKD1NlYXJjaEF0dHJpYnV0ZRINCgVmaWVsZBgBIAEoCRINCgVyZWFkeRgCIAEoCBIVCg1zY2Fuc19za2lwcGVkGAMgASgDEhMKC2Rlc2NyaXB0aW9uGAQgASgJEgwKBGtpbmQYBSABKAkSDwoHZXhhbXBsZRgGIAEoCRINCgVtdWx0aRgHIAEoCCJmChJTZWFyY2hDYXRhbG9nRmllbGQSDQoFZmllbGQYASABKAkSDQoFbGV2ZWwYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSDAoEa2luZBgEIAEoCRIPCgdleGFtcGxlGAUgASgJKnYKC1NlYXJjaExldmVsEhwKGFNFQVJDSF9MRVZFTF9VTlNQRUNJRklFRBAAEhUKEVNFQVJDSF9MRVZFTF9TQ0FOEAESGAoUU0VBUkNIX0xFVkVMX1NFU1NJT04QAhIYChRTRUFSQ0hfTEVWRUxfU1VCSkVDVBADMqECCg1TZWFyY2hTZXJ2aWNlEkIKBlNlYXJjaBIYLm5vcGFjcy52MS5TZWFyY2hSZXF1ZXN0Ghkubm9wYWNzLnYxLlNlYXJjaFJlc3BvbnNlIgOQAgESbAoUTGlzdFNlYXJjaEF0dHJpYnV0ZXMSJi5ub3BhY3MudjEuTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Gicubm9wYWNzLnYxLkxpc3RTZWFyY2hBdHRyaWJ1dGVzUmVzcG9uc2UiA5ACARJeChFCYWNrZmlsbEF0dHJpYnV0ZRIjLm5vcGFjcy52MS5CYWNrZmlsbEF0dHJpYnV0ZVJlcXVlc3QaJC5ub3BhY3MudjEuQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZWIGcHJvdG8z", [file_nopacs_v1_catalog, file_nopacs_v1_job]);
 
 /**
  * BackfillAttributeRequest asks for the fill of an attribute added after
@@ -269,6 +269,15 @@ export type ListSearchAttributesResponse = Message<"nopacs.v1.ListSearchAttribut
    * @generated from field: repeated nopacs.v1.SearchAttribute attributes = 1;
    */
   attributes: SearchAttribute[];
+
+  /**
+   * The catalog fields a condition can also name, each described as an
+   * attribute is: the session's date, receiver and application entity titles
+   * and the subject's label.
+   *
+   * @generated from field: repeated nopacs.v1.SearchCatalogField catalog_fields = 2;
+   */
+  catalogFields: SearchCatalogField[];
 };
 
 /**
@@ -308,6 +317,38 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
    * @generated from field: int64 scans_skipped = 3;
    */
   scansSkipped: bigint;
+
+  /**
+   * What the attribute holds, in one line of plain words.
+   *
+   * @generated from field: string description = 4;
+   */
+  description: string;
+
+  /**
+   * What kind of value it holds: "text", "code", "person name", "number",
+   * "date", "time" or "date and time". It tells which comparisons a
+   * condition can make and how to write the value.
+   *
+   * @generated from field: string kind = 5;
+   */
+  kind: string;
+
+  /**
+   * An example value as a condition writes it: "MR" for a text, 1.5 for a
+   * number, 2024-03-15 for a date, 09:30:00 for a time.
+   *
+   * @generated from field: string example = 6;
+   */
+  example: string;
+
+  /**
+   * Whether a scan may hold several values of it, a comparison holding when
+   * one of them does (an image type, a person's name given in groups).
+   *
+   * @generated from field: bool multi = 7;
+   */
+  multi: boolean;
 };
 
 /**
@@ -316,6 +357,56 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
  */
 export const SearchAttributeSchema: GenMessage<SearchAttribute> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_search, 7);
+
+/**
+ * SearchCatalogField is a field of the catalog a condition can name, beside
+ * the attributes read from the files' headers.
+ *
+ * @generated from message nopacs.v1.SearchCatalogField
+ */
+export type SearchCatalogField = Message<"nopacs.v1.SearchCatalogField"> & {
+  /**
+   * The field as a condition writes it, such as "session.date".
+   *
+   * @generated from field: string field = 1;
+   */
+  field: string;
+
+  /**
+   * The level that holds it: "session" or "subject".
+   *
+   * @generated from field: string level = 2;
+   */
+  level: string;
+
+  /**
+   * What the field holds, in one line of plain words.
+   *
+   * @generated from field: string description = 3;
+   */
+  description: string;
+
+  /**
+   * What kind of value it holds, as SearchAttribute.kind lists.
+   *
+   * @generated from field: string kind = 4;
+   */
+  kind: string;
+
+  /**
+   * An example value as a condition writes it.
+   *
+   * @generated from field: string example = 5;
+   */
+  example: string;
+};
+
+/**
+ * Describes the message nopacs.v1.SearchCatalogField.
+ * Use `create(SearchCatalogFieldSchema)` to create a new message.
+ */
+export const SearchCatalogFieldSchema: GenMessage<SearchCatalogField> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 8);
 
 /**
  * SearchLevel is the level whose rows a search lists.

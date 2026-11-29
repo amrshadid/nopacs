@@ -257,5 +257,8 @@ func (s switchProgress) title(*ctx) string {
 // editing is false: nothing is typed here.
 func (switchProgress) editing() bool { return false }
 
+// helpTopic is the switch's help page.
+func (switchProgress) helpTopic() topic { return topicSwitch }
+
 // keys lists the keys of the screen.
 func (switchProgress) keys() []keyHelp { return []keyHelp{{"r", "read status"}, {"esc", "back"}} }

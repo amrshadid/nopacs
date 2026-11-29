@@ -21,7 +21,7 @@ import pydicom
 from pydicom.multival import MultiValue
 
 # The attributes a search holds: keyword, how the value is kept (text, number,
-# date, datetime), and whether the attribute may hold several values.
+# date, time, datetime), and whether the attribute may hold several values.
 ATTRIBUTES = {
     "Modality": ("text", False),
     "SeriesDescription": ("text", False),
@@ -45,12 +45,18 @@ ATTRIBUTES = {
     "ImageType": ("text", True),
     "ScanningSequence": ("text", True),
     "OperatorsName": ("text", True),
+    "PatientName": ("text", True),
+    "PatientID": ("text", False),
+    "AccessionNumber": ("text", False),
+    "StudyID": ("text", False),
+    "StudyTime": ("time", False),
 }
 
 # The attributes that have a folded form (compared with "=" and "nocase").
 FOLDED = {
     "Modality", "SeriesDescription", "ProtocolName", "StudyDescription", "BodyPartExamined", "Manufacturer",
     "ManufacturerModelName", "StationName", "SequenceName", "ImageType", "ScanningSequence", "OperatorsName",
+    "PatientName", "PatientID", "AccessionNumber", "StudyID",
 }
 
 
@@ -67,6 +73,15 @@ def normal_date(text):
     if len(text) >= 8 and text[:8].isdigit():
         return text[:8]
     return None
+
+
+def normal_time(text):
+    """A TM value as HHMMSS (PS3.5 6.2): the parts it leaves out are zero, its
+    fraction dropped. None for a value that is not a time."""
+    text = text.split(".")[0].replace(":", "")
+    if not text.isdigit() or len(text) == 0 or len(text) > 6 or len(text) % 2:
+        return None
+    return text + "0" * (6 - len(text))
 
 
 def normal_datetime(text):
@@ -90,6 +105,11 @@ def column_values(keyword, element):
     kind, multi = ATTRIBUTES[keyword]
     raw = list(element) if isinstance(element, MultiValue) else [element]
     out = []
+    if keyword == "PatientName" or keyword == "OperatorsName":
+        # A person's name is held once for each of its component groups
+        # (alphabetic, ideographic, phonetic; PS3.5 6.2), without the carets
+        # and spaces that end a group.
+        raw = [g.rstrip("^ ") for v in raw for g in str(v).split("=")]
     for v in raw:
         text = str(v).strip()
         if not text:
@@ -103,6 +123,8 @@ def column_values(keyword, element):
             value = normal_date(text)
         elif kind == "datetime":
             value = normal_datetime(text)
+        elif kind == "time":
+            value = normal_time(text)
         else:
             value = text
         if value is None or (multi and value in out):
@@ -165,6 +187,7 @@ TOKEN = re.compile(
     (?P<str>"(?:[^"\\]|\\.)*")
     |(?P<datetime>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?)
     |(?P<date>\d{4}-\d{2}-\d{2})
+    |(?P<time>\d{2}:\d{2}(?::\d{2})?)
     |(?P<num>-?\d+(?:\.\d+)?)
     |(?P<op><=|>=|==|!=|=|<|>)
     |(?P<punct>[(),])
@@ -263,6 +286,9 @@ class Parser:
         if kind == "datetime":
             digits = text.replace("-", "").replace(":", "").replace("T", "")
             return ("datetime", digits + "0" * (14 - len(digits)))
+        if kind == "time":
+            digits = text.replace(":", "")
+            return ("time", digits + "0" * (6 - len(digits)))
         raise ValueError("expected a value, got %s %s" % (kind, text))
 
     def leaf(self):

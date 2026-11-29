@@ -44,75 +44,17 @@ func changeActions(c *ctx, tenant string, ref func(any) []string, more ...action
 	return append([]action{editAction(tenant, ref), markAction(tenant, ref), batchAction(tenant)}, more...)
 }
 
-// newSubjectList makes the list of a tenant's subjects, newest first; a
-// subject opens on its sessions.
-func newSubjectList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, "Subjects of "+clean(tenant), []column{{"SUBJECT", 8, 40}, {"SESSIONS", 8, 8}, {"INSTANCES", 9, 10}, {"SIZE", 8, 10}, {"FIRST ARCHIVED", 14, 19}},
-		"no subject yet: nothing has been archived")
-	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return subjectsPage(c, l.id, l.gen, token, tenant) }
-	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
-		s, _ := r.ref.(*v1.Subject)
-		ns, cmd := newSessionList(c, tenant, s.GetLabel())
-		return push(ns, cmd)
-	}
-	subject := func(r any) []string { s, _ := r.(*v1.Subject); return []string{s.GetLabel()} }
-	l.actions = append([]action{downloadAction(tenant, subject)}, changeActions(c, tenant, subject,
-		action{key: "g", help: "merge", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
-			return push(newMergeForm(c, tenant, subject(r)[0]), nil)
-		}}, transferAction(tenant, subject))...)
-	nl, cmd := l.start(c)
-	return nl, cmd
-}
-
-// newSessionList makes the list of a subject's sessions, newest first; a
-// session opens on its scans.
-func newSessionList(c *ctx, tenant, subject string) (screen, tea.Cmd) {
-	l := newList(c, "Sessions of "+clean(subject), []column{{"SESSION", 7, 40}, {"STUDY DATE", 10, 10}, {"MODALITIES", 10, 20}, {"SCANS", 5, 6}, {"INSTANCES", 9, 10}, {"SIZE", 8, 10}, {"ARCHIVED", 8, 19}},
-		"this subject has no session")
-	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
-		return sessionsPage(c, l.id, l.gen, token, tenant, subject)
-	}
-	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
-		s, _ := r.ref.(*v1.Session)
-		ns, cmd := newScanList(c, tenant, subject, s.GetLabel())
-		return push(ns, cmd)
-	}
-	session := func(r any) []string { s, _ := r.(*v1.Session); return []string{subject, s.GetLabel()} }
-	l.actions = append([]action{downloadAction(tenant, session)}, changeActions(c, tenant, session,
-		action{key: "o", help: "move", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
-			return push(newMoveForm(c, tenant, strings.Join(session(r), "/")), nil)
-		}}, transferAction(tenant, session))...)
-	nl, cmd := l.start(c)
-	return nl, cmd
-}
-
-// newScanList makes the list of a session's scans, newest first; a scan opens
-// on its detail.
-func newScanList(c *ctx, tenant, subject, session string) (screen, tea.Cmd) {
-	l := newList(c, "Scans of "+clean(subject)+"/"+clean(session), []column{{"SCAN", 6, 40}, {"MODALITY", 8, 8}, {"SERIES", 6, 6}, {"DESCRIPTION", 11, 40}, {"INSTANCES", 9, 10}, {"SIZE", 8, 10}, {"ARCHIVED", 8, 19}},
-		"this session has no scan")
-	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
-		return scansPage(c, l.id, l.gen, token, tenant, subject, session)
-	}
-	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
-		s, _ := r.ref.(*v1.Scan)
-		return push(newScanDetail(c, tenant, s), nil)
-	}
-	scan := func(r any) []string { s, _ := r.(*v1.Scan); return []string{subject, session, s.GetLabel()} }
-	l.actions = append([]action{downloadAction(tenant, scan)}, changeActions(c, tenant, scan)...)
-	nl, cmd := l.start(c)
-	return nl, cmd
-}
-
 // newScanDetail makes the screen of one scan: its catalog row, with the keys
 // that show its headers and download it.
 func newScanDetail(c *ctx, tenant string, s *v1.Scan) screen {
 	d := detailScreen{base: base{c.newID()}, heading: "Scan " + clean(s.GetSubjectLabel()) + "/" + clean(s.GetSessionLabel()) + "/" + clean(s.GetLabel()), ref: s}
+	d.crumbText = "record"
+	d.cmd = "nopacs scan show " + clean(tenant) + " " + clean(s.GetSubjectLabel()) + "/" + clean(s.GetSessionLabel()) + "/" + clean(s.GetLabel())
 	d.pairs = func(c *ctx, ref any) []pair {
 		s, _ := ref.(*v1.Scan)
 		return []pair{
 			{"Series UID", output.Value(s.GetValuesWithheld(), s.GetSeriesInstanceUid())}, {"Modality", output.Value(s.GetValuesWithheld(), s.GetModality())}, {"Series number", seriesText(s)},
-			{"Description", output.Value(s.GetValuesWithheld(), s.GetSeriesDescription())}, {"Instances", itoa(s.GetInstanceCount())}, {"Size", output.Human(s.GetSizeBytes())},
+			{"Description", output.Value(s.GetValuesWithheld(), s.GetSeriesDescription())}, {"Instances", num(s.GetInstanceCount())}, {"Size", output.Human(s.GetSizeBytes())},
 			{"Storage", output.Dash(s.GetStorage())}, {"Manifest SHA-256", output.Dash(s.GetManifestSha256())}, {"Receiver", output.Dash(s.GetReceiver())},
 			{"Archived", output.Time(s.GetArchiveTime(), c.loc)}, {"Updated", output.Time(s.GetUpdateTime(), c.loc)},
 		}
@@ -122,7 +64,7 @@ func newScanDetail(c *ctx, tenant string, s *v1.Scan) screen {
 		return getScan(c, id, tenant, s)
 	}
 	d.actions = []action{
-		{key: "m", help: "headers", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "m", help: "instances", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			s, _ := ref.(*v1.Scan)
 			ns, cmd := newHeaderList(c, tenant, s)
 			return push(ns, cmd)
@@ -138,28 +80,6 @@ func newScanDetail(c *ctx, tenant string, s *v1.Scan) screen {
 	}
 	d.actions = allowed(c, tenant, d.actions)
 	return d
-}
-
-// newHeaderList makes the list of a scan's instances, a page at a time; an
-// instance opens on its DICOM header.
-func newHeaderList(c *ctx, tenant string, s *v1.Scan) (screen, tea.Cmd) {
-	l := newList(c, "Headers of "+clean(s.GetLabel()), []column{{"INSTANCE", 8, 64}, {"TRANSFER SYNTAX", 15, 32}, {"HEADER", 6, 12}},
-		"this scan has no instance")
-	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
-		return metadataPage(c, l.id, l.gen, token, tenant, s)
-	}
-	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
-		in, _ := r.ref.(*v1.InstanceMetadata)
-		return push(newInstanceHeader(c, in), nil)
-	}
-	if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
-		l.actions = []action{{key: "e", help: "edit headers", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
-			in, _ := r.(*v1.InstanceMetadata)
-			return push(newEditForm(c, tenant, s.GetSubjectLabel()+"/"+s.GetSessionLabel()+"/"+s.GetLabel(), in.GetInstanceId()), nil)
-		}}}
-	}
-	nl, cmd := l.start(c)
-	return nl, cmd
 }
 
 // newInstanceHeader makes the screen of one instance's header: one line per
@@ -352,6 +272,9 @@ func (s downloadScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 
 // title names the screen.
 func (s downloadScreen) title(*ctx) string { return "Download " + clean(strings.Join(s.ref, "/")) }
+
+// helpTopic is the download's help page.
+func (downloadScreen) helpTopic() topic { return topicDownload }
 
 // overallProgress is the one line of the whole download's progress: the files
 // settled of those the set holds, the bytes, the rate over the last ten

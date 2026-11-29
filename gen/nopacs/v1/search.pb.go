@@ -501,7 +501,11 @@ func (x *ListSearchAttributesRequest) GetTenant() string {
 type ListSearchAttributesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Each attribute, by keyword.
-	Attributes    []*SearchAttribute `protobuf:"bytes,1,rep,name=attributes,proto3" json:"attributes,omitempty"`
+	Attributes []*SearchAttribute `protobuf:"bytes,1,rep,name=attributes,proto3" json:"attributes,omitempty"`
+	// The catalog fields a condition can also name, each described as an
+	// attribute is: the session's date, receiver and application entity titles
+	// and the subject's label.
+	CatalogFields []*SearchCatalogField `protobuf:"bytes,2,rep,name=catalog_fields,json=catalogFields,proto3" json:"catalog_fields,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -543,6 +547,13 @@ func (x *ListSearchAttributesResponse) GetAttributes() []*SearchAttribute {
 	return nil
 }
 
+func (x *ListSearchAttributesResponse) GetCatalogFields() []*SearchCatalogField {
+	if x != nil {
+		return x.CatalogFields
+	}
+	return nil
+}
+
 // SearchAttribute is an attribute the search tables hold.
 type SearchAttribute struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -555,7 +566,19 @@ type SearchAttribute struct {
 	// not read (their metadata was missing or not in its form): they hold no
 	// value for it, so a fill that ended partial shows here. Zero when none, or
 	// when no backfill covered it.
-	ScansSkipped  int64 `protobuf:"varint,3,opt,name=scans_skipped,json=scansSkipped,proto3" json:"scans_skipped,omitempty"`
+	ScansSkipped int64 `protobuf:"varint,3,opt,name=scans_skipped,json=scansSkipped,proto3" json:"scans_skipped,omitempty"`
+	// What the attribute holds, in one line of plain words.
+	Description string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	// What kind of value it holds: "text", "code", "person name", "number",
+	// "date", "time" or "date and time". It tells which comparisons a
+	// condition can make and how to write the value.
+	Kind string `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`
+	// An example value as a condition writes it: "MR" for a text, 1.5 for a
+	// number, 2024-03-15 for a date, 09:30:00 for a time.
+	Example string `protobuf:"bytes,6,opt,name=example,proto3" json:"example,omitempty"`
+	// Whether a scan may hold several values of it, a comparison holding when
+	// one of them does (an image type, a person's name given in groups).
+	Multi         bool `protobuf:"varint,7,opt,name=multi,proto3" json:"multi,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -611,6 +634,117 @@ func (x *SearchAttribute) GetScansSkipped() int64 {
 	return 0
 }
 
+func (x *SearchAttribute) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *SearchAttribute) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *SearchAttribute) GetExample() string {
+	if x != nil {
+		return x.Example
+	}
+	return ""
+}
+
+func (x *SearchAttribute) GetMulti() bool {
+	if x != nil {
+		return x.Multi
+	}
+	return false
+}
+
+// SearchCatalogField is a field of the catalog a condition can name, beside
+// the attributes read from the files' headers.
+type SearchCatalogField struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The field as a condition writes it, such as "session.date".
+	Field string `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
+	// The level that holds it: "session" or "subject".
+	Level string `protobuf:"bytes,2,opt,name=level,proto3" json:"level,omitempty"`
+	// What the field holds, in one line of plain words.
+	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	// What kind of value it holds, as SearchAttribute.kind lists.
+	Kind string `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
+	// An example value as a condition writes it.
+	Example       string `protobuf:"bytes,5,opt,name=example,proto3" json:"example,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchCatalogField) Reset() {
+	*x = SearchCatalogField{}
+	mi := &file_nopacs_v1_search_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchCatalogField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchCatalogField) ProtoMessage() {}
+
+func (x *SearchCatalogField) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_search_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchCatalogField.ProtoReflect.Descriptor instead.
+func (*SearchCatalogField) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SearchCatalogField) GetField() string {
+	if x != nil {
+		return x.Field
+	}
+	return ""
+}
+
+func (x *SearchCatalogField) GetLevel() string {
+	if x != nil {
+		return x.Level
+	}
+	return ""
+}
+
+func (x *SearchCatalogField) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *SearchCatalogField) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *SearchCatalogField) GetExample() string {
+	if x != nil {
+		return x.Example
+	}
+	return ""
+}
+
 var File_nopacs_v1_search_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_search_proto_rawDesc = "" +
@@ -645,15 +779,26 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\x05value\x18\x01 \x01(\tB\x03\x80\x01\x01R\x05value\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\x03R\x05count\"5\n" +
 	"\x1bListSearchAttributesRequest\x12\x16\n" +
-	"\x06tenant\x18\x01 \x01(\tR\x06tenant\"Z\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\"\xa0\x01\n" +
 	"\x1cListSearchAttributesResponse\x12:\n" +
 	"\n" +
 	"attributes\x18\x01 \x03(\v2\x1a.nopacs.v1.SearchAttributeR\n" +
-	"attributes\"b\n" +
+	"attributes\x12D\n" +
+	"\x0ecatalog_fields\x18\x02 \x03(\v2\x1d.nopacs.v1.SearchCatalogFieldR\rcatalogFields\"\xc8\x01\n" +
 	"\x0fSearchAttribute\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
 	"\x05ready\x18\x02 \x01(\bR\x05ready\x12#\n" +
-	"\rscans_skipped\x18\x03 \x01(\x03R\fscansSkipped*v\n" +
+	"\rscans_skipped\x18\x03 \x01(\x03R\fscansSkipped\x12 \n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x12\n" +
+	"\x04kind\x18\x05 \x01(\tR\x04kind\x12\x18\n" +
+	"\aexample\x18\x06 \x01(\tR\aexample\x12\x14\n" +
+	"\x05multi\x18\a \x01(\bR\x05multi\"\x90\x01\n" +
+	"\x12SearchCatalogField\x12\x14\n" +
+	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
+	"\x05level\x18\x02 \x01(\tR\x05level\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x12\n" +
+	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x18\n" +
+	"\aexample\x18\x05 \x01(\tR\aexample*v\n" +
 	"\vSearchLevel\x12\x1c\n" +
 	"\x18SEARCH_LEVEL_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11SEARCH_LEVEL_SCAN\x10\x01\x12\x18\n" +
@@ -679,7 +824,7 @@ func file_nopacs_v1_search_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_search_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_nopacs_v1_search_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_nopacs_v1_search_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_nopacs_v1_search_proto_goTypes = []any{
 	(SearchLevel)(0),                     // 0: nopacs.v1.SearchLevel
 	(*BackfillAttributeRequest)(nil),     // 1: nopacs.v1.BackfillAttributeRequest
@@ -690,30 +835,32 @@ var file_nopacs_v1_search_proto_goTypes = []any{
 	(*ListSearchAttributesRequest)(nil),  // 6: nopacs.v1.ListSearchAttributesRequest
 	(*ListSearchAttributesResponse)(nil), // 7: nopacs.v1.ListSearchAttributesResponse
 	(*SearchAttribute)(nil),              // 8: nopacs.v1.SearchAttribute
-	(*Job)(nil),                          // 9: nopacs.v1.Job
-	(*Subject)(nil),                      // 10: nopacs.v1.Subject
-	(*Session)(nil),                      // 11: nopacs.v1.Session
-	(*Scan)(nil),                         // 12: nopacs.v1.Scan
+	(*SearchCatalogField)(nil),           // 9: nopacs.v1.SearchCatalogField
+	(*Job)(nil),                          // 10: nopacs.v1.Job
+	(*Subject)(nil),                      // 11: nopacs.v1.Subject
+	(*Session)(nil),                      // 12: nopacs.v1.Session
+	(*Scan)(nil),                         // 13: nopacs.v1.Scan
 }
 var file_nopacs_v1_search_proto_depIdxs = []int32{
-	9,  // 0: nopacs.v1.BackfillAttributeResponse.job:type_name -> nopacs.v1.Job
+	10, // 0: nopacs.v1.BackfillAttributeResponse.job:type_name -> nopacs.v1.Job
 	0,  // 1: nopacs.v1.SearchRequest.level:type_name -> nopacs.v1.SearchLevel
-	10, // 2: nopacs.v1.SearchResponse.subjects:type_name -> nopacs.v1.Subject
-	11, // 3: nopacs.v1.SearchResponse.sessions:type_name -> nopacs.v1.Session
-	12, // 4: nopacs.v1.SearchResponse.scans:type_name -> nopacs.v1.Scan
+	11, // 2: nopacs.v1.SearchResponse.subjects:type_name -> nopacs.v1.Subject
+	12, // 3: nopacs.v1.SearchResponse.sessions:type_name -> nopacs.v1.Session
+	13, // 4: nopacs.v1.SearchResponse.scans:type_name -> nopacs.v1.Scan
 	5,  // 5: nopacs.v1.SearchResponse.facet:type_name -> nopacs.v1.FacetValue
 	8,  // 6: nopacs.v1.ListSearchAttributesResponse.attributes:type_name -> nopacs.v1.SearchAttribute
-	3,  // 7: nopacs.v1.SearchService.Search:input_type -> nopacs.v1.SearchRequest
-	6,  // 8: nopacs.v1.SearchService.ListSearchAttributes:input_type -> nopacs.v1.ListSearchAttributesRequest
-	1,  // 9: nopacs.v1.SearchService.BackfillAttribute:input_type -> nopacs.v1.BackfillAttributeRequest
-	4,  // 10: nopacs.v1.SearchService.Search:output_type -> nopacs.v1.SearchResponse
-	7,  // 11: nopacs.v1.SearchService.ListSearchAttributes:output_type -> nopacs.v1.ListSearchAttributesResponse
-	2,  // 12: nopacs.v1.SearchService.BackfillAttribute:output_type -> nopacs.v1.BackfillAttributeResponse
-	10, // [10:13] is the sub-list for method output_type
-	7,  // [7:10] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	9,  // 7: nopacs.v1.ListSearchAttributesResponse.catalog_fields:type_name -> nopacs.v1.SearchCatalogField
+	3,  // 8: nopacs.v1.SearchService.Search:input_type -> nopacs.v1.SearchRequest
+	6,  // 9: nopacs.v1.SearchService.ListSearchAttributes:input_type -> nopacs.v1.ListSearchAttributesRequest
+	1,  // 10: nopacs.v1.SearchService.BackfillAttribute:input_type -> nopacs.v1.BackfillAttributeRequest
+	4,  // 11: nopacs.v1.SearchService.Search:output_type -> nopacs.v1.SearchResponse
+	7,  // 12: nopacs.v1.SearchService.ListSearchAttributes:output_type -> nopacs.v1.ListSearchAttributesResponse
+	2,  // 13: nopacs.v1.SearchService.BackfillAttribute:output_type -> nopacs.v1.BackfillAttributeResponse
+	11, // [11:14] is the sub-list for method output_type
+	8,  // [8:11] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_search_proto_init() }
@@ -730,7 +877,7 @@ func file_nopacs_v1_search_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_search_proto_rawDesc), len(file_nopacs_v1_search_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

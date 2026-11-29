@@ -2,9 +2,18 @@ package tui
 
 import (
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 )
+
+// rowBreak ends a line inside a value, where a value is several lines of its
+// own (the rows of a bar chart): a newline cannot do it, since the cleaner
+// turns every newline in a value into "?".
+const rowBreak = "\ue000"
+
+// joinRows makes one value of several lines.
+func joinRows(lines []string) string { return strings.Join(lines, rowBreak) }
 
 // pair is one labeled value of a detail screen.
 type pair struct{ label, value string }
@@ -20,19 +29,50 @@ type detailScreen struct {
 	// pairs makes the labeled values of ref. It is a function of the thing
 	// shown, so a fresh copy is drawn the same way.
 	pairs func(c *ctx, ref any) []pair
+	// body, when set, draws the screen's lines itself in place of pairs: a
+	// dashboard of panels rather than labeled values.
+	body func(c *ctx, ref any) []string
 	// refetch asks for the thing again; nil when it cannot change under the
 	// person's hands, as an audit entry cannot.
 	refetch func(c *ctx, id int, ref any) tea.Cmd
 	loading bool
 	scroll  int
 	actions []action
+	// crumbText is the screen's name in the path of the header; empty takes it
+	// from the heading. cmd is the command of the command line that shows the
+	// same, for the hint line.
+	crumbText string
+	cmd       string
+	// topic is the help page of the screen; empty takes the feature of the
+	// screen it was opened from.
+	topic topic
+	// autoRefresh says the screen takes fresh data by itself (an event stream
+	// or a timer), and updated is when it last did.
+	autoRefresh bool
+	updated     time.Time
 }
+
+// helpTopic is the screen's help page.
+func (d detailScreen) helpTopic() topic { return d.topic }
+
+// isLive says whether the screen refreshes itself.
+func (d detailScreen) isLive() bool { return d.autoRefresh }
+
+// refreshedAt is when the screen last took fresh data.
+func (d detailScreen) refreshedAt() time.Time { return d.updated }
+
+// crumb is the screen's name in the path.
+func (d detailScreen) crumb() string { return d.crumbText }
+
+// command is the command that shows the same.
+func (d detailScreen) command(*ctx) string { return d.cmd }
 
 // update applies a message.
 func (d detailScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	switch msg := msg.(type) {
 	case detailMsg:
 		d.ref, d.loading = msg.ref, false
+		d.updated = c.now()
 	case failMsg, canceledMsg:
 		d.loading = false
 	case reloadMsg:
@@ -58,6 +98,10 @@ func (d detailScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		d.scroll = max(d.scroll-(c.bodyHeight()-1), 0)
 	case "pgdown":
 		d.scroll = min(d.scroll+(c.bodyHeight()-1), d.maxScroll(c))
+	case "home":
+		d.scroll = 0
+	case "end":
+		d.scroll = d.maxScroll(c)
 	case "esc":
 		return d, back(false, "")
 	default:
@@ -72,31 +116,11 @@ func (d detailScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 
 // lines are every line of the screen, before scrolling.
 func (d detailScreen) lines(c *ctx) []string {
-	pairs := append([]pair(nil), d.pairs(c, d.ref)...)
-	for i := range pairs {
-		// A label can be built from a name the server sent.
-		pairs[i].label = clean(pairs[i].label)
+	if d.body != nil {
+		return d.body(c, d.ref)
 	}
-	labelW := 0
-	for _, p := range pairs {
-		labelW = max(labelW, width(p.label))
-	}
-	valueW := max(c.w-labelW-3, 10)
-	var out []string
-	for _, p := range pairs {
-		wrapped := wrap(clean(p.value), valueW)
-		if len(wrapped) == 0 {
-			wrapped = []string{""}
-		}
-		for i, w := range wrapped {
-			label := strings.Repeat(" ", labelW+1)
-			if i == 0 {
-				label = c.st.bold(p.label+":") + strings.Repeat(" ", labelW-width(p.label))
-			}
-			out = append(out, label+" "+w)
-		}
-	}
-	return out
+	// A label can be built from a name the server sent: labeledLines cleans it.
+	return labeledLines(c, d.pairs(c, d.ref), c.w, true)
 }
 
 // maxScroll is how far the lines can scroll.
@@ -107,7 +131,9 @@ func (d detailScreen) maxScroll(c *ctx) int {
 // view draws the lines from the scroll position.
 func (d detailScreen) view(c *ctx) []string {
 	lines := d.lines(c)
-	if d.loading {
+	if d.loading && (!d.autoRefresh || d.updated.IsZero()) {
+		// A screen that refreshes itself does not announce it: a line that came
+		// and went every few seconds would move everything under it.
 		lines = append([]string{c.st.faint("refreshing")}, lines...)
 	}
 	from := min(d.scroll, max(len(lines)-1, 0))
@@ -127,4 +153,14 @@ func (d detailScreen) keys() []keyHelp {
 		ks = append(ks, keyHelp{a.key, a.help})
 	}
 	return append(ks, keyHelp{"up/down", "scroll"}, keyHelp{"esc", "back"})
+}
+
+// tonedLabel says whether the value of a labeled line is a state, whose
+// leading word is colored by its meaning, the word staying in the text.
+func tonedLabel(label string) bool {
+	switch label {
+	case "State", "Health", "Step", "Outcome", "Database state", "Status", "Enabled":
+		return true
+	}
+	return strings.HasPrefix(label, "Receiver ") || strings.HasPrefix(label, "Sender ")
 }

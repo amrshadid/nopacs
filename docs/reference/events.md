@@ -31,3 +31,5 @@ not know and takes its cursor, so a type added in a later version breaks no clie
 | `QUOTA` | 20 | What the tenant holds against its storage quota passed quota.warn or reached a bound, or fell back. |
 | `SESSION_MOVED` | 21 | A session was filed under another subject (CorrectionService.Move), or the move was undone. |
 | `SUBJECT_MERGED` | 22 | A subject was merged into another (CorrectionService.Merge), or the merge was undone. |
+| `SESSION_SETTLED` | 23 | A reception reached an end (done, quarantined or failed): what the arrival brought, once per arrival (SessionSettled). |
+| `WEBHOOK_HEALTH` | 24 | A webhook's state changed (WebhookService): paused, expired or disabled by its delivery or by a person, or active again (WebhookHealthChanged). |

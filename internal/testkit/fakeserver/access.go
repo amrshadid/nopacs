@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -109,7 +110,17 @@ func (h accessHandler) ListKeys(_ context.Context, req *v1.ListKeysRequest) (*v1
 	}
 	res := &v1.ListKeysResponse{NextPageToken: next}
 	for _, k := range keys[from:to] {
-		res.Keys = append(res.Keys, k.key)
+		out := proto.Clone(k.key).(*v1.Key)
+		// The installation's admin is answered each key's grants with the list;
+		// a tenant's list holds the id and holder alone.
+		if req.GetTenant() == "" {
+			for _, g := range h.s.allGrants() {
+				if g.GetKeyId() == out.GetId() {
+					out.Grants = append(out.Grants, g)
+				}
+			}
+		}
+		res.Keys = append(res.Keys, out)
 	}
 	return res, nil
 }

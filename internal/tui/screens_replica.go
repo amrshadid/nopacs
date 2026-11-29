@@ -13,10 +13,12 @@ import (
 // repair the replica's primary from the findings on it, and switch the tenant
 // onto the replica; each of those asks first.
 func newReplicaList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, "Replicas of "+clean(tenant), []column{{"REPLICA", 8, 40}, {"PRIMARY", 8, 40}, {"TIER", 6, 10}, {"IN STEP", 7, 9},
+	l := newList(c, topicReplicas, "Replicas of "+clean(tenant), []column{{"REPLICA", 8, 40}, {"PRIMARY", 8, 40}, {"TIER", 6, 10}, {"IN STEP", 7, 9},
 		{"WAITING", 7, 9}, {"DAMAGED", 7, 9}, {"WAIT", 4, 8}},
 		"no replica yet; a: attach an empty storage of the tenant as one")
 	l.live = true
+	l.crumbText = "replicas"
+	l.cmd = "nopacs replica list " + clean(tenant)
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return replicasPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		rs, _ := r.ref.(*v1.ReplicaStatus)
@@ -72,9 +74,13 @@ func newReplicaList(c *ctx, tenant string) (screen, tea.Cmd) {
 // replicaPairs are the lines of one replica's state.
 func replicaPairs(c *ctx, ref any) []pair {
 	r, _ := ref.(*v1.ReplicaStatus)
+	inStep := itoa(r.GetScansInStep()) + " scans"
+	if total := r.GetScansInStep() + r.GetScansPending() + r.GetScansCopying(); total > 0 {
+		inStep = percentBar(r.GetScansInStep(), total, barCells) + "  " + num(r.GetScansInStep()) + " of " + num(total) + " scans"
+	}
 	ps := []pair{
 		{"Replica", r.GetReplica()}, {"Primary", r.GetPrimary()}, {"Tier", output.StorageTier(r.GetTier())},
-		{"In step", itoa(r.GetScansInStep()) + " scans"},
+		{"In step", inStep},
 		{"Waiting", itoa(r.GetScansPending()) + " scans to be copied"},
 		{"Being copied", itoa(r.GetScansCopying()) + " scans"},
 		{"Damaged", itoa(r.GetScansDamaged()) + " scans, " + itoa(r.GetObjectsDamaged()) + " objects"},
@@ -233,7 +239,7 @@ func newBackfillReplica(c *ctx, tenant, replica string) screen {
 // r repairs the one under the cursor and a all of them, each after the
 // storage's name is typed.
 func newRepairList(c *ctx, tenant, storage string) (screen, tea.Cmd) {
-	l := newList(c, "Findings on "+clean(storage), []column{{"ID", 8, 26}, {"KIND", 6, 18}, {"STORAGE", 7, 40}, {"SCAN", 8, 60}, {"INSTANCE", 8, 26}, {"FOUND", 8, 19}},
+	l := newList(c, topicFindings, "Findings on "+clean(storage), []column{{"ID", 8, 26}, {"KIND", 6, 18}, {"STORAGE", 7, 40}, {"SCAN", 8, 60}, {"INSTANCE", 8, 26}, {"FOUND", 8, 19}},
 		"no finding holds on this storage: nothing to repair")
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return findingsPage(c, l.id, l.gen, token, tenant, storage, true)

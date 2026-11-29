@@ -115,6 +115,7 @@ func Contract() Table {
 		nopacsv1connect.AccessServiceGetKeyProcedure:      admin,
 		nopacsv1connect.AccessServiceRevokeKeyProcedure:   admin,
 		nopacsv1connect.AccessServiceSetKeyRulesProcedure: admin,
+		nopacsv1connect.AccessServiceExtendKeyProcedure:   admin,
 		// "Role: admin on the installation; with a tenant, admin on the
 		// installation or on that tenant", and the same for the grants on a
 		// scope: a tenant's admin is held to its bounds by package access.
@@ -256,6 +257,7 @@ func Contract() Table {
 			},
 		),
 		nopacsv1connect.ReceptionServiceGetReceptionProcedure:     onTenant(func() *nopacsv1.GetReceptionRequest { return &nopacsv1.GetReceptionRequest{} }, master.RoleReader),
+		nopacsv1connect.ReceptionServiceGetSessionIngestProcedure: onTenant(func() *nopacsv1.GetSessionIngestRequest { return &nopacsv1.GetSessionIngestRequest{} }, master.RoleReader),
 		nopacsv1connect.ReceptionServiceRetryReceptionProcedure:   onTenant(func() *nopacsv1.RetryReceptionRequest { return &nopacsv1.RetryReceptionRequest{} }, master.RoleOperator),
 		nopacsv1connect.ReceptionServiceDiscardReceptionProcedure: onTenant(func() *nopacsv1.DiscardReceptionRequest { return &nopacsv1.DiscardReceptionRequest{} }, master.RoleOperator),
 
@@ -309,6 +311,19 @@ func Contract() Table {
 
 		// DataService: reader on the tenant for a stream of files.
 		nopacsv1connect.DataServiceReadFilesProcedure: onTenant(func() *nopacsv1.ReadFilesRequest { return &nopacsv1.ReadFilesRequest{} }, master.RoleReader),
+
+		// WebhookService: "admin on the tenant." to make, change, control or
+		// test a webhook, "reader on the tenant." to read one.
+		nopacsv1connect.WebhookServiceCreateWebhookProcedure:       onTenant(func() *nopacsv1.CreateWebhookRequest { return &nopacsv1.CreateWebhookRequest{} }, master.RoleAdmin),
+		nopacsv1connect.WebhookServiceGetWebhookProcedure:          onTenant(func() *nopacsv1.GetWebhookRequest { return &nopacsv1.GetWebhookRequest{} }, master.RoleReader),
+		nopacsv1connect.WebhookServiceListWebhooksProcedure:        onTenant(func() *nopacsv1.ListWebhooksRequest { return &nopacsv1.ListWebhooksRequest{} }, master.RoleReader),
+		nopacsv1connect.WebhookServiceUpdateWebhookProcedure:       onTenant(func() *nopacsv1.UpdateWebhookRequest { return &nopacsv1.UpdateWebhookRequest{} }, master.RoleAdmin),
+		nopacsv1connect.WebhookServiceDeleteWebhookProcedure:       onTenant(func() *nopacsv1.DeleteWebhookRequest { return &nopacsv1.DeleteWebhookRequest{} }, master.RoleAdmin),
+		nopacsv1connect.WebhookServiceRotateWebhookSecretProcedure: onTenant(func() *nopacsv1.RotateWebhookSecretRequest { return &nopacsv1.RotateWebhookSecretRequest{} }, master.RoleAdmin),
+		nopacsv1connect.WebhookServicePauseWebhookProcedure:        onTenant(func() *nopacsv1.PauseWebhookRequest { return &nopacsv1.PauseWebhookRequest{} }, master.RoleAdmin),
+		nopacsv1connect.WebhookServiceResumeWebhookProcedure:       onTenant(func() *nopacsv1.ResumeWebhookRequest { return &nopacsv1.ResumeWebhookRequest{} }, master.RoleAdmin),
+		nopacsv1connect.WebhookServiceSkipWebhookEventProcedure:    onTenant(func() *nopacsv1.SkipWebhookEventRequest { return &nopacsv1.SkipWebhookEventRequest{} }, master.RoleAdmin),
+		nopacsv1connect.WebhookServiceTestWebhookProcedure:         onTenant(func() *nopacsv1.TestWebhookRequest { return &nopacsv1.TestWebhookRequest{} }, master.RoleAdmin),
 
 		// SenderService: "admin on the tenant." to change or test a sender,
 		// "reader on the tenant." to read one. JobService: "operator on the

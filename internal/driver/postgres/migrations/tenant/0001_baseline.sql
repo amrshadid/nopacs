@@ -2584,7 +2584,14 @@ CREATE TABLE scan_search (
     echo_time double precision,
     flip_angle double precision,
     acquisition_date text COLLATE "C",
-    acquisition_date_time text COLLATE "C"
+    acquisition_date_time text COLLATE "C",
+    patient_id text COLLATE "C",
+    patient_id_folded text COLLATE "C",
+    accession_number text COLLATE "C",
+    accession_number_folded text COLLATE "C",
+    study_id text COLLATE "C",
+    study_id_folded text COLLATE "C",
+    study_time text COLLATE "C"
 );
 
 CREATE INDEX scan_search_modality ON scan_search (modality);
@@ -2615,6 +2622,13 @@ CREATE INDEX scan_search_echo_time ON scan_search (echo_time);
 CREATE INDEX scan_search_flip_angle ON scan_search (flip_angle);
 CREATE INDEX scan_search_acquisition_date ON scan_search (acquisition_date);
 CREATE INDEX scan_search_acquisition_date_time ON scan_search (acquisition_date_time);
+CREATE INDEX scan_search_patient_id ON scan_search (patient_id);
+CREATE INDEX scan_search_patient_id_folded ON scan_search (patient_id_folded);
+CREATE INDEX scan_search_accession_number ON scan_search (accession_number);
+CREATE INDEX scan_search_accession_number_folded ON scan_search (accession_number_folded);
+CREATE INDEX scan_search_study_id ON scan_search (study_id);
+CREATE INDEX scan_search_study_id_folded ON scan_search (study_id_folded);
+CREATE INDEX scan_search_study_time ON scan_search (study_time);
 
 CREATE TABLE scan_search_image_type (
     scan_id bigint NOT NULL,
@@ -2643,6 +2657,15 @@ CREATE INDEX scan_search_operators_name_by_scan ON scan_search_operators_name (s
 CREATE INDEX scan_search_operators_name_by_value ON scan_search_operators_name (operators_name);
 CREATE INDEX scan_search_operators_name_by_folded ON scan_search_operators_name (operators_name_folded);
 
+CREATE TABLE scan_search_patient_name (
+    scan_id bigint NOT NULL,
+    patient_name text COLLATE "C",
+    patient_name_folded text COLLATE "C"
+);
+CREATE INDEX scan_search_patient_name_by_scan ON scan_search_patient_name (scan_id);
+CREATE INDEX scan_search_patient_name_by_value ON scan_search_patient_name (patient_name);
+CREATE INDEX scan_search_patient_name_by_folded ON scan_search_patient_name (patient_name_folded);
+
 DO $$
 DECLARE ns text;
 BEGIN
@@ -2658,7 +2681,7 @@ END $$;
 -- Both joins are on a primary key and a search that names neither column does not
 -- make them.
 CREATE VIEW scan_search_view AS SELECT ss.scan_id, s.session_id AS session_id, se.subject_id AS subject_id,
-    ss.source_uid, ss.modality, ss.modality_folded, ss.series_description, ss.series_description_folded, ss.series_number, ss.protocol_name, ss.protocol_name_folded, ss.study_description, ss.study_description_folded, ss.body_part_examined, ss.body_part_examined_folded, ss.manufacturer, ss.manufacturer_folded, ss.manufacturer_model_name, ss.manufacturer_model_name_folded, ss.station_name, ss.station_name_folded, ss.sequence_name, ss.sequence_name_folded, ss.patient_sex, ss.patient_age, ss.magnetic_field_strength, ss.slice_thickness, ss.repetition_time, ss.echo_time, ss.flip_angle, ss.acquisition_date, ss.acquisition_date_time
+    ss.source_uid, ss.modality, ss.modality_folded, ss.series_description, ss.series_description_folded, ss.series_number, ss.protocol_name, ss.protocol_name_folded, ss.study_description, ss.study_description_folded, ss.body_part_examined, ss.body_part_examined_folded, ss.manufacturer, ss.manufacturer_folded, ss.manufacturer_model_name, ss.manufacturer_model_name_folded, ss.station_name, ss.station_name_folded, ss.sequence_name, ss.sequence_name_folded, ss.patient_sex, ss.patient_age, ss.magnetic_field_strength, ss.slice_thickness, ss.repetition_time, ss.echo_time, ss.flip_angle, ss.acquisition_date, ss.acquisition_date_time, ss.patient_id, ss.patient_id_folded, ss.accession_number, ss.accession_number_folded, ss.study_id, ss.study_id_folded, ss.study_time
     FROM scan_search AS ss LEFT JOIN scans AS s ON s.id = ss.scan_id LEFT JOIN sessions AS se ON se.id = s.session_id;
 
 CREATE INDEX sessions_by_calling_ae ON sessions (calling_ae, id);
@@ -2695,7 +2718,14 @@ CREATE TABLE hidden_scan_search (
     echo_time double precision,
     flip_angle double precision,
     acquisition_date text COLLATE "C",
-    acquisition_date_time text COLLATE "C"
+    acquisition_date_time text COLLATE "C",
+    patient_id text COLLATE "C",
+    patient_id_folded text COLLATE "C",
+    accession_number text COLLATE "C",
+    accession_number_folded text COLLATE "C",
+    study_id text COLLATE "C",
+    study_id_folded text COLLATE "C",
+    study_time text COLLATE "C"
 );
 CREATE INDEX hidden_scan_search_by_correction ON hidden_scan_search (correction_id, scan_id);
 CREATE TABLE hidden_scan_search_image_type (
@@ -2719,6 +2749,13 @@ CREATE TABLE hidden_scan_search_operators_name (
     operators_name_folded text COLLATE "C"
 );
 CREATE INDEX hidden_scan_search_operators_name_by_correction ON hidden_scan_search_operators_name (correction_id, scan_id);
+CREATE TABLE hidden_scan_search_patient_name (
+    correction_id text COLLATE "C" NOT NULL,
+    scan_id bigint NOT NULL,
+    patient_name text COLLATE "C",
+    patient_name_folded text COLLATE "C"
+);
+CREATE INDEX hidden_scan_search_patient_name_by_correction ON hidden_scan_search_patient_name (correction_id, scan_id);
 
 -- The edits a correction made to a scan's row, as the row was before, so an undo
 -- gives the values back.
@@ -2750,6 +2787,11 @@ INSERT INTO search_attributes (field, state) SELECT 'AcquisitionDateTime', CASE 
 INSERT INTO search_attributes (field, state) SELECT 'ImageType', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
 INSERT INTO search_attributes (field, state) SELECT 'ScanningSequence', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
 INSERT INTO search_attributes (field, state) SELECT 'OperatorsName', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'PatientName', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'PatientID', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'AccessionNumber', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'StudyID', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'StudyTime', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
 
 -- What trying a profile version over a receiver's latest receptions found:
 -- when and by which key, how many sessions and files it read, and how many
@@ -2785,4 +2827,52 @@ CREATE TABLE pixel_templates (
     rectangles       text    COLLATE "C" NOT NULL,
     CONSTRAINT pixel_templates_pkey PRIMARY KEY (manufacturer_key, model_key, image_rows, image_columns, sop_class),
     CONSTRAINT pixel_templates_check CHECK (image_rows BETWEEN 1 AND 65535 AND image_columns BETWEEN 1 AND 65535)
+);
+
+-- A webhook: a durable reader of the event feed that delivers each event to
+-- url. history and cursor are its place in the feed, the cursor of the last
+-- event delivered as the feed made it ('' after a new history began, which
+-- reads from that history's first event); a delivery moves them only by an
+-- update conditional on the place it read. event_types is the types it
+-- delivers, joined by commas, '' for every type. attempt counts the attempts
+-- at the next event that count toward the retry schedule; next_attempt
+-- (NULL for at once), last_attempt (NULL for never), last_code (0 for no
+-- answer) and last_phrase (the server's fixed words) say where its delivery
+-- stands, so a restart resumes it. paused_reason is '' exactly when it is
+-- active. Its secrets are in webhook_secrets.
+CREATE TABLE webhooks (
+    name                 text        COLLATE "C" NOT NULL,
+    url                  text        COLLATE "C" NOT NULL,
+    event_types          text        COLLATE "C" NOT NULL,
+    state                text        COLLATE "C" NOT NULL,
+    paused_reason        text        COLLATE "C" NOT NULL,
+    history              text        COLLATE "C" NOT NULL,
+    cursor               text        COLLATE "C" NOT NULL,
+    attempt              integer     NOT NULL,
+    next_attempt         timestamptz,
+    last_attempt         timestamptz,
+    last_code            integer     NOT NULL,
+    last_phrase          text        NOT NULL,
+    consecutive_failures bigint      NOT NULL,
+    created              timestamptz NOT NULL,
+    updated              timestamptz NOT NULL,
+    CONSTRAINT webhooks_pkey PRIMARY KEY (name),
+    CONSTRAINT webhooks_state_check CHECK (state IN ('active', 'paused', 'expired', 'disabled')
+        AND (state = 'active') = (paused_reason = '')),
+    CONSTRAINT webhooks_counts_check CHECK (attempt >= 0 AND last_code BETWEEN 0 AND 999 AND consecutive_failures >= 0)
+);
+
+-- A webhook's signing secrets, one row per version, each sealed by the
+-- server with the installation key under a context naming the tenant, the
+-- webhook and the version, so a sealed secret copied to another row does
+-- not open there; never read back by a webhook's read, which names the
+-- versions only. not_after is when a version stops signing, NULL for the
+-- newest; a rotation gives the one before an overlap and stops any older.
+CREATE TABLE webhook_secrets (
+    name      text        COLLATE "C" NOT NULL,
+    version   integer     NOT NULL,
+    sealed    bytea       NOT NULL,
+    not_after timestamptz,
+    CONSTRAINT webhook_secrets_pkey PRIMARY KEY (name, version),
+    CONSTRAINT webhook_secrets_check CHECK (version >= 1 AND length(sealed) > 0)
 );

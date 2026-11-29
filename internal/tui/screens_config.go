@@ -14,8 +14,10 @@ import (
 // every kind, held now. s starts a scrub of one storage or all of them, b a
 // rebuild of the catalog from the storages; both ask first.
 func newFindingList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, "Scrub findings of "+clean(tenant), []column{{"ID", 8, 26}, {"KIND", 6, 18}, {"STORAGE", 7, 40}, {"SCAN", 8, 60}, {"INSTANCE", 8, 26}, {"FOUND", 8, 19}},
+	l := newList(c, topicFindings, "Scrub findings of "+clean(tenant), []column{{"ID", 8, 26}, {"KIND", 6, 18}, {"STORAGE", 7, 40}, {"SCAN", 8, 60}, {"INSTANCE", 8, 26}, {"FOUND", 8, 19}},
 		"no finding holds: every object read so far matched the catalog")
+	l.crumbText = "findings"
+	l.cmd = "nopacs job findings " + clean(tenant) + "     (what a scrub found: objects that do not match the catalog)"
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return findingsPage(c, l.id, l.gen, token, tenant, "", false)
 	}
@@ -108,8 +110,21 @@ func newRebuildForm(c *ctx, tenant string) screen {
 
 // newProfileList makes the list of a tenant's de-identification profiles.
 func newProfileList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, "Profiles of "+clean(tenant), []column{{"NAME", 8, 40}, {"LATEST", 6, 8}, {"CREATED", 8, 19}},
+	l := newList(c, topicProfiles, "Profiles of "+clean(tenant), []column{{"NAME", 8, 40}, {"LATEST", 6, 8}, {"CREATED", 8, 19}},
 		"no profile yet; \"nopacs profile create\" makes one")
+	l.crumbText = "profiles"
+	l.cmd = "nopacs profile list " + clean(tenant) + "   (try one: nopacs profile try " + clean(tenant) + " --profile NAME FILE)"
+	l.paneRows, l.pane = 8, func(c *ctx, l listScreen, sel *row) []string {
+		if sel == nil {
+			return nil
+		}
+		p, _ := sel.ref.(*v1.ProfileSummary)
+		return paneCard(c, l.paneRoom(c), p.GetName(), []pair{
+			{"Latest", "version " + strconv.Itoa(int(p.GetLatestVersion())) + "; a receiver uses the version its rules name"},
+			{"Try it", "t runs a version on a file: what it would change, and whether the file would be archived or held; nothing is stored"},
+			{"Explain", "x says which rule decides each element; d compares two versions"},
+		})
+	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return profilesPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		p, _ := r.ref.(*v1.ProfileSummary)
@@ -127,8 +142,10 @@ func newProfileList(c *ctx, tenant string) (screen, tea.Cmd) {
 // newRouteList makes the list of a receiver's routes, in the order the
 // receiver tries them.
 func newRouteList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
-	l := newList(c, "Routes of "+clean(receiver), []column{{"#", 1, 3}, {"ROUTE", 8, 40}, {"WHEN", 8, 20}, {"STORAGE", 7, 40}, {"PROFILE", 7, 40}},
+	l := newList(c, topicRoutes, "Routes of "+clean(receiver), []column{{"#", 1, 3}, {"ROUTE", 8, 40}, {"WHEN", 8, 20}, {"STORAGE", 7, 40}, {"PROFILE", 7, 40}},
 		"no route: every study goes to the receiver's storage")
+	l.crumbText = "routes"
+	l.cmd = "nopacs route list " + clean(tenant) + " " + clean(receiver)
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd { return routesPage(c, l.id, l.gen, tenant, receiver) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		rt, _ := r.ref.(*v1.ArchiveRule)
@@ -151,6 +168,8 @@ func newRouteList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 // found, an intact log or the problems.
 func newSealVerify(c *ctx, scope *v1.Scope) (screen, tea.Cmd) {
 	d := detailScreen{base: base{c.newID()}, heading: "Audit seal of " + scopeName(scope), ref: &v1.VerifyAuditResponse{}, loading: true, pairs: sealLines}
+	d.crumbText = "audit seal"
+	d.cmd = "nopacs audit verify" + auditScopeFlag(scope) + "     (checks that the audit log was not changed)"
 	d.refetch = func(c *ctx, id int, _ any) tea.Cmd { return verifySeal(c, id, scope) }
 	s := sealScreen{detailScreen: d}
 	return s, verifySeal(c, s.id, scope)

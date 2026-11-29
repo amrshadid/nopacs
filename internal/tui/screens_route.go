@@ -17,8 +17,10 @@ import (
 // receptions each rule routed. The program does not edit the JSON file a rule
 // set is written in: it takes the path of one.
 func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
-	l := newList(c, "Rule sets of "+clean(receiver), []column{{"VERSION", 7, 8}, {"RUNNING", 7, 7}, {"MADE", 8, 19}, {"BY", 6, 26}, {"ARCHIVE", 7, 8}, {"FORWARD", 7, 8}, {"COMMENT", 7, 60}},
+	l := newList(c, topicRuleSets, "Rule sets of "+clean(receiver), []column{{"VERSION", 7, 8}, {"RUNNING", 7, 7}, {"MADE", 8, 19}, {"BY", 6, 26}, {"ARCHIVE", 7, 8}, {"FORWARD", 7, 8}, {"COMMENT", 7, 60}},
 		"no rule set yet; n: make one from a JSON file (the program does not edit one)")
+	l.crumbText = "rule sets"
+	l.cmd = "nopacs route list " + clean(tenant) + " " + clean(receiver) + "     (versions of its rule set)"
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return ruleSetsPage(c, l.id, l.gen, token, tenant, receiver)
 	}
@@ -186,7 +188,7 @@ func newDryRunForm(c *ctx, tenant, receiver string, version int32) screen {
 // newRouteHits makes the list of the receptions each rule routed, from the
 // record each reception keeps; "(default)" is a reception no archive rule chose.
 func newRouteHits(c *ctx, tenant, receiver string, version int32) (screen, tea.Cmd) {
-	l := newList(c, "Route hits of "+clean(receiver)+"@"+strconv.Itoa(int(version)), []column{{"VERSION", 7, 8}, {"PHASE", 5, 8}, {"RULE", 6, 40}, {"RECEPTIONS", 10, 12}, {"SERIES", 6, 12}, {"LAST", 8, 19}},
+	l := newList(c, topicRoutes, "Route hits of "+clean(receiver)+"@"+strconv.Itoa(int(version)), []column{{"VERSION", 7, 8}, {"PHASE", 5, 8}, {"RULE", 6, 40}, {"RECEPTIONS", 10, 12}, {"SERIES", 6, 12}, {"LAST", 8, 19}},
 		"no rule routed a reception of this version")
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd {
 		return routeHitsPage(c, l.id, l.gen, tenant, receiver, version)

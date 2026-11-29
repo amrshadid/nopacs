@@ -3,6 +3,7 @@ package fakeserver
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -41,6 +42,9 @@ type Server struct {
 	// UNAUTHENTICATED. When empty the caller is the local operator, as on the
 	// local socket.
 	RequireKey string
+	// ExportHandler, when set, answers GET /tenants/{tenant}/export, the
+	// plain HTTP route of the bulk export; unset, the route answers 404.
+	ExportHandler http.HandlerFunc
 	// CallerKeyID is the id of the key RequireKey stands for, which WhoAmI
 	// reports.
 	CallerKeyID string
@@ -85,6 +89,7 @@ type Server struct {
 	rts       routes
 	xfers     transfers
 	srch      searchData
+	hooks     webhooks
 }
 
 // keyRecord is a key and the secret it was made with.
@@ -230,6 +235,7 @@ func (s *Server) Register(srv *connect.Server) {
 	s.registerRoutes(srv)
 	s.registerTransfers(srv)
 	s.registerSearch(srv)
+	s.registerWebhooks(srv)
 	nopacsv1connect.RegisterBackupServiceHandler(srv, backupHandler{s})
 	grpchealth.Register(srv, s.health)
 }

@@ -10,6 +10,14 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 )
 
+// Compile-time proof that the screens that refresh themselves can be asked
+// whether they do.
+var (
+	_ liver = listScreen{}
+	_ liver = detailScreen{}
+	_ liver = menuScreen{}
+)
+
 // pageAhead is how close to the end of the loaded rows the cursor may come
 // before the next page is fetched. A list never loads more than it needs: a
 // tenant with 300 million instances scrolls the same way as one with ten.
@@ -21,6 +29,36 @@ const pageAhead = 10
 type column struct {
 	name     string
 	min, max int
+}
+
+// rightAligned says whether a column holds numbers, which are aligned to the
+// right edge as a number is read: the columns that count or measure.
+func rightAligned(name string) bool {
+	switch name {
+	case "SESSIONS", "SCANS", "INSTANCES", "SUBJECTS", "SIZE", "BYTES", "SERIES", "NUMBER", "HELD", "FILES", "PORT", "RECEIVED", "ARCHIVED FILES":
+		return true
+	}
+	return false
+}
+
+// toned says whether a column holds states, whose leading word is colored by
+// its meaning (the word is always there, color is never the only signal).
+func toned(name string) bool {
+	switch name {
+	case "STATE", "HEALTH", "STEP", "STATUS", "OUTCOME", "HEADER":
+		return true
+	}
+	return false
+}
+
+// fitCell cuts and pads a cell to exactly n cells, to the right edge when the
+// column is aligned right.
+func fitCell(s string, n int, right bool) string {
+	s = trunc(s, n)
+	if right {
+		return strings.Repeat(" ", max(n-width(s), 0)) + s
+	}
+	return padRight(s, n)
 }
 
 // row is one row of a list: the text of each cell, already cleaned, and the
@@ -65,6 +103,7 @@ type listScreen struct {
 
 	rows       []row
 	next       string
+	capped     bool
 	loaded     bool
 	loading    bool
 	refreshing bool
@@ -86,48 +125,60 @@ type listScreen struct {
 	open func(c *ctx, l listScreen, r row) tea.Cmd
 	// note gives a line shown under the table about the selected row.
 	note func(r row) string
+	// crumbText is the list's name in the path of the header; empty takes it
+	// from the heading.
+	crumbText string
+	// cmd is the command of the command line that lists the same rows, for
+	// the hint line.
+	cmd string
+	// cmdOf, when set, makes the command from the list's state instead.
+	cmdOf func(l listScreen) string
+	// openWhat says in two words what enter opens, for the key hints; empty
+	// says "open".
+	openWhat string
+	// paneRows is how many lines under the table the screen keeps for pane,
+	// when the terminal is tall enough, and pane draws them: what the selected
+	// row holds, or a summary of the rows loaded.
+	paneRows int
+	pane     func(c *ctx, l listScreen, sel *row) []string
 	// live makes the list fetch its first page again on a timer.
 	live bool
+	// watch, when set, is the tenant whose event stream the list follows: each
+	// event makes the list fetch its first page again, so rows appear as
+	// things happen, with the timer as the fallback. The stream is a call the
+	// screen does not wait for; leaving the screen stops it.
+	watch string
+	// cursor is where the event stream follows from, and following says a
+	// stream is open.
+	evCursor  string
+	following bool
+	// pin says the page on its way is a refresh the list made by itself.
+	pin bool
+	// ticking says the refresh timer is armed: its chain of ticks is one, kept
+	// going by each tick, so a list never has two.
+	ticking bool
+	// gate holds back the reads events cause, so none is lost or doubled.
+	gate eventGate
+	// updated is when the rows last came from the server.
+	updated time.Time
+	// topic is the list's help page.
+	topic topic
+	// noPane keeps a list without a pane of its own from showing the
+	// selected row's cells under the table.
+	noPane bool
 	// onMsg handles a message only this list knows, such as a new audit filter.
 	onMsg   func(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool)
 	actions []action
 }
 
-// start asks for the first page afresh. A page that was still on its way is
-// ignored, because its generation is old.
-func (l listScreen) start(c *ctx) (listScreen, tea.Cmd) {
-	l.gen++
-	l.rows, l.next = nil, ""
-	l.loaded, l.loading, l.refreshing = false, true, false
-	l.cursor, l.top = 0, 0
-	cmd := l.fetch(c, l, "")
-	if l.live && c.refresh > 0 {
-		cmd = tea.Batch(cmd, tick(c, l.id))
-	}
-	return l, cmd
-}
+// helpTopic is the list's help page.
+func (l listScreen) helpTopic() topic { return l.topic }
 
-// tick is the command that sends a screen its timer message after the refresh
-// interval. It goes through ctx.after so a test can count the timers it arms
-// without waiting for one.
-func tick(c *ctx, to int) tea.Cmd {
-	if c.after != nil {
-		return c.after(to)
-	}
-	return tea.Tick(c.refresh, func(time.Time) tea.Msg { return tickMsg{to: to} })
-}
+// isLive says whether the list refreshes itself: on a timer or from events.
+func (l listScreen) isLive() bool { return l.live || l.watch != "" }
 
-// reload fetches the first page again and puts it over the rows already shown,
-// keeping the cursor, so a change made on another screen appears without the
-// list jumping to its top.
-func (l listScreen) reload(c *ctx) (listScreen, tea.Cmd) {
-	if !l.loaded {
-		return l.start(c)
-	}
-	l.gen++
-	l.loading, l.refreshing = true, true
-	return l, l.fetch(c, l, "")
-}
+// refreshedAt is when the rows last came from the server.
+func (l listScreen) refreshedAt() time.Time { return l.updated }
 
 // visible is the indexes of the rows the filter lets through.
 func (l listScreen) visible() []int {
@@ -152,21 +203,128 @@ func (l listScreen) selected() (row, bool) {
 
 // reserved is how many lines under the table the screen keeps for the note and
 // the filter.
-func (l listScreen) reserved() int {
-	n := 0
+func (l listScreen) reserved(c *ctx) int {
+	// The last line of every table is its footer: the filter, when there is
+	// one, and the row's position.
+	n := l.paneRoom(c) + 1
 	if l.note != nil {
-		n++
-	}
-	if l.filtering || l.filter != "" {
 		n++
 	}
 	return n
 }
 
+// paneRoom is how many lines the pane may take: what it asks for, less what
+// leaves the table at least seven rows. A list without a pane of its own shows
+// the selected row's cells, all of them and uncut, which uses the room a short
+// list leaves under its rows and stays three lines when the table is full.
+func (l listScreen) paneRoom(c *ctx) int {
+	if l.pane != nil {
+		return max(min(l.paneRows, c.bodyHeight()-9), 0)
+	}
+	sel, ok := l.selected()
+	if l.noPane || !ok {
+		return 0
+	}
+	lines := paneCardRows(c, rowPairs(l, sel))
+	spare := c.bodyHeight() - 1 - len(l.visible()) - 3
+	return max(min(lines, max(spare, 3), c.bodyHeight()-9), 0)
+}
+
+// rowPane is the pane of a list that has none of its own: each cell of the
+// selected row beside its column's name, aligned in a small card, so a value
+// the table cut is read whole.
+func rowPane(c *ctx, l listScreen, sel *row) []string {
+	if sel == nil {
+		return nil
+	}
+	return paneCard(c, l.paneRoom(c), paneTitle(sel), rowPairs(l, *sel))
+}
+
+// rowPairs are the cells of a row, each labeled with its column's name in the
+// words of a sentence.
+func rowPairs(l listScreen, sel row) []pair {
+	var ps []pair
+	for i, col := range l.cols {
+		if i < len(sel.cells) {
+			ps = append(ps, pair{columnLabel(col.name), sel.cells[i]})
+		}
+	}
+	return ps
+}
+
+// paneTitle names a row in its pane's border: its first cell, which is what
+// the row is called.
+func paneTitle(sel *row) string {
+	if len(sel.cells) == 0 {
+		return "selected"
+	}
+	return sel.cells[0]
+}
+
+// columnLabel writes a column's heading as a label: "LAST USED" as "Last
+// used", the short names of the archive's words kept in capitals or written
+// out.
+func columnLabel(name string) string {
+	words := strings.Fields(strings.ToLower(name))
+	for i, w := range words {
+		switch w {
+		case "ae", "sop", "vr", "uid", "id":
+			words[i] = strings.ToUpper(w)
+		case "db":
+			words[i] = "database"
+		}
+	}
+	if len(words) == 0 {
+		return ""
+	}
+	if words[0] != strings.ToUpper(words[0]) {
+		words[0] = strings.ToUpper(words[0][:1]) + words[0][1:]
+	}
+	return strings.Join(words, " ")
+}
+
+// footer is the last line of a table: the filter being typed or in force on
+// the left, and the position of the selected row on the right ("row 12 of
+// 340"; "340+" while the server has more).
+func (l listScreen) footer(c *ctx) string {
+	n := len(l.visible())
+	total := num(int64(n))
+	if l.next != "" || l.capped {
+		total += "+"
+	}
+	pos := "row " + num(int64(min(l.cursor+1, max(n, 1)))) + " of " + total
+	var left string
+	switch {
+	case l.filtering:
+		left, _ = l.input.render(c.w - 2)
+		left = "/ " + left
+	case l.filter != "":
+		left = c.st.faint("filter: " + trunc(clean(l.filter), max(c.w-width(pos)-16, 4)) + " (esc clears)")
+	}
+	if left == "" || width(left)+2+width(pos) > c.w {
+		if left != "" {
+			return left
+		}
+		return strings.Repeat(" ", max(c.w-width(pos), 0)) + c.st.faint(pos)
+	}
+	return left + strings.Repeat(" ", c.w-width(left)-width(pos)) + c.st.faint(pos)
+}
+
+// crumb is the list's name in the path.
+func (l listScreen) crumb() string { return l.crumbText }
+
+// command is the command that lists the same rows.
+func (l listScreen) command(*ctx) string {
+	if l.cmdOf != nil {
+		return l.cmdOf(l)
+	}
+	return l.cmd
+}
+
 // rowsShown is how many rows fit: the body, less the column headings and the
 // reserved lines.
 func (l listScreen) rowsShown(c *ctx) int {
-	return max(c.bodyHeight()-1-l.reserved(), 1)
+	return max(c.bodyHeight()-1-l.reserved(c), 1)
 }
 
 // window keeps the cursor on screen: it returns the first row to draw, moving
@@ -201,66 +359,6 @@ func (l listScreen) more(c *ctx) (listScreen, tea.Cmd) {
 	}
 	l.loading = true
 	return l, l.fetch(c, l, l.next)
-}
-
-// update applies a message.
-func (l listScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
-	if l.onMsg != nil {
-		if nl, cmd, ok := l.onMsg(c, l, msg); ok {
-			return nl, cmd
-		}
-	}
-	switch msg := msg.(type) {
-	case pageMsg:
-		return l.page(c, msg)
-	case failMsg, canceledMsg:
-		l.loading, l.refreshing = false, false
-	case reloadMsg:
-		return l.reload(c)
-	case tickMsg:
-		cmd := tick(c, l.id)
-		if c.topID != l.id || l.loading {
-			return l, cmd
-		}
-		nl, fetch := l.reload(c)
-		return nl, tea.Batch(cmd, fetch)
-	case tea.PasteMsg:
-		if l.filtering {
-			l.input, _ = l.input.update(msg)
-			l.filter, l.cursor, l.top = l.input.value(), 0, 0
-		}
-	case tea.KeyPressMsg:
-		return l.key(c, msg)
-	}
-	return l, nil
-}
-
-// page takes a page of rows, cleaning each cell: text from the server never
-// reaches a view, nor the filter, with a control character in it.
-func (l listScreen) page(c *ctx, p pageMsg) (screen, tea.Cmd) {
-	if p.gen != l.gen {
-		return l, nil
-	}
-	for _, r := range p.rows {
-		for i := range r.cells {
-			r.cells[i] = clean(r.cells[i])
-		}
-	}
-	switch {
-	case l.refreshing && len(l.rows) > pageSize:
-		// More than the first page is loaded: the first page is replaced and
-		// the pages after it, and the token to the one after them, are kept.
-		l.rows = append(append([]row{}, p.rows...), l.rows[pageSize:]...)
-	case l.refreshing:
-		l.rows, l.next = p.rows, p.next
-	default:
-		l.rows = append(append([]row{}, l.rows...), p.rows...)
-		l.next = p.next
-	}
-	l.loaded, l.loading, l.refreshing = true, false, false
-	l.cursor = max(min(l.cursor, len(l.visible())-1), 0)
-	l.top = l.window(c)
-	return l, nil
 }
 
 // key applies a key press.
@@ -345,7 +443,11 @@ func (l listScreen) keys() []keyHelp {
 	}
 	ks := []keyHelp{{"up/down", "move"}}
 	if l.open != nil {
-		ks = append(ks, keyHelp{"enter", "open"})
+		what := l.openWhat
+		if what == "" {
+			what = "open"
+		}
+		ks = append(ks, keyHelp{"enter", what})
 	}
 	ks = append(ks, keyHelp{"/", "filter"})
 	for _, a := range l.actions {
@@ -359,7 +461,7 @@ func (l listScreen) keys() []keyHelp {
 func (l listScreen) title(*ctx) string {
 	count := "loading"
 	if l.loaded {
-		count = countText(len(l.rows), l.next != "")
+		count = countText(len(l.rows), l.next != "" || l.capped)
 	}
 	if l.filter != "" {
 		count = strconv.Itoa(len(l.visible())) + " of " + count + ", matching \"" + clean(l.filter) + "\""
@@ -378,133 +480,4 @@ func countText(n int, more bool) string {
 		return s + " row"
 	}
 	return s + " rows"
-}
-
-// layout works out the width of each column for a width in cells: each takes
-// the width of its widest cell up to its maximum, and when they do not fit, the
-// one with the most to give is cut first, down to its minimum; the last columns
-// are left out only when every column is at its minimum. It returns the widths
-// of the columns that are shown.
-func layout(cols []column, rows []row, avail int) []int {
-	w := make([]int, len(cols))
-	for i, col := range cols {
-		w[i] = width(col.name)
-		for _, r := range rows {
-			if i < len(r.cells) {
-				w[i] = max(w[i], width(r.cells[i]))
-			}
-		}
-		if col.max > 0 {
-			w[i] = min(w[i], col.max)
-		}
-		w[i] = max(w[i], col.min)
-	}
-	shown := len(cols)
-	for shown > 0 {
-		total := 2 * (shown - 1)
-		for _, x := range w[:shown] {
-			total += x
-		}
-		if total <= avail {
-			break
-		}
-		best := -1
-		for i := range shown {
-			if w[i]-cols[i].min > 0 && (best < 0 || w[i]-cols[i].min > w[best]-cols[best].min) {
-				best = i
-			}
-		}
-		if best < 0 {
-			shown--
-			continue
-		}
-		w[best] -= min(total-avail, w[best]-cols[best].min)
-	}
-	return w[:shown]
-}
-
-// view draws the list: the column headings, the rows in the window with the
-// selected one marked, the note about it, and the filter.
-func (l listScreen) view(c *ctx) []string {
-	body := c.bodyHeight()
-	if !l.loaded {
-		if l.loading {
-			return []string{c.st.faint("loading")}
-		}
-		return []string{"could not load the list; ctrl+r tries again"}
-	}
-	vis := l.visible()
-	if len(vis) == 0 {
-		msg := l.empty
-		if l.filter != "" {
-			msg = "no loaded row matches the filter"
-			if l.next != "" {
-				msg += "; the server has more, which the filter has not seen: move down to load them"
-			}
-		}
-		tail := l.tail(c, nil, body-1)
-		lines := []string{c.st.faint(trunc(msg, c.w))}
-		for len(lines) < body-len(tail) {
-			lines = append(lines, "")
-		}
-		return append(lines, tail...)
-	}
-	widths := layout(l.cols, l.rows, c.w-2)
-	lines := make([]string, 0, body)
-	head := make([]string, len(widths))
-	for i, w := range widths {
-		head[i] = fit(l.cols[i].name, w)
-	}
-	lines = append(lines, c.st.bold("  "+strings.Join(head, "  ")))
-	rows := l.rowsShown(c)
-	top := l.window(c)
-	for i := top; i < min(top+rows, len(vis)); i++ {
-		r := l.rows[vis[i]]
-		cells := make([]string, len(widths))
-		for j, w := range widths {
-			cells[j] = fit(r.cells[j], w)
-		}
-		line := "  " + strings.Join(cells, "  ")
-		if i == l.cursor {
-			line = c.st.reverse(fit("> "+line[2:], c.w))
-		}
-		lines = append(lines, line)
-	}
-	for len(lines) < 1+rows {
-		lines = append(lines, "")
-	}
-	sel, _ := l.selected()
-	return append(lines, l.tail(c, &sel, body-len(lines))...)
-}
-
-// tail draws the lines under the table: the note about the selected row and the
-// filter being typed or in force.
-func (l listScreen) tail(c *ctx, sel *row, room int) []string {
-	var out []string
-	if l.note != nil && room > len(out) {
-		text := ""
-		if sel != nil {
-			text = l.note(*sel)
-		}
-		out = append(out, c.st.faint(trunc(clean(text), c.w)))
-	}
-	if (l.filtering || l.filter != "") && room > len(out) {
-		switch {
-		case l.filtering:
-			text, _ := l.input.render(c.w - 2)
-			out = append(out, "/ "+text)
-		default:
-			out = append(out, c.st.faint(trunc("filter: "+clean(l.filter)+" (esc clears)", c.w)))
-		}
-	}
-	return out
-}
-
-// cursorAt puts the terminal's cursor in the filter while it is being typed.
-func (l listScreen) cursorAt(c *ctx) (int, int, bool) {
-	if !l.filtering {
-		return 0, 0, false
-	}
-	_, col := l.input.render(c.w - 2)
-	return 2 + col, c.bodyHeight() - 1, true
 }

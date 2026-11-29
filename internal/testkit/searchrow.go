@@ -39,6 +39,10 @@ var (
 	scanStations    = names("MRC", 20)
 	scanSequenceIDs = names("seq-", 15)
 	scanOperators   = names("Operator^", 30)
+	scanPatients    = names("Patient^", 200)
+	scanPatientIDs  = names("PID-", 200)
+	scanAccessions  = names("ACC", 500)
+	scanStudyIDs    = names("S", 40)
 )
 
 // weighted is a list of values with weights.
@@ -109,6 +113,13 @@ func SearchRowOf(r *rand.Rand, source, studyDate string, number int) search.Row 
 	for range r.IntN(3) {
 		given["OperatorsName"] = append(given["OperatorsName"], choose(r, scanOperators))
 	}
+	// The patient and study attributes are drawn last, so the values drawn
+	// above are those of a tenant made before they were held.
+	given["PatientName"] = []string{choose(r, scanPatients)}
+	given["PatientID"] = []string{choose(r, scanPatientIDs)}
+	given["AccessionNumber"] = []string{choose(r, scanAccessions)}
+	given["StudyID"] = []string{choose(r, scanStudyIDs)}
+	given["StudyTime"] = []string{fmt.Sprintf("%02d%02d%02d", r.IntN(24), r.IntN(60), r.IntN(60))}
 	row := search.Row{Source: source}
 	for _, a := range search.Attributes() {
 		var c search.Cell

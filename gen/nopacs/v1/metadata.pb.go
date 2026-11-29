@@ -57,7 +57,11 @@ type InstanceMetadata struct {
 	Profile *ProfileVersionName `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
 	// The instance's revision these metadata describe: 1 as first archived,
 	// one more each time a correction replaced it, as ArchivedFile.revision.
-	Revision      int32 `protobuf:"varint,8,opt,name=revision,proto3" json:"revision,omitempty"`
+	Revision int32 `protobuf:"varint,8,opt,name=revision,proto3" json:"revision,omitempty"`
+	// The size in bytes of the instance's file as archived, which is the bytes a
+	// download of it carries (for a de-identified instance, not the size
+	// received).
+	SizeBytes     int64 `protobuf:"varint,9,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -144,6 +148,13 @@ func (x *InstanceMetadata) GetProfile() *ProfileVersionName {
 func (x *InstanceMetadata) GetRevision() int32 {
 	if x != nil {
 		return x.Revision
+	}
+	return 0
+}
+
+func (x *InstanceMetadata) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
 	}
 	return 0
 }
@@ -445,7 +456,7 @@ var File_nopacs_v1_metadata_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_metadata_proto_rawDesc = "" +
 	"\n" +
-	"\x18nopacs/v1/metadata.proto\x12\tnopacs.v1\x1a\x17nopacs/v1/profile.proto\"\xd3\x02\n" +
+	"\x18nopacs/v1/metadata.proto\x12\tnopacs.v1\x1a\x17nopacs/v1/profile.proto\"\xf2\x02\n" +
 	"\x10InstanceMetadata\x12\x1f\n" +
 	"\vinstance_id\x18\x01 \x01(\tR\n" +
 	"instanceId\x12(\n" +
@@ -456,7 +467,9 @@ const file_nopacs_v1_metadata_proto_rawDesc = "" +
 	"\x13transfer_syntax_uid\x18\x05 \x01(\tR\x11transferSyntaxUid\x12*\n" +
 	"\x11bulk_data_omitted\x18\x06 \x01(\bR\x0fbulkDataOmitted\x127\n" +
 	"\aprofile\x18\a \x01(\v2\x1d.nopacs.v1.ProfileVersionNameR\aprofile\x12\x1a\n" +
-	"\brevision\x18\b \x01(\x05R\brevision\"\xd5\x01\n" +
+	"\brevision\x18\b \x01(\x05R\brevision\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\t \x01(\x03R\tsizeBytes\"\xd5\x01\n" +
 	"\x16GetScanMetadataRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +

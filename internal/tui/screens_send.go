@@ -30,9 +30,12 @@ func yesNoWord(b bool) string {
 // refreshes itself on a timer, so a peer that goes down shows without a key
 // being pressed.
 func newSenderList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, "Senders of "+clean(tenant), []column{{"NAME", 8, 40}, {"TYPE", 5, 5}, {"TO", 12, 60}, {"ENABLED", 7, 7}, {"HEALTH", 6, 60}},
+	l := newList(c, topicSenders, "Senders of "+clean(tenant), []column{{"NAME", 8, 40}, {"TYPE", 5, 5}, {"TO", 12, 60}, {"ENABLED", 7, 7}, {"HEALTH", 6, 60}},
 		"no sender yet; \"nopacs sender add\" makes one")
 	l.live = true
+	l.crumbText = "senders"
+	l.cmd = "nopacs sender list " + clean(tenant)
+	l.paneRows, l.pane = 6, senderPane
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return sendersPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		s, _ := r.ref.(*v1.Sender)
@@ -132,10 +135,12 @@ type jobListScreen struct {
 
 // newJobList makes a tenant's jobs list, newest first.
 func newJobList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, "Jobs of "+clean(tenant), []column{{"ID", 8, 26}, {"SENDER", 8, 40}, {"SENDS", 8, 40}, {"STATE", 5, 8},
+	l := newList(c, topicJobs, "Jobs of "+clean(tenant), []column{{"ID", 8, 26}, {"SENDER", 8, 40}, {"SENDS", 8, 40}, {"STATE", 5, 8},
 		{"PROGRESS", 22, 28}, {"SENT", 4, 8}, {"REFUSED", 7, 8}, {"CREATED", 8, 19}},
 		"no job yet; \"nopacs job create\" makes one")
 	l.live = true
+	l.crumbText = "jobs"
+	l.cmd = "nopacs job list " + clean(tenant)
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return jobsPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		j, _ := r.ref.(*v1.Job)
@@ -178,12 +183,12 @@ func (s jobListScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return s, cmd
 	case jobEventMsg:
 		follow := followJobs(c, s.id, s.tenant, msg.cursor)
-		if s.loading || c.topID != s.id {
+		if s.loading || c.topID != s.id || c.paused {
 			// Under another screen the list only keeps following; it asks for
 			// its page again when its own timer fires on top.
 			return s, follow
 		}
-		nl, fetch := s.reload(c)
+		nl, fetch := s.pinned().reload(c)
 		s.listScreen = nl
 		return s, tea.Batch(fetch, follow)
 	case streamEndedMsg:
@@ -226,6 +231,8 @@ type jobScreen struct {
 func newJobDetail(c *ctx, tenant, id string) (screen, tea.Cmd) {
 	d := detailScreen{base: base{c.newID()}, heading: "Job " + clean(id), ref: &v1.Job{Id: id}, loading: true}
 	d.pairs = jobPairs
+	d.topic = topicJobs
+	d.autoRefresh = c.refresh > 0
 	d.refetch = func(c *ctx, id int, ref any) tea.Cmd {
 		j, _ := ref.(*v1.Job)
 		return getJob(c, id, tenant, j.GetId())
@@ -286,6 +293,7 @@ func (s jobScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return s, say(msg.note)
 	case jobLoadedMsg:
 		s.ref, s.loading = msg.job, false
+		s.updated = c.now()
 		s.actions = jobActions(c, s.tenant, msg.job)
 		if !s.following && !output.JobEnded(msg.job.GetState()) {
 			s.cursor, s.following = msg.cursor, true
@@ -295,9 +303,10 @@ func (s jobScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	case jobEventMsg:
 		s.cursor = msg.cursor
 		j, _ := s.ref.(*v1.Job)
-		if msg.id != j.GetId() {
+		if msg.id != j.GetId() || c.paused {
 			return s, followJobs(c, s.id, s.tenant, s.cursor)
 		}
+		s.updated = c.now()
 		moved := &v1.Job{Id: j.GetId(), Kind: j.GetKind(), State: j.GetState(), Counts: msg.counts, Reason: j.GetReason(), CreateTime: j.GetCreateTime(),
 			StartTime: j.GetStartTime(), StateTime: j.GetStateTime(), EndTime: j.GetEndTime(), CreatedByKeyId: j.GetCreatedByKeyId(), RetryOf: j.GetRetryOf(), RetryJob: j.GetRetryJob(), Paused: j.GetPaused()}
 		if msg.step {
@@ -395,7 +404,7 @@ func jobPairs(c *ctx, ref any) []pair {
 // newJobFailureList makes the list of what a job did not send, with the
 // instances the peer kept with a warning.
 func newJobFailureList(c *ctx, tenant, id string) (screen, tea.Cmd) {
-	l := newList(c, "Failures of job "+clean(id), []column{{"SCAN", 8, 40}, {"INSTANCE", 8, 26}, {"WHY", 8, 20}, {"STATUS", 6, 6}, {"DETAIL", 8, 60}, {"TIME", 8, 19}},
+	l := newList(c, topicJobs, "Failures of job "+clean(id), []column{{"SCAN", 8, 40}, {"INSTANCE", 8, 26}, {"WHY", 8, 20}, {"STATUS", 6, 6}, {"DETAIL", 8, 60}, {"TIME", 8, 19}},
 		"the job has no failure and no warning")
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return jobFailuresPage(c, l.id, l.gen, token, tenant, id)

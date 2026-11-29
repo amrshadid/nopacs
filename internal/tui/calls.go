@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
@@ -78,7 +79,7 @@ func tenantsPage(c *ctx, owner, gen int, token string) tea.Cmd {
 // keyRow is a key as the cells of a row.
 func keyRow(k *v1.Key, now time.Time, loc *time.Location) row {
 	return row{
-		cells: []string{k.GetId(), k.GetHolder(), keyStatusWord(k, now), listDate(k.GetCreateTime(), loc, "-"), listDate(k.GetExpireTime(), loc, "never"), listDate(k.GetLastUseTime(), loc, "never")},
+		cells: []string{k.GetId(), k.GetHolder(), keyStatusWord(k, now), rolesCell(k.GetGrants()), expiryText(k, now, loc), lastUseText(k, now, loc), listDate(k.GetCreateTime(), loc, "-")},
 		ref:   k,
 	}
 }
@@ -141,34 +142,6 @@ func settingsPage(c *ctx, owner, gen int, token string, scope *v1.Scope) tea.Cmd
 			rows := make([]row, 0, len(r.GetSettings()))
 			for _, s := range r.GetSettings() {
 				rows = append(rows, row{cells: []string{s.GetName(), s.GetValue(), output.SettingFrom(s)}, ref: s})
-			}
-			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
-		})
-	})
-}
-
-// auditFilter is what an audit list asks for.
-type auditFilter struct {
-	scope   *v1.Scope
-	outcome v1.AuditOutcome
-	keyID   string
-}
-
-// auditPage asks for one page of audit entries, newest first.
-func auditPage(c *ctx, owner, gen int, token string, f auditFilter) tea.Cmd {
-	cl, loc := c.client, c.loc
-	return c.call(owner, func(ctx context.Context) tea.Msg {
-		req := &v1.ListAuditEntriesRequest{Scope: f.scope, KeyId: f.keyID, Outcome: f.outcome, PageSize: pageSize, PageToken: token}
-		res, err := client.Call(ctx, cl, "audit list", func(ctx context.Context) (*v1.ListAuditEntriesResponse, error) {
-			return cl.Audit.ListAuditEntries(ctx, req)
-		})
-		return answer(res, err, func(r *v1.ListAuditEntriesResponse) tea.Msg {
-			rows := make([]row, 0, len(r.GetEntries()))
-			for _, e := range r.GetEntries() {
-				rows = append(rows, row{cells: []string{
-					listTime(e.GetTime(), loc), output.Outcome(e.GetOutcome()), output.Who(e),
-					output.Method(e.GetMethod()), e.GetObject(),
-				}, ref: e})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
@@ -295,6 +268,49 @@ func removeTenant(c *ctx, owner int, name string) tea.Cmd {
 		})
 		return answer(res, err, func(r *v1.RemoveTenantResponse) tea.Msg {
 			return actionDoneMsg{note: "tenant " + name + " unregistered; no data was deleted, it is at " + r.GetDataLocation()}
+		})
+	})
+}
+
+// rotateKey renews a key: the server makes its successor, which holds its
+// grants, and the old key stops after the overlap. The successor's secret
+// comes back once, as a new key's does.
+func rotateKey(c *ctx, owner int, id string, overlap time.Duration) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		res, err := client.Call(ctx, cl, "key rotate", func(ctx context.Context) (*v1.RotateKeyResponse, error) {
+			return cl.Access.RotateKey(ctx, &v1.RotateKeyRequest{Id: id, Overlap: durationpb.New(overlap)})
+		})
+		return answer(res, err, func(r *v1.RotateKeyResponse) tea.Msg {
+			return keyCreatedMsg{key: r.GetKey(), secret: newSecret(r.GetSecret())}
+		})
+	})
+}
+
+// keyGrants asks for the grants of one key, to show its roles. A failure shows
+// as no roles known, not as an error: the key's screen is whole without them.
+func keyGrants(c *ctx, owner int, id string) tea.Cmd {
+	cl := c.client
+	return c.follow(owner, func(ctx context.Context) tea.Msg {
+		res, err := client.Call(ctx, cl, "grant list", func(ctx context.Context) (*v1.ListGrantsResponse, error) {
+			return cl.Access.ListGrants(ctx, &v1.ListGrantsRequest{Filter: &v1.ListGrantsRequest_KeyId{KeyId: id}, PageSize: pageSize})
+		})
+		if err != nil {
+			return keyGrantsMsg{}
+		}
+		return keyGrantsMsg{grants: res.GetGrants()}
+	})
+}
+
+// extendKey moves a key's end to a later time.
+func extendKey(c *ctx, owner int, id string, ends time.Time) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		res, err := client.Call(ctx, cl, "key extend", func(ctx context.Context) (*v1.ExtendKeyResponse, error) {
+			return cl.Access.ExtendKey(ctx, &v1.ExtendKeyRequest{Id: id, ExpireTime: timestamppb.New(ends)})
+		})
+		return answer(res, err, func(r *v1.ExtendKeyResponse) tea.Msg {
+			return actionDoneMsg{note: "key " + output.KeyLabel(r.GetKey()) + " now stops " + output.Time(r.GetKey().GetExpireTime(), c.loc)}
 		})
 	})
 }

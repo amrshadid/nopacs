@@ -115,16 +115,6 @@ func writeEvents(ctx context.Context, tx pgx.Tx, events ...tenant.EventRecord) e
 	return nil
 }
 
-// stepEventInTx returns the event of a reception as it is in tx after a
-// step from previous (empty for its first).
-func stepEventInTx(ctx context.Context, tx pgx.Tx, id string, previous reception.State) (tenant.EventRecord, error) {
-	r, err := receptionInTx(ctx, tx, id, "")
-	if err != nil {
-		return tenant.EventRecord{}, err
-	}
-	return tenant.ReceptionStepEvent(previous, r)
-}
-
 // decisionEventInTx returns the event of a record just decided, with the
 // quarantine's totals after it.
 func decisionEventInTx(ctx context.Context, tx pgx.Tx, q tenant.QuarantinedFile) (tenant.EventRecord, error) {

@@ -15,8 +15,10 @@ import (
 // change and remove a rule, list the sessions due, dispose of them and show
 // the tenant's retention state and clock; each change asks first.
 func newRuleList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, "Retention rules of "+clean(tenant), []column{{"NAME", 8, 40}, {"MATCHES", 8, 40}, {"KEEP", 4, 10}, {"DUE AFTER", 5, 12}, {"ACTION", 6, 8}, {"DUE NOW", 4, 8}},
+	l := newList(c, topicRetention, "Retention rules of "+clean(tenant), []column{{"NAME", 8, 40}, {"MATCHES", 8, 40}, {"KEEP", 4, 10}, {"DUE AFTER", 5, 12}, {"ACTION", 6, 8}, {"DUE NOW", 4, 8}},
 		"no rule yet; a: add one")
+	l.crumbText = "retention"
+	l.cmd = "nopacs retention rule list " + clean(tenant) + "   (and: nopacs retention due " + clean(tenant) + ")"
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return rulesPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		rule, _ := r.ref.(*v1.RetentionRule)
@@ -179,7 +181,7 @@ func newDueList(c *ctx, tenant, rule string) (screen, tea.Cmd) {
 	if rule != "" {
 		heading += " under " + clean(rule)
 	}
-	l := newList(c, heading, []column{{"SESSION", 8, 50}, {"RULE", 6, 40}, {"ACTION", 6, 8}, {"DUE", 8, 10}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}, {"NOTE", 4, 20}},
+	l := newList(c, topicRetention, heading, []column{{"SESSION", 8, 50}, {"RULE", 6, 40}, {"ACTION", 6, 8}, {"DUE", 8, 10}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}, {"NOTE", 4, 20}},
 		"no session is due")
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return duePage(c, l.id, l.gen, token, tenant, rule) }
 	if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
@@ -302,19 +304,28 @@ func newRetentionState(c *ctx, tenant string) (screen, tea.Cmd) {
 	d := detailScreen{base: base{c.newID()}, heading: "Retention of " + clean(tenant), ref: &v1.RetentionStatus{}, loading: true}
 	d.pairs = func(c *ctx, ref any) []pair {
 		rs, _ := ref.(*v1.RetentionStatus)
-		paused := "no"
+		state := "running: sessions become due as their rules say"
 		if rs.GetPaused() {
-			paused = "yes: " + rs.GetPauseReason() + "; nothing becomes due until an admin confirms the time (c)"
+			state = "paused: " + rs.GetPauseReason() + "; nothing becomes due until an admin confirms the time (c)"
 		}
 		step := "-"
 		if rs.GetClockStep() != nil {
 			step = output.Span(rs.GetClockStep().AsDuration())
 		}
+		due := itoa(rs.GetSessionsDue()) + " (" + itoa(rs.GetSessionsDueReview()) + " for review, " + itoa(rs.GetSessionsDueHeld()) + " held)"
+		if rs.GetSessionsDue() > 0 {
+			// How the sessions due divide, as bars with their counts: those a
+			// person reviews, those a hold keeps, and the rest.
+			rest := max(rs.GetSessionsDue()-rs.GetSessionsDueReview()-rs.GetSessionsDueHeld(), 0)
+			due = joinRows(append([]string{num(rs.GetSessionsDue()) + " in all"}, barRows([]barItem{
+				{"to dispose", rest}, {"for review", rs.GetSessionsDueReview()}, {"held", rs.GetSessionsDueHeld()}}, barCells)...))
+		}
 		return []pair{
+			{"State", state},
 			{"Rules", itoa(rs.GetRules())},
-			{"Sessions due", itoa(rs.GetSessionsDue()) + " (" + itoa(rs.GetSessionsDueReview()) + " for review, " + itoa(rs.GetSessionsDueHeld()) + " held)"},
+			{"Sessions due", due},
 			{"Next due", output.Time(rs.GetNextDueTime(), c.loc)}, {"Last daily pass", output.Time(rs.GetLastPassTime(), c.loc)},
-			{"Paused", paused}, {"Clock step seen", step},
+			{"Clock step seen", step},
 			{"Active holds", itoa(rs.GetActiveHolds())}, {"Hold records owed", itoa(rs.GetHoldRecordsOwed())},
 		}
 	}
@@ -414,9 +425,11 @@ func newConfirmClockOf(c *ctx, scope *v1.Scope, heading string, intro []string) 
 // tenant's state, and c confirms the time for every paused tenant at once; a
 // per-tenant screen alone cannot say that one tenant of many is paused.
 func newClockList(c *ctx) (screen, tea.Cmd) {
-	l := newList(c, "Retention clocks", []column{{"TENANT", 6, 40}, {"RETENTION", 7, 60}, {"RULES", 5, 6}, {"DUE", 3, 8}, {"LAST PASS", 9, 19}},
+	l := newList(c, topicClocks, "Retention clocks", []column{{"TENANT", 6, 40}, {"RETENTION", 7, 60}, {"RULES", 5, 6}, {"DUE", 3, 8}, {"LAST PASS", 9, 19}},
 		"no tenant yet")
 	l.live = true
+	l.crumbText = "retention clocks"
+	l.cmd = "nopacs retention clock <tenant>     (one tenant at a time; --confirm TIME --reason TEXT)"
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return clocksPage(c, l.id, l.gen, token) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		t, _ := r.ref.(*v1.TenantStatus)
@@ -444,8 +457,10 @@ func newClockList(c *ctx) (screen, tea.Cmd) {
 // hold and r releases the one under the cursor, each after asking; a server
 // that does not serve either yet says so.
 func newHoldList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, "Holds of "+clean(tenant), []column{{"ID", 8, 26}, {"COVERS", 8, 50}, {"STATE", 5, 8}, {"PLACED", 8, 10}, {"REASON", 8, 60}},
+	l := newList(c, topicHolds, "Holds of "+clean(tenant), []column{{"ID", 8, 26}, {"COVERS", 8, 50}, {"STATE", 5, 8}, {"PLACED", 8, 10}, {"REASON", 8, 60}},
 		"no hold; p: place one")
+	l.crumbText = "holds"
+	l.cmd = "nopacs hold list " + clean(tenant)
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return holdsPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		h, _ := r.ref.(*v1.Hold)

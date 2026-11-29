@@ -181,6 +181,20 @@ func (r Reader) AllowPlainHTTP(ctx context.Context) (bool, error) {
 	return typed(settings.SenderAllowPlainHTTP, v, err, settings.ParseBool)
 }
 
+// WebhookDestinations returns the installation's webhook.destinations:
+// where a tenant's webhooks may deliver.
+func (r Reader) WebhookDestinations(ctx context.Context) (settings.Destinations, error) {
+	v, err := r.Installation(ctx, settings.WebhookDestinations)
+	return typed(settings.WebhookDestinations, v, err, settings.ParseDestinations)
+}
+
+// WebhookAllowPlainHTTP returns the installation's
+// webhook.allow-plain-http.
+func (r Reader) WebhookAllowPlainHTTP(ctx context.Context) (bool, error) {
+	v, err := r.Installation(ctx, settings.WebhookAllowPlainHTTP)
+	return typed(settings.WebhookAllowPlainHTTP, v, err, settings.ParseBool)
+}
+
 // MaxAssociations returns the installation's sender.max-associations: the
 // most associations and requests all senders of all tenants hold open at
 // once.

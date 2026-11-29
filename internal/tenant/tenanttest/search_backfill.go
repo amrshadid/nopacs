@@ -45,6 +45,7 @@ func RunSearchBackfill(t *testing.T, open OpenPipeline, h SearchHooks) {
 	}{
 		{"SearchBackfillQueue", old(testSearchBackfillQueue)},
 		{"SearchBackfillFills", old(testSearchBackfillFills)},
+		{"SearchBackfillStudyKeys", old(testSearchBackfillStudyKeys)},
 		{"SearchBackfillResumes", old(testSearchBackfillResumes)},
 		{"SearchBackfillKeepsNewerRows", old(testSearchBackfillKeepsNewerRows)},
 		{"SearchBackfillEnds", old(testSearchBackfillEnds)},

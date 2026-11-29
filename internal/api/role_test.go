@@ -243,6 +243,16 @@ var destinationWhen = map[string]func(proto.Message) bool{
 		return len(r.GetRuleSet().GetForwardRules()) > 0
 	},
 	nopacsv1connect.RouteServiceActivateRuleSetProcedure: nil,
+	// Every change of a webhook decides where the tenant's events go, or
+	// what a platform receives and when.
+	nopacsv1connect.WebhookServiceCreateWebhookProcedure:       nil,
+	nopacsv1connect.WebhookServiceUpdateWebhookProcedure:       nil,
+	nopacsv1connect.WebhookServiceDeleteWebhookProcedure:       nil,
+	nopacsv1connect.WebhookServiceRotateWebhookSecretProcedure: nil,
+	nopacsv1connect.WebhookServicePauseWebhookProcedure:        nil,
+	nopacsv1connect.WebhookServiceResumeWebhookProcedure:       nil,
+	nopacsv1connect.WebhookServiceSkipWebhookEventProcedure:    nil,
+	nopacsv1connect.WebhookServiceTestWebhookProcedure:         nil,
 }
 
 // forwards reports whether a receiver names a sender to forward to by

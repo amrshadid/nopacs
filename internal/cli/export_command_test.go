@@ -1,0 +1,196 @@
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/amrshadid/nopacs/internal/cli"
+)
+
+// exportRig serves the export route of a rig with handler.
+func exportRig(t *testing.T, handler http.HandlerFunc) *rig {
+	t.Helper()
+	r := newRig(t)
+	r.fake.ExportHandler = handler
+	return r
+}
+
+// wholeExport answers body with the trailers that prove it whole.
+func wholeExport(body, rows string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8; header=present")
+		w.Header().Set("Trailer", "Nopacs-Rows, Nopacs-Complete")
+		_, _ = w.Write([]byte(body))
+		w.Header().Set("Nopacs-Rows", rows)
+		w.Header().Set("Nopacs-Complete", "true")
+	}
+}
+
+// TestExportWritesAWholeStreamAndSendsItsParameters guards the command's
+// request and output: the condition, level, format, fields and the
+// spreadsheet guard reach the route as query parameters, a stream with its
+// trailers is written to standard output and to the file named by --to, and
+// the count is said on standard error, never in the data.
+func TestExportWritesAWholeStreamAndSendsItsParameters(t *testing.T) {
+	var got string
+	h := wholeExport("subject,session\r\nsub-1,ses-1\r\n", "1")
+	r := exportRig(t, func(w http.ResponseWriter, req *http.Request) {
+		got = req.URL.RawQuery
+		h(w, req)
+	})
+	res := r.run("export", "lab1", `Modality == "MR"`, "--level", "session", "--fields", "session.date,calling_ae", "--spreadsheet-safe")
+	if res.code != 0 || res.stdout != "subject,session\r\nsub-1,ses-1\r\n" || !strings.Contains(res.stderr, "exported 1 rows") {
+		t.Fatalf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
+	}
+	for _, want := range []string{"fields=session.date%2Ccalling_ae", "level=session", "q=Modality+%3D%3D+%22MR%22", "spreadsheet_safe=true"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the request's query %q lacks %q", got, want)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "out.csv")
+	if res := r.run("export", "lab1", "--to", file); res.code != 0 {
+		t.Fatalf("--to: exit %d: %s", res.code, res.stderr)
+	}
+	if b, err := os.ReadFile(file); err != nil || string(b) != "subject,session\r\nsub-1,ses-1\r\n" {
+		t.Errorf("the file holds %q, %v", b, err)
+	}
+}
+
+// TestExportRefusesAStreamWithoutProofOfItsEnd guards the command against an
+// export that stops short: a body with no trailers, one with only the rows
+// trailer, a connection aborted after some rows (what a server that was
+// killed leaves), and a JSON Lines body whose end line is missing or counts
+// other rows are each refused with a non-zero exit and a message that says
+// the export is not whole, and the file named by --to is not left behind.
+func TestExportRefusesAStreamWithoutProofOfItsEnd(t *testing.T) {
+	cases := map[string]http.HandlerFunc{
+		"no trailers": func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("a\r\n1\r\n")) },
+		"no complete trailer": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Trailer", "Nopacs-Rows")
+			_, _ = w.Write([]byte("a\r\n1\r\n"))
+			w.Header().Set("Nopacs-Rows", "1")
+		},
+		"complete is not true": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Trailer", "Nopacs-Rows, Nopacs-Complete")
+			_, _ = w.Write([]byte("a\r\n1\r\n"))
+			w.Header().Set("Nopacs-Rows", "1")
+			w.Header().Set("Nopacs-Complete", "false")
+		},
+		"aborted after some rows": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Trailer", "Nopacs-Rows, Nopacs-Complete")
+			_, _ = w.Write([]byte("a\r\n1\r\n"))
+			w.(http.Flusher).Flush()
+			panic(http.ErrAbortHandler)
+		},
+	}
+	jsonl := func(body, rows string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Trailer", "Nopacs-Rows, Nopacs-Complete")
+			_, _ = w.Write([]byte(body))
+			w.Header().Set("Nopacs-Rows", rows)
+			w.Header().Set("Nopacs-Complete", "true")
+		}
+	}
+	cases["jsonl without its end line"] = jsonl("{\"a\":1}\n", "1")
+	cases["jsonl end line of other rows"] = jsonl("{\"a\":1}\n{\"_end\": true, \"rows\": 2}\n", "1")
+	for name, h := range cases {
+		r := exportRig(t, h)
+		file := filepath.Join(t.TempDir(), "out.csv")
+		args := []string{"export", "lab1", "--to", file}
+		if strings.HasPrefix(name, "jsonl") {
+			args = append(args, "--format", "jsonl")
+		}
+		res := r.run(args...)
+		if res.code == 0 || !strings.Contains(res.stderr, "not whole") {
+			t.Errorf("%s: exit %d, stderr %q: want a refusal that says the export is not whole", name, res.code, res.stderr)
+		}
+		if _, err := os.Stat(file); err == nil {
+			t.Errorf("%s: the file was kept", name)
+		}
+		if left, _ := filepath.Glob(filepath.Join(filepath.Dir(file), ".nopacs-export-*")); len(left) != 0 {
+			t.Errorf("%s: a partial file was left: %v", name, left)
+		}
+	}
+	ok := exportRig(t, jsonl("{\"a\":1}\n{\"_end\": true, \"rows\": 1}\n", "1"))
+	if res := ok.run("export", "lab1", "--format", "jsonl"); res.code != 0 || !strings.Contains(res.stdout, `"_end"`) {
+		t.Errorf("a whole JSON Lines export: exit %d, %q", res.code, res.stderr)
+	}
+}
+
+// TestExportShowsTheServersRefusal guards a refusal before the stream: the
+// route's JSON error becomes the message and the exit code of its kind.
+func TestExportShowsTheServersRefusal(t *testing.T) {
+	r := exportRig(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"code":"invalid_argument","message":"level: is subject, session or scan"}`))
+	})
+	res := r.run("export", "lab1", "--level", "scan")
+	if res.code == 0 || !strings.Contains(res.stderr, "level: is subject, session or scan") || res.stdout != "" {
+		t.Errorf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
+	}
+	if res := r.run("export", "lab1", "--level", "instance"); res.code == 0 || !strings.Contains(res.stderr, "--level") {
+		t.Errorf("a level that does not exist: exit %d, %q", res.code, res.stderr)
+	}
+	if res := r.run("export", "lab1", "--format", "jsonl", "--spreadsheet-safe"); res.code == 0 || !strings.Contains(res.stderr, "csv") {
+		t.Errorf("the guard asked of JSON Lines: exit %d, %q", res.code, res.stderr)
+	}
+}
+
+// TestExportCanceledMidStreamLeavesNoFile guards the file named by --to when
+// the command is canceled (an interrupt or a termination request) after some
+// rows were written: the partial file beside its name is removed, the name
+// itself is not created, and the command fails saying so.
+func TestExportCanceledMidStreamLeavesNoFile(t *testing.T) {
+	streaming := make(chan struct{})
+	r := exportRig(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8; header=present")
+		_, _ = w.Write([]byte("subject\r\nsub-1\r\n"))
+		w.(http.Flusher).Flush()
+		close(streaming)
+		<-req.Context().Done()
+	})
+	dir := t.TempDir()
+	file := filepath.Join(dir, "out.csv")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	partial := make(chan []string, 1)
+	go func() {
+		<-streaming
+		// Cancel once the rows are on disk beside the name.
+		var left []string
+		for range 500 {
+			left, _ = filepath.Glob(filepath.Join(dir, ".nopacs-export-*"))
+			if len(left) == 1 {
+				if st, err := os.Stat(left[0]); err == nil && st.Size() > 0 {
+					break
+				}
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		partial <- left
+		cancel()
+	}()
+	var stdout, stderr bytes.Buffer
+	code := cli.Run(ctx, []string{"export", "lab1", "--to", file}, cli.Env{
+		Stdout: &stdout, Stderr: &stderr, Getenv: func(k string) string { return r.env[k] }, Now: func() time.Time { return fixedNow }, Location: zone,
+	})
+	if left := <-partial; len(left) != 1 {
+		t.Fatalf("while streaming the partial file was %v, want one beside the name", left)
+	}
+	if code == 0 || stderr.Len() == 0 {
+		t.Errorf("a canceled export exited %d with stderr %q, want a failure that says so", code, stderr.String())
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".nopacs-export-*")); len(left) != 0 {
+		t.Errorf("a canceled export left %v", left)
+	}
+	if _, err := os.Stat(file); err == nil {
+		t.Error("a canceled export created the file named by --to")
+	}
+}

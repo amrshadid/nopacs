@@ -256,6 +256,14 @@ func APIServices(d Deps) (Built, error) {
 		return Built{}, err
 	}
 	importJobs.Store(imports)
+	// The webhooks, which deliver each tenant's events to the platforms it
+	// names.
+	hooks, err := newWebhooks(d, reg, feeds.Wake)
+	if err != nil {
+		_ = feeds.Close()
+		closeRegistry(reg)
+		return Built{}, err
+	}
 	// The sealing pass of every audit log.
 	sealer, err := newSealer(d, reg)
 	if err != nil {
@@ -268,7 +276,8 @@ func APIServices(d Deps) (Built, error) {
 		Reads: reads, ReadCounts: readCounts, SenderHealths: senderHealths{s: senders, deid: deids, scrub: scrubs, imports: imports, rebuilds: rebuilds}, SenderTests: senderTests{senders}, DeidMemory: deidMemory,
 		Installation: installation, ImportGuarded: importGuarded(d.DataDir), Corrections: engines, ReplaceSources: pipes,
 		Handoffs: handoffs{sup: sup, engines: engines, owners: ownerCheck, locks: owners, work: work}, StorageCleanups: cleanups, SealPause: sealer.Pause,
-		Holds: work.HoldWriter,
+		Holds:    work.HoldWriter,
+		Webhooks: webhookDeliveries{hooks},
 		// A switch request runs through the tenant's switcher, made when
 		// its reception pipeline starts; none yet is answered as the
 		// server not ready for it, never as a nil switcher.
@@ -314,6 +323,8 @@ func APIServices(d Deps) (Built, error) {
 		// subtree, each checked and audited as every route is.
 		PatternRoutes: []server.PatternRoute{
 			{Pattern: api.DownloadPattern, Need: api.DownloadNeed, Handler: h.Download},
+			// The bulk export of catalog and search values.
+			{Pattern: api.ExportPattern, Need: api.ExportNeed, Handler: h.Export},
 			{Pattern: api.DICOMwebPattern, Need: api.DICOMwebNeed, Handler: h.DICOMweb},
 			// STOW-RS, a POST on the same subtree, served by the tenant's
 			// stow receiver that lists the caller's key.
@@ -330,17 +341,18 @@ func APIServices(d Deps) (Built, error) {
 		// stream for as long as they take, as their contract says when the
 		// client sends no deadline; a backup's client that stops reading is
 		// cut by the stall bound, which ends the read transactions it held.
-		LongMethods: []string{nopacsv1connect.DataServiceReadFilesProcedure, api.DownloadPattern, api.DICOMwebPattern, api.STOWPattern,
+		LongMethods: []string{nopacsv1connect.DataServiceReadFilesProcedure, api.DownloadPattern, api.DICOMwebPattern, api.STOWPattern, api.ExportPattern,
 			nopacsv1connect.AuditSealServiceExportAuditProcedure, nopacsv1connect.BackupServiceExportTenantProcedure,
 			nopacsv1connect.BackupServiceCreateBackupProcedure},
-		// Stopped last first: the event keeper, the imports (each finishing
-		// the file it hands in), the scrubs, the deid jobs and the senders
+		// Stopped last first: the event keeper, the webhooks (a delivery in
+		// flight cut, and delivered again after a start), the imports (each
+		// finishing the file it hands in), the scrubs, the deid jobs and the senders
 		// (each giving its unit back), then the receivers and pipelines,
 		// then each tenant's background work and switches (a switch before
 		// its swap refused, once no pipeline writes), then the sealing
 		// pass's timer, then the feeds. The corrections'
 		// engines start with them but stop after the drain (AfterDrain).
-		Reception: runners{closer{feeds}, sealer, work, sup, startOnly{engines}, senders, deids, scrubs, rebuilds, imports, events.NewKeeper(events.KeeperConfig{
+		Reception: runners{closer{feeds}, sealer, work, sup, startOnly{engines}, senders, deids, scrubs, rebuilds, imports, hooks, events.NewKeeper(events.KeeperConfig{
 			Tenants: keptFeeds{tenants: registryTenants{master: d.Master, registry: reg}, registry: reg, values: settingvalue.Reader{Master: d.Master}},
 			Logger:  d.Log,
 		}),

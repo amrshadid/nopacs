@@ -226,6 +226,55 @@ func (m *Master) SetKeyRules(ctx context.Context, id string, rules master.KeyRul
 	})
 }
 
+// ExtendKey implements master.Store. The key's revoked time, end and successor
+// are read and the end written in one write transaction, so an extension never
+// follows a revocation, a rotation or another change of the end.
+func (m *Master) ExtendKey(ctx context.Context, id string, expires, previous time.Time, audit master.AuditEntry, by master.Actor) error {
+	if err := master.ValidateID("key id", id); err != nil {
+		return err
+	}
+	if err := master.ValidateTime("new end", expires); err != nil {
+		return err
+	}
+	if !expires.After(previous) {
+		return fault.New(fault.Invalid, "the new end must be later than the present one")
+	}
+	if err := audit.Validate(); err != nil {
+		return err
+	}
+	if err := by.Validate(); err != nil {
+		return err
+	}
+	return m.write(ctx, "the key's end cannot be moved", func(tx *sql.Tx, s *statements) error {
+		if err := checkActor(ctx, tx, s, by); err != nil {
+			return err
+		}
+		var revoked, ends sql.NullInt64
+		var successor string
+		err := tx.QueryRowContext(ctx, `SELECT revoked, expires, successor FROM api_keys WHERE id = ?`, id).Scan(&revoked, &ends, &successor)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fault.New(fault.NotFound, "no such key")
+		}
+		if err != nil {
+			return err
+		}
+		switch {
+		case revoked.Valid:
+			return fault.New(fault.Conflict, "the key is revoked")
+		case successor != "":
+			return fault.New(fault.Conflict, "the key was rotated")
+		case !ends.Valid:
+			return fault.New(fault.Conflict, "the key never expires")
+		case ends.Int64 != micros(previous):
+			return fault.New(fault.Conflict, "the key's end changed since it was read")
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE api_keys SET expires = ? WHERE id = ?`, micros(expires), id); err != nil {
+			return err
+		}
+		return insertAudit(ctx, tx, s, audit)
+	})
+}
+
 // RotateKey implements master.Store. The rotated key is read, its successor
 // added with its holder and rules and a copy of its grants, and its end and
 // successor written, in one write transaction, which holds the database's

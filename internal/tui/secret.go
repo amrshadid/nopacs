@@ -100,6 +100,9 @@ func (s secretScreen) view(c *ctx) []string {
 // title is the heading.
 func (secretScreen) title(*ctx) string { return "New key" }
 
+// helpTopic is the keys' help page.
+func (secretScreen) helpTopic() topic { return topicKeys }
+
 // editing is false: the screen takes no text.
 func (secretScreen) editing() bool { return false }
 

@@ -668,6 +668,15 @@ enum EventType {
   // A subject was merged into another (CorrectionService.Merge), or the
   // merge was undone.
   EVENT_TYPE_SUBJECT_MERGED = 22;
+
+  // A reception reached an end (done, quarantined or failed): what the
+  // arrival brought, once per arrival (SessionSettled).
+  EVENT_TYPE_SESSION_SETTLED = 23;
+
+  // A webhook's state changed (WebhookService): paused, expired or
+  // disabled by its delivery or by a person, or active again
+  // (WebhookHealthChanged).
+  EVENT_TYPE_WEBHOOK_HEALTH = 24;
 }
 
 // AssociationFailure is why a DIMSE receiver turned a caller away. Each
@@ -1211,6 +1220,51 @@ message SubjectMerged {
   int64 instances = 7;
 }
 
+// SessionSettled is a reception reaching an end, written in the transaction
+// of the step that ended it, right after that step's ReceptionStepReached: a
+// platform that waits for a study reads it to learn what the arrival brought
+// and how it ended. Settled is quiet, not whole: a sender that pauses past
+// the receiver's quiet period makes another arrival, which says
+// first_arrival false. A retry of a failed reception is a new reception with
+// its own event, naming retry_of. It names labels, codes, ids and counts
+// only, never a UID, a Patient ID or a name, and none of the values read
+// from a file (modality, series number or description): GetScan answers
+// those, to the callers allowed them. GetSessionIngest reads the same facts.
+message SessionSettled {
+  // The reception's id.
+  string reception = 1;
+
+  // The name of the receiver it arrived at.
+  string receiver = 2;
+
+  // Its arrival number among the receptions of the study, from 1.
+  int32 arrival = 3;
+
+  // Whether it is the study's first arrival at the tenant.
+  bool first_arrival = 4;
+
+  // Its session's labels; empty for a reception that ended before it was
+  // identified (every file quarantined).
+  string subject_label = 5;
+
+  // The session's label.
+  string session_label = 6;
+
+  // The end it reached: RECEPTION_STEP_DONE, RECEPTION_STEP_QUARANTINED or
+  // RECEPTION_STEP_FAILED.
+  ReceptionStep end = 7;
+
+  // Its totals at the end. Duplicates are files_duplicate.
+  ReceptionCounts counts = 8;
+
+  // The scans it archived into and the files it quarantined by reason.
+  IngestSummary summary = 9;
+
+  // The failed reception it runs again; empty unless made by
+  // RetryReception.
+  string retry_of = 10;
+}
+
 // QuotaChanged is what a tenant holds against its storage quota moving to
 // another state (TenantQuota): passing quota.warn, reaching a bound, or
 // falling back under either. One event for each change of state, never
@@ -1334,7 +1388,81 @@ message Event {
 
     // A subject was merged into another, or the merge undone.
     SubjectMerged subject_merged = 26;
+
+    // A reception reached an end; what the arrival brought.
+    SessionSettled session_settled = 27;
+
+    // A webhook's state changed.
+    WebhookHealthChanged webhook_health = 28;
   }
+}
+
+// WebhookState is whether a webhook delivers. A value added in a later
+// version is a new value.
+enum WebhookState {
+  // Never answered by the server.
+  WEBHOOK_STATE_UNSPECIFIED = 0;
+
+  // It delivers each event, in the feed's order.
+  WEBHOOK_STATE_ACTIVE = 1;
+
+  // It delivers nothing until ResumeWebhook; its place in the feed is
+  // kept, so a resume continues from the event it had not delivered.
+  WEBHOOK_STATE_PAUSED = 2;
+
+  // It was paused, or failing, past the feed's retention (events.retention):
+  // the events after its place are gone, so it resumes only from now
+  // (ResumeWebhook with from_now), and the platform reads the catalog for
+  // what it missed.
+  WEBHOOK_STATE_EXPIRED = 3;
+
+  // Its endpoint answered 410 Gone, which asks for no more deliveries; a
+  // person resumes it.
+  WEBHOOK_STATE_DISABLED = 4;
+}
+
+// WebhookReason is why a webhook is not active. A value added in a later
+// version is a new value.
+enum WebhookReason {
+  // None: the webhook is active.
+  WEBHOOK_REASON_UNSPECIFIED = 0;
+
+  // A person paused it (PauseWebhook).
+  WEBHOOK_REASON_REQUESTED = 1;
+
+  // Every attempt of the retry schedule at one event failed (about 75
+  // hours); the event is not dropped.
+  WEBHOOK_REASON_ATTEMPTS_RAN_OUT = 2;
+
+  // Its place in the feed is past what the feed keeps (expired).
+  WEBHOOK_REASON_CURSOR_EXPIRED = 3;
+
+  // Its endpoint answered 410 Gone (disabled).
+  WEBHOOK_REASON_GONE = 4;
+
+  // An event's request body would pass 64 KiB; it is never cut, so the
+  // webhook waits for a person to skip the event (SkipWebhookEvent).
+  WEBHOOK_REASON_BODY_TOO_LARGE = 5;
+}
+
+// WebhookHealthChanged is a webhook's state changing: its name, its state
+// and reason after the change, and what its last attempt was answered;
+// never its URL or a secret.
+message WebhookHealthChanged {
+  // The webhook's name.
+  string webhook = 1;
+
+  // Its state now.
+  WebhookState state = 2;
+
+  // Why it is not active; unspecified when it is.
+  WebhookReason reason = 3;
+
+  // The HTTP status its last attempt was answered with; 0 for none.
+  int32 last_code = 4;
+
+  // How many of its attempts in a row failed.
+  int64 consecutive_failures = 5;
 }
 
 // WatchKeepAlive opens every stream, and is sent again when no event has

@@ -73,6 +73,7 @@ func Run(t *testing.T, open Open) {
 		{"ActorRevokeRace", testActorRevokeRace},
 		{"CrossedKeyChanges", testCrossedKeyChanges},
 		{"KeyRules", testKeyRules},
+		{"ExtendKey", testExtendKey},
 		{"MarkKeyUsedAddress", testMarkKeyUsedAddress},
 		{"RotateKey", testRotateKey},
 		{"RotateKeyActor", testRotateKeyActor},

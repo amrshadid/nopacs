@@ -85,17 +85,41 @@ class ListSearchAttributesRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ...) -> None: ...
 
 class ListSearchAttributesResponse(_message.Message):
-    __slots__ = ("attributes",)
+    __slots__ = ("attributes", "catalog_fields")
     ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
+    CATALOG_FIELDS_FIELD_NUMBER: _ClassVar[int]
     attributes: _containers.RepeatedCompositeFieldContainer[SearchAttribute]
-    def __init__(self, attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ...) -> None: ...
+    catalog_fields: _containers.RepeatedCompositeFieldContainer[SearchCatalogField]
+    def __init__(self, attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ..., catalog_fields: _Optional[_Iterable[_Union[SearchCatalogField, _Mapping]]] = ...) -> None: ...
 
 class SearchAttribute(_message.Message):
-    __slots__ = ("field", "ready", "scans_skipped")
+    __slots__ = ("field", "ready", "scans_skipped", "description", "kind", "example", "multi")
     FIELD_FIELD_NUMBER: _ClassVar[int]
     READY_FIELD_NUMBER: _ClassVar[int]
     SCANS_SKIPPED_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    EXAMPLE_FIELD_NUMBER: _ClassVar[int]
+    MULTI_FIELD_NUMBER: _ClassVar[int]
     field: str
     ready: bool
     scans_skipped: int
-    def __init__(self, field: _Optional[str] = ..., ready: _Optional[bool] = ..., scans_skipped: _Optional[int] = ...) -> None: ...
+    description: str
+    kind: str
+    example: str
+    multi: bool
+    def __init__(self, field: _Optional[str] = ..., ready: _Optional[bool] = ..., scans_skipped: _Optional[int] = ..., description: _Optional[str] = ..., kind: _Optional[str] = ..., example: _Optional[str] = ..., multi: _Optional[bool] = ...) -> None: ...
+
+class SearchCatalogField(_message.Message):
+    __slots__ = ("field", "level", "description", "kind", "example")
+    FIELD_FIELD_NUMBER: _ClassVar[int]
+    LEVEL_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    EXAMPLE_FIELD_NUMBER: _ClassVar[int]
+    field: str
+    level: str
+    description: str
+    kind: str
+    example: str
+    def __init__(self, field: _Optional[str] = ..., level: _Optional[str] = ..., description: _Optional[str] = ..., kind: _Optional[str] = ..., example: _Optional[str] = ...) -> None: ...

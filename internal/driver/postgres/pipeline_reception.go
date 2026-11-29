@@ -374,7 +374,17 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 		if err != nil {
 			return err
 		}
-		if err := writeEvents(ctx, tx, append(append([]tenant.EventRecord{e}, forwards...), ended...)...); err != nil {
+		// An end also says what the arrival brought (tenant.SessionSettled),
+		// written right after the step's own event.
+		events := []tenant.EventRecord{e}
+		if after.State.Ended() {
+			settled, err := sqlkit.SettledEvent(ctx, sendingTx{tx: tx}, after)
+			if err != nil {
+				return err
+			}
+			events = append(events, settled)
+		}
+		if err := writeEvents(ctx, tx, append(append(events, forwards...), ended...)...); err != nil {
 			return err
 		}
 		out = after
@@ -422,11 +432,19 @@ func giveUp(ctx context.Context, tx pgx.Tx, receptionID string, now time.Time) (
 		return false, err
 	}
 	// The step's event, last: both callers only read after giving up.
-	e, err := stepEventInTx(ctx, tx, receptionID, reception.State(state))
+	failed, err := receptionInTx(ctx, tx, receptionID, "")
 	if err != nil {
 		return false, err
 	}
-	return true, writeEvents(ctx, tx, append([]tenant.EventRecord{e}, ended...)...)
+	e, err := tenant.ReceptionStepEvent(reception.State(state), failed)
+	if err != nil {
+		return false, err
+	}
+	settled, err := sqlkit.SettledEvent(ctx, sendingTx{tx: tx}, failed)
+	if err != nil {
+		return false, err
+	}
+	return true, writeEvents(ctx, tx, append([]tenant.EventRecord{e, settled}, ended...)...)
 }
 
 // ReceptionsWithoutWork implements tenant.Pipeline.

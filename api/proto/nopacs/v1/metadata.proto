@@ -165,6 +165,11 @@ message InstanceMetadata {
   // The instance's revision these metadata describe: 1 as first archived,
   // one more each time a correction replaced it, as ArchivedFile.revision.
   int32 revision = 8;
+
+  // The size in bytes of the instance's file as archived, which is the bytes a
+  // download of it carries (for a de-identified instance, not the size
+  // received).
+  int64 size_bytes = 9;
 }
 
 // GetScanMetadataRequest names a scan and the page of its instances.

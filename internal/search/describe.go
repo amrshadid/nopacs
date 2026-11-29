@@ -1,0 +1,97 @@
+package search
+
+import (
+	"github.com/amrshadid/go-dicom/tag"
+
+	"github.com/amrshadid/nopacs/internal/query"
+)
+
+// Kinds an attribute or a catalog field can be described as. A person's
+// name and a code are told apart from plain text because a person's name is
+// matched by each of its component groups (PS3.5 6.2) and a code is a short
+// word from a list the standard or the site keeps.
+const (
+	// KindText is free text.
+	KindText = "text"
+	// KindCode is a short coded word (a DICOM CS value).
+	KindCode = "code"
+	// KindPersonName is a person's name (a DICOM PN value).
+	KindPersonName = "person name"
+	// KindNumber is a number.
+	KindNumber = "number"
+	// KindDate is a calendar day.
+	KindDate = "date"
+	// KindTime is a time of day.
+	KindTime = "time"
+	// KindDateTime is a day and a time.
+	KindDateTime = "date and time"
+)
+
+// Description says what a field a search can name holds, for a person
+// choosing one: the keyword or catalog field it is named by, its kind, one
+// line of plain words, and an example value as a condition writes it.
+type Description struct {
+	// Field is the attribute's keyword or the catalog field's name.
+	Field string
+	// Kind is one of the Kind constants.
+	Kind string
+	// Text is one line saying what the field holds.
+	Text string
+	// Example is a value of the field as a condition writes it.
+	Example string
+	// Level is the level that holds the field: "scan" for an attribute, the
+	// catalog field's own level otherwise.
+	Level string
+	// Multi says a scan or row may hold several values of the field.
+	Multi bool
+}
+
+// Kind returns the attribute's kind: a person's name or a code by the
+// attribute's value representation in the data dictionary, otherwise by the
+// type of its column.
+func (a Attribute) Kind() string {
+	switch tag.Tag(a.Tag()).GetVR() {
+	case "PN":
+		return KindPersonName
+	case "CS":
+		return KindCode
+	}
+	return columnKind(a.Type)
+}
+
+// columnKind returns the kind of a column type.
+func columnKind(t query.ColumnType) string {
+	switch t {
+	case query.TypeNumber:
+		return KindNumber
+	case query.TypeDate:
+		return KindDate
+	case query.TypeTime:
+		return KindTime
+	case query.TypeDateTime:
+		return KindDateTime
+	}
+	return KindText
+}
+
+// catalogFields describe the fields of the catalog a search can name, in
+// the order Descriptions lists them; each is a column of the registry.
+var catalogFields = []Description{
+	{Field: "session.date", Kind: KindDate, Level: "session", Text: "The day the session's study was done.", Example: "2024-03-15"},
+	{Field: "session.receiver", Kind: KindText, Level: "session", Text: "The name of the receiver the session arrived through.", Example: "scanner-a"},
+	{Field: "calling_ae", Kind: KindText, Level: "session", Text: "The application entity title of the sender of the session's files.", Example: "MR_SCANNER_1"},
+	{Field: "called_ae", Kind: KindText, Level: "session", Text: "The application entity title the files were sent to.", Example: "NOPACS"},
+	{Field: "subject.label", Kind: KindText, Level: "subject", Text: "The subject's label in the archive.", Example: "SUBJ-0042"},
+}
+
+// Descriptions returns what every field a search can name holds: the
+// catalog fields first, then each attribute in column order. It is the one
+// place the descriptions are kept; the registry's columns and these entries
+// are checked against each other by a test.
+func Descriptions() []Description {
+	out := append([]Description(nil), catalogFields...)
+	for _, a := range attributes {
+		out = append(out, Description{Field: a.Keyword, Kind: a.Kind(), Level: "scan", Text: a.Description, Example: a.Example, Multi: a.Multi})
+	}
+	return out
+}

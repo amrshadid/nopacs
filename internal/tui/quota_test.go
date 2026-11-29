@@ -27,21 +27,22 @@ func TestTenantScreenShowsItsQuotaAndItsWarning(t *testing.T) {
 		if r.calls("GetTenant") != 1 {
 			t.Errorf("the tenant was read %d times, want once, for its quota", r.calls("GetTenant"))
 		}
-		r.expect("Tenant t000", "Quota:", "900.0 MiB of 1000.0 MiB", "90 instances of 100", "(warned)", "To purge:", "awaiting purge", "Quota warning:", "past quota.warn (80%)")
+		r.expect("Tenant t000", "─ Space ", "Quota  █████████░ 90%", "900.0 MiB of 1000.0 MiB,", "warned", "Files  █████████░ 90%",
+			"90 of 100 instances,", "to purge:", "awaiting purge", "─ Waiting ", "past quota.warn")
 
 		r = newRig(t, w, h, quotaTenant(v1.QuotaState_QUOTA_STATE_REACHED))
 		r.key("enter", "enter")
-		r.expect("(reached)", "at its storage quota")
+		r.expect("reached", "at its storage")
 
 		r = newRig(t, w, h, quotaTenant(v1.QuotaState_QUOTA_STATE_UNDER))
 		r.key("enter", "enter")
-		r.expect("Quota:", "(under)")
-		r.refuse("Quota warning:")
+		r.expect("Quota  █████████░ 90%", "under")
+		r.refuse("past quota.warn", "at its storage")
 
 		r = newRig(t, w, h, func(f *fakeserver.Server) { addTenants(f, 1) })
 		r.key("enter", "enter")
 		r.expect("Tenant t000")
-		r.refuse("Quota:")
+		r.refuse("Quota  █", "Files  █")
 	})
 }
 
@@ -50,5 +51,5 @@ func TestTenantScreenShowsItsQuotaAndItsWarning(t *testing.T) {
 func TestStatusShowsTheQuota(t *testing.T) {
 	r := newRig(t, 120, 40, quotaTenant(v1.QuotaState_QUOTA_STATE_WARNED))
 	r.key("enter", "enter", "t")
-	r.expect("Status of t000", "Quota:", "(warned)", "Quota warning:", "past quota.warn (80%)")
+	r.expect("Status of t000", "Quota  █████████░ 90%", "1000.0 MiB, warned", "past quota.warn (80%)")
 }

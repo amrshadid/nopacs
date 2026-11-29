@@ -262,6 +262,7 @@ when it starts do not change until it is started again.
 | `receiver.allow-as-received` | At the next `AddReceiver`, or `SetReceiver` that changes the receiver's de-identification; a receiver that archives as received keeps doing so when it is turned off |
 | `api.cors-origins` | Within ten seconds: the server keeps the value it read for that long |
 | `sender.destinations`, `sender.allow-plain-http` | At the next `AddSender` or `SetSender` that changes a destination; a sender that is configured already is checked again when the value is changed |
+| `webhook.destinations`, `webhook.allow-plain-http` | At the next `CreateWebhook` or `UpdateWebhook` of a URL, and at every connection a delivery makes; a value that would take away where a webhook delivers is refused until the webhook is changed or removed ([Webhooks](../use/webhooks.md)) |
 | `read.per-caller`, `read.per-server` | Within a second, for the next read: a read already open keeps its place, so a lowered value refuses new reads until enough have ended and cuts none |
 | `key.default-lifetime` | At the next key made without an expiry; keys already made keep theirs |
 | `key.max-lifetime` | At the next key made or rotated; keys already made keep theirs |

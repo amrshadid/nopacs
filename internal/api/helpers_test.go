@@ -660,6 +660,8 @@ type clients struct {
 	transfers nopacsv1connect.TransferServiceClient
 	// search is SearchService's client.
 	search nopacsv1connect.SearchServiceClient
+	// webhooks is WebhookService's client.
+	webhooks nopacsv1connect.WebhookServiceClient
 }
 
 // as returns clients that call as c.
@@ -704,6 +706,7 @@ func (e *env) as(c caller) clients {
 		routes:      nopacsv1connect.NewRouteServiceClient(cl),
 		transfers:   nopacsv1connect.NewTransferServiceClient(cl),
 		search:      nopacsv1connect.NewSearchServiceClient(cl),
+		webhooks:    nopacsv1connect.NewWebhookServiceClient(cl),
 	}
 }
 

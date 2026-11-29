@@ -15,16 +15,16 @@ import (
 )
 
 // subjectsPage asks for one page of a tenant's subjects, newest first.
-func subjectsPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
+func subjectsPage(c *ctx, owner, gen int, token, tenant string, order v1.CatalogOrder) tea.Cmd {
 	cl, loc := c.client, c.loc
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "catalog subjects", func(ctx context.Context) (*v1.ListSubjectsResponse, error) {
-			return cl.Catalog.ListSubjects(ctx, &v1.ListSubjectsRequest{Tenant: tenant, PageSize: pageSize, PageToken: token})
+			return cl.Catalog.ListSubjects(ctx, &v1.ListSubjectsRequest{Tenant: tenant, PageSize: pageSize, PageToken: token, Order: order})
 		})
 		return answer(res, err, func(r *v1.ListSubjectsResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetSubjects()))
 			for _, s := range r.GetSubjects() {
-				rows = append(rows, row{cells: []string{s.GetLabel(), itoa(s.GetSessionCount()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listTime(s.GetArchiveTime(), loc)}, ref: s})
+				rows = append(rows, row{cells: []string{s.GetLabel(), num(s.GetSessionCount()), num(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listDate(s.GetArchiveTime(), loc, "-"), listDate(s.GetUpdateTime(), loc, "-")}, ref: s})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
@@ -32,11 +32,11 @@ func subjectsPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 }
 
 // sessionsPage asks for one page of a subject's sessions, newest first.
-func sessionsPage(c *ctx, owner, gen int, token, tenant, subject string) tea.Cmd {
+func sessionsPage(c *ctx, owner, gen int, token, tenant, subject string, order v1.CatalogOrder) tea.Cmd {
 	cl, loc := c.client, c.loc
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "catalog sessions", func(ctx context.Context) (*v1.ListSessionsResponse, error) {
-			return cl.Catalog.ListSessions(ctx, &v1.ListSessionsRequest{Tenant: tenant, SubjectLabel: subject, PageSize: pageSize, PageToken: token})
+			return cl.Catalog.ListSessions(ctx, &v1.ListSessionsRequest{Tenant: tenant, SubjectLabel: subject, PageSize: pageSize, PageToken: token, Order: order})
 		})
 		return answer(res, err, func(r *v1.ListSessionsResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetSessions()))
@@ -48,7 +48,7 @@ func sessionsPage(c *ctx, owner, gen int, token, tenant, subject string) tea.Cmd
 					}
 					mods += m
 				}
-				rows = append(rows, row{cells: []string{s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()), output.Value(s.GetValuesWithheld(), mods), itoa(s.GetScanCount()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listTime(s.GetArchiveTime(), loc)}, ref: s})
+				rows = append(rows, row{cells: []string{s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()), output.Value(s.GetValuesWithheld(), mods), num(s.GetScanCount()), num(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listDate(s.GetArchiveTime(), loc, "-")}, ref: s})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
@@ -65,7 +65,10 @@ func scansPage(c *ctx, owner, gen int, token, tenant, subject, session string) t
 		return answer(res, err, func(r *v1.ListScansResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetScans()))
 			for _, s := range r.GetScans() {
-				rows = append(rows, row{cells: []string{s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()), seriesText(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listTime(s.GetArchiveTime(), loc)}, ref: s})
+				rows = append(rows, row{cells: []string{s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()), seriesText(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), num(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listDate(s.GetArchiveTime(), loc, "-")}, ref: s})
+			}
+			if token == "" && r.GetNextPageToken() == "" {
+				sortScans(rows)
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
@@ -106,7 +109,11 @@ func metadataPage(c *ctx, owner, gen int, token, tenant string, s *v1.Scan) tea.
 		return answer(res, err, func(r *v1.GetScanMetadataResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetInstances()))
 			for _, in := range r.GetInstances() {
-				rows = append(rows, row{cells: []string{in.GetInstanceId(), output.Dash(in.GetTransferSyntaxUid()), headerState(in)}, ref: in})
+				number, class := instanceFacts(in)
+				rows = append(rows, row{cells: []string{number, class, uidName(in.GetTransferSyntaxUid()), headerState(in), sizeText(in.GetSizeBytes()), in.GetInstanceId()}, ref: in})
+			}
+			if token == "" && r.GetNextPageToken() == "" {
+				sortInstances(rows)
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})

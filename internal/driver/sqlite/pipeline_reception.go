@@ -355,6 +355,11 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 		if _, err := writeEvent(ctx, tx, e, nil); err != nil {
 			return err
 		}
+		// An end also says what the arrival brought (tenant.SessionSettled),
+		// in the same transaction, right after the step's own event.
+		if err := writeSettledEvent(ctx, tx, after); err != nil {
+			return err
+		}
 		// A step that reached done forwards the reception to each sender
 		// its receiver names, in this transaction (tenant.Sending).
 		if err := forwardInTx(ctx, tx, after); err != nil {
@@ -411,6 +416,13 @@ func giveUp(ctx context.Context, tx *sql.Tx, receptionID string, now time.Time) 
 		return false, err
 	}
 	if err := writeStepEvent(ctx, tx, receptionID, reception.State(state)); err != nil {
+		return false, err
+	}
+	failed, err := receptionInTx(ctx, tx, receptionID)
+	if err != nil {
+		return false, err
+	}
+	if err := writeSettledEvent(ctx, tx, failed); err != nil {
 		return false, err
 	}
 	return true, writeImportEvents(ctx, tx, ended)

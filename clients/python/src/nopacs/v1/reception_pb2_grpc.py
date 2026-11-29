@@ -61,6 +61,11 @@ class ReceptionServiceStub:
                 request_serializer=nopacs_dot_v1_dot_reception__pb2.GetReceptionRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_reception__pb2.GetReceptionResponse.FromString,
                 _registered_method=True)
+        self.GetSessionIngest = channel.unary_unary(
+                '/nopacs.v1.ReceptionService/GetSessionIngest',
+                request_serializer=nopacs_dot_v1_dot_reception__pb2.GetSessionIngestRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_reception__pb2.GetSessionIngestResponse.FromString,
+                _registered_method=True)
         self.RetryReception = channel.unary_unary(
                 '/nopacs.v1.ReceptionService/RetryReception',
                 request_serializer=nopacs_dot_v1_dot_reception__pb2.RetryReceptionRequest.SerializeToString,
@@ -132,6 +137,34 @@ class ReceptionServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetSessionIngest(self, request, context):
+        """GetSessionIngest answers every arrival of a session, the earliest first,
+        each with its step, its counts and what it brought: the scans it
+        archived into and the files it quarantined, by reason. It is the read
+        behind the session_settled event (EVENT_TYPE_SESSION_SETTLED): a platform
+        that missed the event, or started after it, reads the same facts here.
+        An arrival that has not ended shows what it holds so far, and settled
+        says whether every arrival has ended. The session is found by its
+        present labels; the arrivals are those of its study, so one that failed
+        before anything was archived has no session to name and is read through
+        ListReceptions. It answers labels, codes and counts only, so a masked
+        key (Key.masked) may call it.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log, with the session's labels as its
+        object.
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant), invalid,
+        not found (the tenant has no session with those labels, or the session
+        was renamed or moved, in which case the error names its present
+        labels; a tenant that does not exist, for a caller who may list every
+        tenant), unavailable (the tenant's database does not answer, or the tenant is
+        not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def RetryReception(self, request, context):
         """RetryReception runs a failed reception's files again, once its cause is
         mended (a storage that answers again, say). The failed reception stays
@@ -194,6 +227,11 @@ def add_ReceptionServiceServicer_to_server(servicer, server):
                     servicer.GetReception,
                     request_deserializer=nopacs_dot_v1_dot_reception__pb2.GetReceptionRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_reception__pb2.GetReceptionResponse.SerializeToString,
+            ),
+            'GetSessionIngest': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetSessionIngest,
+                    request_deserializer=nopacs_dot_v1_dot_reception__pb2.GetSessionIngestRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_reception__pb2.GetSessionIngestResponse.SerializeToString,
             ),
             'RetryReception': grpc.unary_unary_rpc_method_handler(
                     servicer.RetryReception,
@@ -277,6 +315,33 @@ class ReceptionService:
             '/nopacs.v1.ReceptionService/GetReception',
             nopacs_dot_v1_dot_reception__pb2.GetReceptionRequest.SerializeToString,
             nopacs_dot_v1_dot_reception__pb2.GetReceptionResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetSessionIngest(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.ReceptionService/GetSessionIngest',
+            nopacs_dot_v1_dot_reception__pb2.GetSessionIngestRequest.SerializeToString,
+            nopacs_dot_v1_dot_reception__pb2.GetSessionIngestResponse.FromString,
             options,
             channel_credentials,
             insecure,

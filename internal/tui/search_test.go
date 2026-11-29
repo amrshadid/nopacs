@@ -106,14 +106,14 @@ func TestSearchRefusalIsShownOnTheForm(t *testing.T) {
 	r.refuse("secret")
 }
 
-// TestSearchAttributePickedAsFacetAndRoleKey guards the entry: enter on an
+// TestSearchAttributePickedAsFacetAndRoleKey guards the entry: v on an
 // attribute opens the form with it as the facet; a reader is offered the search
 // and the key shows in the tenant's help.
 func TestSearchAttributePickedAsFacetAndRoleKey(t *testing.T) {
 	r := openKeyTenant(t, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_READER}}, searchSetup)
 	r.key("m")
 	r.expect("Search attributes of t000", "Modality")
-	r.key("enter")
+	r.key("v")
 	r.expect("Search t000", "Modality")
 	r.key("tab", "tab", "tab", "enter")
 	r.expect("Search of t000: scans", "Modality: MR 80, CT 25")

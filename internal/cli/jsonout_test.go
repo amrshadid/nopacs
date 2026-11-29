@@ -107,6 +107,7 @@ func TestWriteJSONOutputs(t *testing.T) {
 		{"tenant-status", []string{"tenant", "status", "lab1"}},
 		{"reception-list", []string{"reception", "list", "lab1"}},
 		{"reception-show", []string{"reception", "show", "lab1", "rcp-retry"}},
+		{"session-ingest", []string{"session", "ingest", "lab1", "sub-xyz/ses-abc"}},
 		{"reception-retry", []string{"reception", "retry", "lab1", "rcp-retry"}},
 		{"reception-discard", []string{"reception", "discard", "lab1", "rcp-discard", "--reason", "test data", "--yes"}},
 		{"quarantine-list", []string{"quarantine", "list", "lab1", "--state", "held"}},

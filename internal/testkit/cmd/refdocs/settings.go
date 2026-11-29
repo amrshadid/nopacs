@@ -75,6 +75,8 @@ var settingForms = map[string]string{
 	"storage.directory-roots":        "One `name=path` per line. The roots directory storages may lie under. Empty: no directory storage.",
 	"storage.reserve":                "One or two sizes or percentages, comma-separated, such as `10%,10GiB`; the larger applies. The free space kept on every disk or store data is written to.",
 	"storage.s3-endpoints":           "One URL per line, optionally followed by `plain-http` and `private-address`. Empty: no S3 storage.",
+	"webhook.allow-plain-http":       "`true` or `false`. Whether a webhook's URL may be plain http.",
+	"webhook.destinations":           "One line per destination, in the form of `sender.destinations`: where a tenant's webhooks may deliver. Empty: no webhook can be made.",
 	"transfer.wait":                  "A period. How long a transfer between tenants may wait on refusals that pass by themselves (the target's receiver busy or over its quota, a tenant not ready); past it the transfer's job ends failed and the subject is free again.",
 }
 

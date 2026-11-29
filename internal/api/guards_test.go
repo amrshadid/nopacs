@@ -38,8 +38,11 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 		"RemoveGrant": func(c clients) outcome {
 			return call(c.access.RemoveGrant, &v1.RemoveGrantRequest{KeyId: f.lab1ReaderID, Scope: tenantScope("lab1")})
 		},
-		"WhoAmI":      func(c clients) outcome { return call(c.access.WhoAmI, &v1.WhoAmIRequest{}) },
-		"RotateKey":   func(c clients) outcome { return call(c.access.RotateKey, &v1.RotateKeyRequest{Id: f.noGrantID}) },
+		"WhoAmI":    func(c clients) outcome { return call(c.access.WhoAmI, &v1.WhoAmIRequest{}) },
+		"RotateKey": func(c clients) outcome { return call(c.access.RotateKey, &v1.RotateKeyRequest{Id: f.noGrantID}) },
+		"ExtendKey": func(c clients) outcome {
+			return call(c.access.ExtendKey, &v1.ExtendKeyRequest{Id: f.noGrantID, ExpireTime: timestamppb.New(time.Now().Add(24 * time.Hour))})
+		},
 		"SetKeyRules": func(c clients) outcome { return call(c.access.SetKeyRules, &v1.SetKeyRulesRequest{Id: f.noGrantID}) },
 		"ReinstateKeys": func(c clients) outcome {
 			return call(c.access.ReinstateKeys, &v1.ReinstateKeysRequest{KeyIds: []string{f.noGrantID}})
@@ -244,6 +247,39 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		},
 		"ListSearchAttributes": func(c clients) outcome {
 			return call(c.search.ListSearchAttributes, &v1.ListSearchAttributesRequest{Tenant: name})
+		},
+		"GetSessionIngest": func(c clients) outcome {
+			return call(c.receptions.GetSessionIngest, &v1.GetSessionIngestRequest{Tenant: name, SubjectLabel: "sub-1", SessionLabel: "ses-1"})
+		},
+		"CreateWebhook": func(c clients) outcome {
+			return call(c.webhooks.CreateWebhook, &v1.CreateWebhookRequest{Tenant: name, Name: "w", Url: "https://hooks.example.org/in"})
+		},
+		"GetWebhook": func(c clients) outcome {
+			return call(c.webhooks.GetWebhook, &v1.GetWebhookRequest{Tenant: name, Name: "w"})
+		},
+		"ListWebhooks": func(c clients) outcome {
+			return call(c.webhooks.ListWebhooks, &v1.ListWebhooksRequest{Tenant: name})
+		},
+		"UpdateWebhook": func(c clients) outcome {
+			return call(c.webhooks.UpdateWebhook, &v1.UpdateWebhookRequest{Tenant: name, Webhook: &v1.Webhook{Name: "w"}})
+		},
+		"DeleteWebhook": func(c clients) outcome {
+			return call(c.webhooks.DeleteWebhook, &v1.DeleteWebhookRequest{Tenant: name, Name: "w"})
+		},
+		"RotateWebhookSecret": func(c clients) outcome {
+			return call(c.webhooks.RotateWebhookSecret, &v1.RotateWebhookSecretRequest{Tenant: name, Name: "w"})
+		},
+		"PauseWebhook": func(c clients) outcome {
+			return call(c.webhooks.PauseWebhook, &v1.PauseWebhookRequest{Tenant: name, Name: "w"})
+		},
+		"ResumeWebhook": func(c clients) outcome {
+			return call(c.webhooks.ResumeWebhook, &v1.ResumeWebhookRequest{Tenant: name, Name: "w"})
+		},
+		"SkipWebhookEvent": func(c clients) outcome {
+			return call(c.webhooks.SkipWebhookEvent, &v1.SkipWebhookEventRequest{Tenant: name, Name: "w", Cursor: "1"})
+		},
+		"TestWebhook": func(c clients) outcome {
+			return call(c.webhooks.TestWebhook, &v1.TestWebhookRequest{Tenant: name, Name: "w"})
 		},
 		"BackfillAttribute": func(c clients) outcome {
 			return call(c.search.BackfillAttribute, &v1.BackfillAttributeRequest{Tenant: name, Attribute: "Modality"})

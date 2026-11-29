@@ -1,0 +1,537 @@
+syntax = "proto3";
+
+// Package nopacs.v1: what holds for the whole package (callers, roles, error
+// kinds, limits, paging, secrets, partial updates) is said on the package in
+// access.proto.
+package nopacs.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "nopacs/v1/monitor.proto";
+
+// WebhookService makes, reads, changes and controls a tenant's webhooks. A
+// webhook delivers each event of the tenant's feed (MonitorService.Watch)
+// to a URL a platform serves, as one HTTP POST, so a platform built on the
+// archive learns of a settled session, a job's end or a quarantined file
+// without holding a stream open.
+//
+// A webhook is a durable reader of the feed: its place (the cursor of the
+// last event delivered) is kept in the tenant's database and moves only after
+// the endpoint answered 2xx. Delivery is in the feed's order, one event in
+// flight per webhook, and at least once: an event may arrive twice (after a
+// failure, a restart, or a 2xx that was lost on the way), always with the
+// same webhook-id, which a platform deduplicates by.
+//
+// Each delivery follows the Standard Webhooks scheme (standardwebhooks.com),
+// so a platform verifies it with that scheme's libraries and no code of this
+// archive:
+//
+//   - webhook-id: "evt_" and 26 lowercase base32 characters of SHA-256 over
+//     the feed's history and the event's cursor; the same on every attempt
+//     at one event, and for every webhook of the tenant;
+//   - webhook-timestamp: the attempt's time, in Unix seconds;
+//   - webhook-signature: "v1," and the standard base64 of HMAC-SHA256, keyed
+//     with the secret's bytes, over the id, ".", the timestamp, "." and the
+//     body's exact bytes; during a rotation's overlap, two such signatures
+//     separated by one space, one per secret;
+//   - the body: JSON {"type": "nopacs.<event type in lowercase>",
+//     "timestamp": <the event's time, RFC 3339>, "data": {"tenant": <name>,
+//     "history": <the feed's history id>, "event": <the Event message as
+//     this API's JSON answers it>}}, at most 64 KiB. Events carry labels,
+//     ids, codes and counts only, so a body carries the archive's
+//     identifiers only.
+//
+// An attempt that fails (no answer, anything but 2xx, a redirect included,
+// which is never followed) is tried again on the Standard Webhooks schedule
+// (5 seconds, 5 minutes, 30 minutes, 2, 5, 10, 14, 20 and 24 hours after
+// each failure, each moved up to 20% either way), or after the answer's
+// Retry-After, up to 24 hours. 429, 502 and 504 do not count toward the
+// schedule. When its tenth attempt fails the webhook is paused
+// (WEBHOOK_REASON_ATTEMPTS_RAN_OUT) and nothing is dropped: ResumeWebhook
+// continues from the event it had not delivered. A webhook whose place
+// passes the feed's retention while it does not deliver is expired, and
+// resumes only from now. 410 Gone disables it. A new history of the feed (a
+// restore, an import, a rebuild) is delivered from its first event,
+// EVENT_TYPE_CATALOG_REBUILT. Each change of a webhook's state is an event
+// (EVENT_TYPE_WEBHOOK_HEALTH).
+//
+// Where a webhook may deliver is the installation's to decide, in
+// installation-only settings (SettingsService):
+//
+//   - webhook.destinations: the hosts and address ranges a tenant's webhook
+//     may reach, in the form of sender.destinations (SenderService). Empty
+//     by default, so no webhook can be made until the installation's admin
+//     lists where. At every connection the host is resolved again and the
+//     connection made only to an address the entry allows; a loopback,
+//     private or link-local address only on a line that says
+//     private-address or link-local; the cloud metadata, unspecified,
+//     multicast and broadcast addresses never.
+//   - webhook.allow-plain-http: "true" to allow a webhook's URL to be http
+//     rather than https. Built-in default "false".
+//
+// Connections use TLS 1.2 or later, verified against the system's roots for
+// the URL's host, and no proxy from the environment; a connection is cut
+// after 10 seconds, a whole attempt after 15, and at most 64 KiB of an
+// answer is read.
+//
+// A webhook's secret is 32 random bytes the server makes, shown once, as
+// "whsec_" and their standard base64, in the answer of CreateWebhook and
+// RotateWebhookSecret, and never again: not by GetWebhook or ListWebhooks,
+// not in a log, an event, an error or an audit entry. The server keeps it
+// sealed with the installation key.
+//
+// Where the archive's events go is a person's choice: every change is the
+// tenant's admin's, and a masked key (Key.masked) is refused each. A reader
+// sees the webhooks and their state. Every method acts inside one tenant,
+// named by the request's tenant field, so a request into a tenant that is
+// not ready is answered UNAVAILABLE.
+service WebhookService {
+  // CreateWebhook makes a webhook that delivers the events committed from
+  // now on, never the feed's past, and answers its secret once.
+  //
+  // Role: admin on the tenant.
+  // Audit: one entry in the tenant's log, with the webhook's name as its
+  // object, and its URL and event types in details; never the secret.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant; also a
+  // masked key), invalid (a name, a URL that is not absolute http or https
+  // with a host, or that holds a user name, a password or a fragment, an
+  // event type unspecified or named twice, more than 16 types), not found
+  // (a tenant that does not exist, for a caller who may list every tenant),
+  // conflict (the tenant has a webhook with that name), precondition (a host
+  // or port webhook.destinations does not allow; an http URL while
+  // webhook.allow-plain-http is false), unavailable (the tenant's database
+  // does not answer, or the tenant is not ready).
+  rpc CreateWebhook(CreateWebhookRequest) returns (CreateWebhookResponse);
+
+  // GetWebhook answers one webhook of a tenant, with where its delivery
+  // stands; never its secret.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the webhook's name as its
+  // object.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid,
+  // not found (the tenant has no webhook with that name; a tenant that does
+  // not exist, for a caller who may list every tenant), unavailable (the
+  // tenant's database does not answer, or the tenant is not ready).
+  rpc GetWebhook(GetWebhookRequest) returns (GetWebhookResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListWebhooks answers the webhooks of a tenant, ordered by name, each
+  // without its secret.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid,
+  // not found (a tenant that does not exist, for a caller who may list every
+  // tenant), unavailable (the tenant's database does not answer, or the
+  // tenant is not ready).
+  rpc ListWebhooks(ListWebhooksRequest) returns (ListWebhooksResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // UpdateWebhook changes the fields of a webhook its update_mask names,
+  // "url" and "event_types", and no other, under every rule CreateWebhook
+  // applies to them. Its place in the feed stays: a change of types applies
+  // from the next event it reads.
+  //
+  // Role: admin on the tenant.
+  // Audit: one entry in the tenant's log, with the webhook's name as its
+  // object, and its URL and event types after the change in details.
+  // Errors: as CreateWebhook's, and invalid (an empty mask, a path that is
+  // not url or event_types), not found (the tenant has no webhook with that
+  // name); never conflict.
+  rpc UpdateWebhook(UpdateWebhookRequest) returns (UpdateWebhookResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
+  // DeleteWebhook removes a webhook and its secrets; a delivery in flight
+  // finishes, and nothing is delivered after it. A repeated call is
+  // answered NOT_FOUND.
+  //
+  // Role: admin on the tenant.
+  // Audit: one entry in the tenant's log, with the webhook's name as its
+  // object and its URL in details.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant; also a
+  // masked key), invalid, not found (the tenant has no webhook with that
+  // name; a tenant that does not exist, for a caller who may list every
+  // tenant), unavailable (the tenant's database does not answer, or the
+  // tenant is not ready).
+  rpc DeleteWebhook(DeleteWebhookRequest) returns (DeleteWebhookResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
+  // RotateWebhookSecret makes a new secret, the next version, and answers
+  // it once. The secret before it keeps signing beside it for overlap, so
+  // a platform moves to the new one without refusing a delivery; any older
+  // one stops at once, so a delivery carries at most two signatures.
+  //
+  // Role: admin on the tenant.
+  // Audit: one entry in the tenant's log, with the webhook's name as its
+  // object and the new secret's version in details; never a secret.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant; also a
+  // masked key), invalid (an overlap below 0 or past 7 days, or in
+  // fractions of a second), not found (the tenant has no webhook with that
+  // name), conflict (another rotation came first; read and call again),
+  // unavailable (the tenant's database does not answer, or the tenant is
+  // not ready).
+  rpc RotateWebhookSecret(RotateWebhookSecretRequest) returns (RotateWebhookSecretResponse);
+
+  // PauseWebhook stops an active webhook's deliveries, keeping its place
+  // (WEBHOOK_REASON_REQUESTED); a webhook not active is answered as it
+  // stands. An attempt in flight finishes and is recorded.
+  //
+  // Role: admin on the tenant.
+  // Audit: one entry in the tenant's log, with the webhook's name as its
+  // object.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant; also a
+  // masked key), invalid, not found (the tenant has no webhook with that
+  // name), unavailable (the tenant's database does not answer, or the
+  // tenant is not ready).
+  rpc PauseWebhook(PauseWebhookRequest) returns (PauseWebhookResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
+  // ResumeWebhook makes a paused, expired or disabled webhook active again,
+  // its attempts starting again. Without from_now it continues from its
+  // place; with it, from the feed's place now, the events between left
+  // undelivered (the platform reads the catalog for them). An expired
+  // webhook resumes only from now. An active webhook is answered as it
+  // stands, unless from_now moves it.
+  //
+  // Role: admin on the tenant.
+  // Audit: one entry in the tenant's log, with the webhook's name as its
+  // object and from_now in details.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant; also a
+  // masked key), invalid, not found (the tenant has no webhook with that
+  // name), precondition (an expired webhook without from_now), unavailable
+  // (the tenant's database does not answer, or the tenant is not ready).
+  rpc ResumeWebhook(ResumeWebhookRequest) returns (ResumeWebhookResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
+  // SkipWebhookEvent moves a webhook past the one event it would deliver
+  // next, which its platform refuses whatever it is sent (the price of
+  // delivery in order is that such an event holds back every one after it).
+  // cursor is the webhook's place as the caller read it, so a skip never
+  // passes an event the caller did not see. Its attempts start again; its
+  // state stays (a paused webhook is resumed apart).
+  //
+  // Role: admin on the tenant.
+  // Audit: one entry in the tenant's log, with the webhook's name as its
+  // object and the skipped event's type in details.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant; also a
+  // masked key), invalid (no cursor), not found (the tenant has no webhook
+  // with that name), precondition (the webhook's place is not cursor any
+  // more; there is no event after it to skip; its place expired),
+  // unavailable (the tenant's database does not answer, or the tenant is
+  // not ready).
+  rpc SkipWebhookEvent(SkipWebhookEventRequest) returns (SkipWebhookEventResponse);
+
+  // TestWebhook makes one delivery to the webhook's URL as an event's
+  // delivery is made, checked against the installation's settings, signed
+  // and bounded alike, of a body of type "nopacs.webhook_test" whose
+  // data.event is {"webhook": <its name>}, with an id of its own. It records
+  // nothing on the webhook (not its place, its attempts or its state) and
+  // writes no event. An endpoint that fails is a result, not an error.
+  //
+  // Role: admin on the tenant.
+  // Audit: one entry in the tenant's log, with the webhook's name as its
+  // object and whether it was delivered in details.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant; also a
+  // masked key), invalid, not found (the tenant has no webhook with that
+  // name), unavailable (the tenant's database does not answer, the tenant
+  // is not ready, or the server delivers no webhooks yet).
+  rpc TestWebhook(TestWebhookRequest) returns (TestWebhookResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+// Webhook is one webhook of a tenant and where its delivery stands. It
+// never carries a secret.
+message Webhook {
+  // The webhook's name, unique in its tenant, and its id in this API: the
+  // rule of a tenant's name (1 to 63 lowercase ASCII letters, digits and
+  // hyphens, starting with a letter). It does not change.
+  string name = 1;
+
+  // Where it delivers: an absolute https URL, or http where the
+  // installation allows it, with a host, at most 2048 bytes, no user name or
+  // password and no fragment.
+  string url = 2;
+
+  // The types of event it delivers, in the order given; empty for every
+  // type. At most 16, each once, none unspecified.
+  repeated EventType event_types = 3;
+
+  // Whether it delivers. Read-only.
+  WebhookState state = 4;
+
+  // Why it is not active; unspecified when it is. Read-only.
+  WebhookReason reason = 5;
+
+  // The id of the feed's history its place belongs to. Read-only; opaque.
+  string history = 6;
+
+  // Its place in the feed: the cursor of the last event it delivered, or
+  // passed; empty after a new history began, which it then delivers from
+  // its first event. Read-only; opaque, as an Event's cursor.
+  string cursor = 7;
+
+  // The attempts made at its next event that count toward the retry
+  // schedule. Read-only.
+  int32 attempt = 8;
+
+  // When its next attempt is due; unset for at once. Read-only.
+  google.protobuf.Timestamp next_attempt_time = 9;
+
+  // When its last attempt was made; unset for never. Read-only.
+  google.protobuf.Timestamp last_attempt_time = 10;
+
+  // The HTTP status its last attempt was answered with; 0 for none (no
+  // answer, or no attempt). Read-only.
+  int32 last_code = 11;
+
+  // The server's fixed words for its last attempt's outcome, such as
+  // "delivered" or "the host resolves to no address webhook.destinations
+  // allows"; empty for none. Never a value the endpoint sent. Read-only.
+  string last_phrase = 12;
+
+  // How many of its attempts in a row failed, whether they count toward the
+  // schedule or not. Read-only.
+  int64 consecutive_failures = 13;
+
+  // Its secret's versions, newest first, without the secrets. Read-only.
+  repeated WebhookSecretVersion secret_versions = 14;
+
+  // When it was made. Read-only.
+  google.protobuf.Timestamp create_time = 15;
+
+  // When a person last changed it. Read-only.
+  google.protobuf.Timestamp update_time = 16;
+}
+
+// WebhookSecretVersion is one version of a webhook's secret, without the
+// secret.
+message WebhookSecretVersion {
+  // The version, from 1, one more at each rotation.
+  int32 version = 1;
+
+  // When it stops signing; unset for the newest, which signs until the
+  // next rotation.
+  google.protobuf.Timestamp not_after_time = 2;
+}
+
+// CreateWebhookRequest makes a webhook.
+message CreateWebhookRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The webhook's name (Webhook.name). Required.
+  string name = 2;
+
+  // Where it delivers (Webhook.url). Required.
+  string url = 3;
+
+  // The types it delivers (Webhook.event_types); empty for every type.
+  repeated EventType event_types = 4;
+}
+
+// CreateWebhookResponse answers the webhook made, and its secret, once.
+message CreateWebhookResponse {
+  // The webhook as stored.
+  Webhook webhook = 1;
+
+  // Its secret, "whsec_" and the standard base64 of its 32 bytes: the one
+  // time it is answered. A platform keeps it to verify each delivery.
+  string secret = 2 [debug_redact = true];
+}
+
+// GetWebhookRequest names one webhook.
+message GetWebhookRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The webhook's name. Required.
+  string name = 2;
+}
+
+// GetWebhookResponse answers one webhook.
+message GetWebhookResponse {
+  // The webhook.
+  Webhook webhook = 1;
+}
+
+// ListWebhooksRequest asks for a page of a tenant's webhooks.
+message ListWebhooksRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The most webhooks to answer, 1 to 1000; 0 for 100.
+  int32 page_size = 2;
+
+  // The next_page_token of the page before; empty for the first page.
+  string page_token = 3;
+}
+
+// ListWebhooksResponse answers a page of webhooks.
+message ListWebhooksResponse {
+  // The webhooks, ordered by name.
+  repeated Webhook webhooks = 1;
+
+  // The token of the next page; empty after the last.
+  string next_page_token = 2;
+}
+
+// UpdateWebhookRequest changes some fields of a webhook.
+message UpdateWebhookRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The webhook: its name names it, and the fields the mask names hold
+  // their new values. Required.
+  Webhook webhook = 2;
+
+  // The fields to change: "url", "event_types". Required, not empty.
+  google.protobuf.FieldMask update_mask = 3;
+}
+
+// UpdateWebhookResponse answers the webhook changed.
+message UpdateWebhookResponse {
+  // The webhook as stored.
+  Webhook webhook = 1;
+}
+
+// DeleteWebhookRequest names the webhook to remove.
+message DeleteWebhookRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The webhook's name. Required.
+  string name = 2;
+}
+
+// DeleteWebhookResponse answers the webhook removed, as it was.
+message DeleteWebhookResponse {
+  // The webhook as it was.
+  Webhook webhook = 1;
+}
+
+// RotateWebhookSecretRequest asks for a webhook's next secret.
+message RotateWebhookSecretRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The webhook's name. Required.
+  string name = 2;
+
+  // How long the secret before keeps signing beside the new one: whole
+  // seconds, 0 to 7 days; unset for 24 hours.
+  google.protobuf.Duration overlap = 3;
+}
+
+// RotateWebhookSecretResponse answers the new secret, once.
+message RotateWebhookSecretResponse {
+  // The webhook as stored, with its secret versions.
+  Webhook webhook = 1;
+
+  // The new secret, "whsec_" and the standard base64 of its 32 bytes: the
+  // one time it is answered.
+  string secret = 2 [debug_redact = true];
+}
+
+// PauseWebhookRequest names the webhook to pause.
+message PauseWebhookRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The webhook's name. Required.
+  string name = 2;
+}
+
+// PauseWebhookResponse answers the webhook.
+message PauseWebhookResponse {
+  // The webhook as stored.
+  Webhook webhook = 1;
+}
+
+// ResumeWebhookRequest names the webhook to resume.
+message ResumeWebhookRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The webhook's name. Required.
+  string name = 2;
+
+  // Resume from the feed's place now, leaving the events between
+  // undelivered; required for an expired webhook.
+  bool from_now = 3;
+}
+
+// ResumeWebhookResponse answers the webhook.
+message ResumeWebhookResponse {
+  // The webhook as stored.
+  Webhook webhook = 1;
+}
+
+// SkipWebhookEventRequest names the webhook whose next event is passed.
+message SkipWebhookEventRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The webhook's name. Required.
+  string name = 2;
+
+  // The webhook's place as the caller read it (Webhook.cursor). Required;
+  // a webhook whose place moved since is refused as a precondition.
+  string cursor = 3;
+}
+
+// SkipWebhookEventResponse answers the webhook and the event passed.
+message SkipWebhookEventResponse {
+  // The webhook as stored, at its new place.
+  Webhook webhook = 1;
+
+  // The type of the event passed.
+  EventType skipped_type = 2;
+
+  // The cursor of the event passed, now the webhook's place.
+  string skipped_cursor = 3;
+}
+
+// TestWebhookRequest names the webhook to test.
+message TestWebhookRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The webhook's name. Required.
+  string name = 2;
+}
+
+// TestWebhookResponse answers what the test delivery was answered.
+message TestWebhookResponse {
+  // Whether the endpoint answered 2xx.
+  bool delivered = 1;
+
+  // The HTTP status answered; 0 for none.
+  int32 code = 2;
+
+  // The server's fixed words for the outcome (as Webhook.last_phrase).
+  string phrase = 3;
+
+  // How long the delivery took.
+  google.protobuf.Duration duration = 4;
+
+  // The test delivery's webhook-id, made for it alone.
+  string webhook_id = 5;
+}

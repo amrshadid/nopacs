@@ -57,6 +57,8 @@ type rig struct {
 	frames []string
 	// tops records, for each frame, the type of the screen that was on top.
 	tops []string
+	// wholeHelp makes screen() return a help page whole.
+	wholeHelp bool
 }
 
 // rigOptions are the few things a test changes about the rig.
@@ -202,8 +204,36 @@ func keyMsg(name string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: r[0], Text: name}
 }
 
-// screen is the current frame.
-func (r *rig) screen() string { return r.m.View().Content }
+// screen is the current frame. On a help screen it is the title and the keys
+// section only, which is what the tests of a screen's keys read: the prose of
+// a help page names features that a key the caller lacks would also name. A
+// test of the page itself reads wholeHelp.
+func (r *rig) screen() string {
+	s := r.m.View().Content
+	if h, ok := r.m.top().(helpScreen); ok && !r.wholeHelp {
+		head := strings.Split(s, "\n")
+		return strings.Join(append(head[:min(2, len(head))], keysSection(h.lines(r.m.c))...), "\n")
+	}
+	return s
+}
+
+// keysSection is the lines of a help page between the heading "Keys" and the
+// next heading, all of them, whatever the height of the terminal.
+func keysSection(lines []string) []string {
+	start, end := -1, len(lines)
+	for i, l := range lines {
+		switch {
+		case strings.TrimSpace(l) == "Keys" && start < 0:
+			start = i
+		case start >= 0 && i > start && strings.HasPrefix(l, "  ") && !strings.HasPrefix(l, "   ") && strings.TrimSpace(l) != "":
+			end = min(end, i)
+		}
+	}
+	if start < 0 {
+		return lines
+	}
+	return lines[start:end]
+}
 
 // lines is the current frame split into lines.
 func (r *rig) lines() []string { return strings.Split(r.screen(), "\n") }

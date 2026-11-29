@@ -60,7 +60,19 @@ type formScreen struct {
 	// form itself (the reason code the server gave and its message), so the
 	// person who typed a value sees why it was refused beside it.
 	refusal bool
+	// cmd is the command of the command line that does the same, for the hint
+	// line; empty shows none.
+	cmd string
+	// topic is the form's help page; empty takes the feature of the screen it
+	// was opened from.
+	topic topic
 }
+
+// helpTopic is the form's help page.
+func (f formScreen) helpTopic() topic { return f.topic }
+
+// command is the command that does what the form does.
+func (f formScreen) command(*ctx) string { return f.cmd }
 
 // value is what field i holds: its text, or the word chosen.
 func (f formScreen) value(i int) string {
@@ -180,7 +192,11 @@ func (f formScreen) keys() []keyHelp {
 	if verb == "" {
 		verb = "ok"
 	}
-	return []keyHelp{{"tab", "next field"}, {"enter", verb}, {"esc", "cancel"}}
+	ks := []keyHelp{{"tab", "next field"}, {"enter", verb}, {"esc", "cancel"}}
+	if f.focus < len(f.fields) && len(f.fields[f.focus].choices) > 0 {
+		ks = append([]keyHelp{{"left/right", "choose"}}, ks...)
+	}
+	return ks
 }
 
 // layoutLines draws the form and says where the cursor goes.
@@ -210,7 +226,7 @@ func (f formScreen) layoutLines(c *ctx) (lines []string, cx, cy int) {
 					parts[j] = " " + ch + " "
 				}
 			}
-			text = strings.Join(parts, " ")
+			text = choiceLine(parts, fld.sel, avail)
 		} else {
 			shown := fld.in
 			if fld.keyID && strings.HasPrefix(strings.TrimSpace(shown.value()), "nopacs_") {
@@ -256,4 +272,48 @@ func (f formScreen) cursorAt(c *ctx) (int, int, bool) {
 	}
 	_, x, y := f.layoutLines(c)
 	return x, y, true
+}
+
+// choiceLine joins the words of a choice into at most avail cells. When they
+// do not fit, it shows the run of them that holds the one picked, with an arrow
+// at the end where more are out of sight, so the line never runs past the
+// screen and the pick is always in view.
+func choiceLine(parts []string, sel, avail int) string {
+	all := strings.Join(parts, " ")
+	if width(all) <= avail {
+		return all
+	}
+	for start := 0; start <= sel; start++ {
+		var b strings.Builder
+		end := start
+		for end < len(parts) {
+			next := parts[end]
+			if end > start {
+				next = " " + next
+			}
+			arrows := 0
+			if start > 0 {
+				arrows += 2
+			}
+			if end+1 < len(parts) {
+				arrows += 2
+			}
+			if width(b.String())+width(next)+arrows > avail {
+				break
+			}
+			b.WriteString(next)
+			end++
+		}
+		if end > sel {
+			out := b.String()
+			if start > 0 {
+				out = "‹ " + out
+			}
+			if end < len(parts) {
+				out += " ›"
+			}
+			return out
+		}
+	}
+	return trunc(parts[sel], avail)
 }

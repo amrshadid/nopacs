@@ -110,6 +110,20 @@ func writeStepEvent(ctx context.Context, tx *sql.Tx, id string, previous recepti
 	return err
 }
 
+// writeSettledEvent writes the session_settled event of reception r, as it
+// is in tx, when it has reached an end, and nothing otherwise.
+func writeSettledEvent(ctx context.Context, tx *sql.Tx, r tenant.Reception) error {
+	if !r.State.Ended() {
+		return nil
+	}
+	e, err := sqlkit.SettledEvent(ctx, sendingTx{tx: tx}, r)
+	if err != nil {
+		return err
+	}
+	_, err = writeEvent(ctx, tx, e, nil)
+	return err
+}
+
 // quarantineTotalsInTx reads the quarantine's totals inside a change.
 func quarantineTotalsInTx(ctx context.Context, tx *sql.Tx) (int64, int64, error) {
 	var files, bytes int64

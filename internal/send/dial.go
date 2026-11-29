@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/dialer"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -68,27 +69,13 @@ func (s *Supervisor) resolve(ctx context.Context, host string, port int) ([]neti
 	if err != nil {
 		return nil, &connectError{fault: tenant.SenderFaultAddressNotAllowed, detail: phraseNoDestinations, err: err}
 	}
-	var ips []netip.Addr
-	if a, err := netip.ParseAddr(host); err == nil && a.Zone() == "" {
-		ips = []netip.Addr{a}
-	} else {
-		ips, err = s.cfg.seams.lookup(ctx, host)
-		if err != nil || len(ips) == 0 {
-			return nil, &connectError{fault: tenant.SenderFaultUnreachable, detail: phraseNoResolve, err: err}
+	out, err := dialer.Resolve(ctx, dests, s.cfg.seams.lookup, host, port)
+	if err != nil {
+		var de *dialer.Error
+		if errors.As(err, &de) && de.Kind == dialer.Unresolved {
+			return nil, &connectError{fault: tenant.SenderFaultUnreachable, detail: phraseNoResolve, err: de.Err}
 		}
-	}
-	var out []netip.AddrPort
-	var refusal error
-	for _, ip := range ips {
-		ip = ip.Unmap().WithZone("")
-		if err := dests.Allowed(host, ip, port); err != nil {
-			refusal = err
-			continue
-		}
-		out = append(out, netip.AddrPortFrom(ip, uint16(port))) // #nosec G115 -- a stored sender's port is 1 to 65535.
-	}
-	if len(out) == 0 {
-		return nil, &connectError{fault: tenant.SenderFaultAddressNotAllowed, detail: phraseNotAllowed, err: refusal}
+		return nil, &connectError{fault: tenant.SenderFaultAddressNotAllowed, detail: phraseNotAllowed, err: errors.Unwrap(err)}
 	}
 	return out, nil
 }
@@ -132,18 +119,11 @@ func (s *Supervisor) dial(ctx context.Context, host string, port int, d *net.Dia
 		}
 		return nil, err
 	}
-	var last error
-	for _, ap := range aps {
-		conn, err := d.DialContext(ctx, "tcp", ap.String())
-		if err == nil {
-			return conn, nil
-		}
-		last = err
-		if ctx.Err() != nil {
-			break
-		}
+	conn, err := dialer.Dial(ctx, d, aps)
+	if err == nil {
+		return conn, nil
 	}
-	ce := &connectError{fault: tenant.SenderFaultUnreachable, detail: phraseUnreachable, err: last}
+	ce := &connectError{fault: tenant.SenderFaultUnreachable, detail: phraseUnreachable, err: errors.Unwrap(err)}
 	if rec != nil {
 		rec.set(ce)
 	}

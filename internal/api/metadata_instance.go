@@ -158,7 +158,7 @@ func (s *metaSource) instance(ctx context.Context, held tenant.ScanInstance, in 
 		}
 	}
 	var err error
-	m := &v1.InstanceMetadata{InstanceId: held.SOPInstanceUID, SopInstanceUid: held.SOPInstanceUID, TransferSyntaxUid: ts}
+	m := &v1.InstanceMetadata{InstanceId: held.SOPInstanceUID, SopInstanceUid: held.SOPInstanceUID, TransferSyntaxUid: ts, SizeBytes: held.Size}
 	if !held.Profile.IsZero() {
 		m.Profile = &v1.ProfileVersionName{Name: held.Profile.Name, Version: held.Profile.Version}
 	}

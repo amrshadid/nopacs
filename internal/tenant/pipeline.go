@@ -361,6 +361,14 @@ type Pipeline interface {
 	// in order of label, up to MaxReceptionScans, and whether there were
 	// more.
 	ReceptionScans(ctx context.Context, receptionID string) ([]ReceptionScan, bool, error)
+	// SessionIngest returns the arrivals of the session with these labels,
+	// the earliest first, up to MaxSessionArrivals, each with what it
+	// brought (the scans it archived into and the files it quarantined by
+	// reason), read in one snapshot. The session is found as the catalog
+	// finds it (CatalogSession: NotFound when it has no such session) and
+	// its arrivals as its study's receptions, so a session that was
+	// relabeled is read under its present labels.
+	SessionIngest(ctx context.Context, subjectLabel, sessionLabel string) (SessionIngest, error)
 
 	// HoldFiles records files in quarantine, held, up to
 	// MaxQuarantineBatch, all or none, and returns how many were new. A

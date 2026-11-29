@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,7 +120,7 @@ func testWatch(t *testing.T) {
 	}
 
 	t.Run("a reader's stream of one tenant", func(t *testing.T) {
-		s, cancel, err := open(f.as(f.lab1Reader), &v1.WatchRequest{Scope: tenantScope("lab1")})
+		s, cancel, err := open(f.as(f.lab1Reader), &v1.WatchRequest{Scope: tenantScope("lab1"), Types: []v1.EventType{v1.EventType_EVENT_TYPE_RECEPTION_STEP}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -151,6 +152,40 @@ func testWatch(t *testing.T) {
 		// tenant's log.
 		f.waitAudit(t, "lab1", map[string]string{"stream": "opened"})
 		f.waitAudit(t, "lab1", map[string]string{"stream": "ended", "events": "2"})
+	})
+
+	t.Run("the event that says an arrival ended", func(t *testing.T) {
+		s, cancel, err := open(f.as(f.lab1Reader), &v1.WatchRequest{Scope: tenantScope("lab1"), Types: []v1.EventType{v1.EventType_EVENT_TYPE_SESSION_SETTLED}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cancel()
+		if first, err := s.Receive(); err != nil || first.GetKeepAlive() == nil {
+			t.Fatalf("the first message: %v (%v), want a keep-alive", first, err)
+		}
+		id := f.failedReception(t, "scanner1", "2.25.4242424242")
+		for {
+			m, err := s.Receive()
+			if err != nil {
+				t.Fatalf("the stream ended without the settled event: %v", err)
+			}
+			e := m.GetEvent()
+			if e == nil {
+				continue
+			}
+			p := e.GetSessionSettled()
+			if e.GetType() != v1.EventType_EVENT_TYPE_SESSION_SETTLED || p == nil {
+				t.Fatalf("an event of the filtered stream: %v, want a session_settled", e)
+			}
+			if p.GetReception() != id {
+				continue
+			}
+			if p.GetEnd() != v1.ReceptionStep_RECEPTION_STEP_FAILED || !p.GetFirstArrival() || p.GetArrival() != 1 || p.GetReceiver() != "scanner1" ||
+				p.GetCounts() == nil || p.GetSummary() == nil || strings.Contains(e.String(), "2.25.") {
+				t.Fatalf("the settled event = %v, want a failed first arrival of scanner1 with no UID", e)
+			}
+			return
+		}
 	})
 
 	t.Run("an operator's stream of every tenant", func(t *testing.T) {

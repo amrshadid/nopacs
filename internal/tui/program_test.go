@@ -130,7 +130,7 @@ func startProgram(t *testing.T, panics bool) *programRig {
 	// piece; later frames are drawn by differences, and a word that changed
 	// may be split by cursor movements, so nothing later is looked for in the
 	// raw output. scripts/check/tui.py reads the screen through an emulator.
-	p.waitFor("Menu")
+	p.waitFor("Home")
 	return p
 }
 

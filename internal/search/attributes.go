@@ -31,33 +31,43 @@ type Attribute struct {
 	// one, or a person's name with component groups): each value is a row
 	// of the attribute's values table, not a column of the scan's row.
 	Multi bool
+	// Description is one line, in plain words, saying what the attribute
+	// holds: what a person choosing a field to search on reads.
+	Description string
+	// Example is a value of the attribute as a condition writes it.
+	Example string
 }
 
 // attributes are the attributes the search table holds, in column order.
 // The order is part of the table: a column added is added at the end.
 var attributes = []Attribute{
-	{Keyword: "Modality", Type: query.TypeText, Folded: true},
-	{Keyword: "SeriesDescription", Type: query.TypeText, Folded: true, Trigram: true},
-	{Keyword: "SeriesNumber", Type: query.TypeNumber},
-	{Keyword: "ProtocolName", Type: query.TypeText, Folded: true, Trigram: true},
-	{Keyword: "StudyDescription", Type: query.TypeText, Folded: true, Trigram: true},
-	{Keyword: "BodyPartExamined", Type: query.TypeText, Folded: true},
-	{Keyword: "Manufacturer", Type: query.TypeText, Folded: true},
-	{Keyword: "ManufacturerModelName", Type: query.TypeText, Folded: true},
-	{Keyword: "StationName", Type: query.TypeText, Folded: true},
-	{Keyword: "SequenceName", Type: query.TypeText, Folded: true},
-	{Keyword: "PatientSex", Type: query.TypeText},
-	{Keyword: "PatientAge", Type: query.TypeText},
-	{Keyword: "MagneticFieldStrength", Type: query.TypeNumber},
-	{Keyword: "SliceThickness", Type: query.TypeNumber},
-	{Keyword: "RepetitionTime", Type: query.TypeNumber},
-	{Keyword: "EchoTime", Type: query.TypeNumber},
-	{Keyword: "FlipAngle", Type: query.TypeNumber},
-	{Keyword: "AcquisitionDate", Type: query.TypeDate},
-	{Keyword: "AcquisitionDateTime", Type: query.TypeDateTime},
-	{Keyword: "ImageType", Type: query.TypeText, Folded: true, Multi: true},
-	{Keyword: "ScanningSequence", Type: query.TypeText, Folded: true, Multi: true},
-	{Keyword: "OperatorsName", Type: query.TypeText, Folded: true, Multi: true},
+	{Keyword: "Modality", Type: query.TypeText, Folded: true, Description: "The kind of equipment that made the scan, as a DICOM code.", Example: "MR"},
+	{Keyword: "SeriesDescription", Type: query.TypeText, Folded: true, Trigram: true, Description: "The free text the operator gave the scan's series.", Example: "T1 axial"},
+	{Keyword: "SeriesNumber", Type: query.TypeNumber, Description: "The number that tells a study's series apart.", Example: "3"},
+	{Keyword: "ProtocolName", Type: query.TypeText, Folded: true, Trigram: true, Description: "The name of the acquisition protocol.", Example: "t1_mprage_sag"},
+	{Keyword: "StudyDescription", Type: query.TypeText, Folded: true, Trigram: true, Description: "The free text describing the whole study.", Example: "Brain without contrast"},
+	{Keyword: "BodyPartExamined", Type: query.TypeText, Folded: true, Description: "The part of the body the scan covers, as a DICOM code.", Example: "HEAD"},
+	{Keyword: "Manufacturer", Type: query.TypeText, Folded: true, Description: "The maker of the equipment.", Example: "Siemens"},
+	{Keyword: "ManufacturerModelName", Type: query.TypeText, Folded: true, Description: "The model name of the equipment.", Example: "Skyra"},
+	{Keyword: "StationName", Type: query.TypeText, Folded: true, Description: "The name the site gave the scanner.", Example: "MR1"},
+	{Keyword: "SequenceName", Type: query.TypeText, Folded: true, Description: "The name of the pulse sequence.", Example: "tfl3d1"},
+	{Keyword: "PatientSex", Type: query.TypeText, Description: "The patient's sex as the file holds it: M, F or O.", Example: "F"},
+	{Keyword: "PatientAge", Type: query.TypeText, Description: "The patient's age as the file holds it: three digits and a unit (D, W, M or Y).", Example: "034Y"},
+	{Keyword: "MagneticFieldStrength", Type: query.TypeNumber, Description: "The strength of the scanner's magnet, in tesla.", Example: "3"},
+	{Keyword: "SliceThickness", Type: query.TypeNumber, Description: "The thickness of a slice, in millimeters.", Example: "1.2"},
+	{Keyword: "RepetitionTime", Type: query.TypeNumber, Description: "The time between pulses, in milliseconds.", Example: "2300"},
+	{Keyword: "EchoTime", Type: query.TypeNumber, Description: "The time to the echo, in milliseconds.", Example: "2.98"},
+	{Keyword: "FlipAngle", Type: query.TypeNumber, Description: "The flip angle of the pulse, in degrees.", Example: "9"},
+	{Keyword: "AcquisitionDate", Type: query.TypeDate, Description: "The day the scan was acquired.", Example: "2024-03-15"},
+	{Keyword: "AcquisitionDateTime", Type: query.TypeDateTime, Description: "The day and time the scan was acquired.", Example: "2024-03-15T09:30:00"},
+	{Keyword: "ImageType", Type: query.TypeText, Folded: true, Multi: true, Description: "What the images are: each part of the value is one entry, such as ORIGINAL.", Example: "ORIGINAL"},
+	{Keyword: "ScanningSequence", Type: query.TypeText, Folded: true, Multi: true, Description: "The kind of sequence used, as DICOM codes: each part of the value is one entry.", Example: "GR"},
+	{Keyword: "OperatorsName", Type: query.TypeText, Folded: true, Multi: true, Description: "The name of each operator of the equipment.", Example: "Smith^Jane"},
+	{Keyword: "PatientName", Type: query.TypeText, Folded: true, Multi: true, Description: "The patient's name as the archive holds it after de-identification: each part of a name is matched.", Example: "Doe^Jane"},
+	{Keyword: "PatientID", Type: query.TypeText, Folded: true, Description: "The patient's identifier as the archive holds it after de-identification.", Example: "SUBJ-0042"},
+	{Keyword: "AccessionNumber", Type: query.TypeText, Folded: true, Description: "The number the site gave the order for the study.", Example: "A1234567"},
+	{Keyword: "StudyID", Type: query.TypeText, Folded: true, Description: "The identifier the site gave the study.", Example: "S17"},
+	{Keyword: "StudyTime", Type: query.TypeTime, Description: "The time of day the study began.", Example: "09:30:00"},
 }
 
 // Attributes returns the attributes the table holds, in column order.

@@ -81,7 +81,7 @@ func TestMenuIsBuiltFromTheCallersGrants(t *testing.T) {
 		r.expect("Tenants", "Contexts")
 		r.refuse("Keys", "Settings", "Audit log", "Retention")
 		r.key("3")
-		r.expect("Menu")
+		r.expect("Home")
 
 		r = newKeyRig(t, w, h, []keyGrant{{role: v1.Role_ROLE_READER}}, func(f *fakeserver.Server) { addTenants(f, 1) })
 		r.expect("Tenants", "Contexts")
@@ -93,7 +93,7 @@ func TestMenuIsBuiltFromTheCallersGrants(t *testing.T) {
 		r.key("enter")
 		r.expect("Contexts  [")
 		r.key("esc", "2")
-		r.expect("Menu")
+		r.expect("Home")
 	})
 }
 
@@ -111,7 +111,7 @@ func TestATenantsKeysFollowTheRoleOnIt(t *testing.T) {
 		r.key("enter", "enter")
 		r.expect("Tenant t000")
 		r.key("?")
-		r.expect("Keys of: Tenant t000")
+		r.expect("Help: Tenant t000")
 	}
 	r := newKeyRig(t, 120, 34, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_READER}}, setup)
 	open(r)

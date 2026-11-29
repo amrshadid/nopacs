@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -119,7 +120,12 @@ func TestContextScreenSwitchesWithoutRestartingAndAsksFirst(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := newContextRig(t, w, h)
 		r.key("6")
-		r.expect("Contexts  [3 rows]", "first", "second", "down", "in use, the default", "other", "https://second.example:8443")
+		r.expect("Contexts  [3 rows]", "first", "second", "down", "in use, the default", "other")
+		// On 80 columns the table cuts the longest address, which the pane under
+		// it gives whole for the row the cursor is on.
+		r.key("down", "down")
+		r.expect("https://second.example:8443")
+		r.key("up", "up")
 		r.refuse("keyFile", "/key", testSecret)
 
 		// Asked first: nothing is dialed until yes.
@@ -149,7 +155,7 @@ func TestContextScreenSwitchesWithoutRestartingAndAsksFirst(t *testing.T) {
 		if cfg.Server != "https://second.example:8443" || cfg.KeyFile != filepath.Join(filepath.Dir(cfg.KeyFile), "key") || cfg.Getenv(client.EnvKey) != "" {
 			t.Fatalf("the client was made with %+v, and it must not be given the key variable", cfg)
 		}
-		r.expect("Menu", "Tenants", "switched to context second")
+		r.expect("Home", "Tenants", "switched to context second")
 		r.refuse(testSecret)
 		if r.m.c.current != "second" {
 			t.Fatalf("the context in use: %q", r.m.c.current)
@@ -304,7 +310,8 @@ func TestContextScreenChecksServersOnlyOnRequest(t *testing.T) {
 		l, _ := r.m.top().(listScreen)
 		got := map[string]string{}
 		for _, row := range l.rows {
-			got[row.cells[0]] = row.cells[3]
+			// The cell is the state's word with its dot before it.
+			got[row.cells[0]] = strings.TrimPrefix(strings.TrimPrefix(row.cells[3], dotOn+" "), dotOff+" ")
 		}
 		return got
 	}

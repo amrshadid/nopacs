@@ -52,6 +52,7 @@ var methodTests = map[string]func(t *testing.T){
 	nopacsv1connect.AccessServiceWhoAmIProcedure:          testWhoAmI,
 	nopacsv1connect.AccessServiceRotateKeyProcedure:       testRotateKey,
 	nopacsv1connect.AccessServiceSetKeyRulesProcedure:     testSetKeyRules,
+	nopacsv1connect.AccessServiceExtendKeyProcedure:       testExtendKey,
 	nopacsv1connect.AccessServiceReinstateKeysProcedure:   testReinstateKeys,
 	nopacsv1connect.TenantServiceCreateTenantProcedure:    testCreateTenant,
 	nopacsv1connect.TenantServiceGetTenantProcedure:       testGetTenant,
@@ -80,6 +81,7 @@ var methodTests = map[string]func(t *testing.T){
 	nopacsv1connect.ReceiverServiceTryReceiverProfileProcedure:       testTryReceiverProfile,
 	nopacsv1connect.ReceptionServiceListReceptionsProcedure:          testListReceptions,
 	nopacsv1connect.ReceptionServiceGetReceptionProcedure:            testGetReception,
+	nopacsv1connect.ReceptionServiceGetSessionIngestProcedure:        testGetSessionIngest,
 	nopacsv1connect.ReceptionServiceRetryReceptionProcedure:          testRetryReception,
 	nopacsv1connect.ReceptionServiceDiscardReceptionProcedure:        testDiscardReception,
 	nopacsv1connect.QuarantineServiceListQuarantinedFilesProcedure:   testListQuarantinedFiles,
@@ -106,6 +108,16 @@ var methodTests = map[string]func(t *testing.T){
 	nopacsv1connect.SenderServiceSetSenderProcedure:                  testSetSender,
 	nopacsv1connect.SenderServiceRemoveSenderProcedure:               testRemoveSender,
 	nopacsv1connect.SenderServiceTestSenderProcedure:                 testTestSender,
+	nopacsv1connect.WebhookServiceCreateWebhookProcedure:             testCreateWebhook,
+	nopacsv1connect.WebhookServiceGetWebhookProcedure:                testGetWebhook,
+	nopacsv1connect.WebhookServiceListWebhooksProcedure:              testListWebhooks,
+	nopacsv1connect.WebhookServiceUpdateWebhookProcedure:             testUpdateWebhook,
+	nopacsv1connect.WebhookServiceDeleteWebhookProcedure:             testDeleteWebhook,
+	nopacsv1connect.WebhookServiceRotateWebhookSecretProcedure:       testRotateWebhookSecret,
+	nopacsv1connect.WebhookServicePauseWebhookProcedure:              testPauseWebhook,
+	nopacsv1connect.WebhookServiceResumeWebhookProcedure:             testResumeWebhook,
+	nopacsv1connect.WebhookServiceSkipWebhookEventProcedure:          testSkipWebhookEvent,
+	nopacsv1connect.WebhookServiceTestWebhookProcedure:               testTestWebhook,
 	nopacsv1connect.JobServiceCreateJobProcedure:                     testCreateJob,
 	nopacsv1connect.JobServiceGetJobProcedure:                        testGetJob,
 	nopacsv1connect.JobServiceListJobsProcedure:                      testListJobs,
@@ -200,6 +212,7 @@ func contractMethods() map[string]protoreflect.MethodDescriptor {
 		v1.File_nopacs_v1_route_proto,
 		v1.File_nopacs_v1_transfer_proto,
 		v1.File_nopacs_v1_search_proto,
+		v1.File_nopacs_v1_webhook_proto,
 	} {
 		for i := 0; i < f.Services().Len(); i++ {
 			s := f.Services().Get(i)
@@ -222,8 +235,8 @@ func contractMethods() map[string]protoreflect.MethodDescriptor {
 // here names a method the contract does not have.
 func TestEveryMethod(t *testing.T) {
 	methods := contractMethods()
-	if len(methods) != 140 {
-		t.Errorf("the contract has %d methods; this test was written for 140, so look at what changed", len(methods))
+	if len(methods) != 152 {
+		t.Errorf("the contract has %d methods; this test was written for 152, so look at what changed", len(methods))
 	}
 	var table api.Methods
 	for proc, md := range methods {
@@ -304,6 +317,7 @@ func TestRequirementTable(t *testing.T) {
 		{"WhoAmI", nopacsv1connect.AccessServiceWhoAmIProcedure, nil, access.Authenticated()},
 		{"RotateKey", nopacsv1connect.AccessServiceRotateKeyProcedure, nil, access.Authenticated()},
 		{"SetKeyRules", nopacsv1connect.AccessServiceSetKeyRulesProcedure, nil, admin},
+		{"ExtendKey", nopacsv1connect.AccessServiceExtendKeyProcedure, nil, admin},
 		{"CreateTenant", nopacsv1connect.TenantServiceCreateTenantProcedure, nil, admin},
 		{"ListTenants", nopacsv1connect.TenantServiceListTenantsProcedure, nil, access.Authenticated()},
 		{"RemoveTenant", nopacsv1connect.TenantServiceRemoveTenantProcedure, nil, admin},

@@ -346,9 +346,19 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 	case *tenant.SubjectMerged:
 		m.Payload = &v1.Event_SubjectMerged{SubjectMerged: &v1.SubjectMerged{Correction: p.Correction, State: correctionStates[p.State],
 			FromSubjectLabel: p.FromSubject, ToSubjectLabel: p.ToSubject, Sessions: p.Sessions, Scans: p.Scans, Instances: p.Instances}}
+	case *tenant.SessionSettled:
+		m.Payload = &v1.Event_SessionSettled{SessionSettled: &v1.SessionSettled{
+			Reception: p.Reception, Receiver: p.Receiver, Arrival: int32(p.Arrival), FirstArrival: p.FirstArrival, //nolint:gosec // G115: an arrival is a study's count of receptions, far below 2^31.
+			SubjectLabel: p.SubjectLabel, SessionLabel: p.SessionLabel, End: stepOf(p.State), Counts: receptionCountsMessage(tenant.ReceptionCounts(p.Counts)),
+			Summary: ingestSummaryMessage(p.IngestSummary), RetryOf: p.RetryOf}}
 	case *tenant.QuotaChanged:
 		m.Payload = &v1.Event_Quota{Quota: &v1.QuotaChanged{State: quotaStateMessage(p.State), UsedBytes: p.UsedBytes,
 			UsedInstances: p.UsedInstances, BytesBound: p.BytesBound, InstancesBound: p.InstancesBound}}
+	case *tenant.WebhookHealthChanged:
+		m.Payload = &v1.Event_WebhookHealth{WebhookHealth: &v1.WebhookHealthChanged{Webhook: p.Webhook,
+			State:    v1.WebhookState(word("WEBHOOK_STATE_", string(p.State), v1.WebhookState_value)),
+			Reason:   v1.WebhookReason(word("WEBHOOK_REASON_", string(p.Reason), v1.WebhookReason_value)),
+			LastCode: int32(p.LastCode), ConsecutiveFailures: p.ConsecutiveFailures}} //nolint:gosec // G115: an HTTP status is below 1000.
 	}
 	return m
 }

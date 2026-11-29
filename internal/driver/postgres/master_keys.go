@@ -259,6 +259,54 @@ func (m *Master) SetKeyRules(ctx context.Context, id string, rules master.KeyRul
 	})
 }
 
+// ExtendKey implements master.Store. The key's row is locked as it is read (the
+// lock RevokeKey takes too), so an extension never follows a revocation, a
+// rotation or another change of the end.
+func (m *Master) ExtendKey(ctx context.Context, id string, expires, previous time.Time, audit master.AuditEntry, by master.Actor) error {
+	if err := master.ValidateID("key id", id); err != nil {
+		return err
+	}
+	if err := master.ValidateTime("new end", expires); err != nil {
+		return err
+	}
+	if !expires.After(previous) {
+		return fault.New(fault.Invalid, "the new end must be later than the present one")
+	}
+	if err := audit.Validate(); err != nil {
+		return err
+	}
+	if err := by.Validate(); err != nil {
+		return err
+	}
+	return m.write(ctx, "the key's end cannot be moved", func(tx pgx.Tx) error {
+		if err := lockKeys(ctx, tx, by, id); err != nil {
+			return err
+		}
+		if err := checkActor(ctx, tx, by, tenantLock{}); err != nil {
+			return err
+		}
+		var revoked, ends *time.Time
+		var successor string
+		if err := tx.QueryRow(ctx, `SELECT revoked, expires, successor FROM api_keys WHERE id = $1 FOR NO KEY UPDATE`, id).Scan(&revoked, &ends, &successor); err != nil {
+			return notFoundIn(err, "no such key")
+		}
+		switch {
+		case revoked != nil:
+			return fault.New(fault.Conflict, "the key is revoked")
+		case successor != "":
+			return fault.New(fault.Conflict, "the key was rotated")
+		case ends == nil:
+			return fault.New(fault.Conflict, "the key never expires")
+		case !ends.Truncate(time.Microsecond).Equal(previous.Truncate(time.Microsecond)):
+			return fault.New(fault.Conflict, "the key's end changed since it was read")
+		}
+		if _, err := tx.Exec(ctx, `UPDATE api_keys SET expires = $1 WHERE id = $2`, expires, id); err != nil {
+			return err
+		}
+		return insertAudit(ctx, tx, m.red, audit)
+	})
+}
+
 // RotateKey implements master.Store. The rotated key's row is locked as it
 // is read (the lock RevokeKey and SetGrant take), so a revocation, a grant
 // change or a second rotation is ordered before the rotation or after it.

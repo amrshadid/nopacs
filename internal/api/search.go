@@ -8,6 +8,7 @@ import (
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/query"
+	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -113,8 +114,19 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 	}
 	c.done(d, st)
 	out := &v1.ListSearchAttributesResponse{}
+	described := map[string]search.Description{}
+	for _, d := range search.Descriptions() {
+		described[d.Field] = d
+	}
 	for _, a := range got {
-		out.Attributes = append(out.Attributes, &v1.SearchAttribute{Field: a.Field, Ready: a.Ready, ScansSkipped: a.ScansSkipped})
+		d := described[a.Field]
+		out.Attributes = append(out.Attributes, &v1.SearchAttribute{Field: a.Field, Ready: a.Ready, ScansSkipped: a.ScansSkipped,
+			Description: d.Text, Kind: d.Kind, Example: d.Example, Multi: d.Multi})
+	}
+	for _, d := range search.Descriptions() {
+		if d.Level != "scan" {
+			out.CatalogFields = append(out.CatalogFields, &v1.SearchCatalogField{Field: d.Field, Level: d.Level, Description: d.Text, Kind: d.Kind, Example: d.Example})
+		}
 	}
 	return out, nil
 }

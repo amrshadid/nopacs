@@ -113,6 +113,38 @@ func (h accessHandler) ReinstateKeys(_ context.Context, req *v1.ReinstateKeysReq
 	return out, nil
 }
 
+// ExtendKey moves the end of a key that works and does expire to a later time,
+// as the contract says: later than its present end, not past the default
+// maximum lifetime of 3650 days, and not for a key that never expires, has
+// expired or is revoked.
+func (h accessHandler) ExtendKey(_ context.Context, req *v1.ExtendKeyRequest) (*v1.ExtendKeyResponse, error) {
+	s := h.s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k, err := s.findKey(req.GetId())
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	ends := req.GetExpireTime().AsTime()
+	switch {
+	case req.GetExpireTime() == nil:
+		return nil, fault.New(fault.Invalid, "expire_time is required")
+	case k.key.GetRevokeTime() != nil:
+		return nil, fault.New(fault.Conflict, "the key is revoked")
+	case k.key.GetExpireTime() == nil:
+		return nil, fault.New(fault.Conflict, "the key never expires, so it has no end to extend")
+	case !k.key.GetExpireTime().AsTime().After(now):
+		return nil, fault.New(fault.Conflict, "the key has expired: renew it with a rotation instead")
+	case !ends.After(k.key.GetExpireTime().AsTime()):
+		return nil, fault.New(fault.Invalid, "expire_time must be later than the key's present end")
+	case ends.After(now.Add(3650 * 24 * time.Hour)):
+		return nil, fault.New(fault.Invalid, "expire_time is further away than the installation's key.max-lifetime")
+	}
+	k.key.ExpireTime = req.GetExpireTime()
+	return &v1.ExtendKeyResponse{Key: k.key}, nil
+}
+
 // SetKeyRules replaces a key's networks and client certificate.
 func (h accessHandler) SetKeyRules(_ context.Context, req *v1.SetKeyRulesRequest) (*v1.SetKeyRulesResponse, error) {
 	s := h.s

@@ -201,7 +201,7 @@ func TestLeavingAScreenCancelsItsCalls(t *testing.T) {
 	if r.m.top().sid() == gone || len(r.m.c.pending) != 0 {
 		t.Errorf("the screen is still there or a call is pending: top %d, pending %v", r.m.top().sid(), r.m.c.pending)
 	}
-	r.expect("Menu")
+	r.expect("Home")
 	r.refuse("request id", "could not load")
 }
 

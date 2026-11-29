@@ -33,7 +33,7 @@ func TestTenantStatusFollowsItsEvents(t *testing.T) {
 		r.fake.QueueEvent("t000", &v1.Event{Cursor: "c1", Type: v1.EventType_EVENT_TYPE_RECEPTION_STEP})
 		status, watches := r.calls("GetStatus"), r.calls("Watch")
 		r.key("t")
-		r.expect("Status of t000", "Database:", "ready", "1 subjects, 2 sessions, 3 scans, 40 instances", "Storage main:", "Receiver scanner1:")
+		r.expect("Status of t000", "Database  ● ready", "Subjects    1", "Instances  40", "─ Space ", "main ", "─ Nodes ", "in  scanner1")
 		if got := r.calls("GetStatus") - status; got != 2 {
 			t.Errorf("the status was asked for %d times, want 2: on opening, and after the event", got)
 		}
@@ -128,26 +128,20 @@ func TestAFollowedCallIsNotWaitedFor(t *testing.T) {
 	}
 }
 
-// TestStatusShowsAQuarantineWarning guards the status screen's lines: a
-// quarantine past a warning gets a Warning line naming it, and one under both
-// limits, or a status that carries none, gets no such line.
+// TestStatusShowsAQuarantineWarning guards the status screen's Waiting panel:
+// a quarantine past a warning gets a line naming the setting it passed, and one
+// under both limits, or a status that carries none, gets no such line.
 func TestStatusShowsAQuarantineWarning(t *testing.T) {
-	has := func(st *v1.TenantStatus) (string, bool) {
-		for _, p := range statusPairs(nil, st) {
-			if p.label == "Warning" {
-				return p.value, true
-			}
-		}
-		return "", false
+	c := &ctx{w: 120, h: 40}
+	body := func(st *v1.TenantStatus) string { return strings.Join(statusBody(c, st), "\n") }
+	counts := &v1.TenantCounts{QuarantinedFiles: 3}
+	if got := body(&v1.TenantStatus{Counts: counts}); strings.Contains(got, "quarantine.warn") {
+		t.Errorf("a status with no quarantine part has a warning line:\n%s", got)
 	}
-	if _, ok := has(&v1.TenantStatus{}); ok {
-		t.Error("a status with no quarantine part has a warning line")
+	if got := body(&v1.TenantStatus{Counts: counts, Quarantine: &v1.QuarantineWarnings{HeldFiles: 3}}); strings.Contains(got, "quarantine.warn") {
+		t.Errorf("a quarantine under both limits has a warning line:\n%s", got)
 	}
-	if _, ok := has(&v1.TenantStatus{Quarantine: &v1.QuarantineWarnings{HeldFiles: 3}}); ok {
-		t.Error("a quarantine under both limits has a warning line")
-	}
-	v, ok := has(&v1.TenantStatus{Quarantine: &v1.QuarantineWarnings{AgePassed: true}})
-	if !ok || !strings.Contains(v, "quarantine.warn-age") {
-		t.Errorf("a quarantine past the age has the line %q (present %v); want it to name quarantine.warn-age", v, ok)
+	if got := body(&v1.TenantStatus{Counts: counts, Quarantine: &v1.QuarantineWarnings{AgePassed: true}}); !strings.Contains(got, "quarantine.warn-age") {
+		t.Errorf("a quarantine past the age has no line naming quarantine.warn-age:\n%s", got)
 	}
 }

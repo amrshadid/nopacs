@@ -144,7 +144,7 @@ func newBatchConfirm(c *ctx, m batchPreviewMsg) screen {
 // delete job: pending, deleted, or skipped and why, with the delete made for it.
 // It refreshes itself on a timer, so a target's outcome shows as it is reached.
 func newBatchTargets(c *ctx, tenant, job string) (screen, tea.Cmd) {
-	l := newList(c, "Targets of job "+clean(job), []column{{"#", 1, 6}, {"TARGET", 8, 60}, {"OUTCOME", 7, 18}, {"CORRECTION", 10, 30}, {"INSTANCES", 9, 10}},
+	l := newList(c, topicBatch, "Targets of job "+clean(job), []column{{"#", 1, 6}, {"TARGET", 8, 60}, {"OUTCOME", 7, 18}, {"CORRECTION", 10, 30}, {"INSTANCES", 9, 10}},
 		"the job has no target")
 	l.live = true
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {

@@ -31,7 +31,7 @@ The pages are grouped by what you came to do:
 
 **You work with the data.**
 [The command line](use/command-line.md) (with contexts for many installations, and the
-interactive program), [receiving](use/receiving.md), [reading](use/reading.md), [searching](use/searching.md),
+interactive program), [receiving](use/receiving.md), [knowing a study has arrived](use/study-complete.md), [webhooks](use/webhooks.md), [reading](use/reading.md), [searching](use/searching.md), [exporting rows](use/export.md),
 [sending on](use/sending.md), [pixel templates for burned-in text](use/pixel-templates.md), [importing](use/importing.md), [copying and moving between tenants](use/transferring.md), [correcting](use/correcting.md) and
 [retention rules and holds](use/retention.md).
 
@@ -62,8 +62,11 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 | remove identifying data on the way in | [De-identification](concepts/deidentification.md), [profiles](use/profiles.md) |
 | send each study to a storage by where it comes from | [Routing](use/routing.md) |
 | see what arrived, and why a file is held | [A reception, end to end](use/receiving.md) |
+| know when a study has arrived and what it brought | [Knowing a study has arrived](use/study-complete.md) |
+| push a tenant's events to a platform as signed HTTP requests | [Webhooks](use/webhooks.md) |
 | read the archive back | [Reading the archive](use/reading.md), [DICOMweb](api/dicomweb.md) |
 | find scans, sessions or subjects by the values their files hold | [Searching a tenant](use/searching.md) |
+| load a tenant's catalog and header values into a spreadsheet, a notebook or a database | [Exporting metadata](use/export.md) |
 | send archived data on to a PACS | [Sending data on](use/sending.md) |
 | bring in a directory of existing files | [Importing a directory](use/importing.md) |
 | copy or move a subject or a session to another tenant | [Copying and moving data between tenants](use/transferring.md) |

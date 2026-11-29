@@ -88,14 +88,18 @@ func (r SearchReader[T]) notReady(ctx context.Context) (map[string]bool, error) 
 // instance that records no profile version, a session with no such scan
 // (the catalog's own rule of the rows archived as received, read from the
 // rows' as_received columns, never from the instances). A subject is
-// archived under a label the archive gave, never a value read from a
-// file, and is never hidden.
+// archived under a label the archive gave, never a value read from a file,
+// but its totals count every session it holds: a subject none of whose
+// sessions is seen is hidden, and one with some is seen with the totals of
+// those sessions alone (seenTotals).
 func Hidden(level query.Level, alias string) string {
 	switch level {
 	case query.LevelScan:
 		return "NOT " + receivedOf(scanReceivedSQL, alias+".scan_id")
 	case query.LevelSession:
 		return "NOT " + receivedOf(sessionReceivedSQL, alias+".id")
+	case query.LevelSubject:
+		return "EXISTS (SELECT 1 FROM sessions xh WHERE xh.subject_id = " + alias + ".id AND NOT xh.as_received)"
 	}
 	return ""
 }
@@ -128,6 +132,9 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 				return out, fault.New(fault.Precondition, f+" is still being filled for the scans already archived; search it when the fill ends")
 			}
 		}
+	}
+	if _, err := wantedFields(q.Level, q.Fields); err != nil {
+		return out, err
 	}
 	c := query.Compiler{Registry: search.Registry(), Dialect: r.Dialect, Now: q.Now}
 	if q.Hide {
@@ -174,7 +181,7 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 	if more {
 		out.Next = EncodeCursor(ListSearch, binding, strconv.FormatInt(ids[len(ids)-1], 10))
 	}
-	if err := r.load(ctx, q.Level, ids, &out); err != nil {
+	if err := r.load(ctx, q.Level, ids, q.Fields, q.Hide, &out); err != nil {
 		return out, err
 	}
 	if q.Count || q.Facet != nil {
@@ -254,8 +261,11 @@ func (r SearchReader[T]) facet(ctx context.Context, q tenant.SearchQuery, sq que
 }
 
 // load reads the rows of the ids from the catalog's tables, in the order
-// of the ids, into out.
-func (r SearchReader[T]) load(ctx context.Context, level query.Level, ids []int64, out *tenant.SearchResult) error {
+// of the ids, into out. With hide, what a caller who may not learn the
+// original values is answered: a subject's totals over the sessions it may
+// see, and no session-level value of a scan whose session is archived as
+// received.
+func (r SearchReader[T]) load(ctx context.Context, level query.Level, ids []int64, fields []string, hide bool, out *tenant.SearchResult) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -276,9 +286,12 @@ func (r SearchReader[T]) load(ctx context.Context, level query.Level, ids []int6
 			return err
 		}
 		slices.SortFunc(got, func(a, b scanRow) int { return order[a.key.ID] - order[b.key.ID] })
+		keys := make([]int64, 0, len(got))
 		for _, g := range got {
 			out.Scans = append(out.Scans, g.s)
+			keys = append(keys, g.key.ID)
 		}
+		return r.addValues(ctx, level, keys, fields, hide, out)
 	case query.LevelSession:
 		got, err := rows(ctx, r.Run, "the sessions cannot be read", b.one(SessionColumns, "sessions"), r.scanSession)
 		if err != nil {
@@ -288,18 +301,80 @@ func (r SearchReader[T]) load(ctx context.Context, level query.Level, ids []int6
 			return err
 		}
 		slices.SortFunc(got, func(a, b sessionRow) int { return order[a.key.ID] - order[b.key.ID] })
+		keys := make([]int64, 0, len(got))
 		for _, g := range got {
 			out.Sessions = append(out.Sessions, g.s)
+			keys = append(keys, g.key.ID)
 		}
+		return r.addValues(ctx, level, keys, fields, hide, out)
 	default:
 		got, err := rows(ctx, r.Run, "the subjects cannot be read", b.one(SubjectColumns, "subjects"), r.scanSubject)
 		if err != nil {
 			return err
 		}
+		if hide {
+			if err := r.seenTotals(ctx, got); err != nil {
+				return err
+			}
+		}
 		slices.SortFunc(got, func(a, b subjectRow) int { return order[a.key.ID] - order[b.key.ID] })
+		keys := make([]int64, 0, len(got))
 		for _, g := range got {
 			out.Subjects = append(out.Subjects, g.s)
+			keys = append(keys, g.key.ID)
 		}
+		return r.addValues(ctx, level, keys, fields, hide, out)
+	}
+}
+
+// addValues reads the values of the fields asked for the rows just loaded,
+// whose ids are keys in their order, into out.Values; it does nothing when
+// no field was asked.
+func (r SearchReader[T]) addValues(ctx context.Context, level query.Level, keys []int64, fields []string, hide bool, out *tenant.SearchResult) error {
+	if len(fields) == 0 {
+		return nil
+	}
+	v, err := r.values(ctx, level, keys, fields, hide)
+	out.Values = v
+	return err
+}
+
+// seenTotals replaces the totals of subjects (their sessions, instances and
+// bytes) with the totals of the sessions not archived as received: the
+// subject's own counters include the others, and a caller who may not learn
+// the original values would learn from the difference that they exist and how
+// large they are.
+func (r SearchReader[T]) seenTotals(ctx context.Context, subjects []subjectRow) error {
+	ids := make([]int64, len(subjects))
+	for i, s := range subjects {
+		ids[i] = s.key.ID
+	}
+	list, err := r.SQL.IDs(ids)
+	if err != nil {
+		return err
+	}
+	b := &builder{c: r.SQL}
+	b.where(r.SQL.InIDs("subject_id", "%s"), list)
+	b.cond = append(b.cond, "NOT as_received")
+	read := b.one("subject_id, count(*), CAST(COALESCE(SUM(instance_count), 0) AS BIGINT), CAST(COALESCE(SUM(bytes), 0) AS BIGINT)", "sessions")
+	read.SQL += " GROUP BY subject_id"
+	type totals struct{ sessions, instances, bytes int64 }
+	seen := map[int64]totals{}
+	err = r.Run.Rows(ctx, "the subjects' totals cannot be read", read, func(row Row) error {
+		var id int64
+		var t totals
+		if err := row.Scan(&id, &t.sessions, &t.instances, &t.bytes); err != nil {
+			return err
+		}
+		seen[id] = t
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for i := range subjects {
+		t := seen[subjects[i].key.ID]
+		subjects[i].s.Sessions, subjects[i].s.Instances, subjects[i].s.Bytes = t.sessions, t.instances, t.bytes
 	}
 	return nil
 }

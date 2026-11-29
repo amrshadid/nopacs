@@ -15,8 +15,9 @@ import (
 // and the STATE column shows up, not serving, down or key refused, with the
 // reason on the line under the table for the context under the cursor.
 func newContextList(c *ctx) (screen, tea.Cmd) {
-	l := newList(c, "Contexts", []column{{"NAME", 6, 40}, {"SERVER", 10, 60}, {"TENANT", 6, 40}, {"STATE", 5, 11}, {"NOTE", 4, 22}},
+	l := newList(c, topicContexts, "Contexts", []column{{"NAME", 6, 40}, {"SERVER", 10, 60}, {"TENANT", 6, 40}, {"STATE", 5, 11}, {"NOTE", 4, 22}},
 		"no context saved; \"nopacs context add\" saves one")
+	l.cmd = "nopacs context list"
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd {
 		checked, _ := l.params.(bool)
 		return contextsPage(c, l.id, l.gen, checked)

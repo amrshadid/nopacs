@@ -106,6 +106,8 @@ moved by two offsets; a release holds it again unless it now agrees
 - Watch it: `nopacs reception list`, `nopacs reception show`, the tenant's status
   and event stream (`MonitorService`), shown step by step in
   [Receiving through the API](../api/reception-walkthrough.md).
+- Know when an arrival is done: the `session_settled` event, and `nopacs session
+  ingest` for any session, in [Knowing a study has arrived](study-complete.md).
 - A quarantined file: `nopacs quarantine show --header`, then `release` or
   `reject` with a reason; many files at once with `release --all` or
   `reject --all`, over the filters of `quarantine list`, each file decided by

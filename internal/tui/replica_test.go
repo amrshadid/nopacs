@@ -293,9 +293,9 @@ func TestStatusShowsTierReplicaSwitchEncryptionAndCoverage(t *testing.T) {
 		f.SetRetentionStatus("t000", &v1.RetentionStatus{Rules: 1, Paused: true, PauseReason: "clock jumped"})
 	})
 	r.key("enter", "enter", "t")
-	r.expect("Storage main:", "online tier", "SWITCHING: its receivers refuse new data", "declared by the admin (not checked by the server)", "90.0% of 100 objects",
-		"Storage copy:", "replica of main", "yes, aws:kms (the storage says so)", "Replica copy:", "of main, 12 scans in step, 3 waiting",
-		"Retention:", "PAUSED: clock jumped")
+	r.expect("─ Space ", "main ", "online tier", "switching: its receivers refuse new data", "declared by the admin (not checked by the server)", "90.0% of 100 objects",
+		"copy ", "replica of main", "yes, aws:kms (the storage says so)", "─ Replicas and retention ", "12 of 15 scans in step, copy of main",
+		"Retention", "paused: clock jumped", "retention paused: clock jumped")
 }
 
 // TestServerTextIsCleanedOnTheNewScreens guards the rule that text from the

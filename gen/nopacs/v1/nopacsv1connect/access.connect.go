@@ -298,6 +298,8 @@ const (
 	AccessServiceWhoAmIProcedure = "/nopacs.v1.AccessService/WhoAmI"
 	// AccessServiceRotateKeyProcedure is the procedure name of the AccessService's RotateKey RPC.
 	AccessServiceRotateKeyProcedure = "/nopacs.v1.AccessService/RotateKey"
+	// AccessServiceExtendKeyProcedure is the procedure name of the AccessService's ExtendKey RPC.
+	AccessServiceExtendKeyProcedure = "/nopacs.v1.AccessService/ExtendKey"
 	// AccessServiceSetKeyRulesProcedure is the procedure name of the AccessService's SetKeyRules RPC.
 	AccessServiceSetKeyRulesProcedure = "/nopacs.v1.AccessService/SetKeyRules"
 	// AccessServiceReinstateKeysProcedure is the procedure name of the AccessService's ReinstateKeys
@@ -374,6 +376,13 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("RotateKey"),
 			Procedure:  AccessServiceRotateKeyProcedure,
+		}
+	})
+	accessServiceExtendKeySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("ExtendKey"),
+			Procedure:  AccessServiceExtendKeyProcedure,
 		}
 	})
 	accessServiceSetKeyRulesSpec = sync.OnceValue(func() connect.Spec {
@@ -535,6 +544,25 @@ type AccessServiceClient interface {
 	// id), conflict (the key is revoked, has expired, or was already
 	// rotated), unavailable (the master database does not answer).
 	RotateKey(context.Context, *v1.RotateKeyRequest) (*v1.RotateKeyResponse, error)
+	// ExtendKey moves the end of a key that works and does expire to a later
+	// time, in place: its id, its secret, its grants and its rules stay, so
+	// whoever holds it changes nothing. RotateKey is the way to renew a key and
+	// hand its holder a new secret; this one only gives the key more time. The
+	// new end must be later than the key's present end and no further from now
+	// than the installation's setting key.max-lifetime (built-in default 3650
+	// days). A key made never to expire has nothing to extend, and a key that
+	// has expired or been revoked is not brought back by it.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log, with the key's id as its
+	// object and the new end and the end it replaces in details.
+	// Errors: unauthenticated, permission denied, invalid (also an id that is
+	// not a key id, such as a whole key or more than 12 characters, which is
+	// never repeated in the answer or the log; and an end that is not later
+	// than the present one or is beyond key.max-lifetime), not found (no key
+	// has that id), conflict (the key is revoked, has expired, never expires or
+	// was already rotated), unavailable (the master database does not answer).
+	ExtendKey(context.Context, *v1.ExtendKeyRequest) (*v1.ExtendKeyResponse, error)
 	// SetKeyRules replaces where a key may be used from: its networks and the
 	// client certificate it must come with. The key's next request is judged
 	// by the new rules.
@@ -715,6 +743,25 @@ type AccessServiceHandler interface {
 	// id), conflict (the key is revoked, has expired, or was already
 	// rotated), unavailable (the master database does not answer).
 	RotateKey(context.Context, *v1.RotateKeyRequest) (*v1.RotateKeyResponse, error)
+	// ExtendKey moves the end of a key that works and does expire to a later
+	// time, in place: its id, its secret, its grants and its rules stay, so
+	// whoever holds it changes nothing. RotateKey is the way to renew a key and
+	// hand its holder a new secret; this one only gives the key more time. The
+	// new end must be later than the key's present end and no further from now
+	// than the installation's setting key.max-lifetime (built-in default 3650
+	// days). A key made never to expire has nothing to extend, and a key that
+	// has expired or been revoked is not brought back by it.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log, with the key's id as its
+	// object and the new end and the end it replaces in details.
+	// Errors: unauthenticated, permission denied, invalid (also an id that is
+	// not a key id, such as a whole key or more than 12 characters, which is
+	// never repeated in the answer or the log; and an end that is not later
+	// than the present one or is beyond key.max-lifetime), not found (no key
+	// has that id), conflict (the key is revoked, has expired, never expires or
+	// was already rotated), unavailable (the master database does not answer).
+	ExtendKey(context.Context, *v1.ExtendKeyRequest) (*v1.ExtendKeyResponse, error)
 	// SetKeyRules replaces where a key may be used from: its networks and the
 	// client certificate it must come with. The key's next request is judged
 	// by the new rules.
@@ -762,6 +809,7 @@ func RegisterAccessServiceHandler(server *connect.Server, svc AccessServiceHandl
 		connect.Method{Spec: accessServiceRemoveGrantSpec(), Handler: adapter.removeGrant},
 		connect.Method{Spec: accessServiceWhoAmISpec(), Handler: adapter.whoAmI},
 		connect.Method{Spec: accessServiceRotateKeySpec(), Handler: adapter.rotateKey},
+		connect.Method{Spec: accessServiceExtendKeySpec(), Handler: adapter.extendKey},
 		connect.Method{Spec: accessServiceSetKeyRulesSpec(), Handler: adapter.setKeyRules},
 		connect.Method{Spec: accessServiceReinstateKeysSpec(), Handler: adapter.reinstateKeys},
 	)
@@ -804,6 +852,10 @@ func (UnimplementedAccessServiceHandler) WhoAmI(context.Context, *v1.WhoAmIReque
 
 func (UnimplementedAccessServiceHandler) RotateKey(context.Context, *v1.RotateKeyRequest) (*v1.RotateKeyResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.RotateKey is not implemented")
+}
+
+func (UnimplementedAccessServiceHandler) ExtendKey(context.Context, *v1.ExtendKeyRequest) (*v1.ExtendKeyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.ExtendKey is not implemented")
 }
 
 func (UnimplementedAccessServiceHandler) SetKeyRules(context.Context, *v1.SetKeyRulesRequest) (*v1.SetKeyRulesResponse, error) {
@@ -885,6 +937,14 @@ func (c *accessServiceClient) WhoAmI(ctx context.Context, req *v1.WhoAmIRequest)
 func (c *accessServiceClient) RotateKey(ctx context.Context, req *v1.RotateKeyRequest) (*v1.RotateKeyResponse, error) {
 	var res v1.RotateKeyResponse
 	if err := c.client.CallUnary(ctx, accessServiceRotateKeySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *accessServiceClient) ExtendKey(ctx context.Context, req *v1.ExtendKeyRequest) (*v1.ExtendKeyResponse, error) {
+	var res v1.ExtendKeyResponse
+	if err := c.client.CallUnary(ctx, accessServiceExtendKeySpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1010,6 +1070,18 @@ func (h accessServiceHandler) rotateKey(ctx context.Context, _ connect.Spec, str
 		return err
 	}
 	res, err := h.svc.RotateKey(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h accessServiceHandler) extendKey(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ExtendKeyRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ExtendKey(ctx, &req)
 	if err != nil {
 		return err
 	}

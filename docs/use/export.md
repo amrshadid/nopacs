@@ -1,0 +1,145 @@
+# Exporting a tenant's metadata
+
+[Documentation index](../README.md) · [The command line](command-line.md) · [Searching a tenant](searching.md) · [Reading the archive](reading.md) · [The API](../api/overview.md)
+
+A platform that wants a table of what a tenant holds (a notebook, a statistics
+package, a spreadsheet, a database) should not page through the API a thousand
+rows at a time. The export writes the rows of a [search](searching.md) as CSV or
+JSON Lines in one request, with the labels that place each row, its counts and
+the header values the search tables hold. It reads only the tenant's database, never a
+file from a storage, and it needs the reader role on the tenant.
+
+```sh
+nopacs export lab1 'Modality == "MR" and SliceThickness < 1.5' --to thin-mr.csv
+nopacs export lab1 --level session --format jsonl --to sessions.jsonl
+```
+
+## What a row holds
+
+`--level` chooses what a row is: a `scan` (the default), a `session` or a
+`subject`. The condition is the one `nopacs search` takes, and the rows are the
+ones a search of the same level finds for it.
+
+Every row starts with the columns of its level:
+
+| Level | Columns |
+|---|---|
+| subject | `subject`, `sessions`, `instances`, `bytes`, `created`, `updated` |
+| session | `subject`, `session`, `study_uid`, `modalities`, `scans`, `instances`, `bytes`, `created`, `updated` |
+| scan | `subject`, `session`, `scan`, `series_uid`, `instances`, `bytes`, `created`, `updated` |
+
+Times are RFC 3339 in UTC. After them come the search fields, named as a
+condition names them. With no `--fields`, a row holds every indexed attribute of
+its level and of the levels above it: for a session `session.date`,
+`session.receiver`, `calling_ae` and `called_ae`; for a scan those and every
+[attribute the search tables hold](searching.md#what-a-search-can-name). A subject
+has none besides its label. `--fields Modality,session.date` names the ones
+wanted (a field held below the level, such as `Modality` on a session, is
+refused). A field a scan's files do not hold is an empty cell.
+
+In CSV a field with several values (`ImageType`, `OperatorsName`, a session's
+`modalities`) is one cell with its values joined by a backslash, as DICOM
+joins them. In JSON Lines it is an array; a field with one value is a string or,
+for a number, a number, and a missing one is `null`.
+
+## The two formats
+
+**CSV** is RFC 4180: a header line, records ended by CRLF, a field with a comma,
+a quote or a line break quoted with its quotes doubled, and a line break inside a field
+written as it was archived. The type is `text/csv; charset=utf-8; header=present`.
+
+**JSON Lines** (`application/jsonl`) is one JSON object a line, then a last line
+`{"_end": true, "rows": N}`. A reader that stops at that line has every row.
+
+`--spreadsheet-safe` (CSV only) writes a cell that starts with `=`, `+`, `-`,
+`@`, a tab or a carriage return with a leading apostrophe, so a spreadsheet
+shows it as text instead of running it as a formula (OWASP, "CSV Injection").
+It changes exactly those cells, a negative number among them (`-1.5` is written
+`'-1.5`); leave it off when the file is for a program.
+
+## Knowing the export is whole
+
+An export is a long answer, and a server that stops in the middle of one leaves a
+file that looks fine and is short. So the end is proved: after the last byte the
+server sends the HTTP trailers `Nopacs-Rows` (how many rows it wrote) and
+`Nopacs-Complete: true`, and JSON Lines also ends with the line above. A stream
+without them is not whole. `nopacs export` checks them: when they are missing, or
+the connection broke, or the JSON Lines end line disagrees with the trailer, the
+command says so, exits with an error and does not keep the file named by `--to`
+(it is written beside its name and renamed only once the end is proved). Without
+`--to` the rows go to standard output, where what was written cannot be taken back.
+
+## What it is made of, and what it is not
+
+The export is read in pages of 1,000 rows, each its own read of the database,
+and written as it comes: its memory does not grow with the tenant, and it holds one of the
+caller's open reads while it runs. Because the pages are separate reads, a row
+archived, moved or deleted while the export runs may appear twice or not at all; run
+it when the tenant is quiet, or compare `Nopacs-Rows` with a search count.
+
+A key that may not learn original values is exported what its search finds: no
+scan or session archived as received, and nothing that says how many there are.
+A subject whose sessions are all archived as received is not listed, and one
+with some is listed with the `sessions`, `instances` and `bytes` of the sessions
+the key may see alone. A scan archived de-identified in a session that also holds
+a scan archived as received is listed, but its session's values (`session.date`,
+`session.receiver`, `calling_ae`, `called_ae`) are empty cells, as the catalog
+withholds them; its `subject.label` stays.
+
+An export is audited as a read: the level, the format, the fields the condition
+compares and the number of rows, never a value.
+
+There is no Parquet: write it from CSV or JSON Lines with the tool the platform
+already has, for instance `duckdb -c "COPY (SELECT * FROM read_csv('thin-mr.csv')) TO 'thin-mr.parquet'"`.
+
+## From a platform
+
+The route is `GET /tenants/<tenant>/export` with the parameters `q` (the
+condition), `level`, `format` (`csv` or `jsonl`), `fields` (comma separated; a
+tag in parentheses may hold a comma) and `spreadsheet_safe=true`, each given
+once. The key is sent as for every call.
+
+```sh
+curl -sS --raw -i -H "Authorization: Bearer $NOPACS_KEY" \
+  --get "https://nopacs.example.org/tenants/lab1/export" \
+  --data-urlencode 'q=Modality == "MR"' --data-urlencode 'fields=Modality,SliceThickness'
+```
+
+`-i --raw` shows the chunked body and, after its last chunk, the trailers:
+
+```
+Trailer: Nopacs-Rows, Nopacs-Complete
+...
+0
+Nopacs-Complete: true
+Nopacs-Rows: 2
+```
+
+A request that is refused (no key, no grant, an invalid condition) is answered with
+a status and a JSON error before any row.
+
+Python, with the standard library, checking the trailers:
+
+```python
+import csv, http.client, io, json
+
+conn = http.client.HTTPSConnection("nopacs.example.org")
+conn.request("GET", "/tenants/lab1/export?format=jsonl&level=session",
+             headers={"Authorization": "Bearer " + key})
+res = conn.getresponse()
+lines = res.read().decode().splitlines()      # reading to the end gathers the trailers
+end = json.loads(lines[-1])
+assert end == {"_end": True, "rows": len(lines) - 1}, "the export is not whole"
+sessions = [json.loads(l) for l in lines[:-1]]
+```
+
+Python's `http.client` does not hand trailers to the caller, which is why the end
+line is there: for CSV, use `nopacs export`, or `curl -D headers.txt` and read the
+trailers from that file. Reading a CSV is `csv.DictReader(io.StringIO(text))`.
+
+DuckDB reads the file `nopacs export` wrote:
+
+```sql
+SELECT Modality, count(*) FROM read_csv('thin-mr.csv', header = true) GROUP BY Modality;
+SELECT count(*) FROM read_json('sessions.jsonl', format = 'newline_delimited') WHERE _end IS NULL;
+```

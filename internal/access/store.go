@@ -45,6 +45,9 @@ type Store interface {
 	// SetKeyRules replaces a key's rules with its audit entry, if by is
 	// still allowed to.
 	SetKeyRules(ctx context.Context, id string, rules master.KeyRules, audit master.AuditEntry, by master.Actor) error
+	// ExtendKey moves a key's end from previous to expires with its audit
+	// entry, if by is still allowed to.
+	ExtendKey(ctx context.Context, id string, expires, previous time.Time, audit master.AuditEntry, by master.Actor) error
 	// RotateKey replaces a key with a successor holding its grants and
 	// rules, with its audit entry, if by is still allowed to.
 	RotateKey(ctx context.Context, id string, successor master.Key, oldEnds time.Time, audit master.AuditEntry, by master.Actor) (master.Key, error)

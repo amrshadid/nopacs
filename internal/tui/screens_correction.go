@@ -14,8 +14,10 @@ import (
 // cursor; every one asks for what it acts on to be typed, and a delete shows
 // its preview first.
 func newCorrectionList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, "Corrections of "+clean(tenant), []column{{"ID", 8, 26}, {"KIND", 4, 8}, {"STATE", 5, 10}, {"TARGET", 8, 50}, {"INSTANCES", 9, 10}, {"MADE", 8, 10}},
+	l := newList(c, topicCorrections, "Corrections of "+clean(tenant), []column{{"ID", 8, 26}, {"KIND", 4, 8}, {"STATE", 5, 10}, {"TARGET", 8, 50}, {"INSTANCES", 9, 10}, {"MADE", 8, 10}},
 		"no correction yet; n: delete, l: relabel, m: replace")
+	l.crumbText = "corrections"
+	l.cmd = "nopacs correction list " + clean(tenant)
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return correctionsPage(c, l.id, l.gen, token, tenant)
 	}

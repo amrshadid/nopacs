@@ -375,3 +375,47 @@ func manyNetworks(n int) settings.Networks {
 	}
 	return out
 }
+
+// testExtendKey guards ExtendKey: the end moves to the later time with its
+// audit entry and nothing else of the key changes; an end that is not later,
+// a stale previous end, a key that never expires, a rotated or a revoked key,
+// and an unknown one are each refused, writing no entry.
+func testExtendKey(e *env) {
+	k := e.mustKey()
+	later := k.Expires.Add(30 * 24 * time.Hour)
+	entry := e.audit()
+	e.ok("ExtendKey", e.s.ExtendKey(e.ctx, k.ID, later, k.Expires, entry, master.LocalOperator()))
+	got, err := e.s.Key(e.ctx, k.ID)
+	e.ok("Key", err)
+	if !got.Expires.Equal(later) || got.Holder != k.Holder || got.Revoked != (time.Time{}) {
+		e.Errorf("after ExtendKey the key is %+v", got)
+	}
+	if !e.auditIDs()[entry.ID] {
+		e.Error("ExtendKey wrote no audit entry")
+	}
+
+	wrote := len(e.auditIDs())
+	e.wantKind("ExtendKey, not later", e.s.ExtendKey(e.ctx, k.ID, later, later, e.audit(), master.LocalOperator()), fault.Invalid)
+	e.wantKind("ExtendKey, a stale previous end", e.s.ExtendKey(e.ctx, k.ID, later.Add(time.Hour), k.Expires, e.audit(), master.LocalOperator()), fault.Conflict)
+	e.wantKind("ExtendKey, unknown key", e.s.ExtendKey(e.ctx, "nope", later, k.Expires, e.audit(), master.LocalOperator()), fault.NotFound)
+	forever := e.key()
+	forever.Expires = time.Time{}
+	wrote++
+	e.ok("CreateKey, never expires", e.s.CreateKey(e.ctx, forever, e.audit(), master.LocalOperator()))
+	e.wantKind("ExtendKey, never expires", e.s.ExtendKey(e.ctx, forever.ID, later, k.Expires, e.audit(), master.LocalOperator()), fault.Conflict)
+
+	rotated := e.mustKey()
+	succ := e.successorOf(T0.Add(time.Hour), 24*time.Hour)
+	_, err = e.s.RotateKey(e.ctx, rotated.ID, succ, T0.Add(2*time.Hour), e.audit(), master.LocalOperator())
+	e.ok("RotateKey", err)
+	e.wantKind("ExtendKey, rotated key", e.s.ExtendKey(e.ctx, rotated.ID, later, rotated.Expires, e.audit(), master.LocalOperator()), fault.Conflict)
+
+	revoked := e.mustKey()
+	_, err = e.s.RevokeKey(e.ctx, revoked.ID, T0.Add(time.Hour), e.audit(), master.LocalOperator())
+	e.ok("RevokeKey", err)
+	e.wantKind("ExtendKey, revoked key", e.s.ExtendKey(e.ctx, revoked.ID, later, revoked.Expires, e.audit(), master.LocalOperator()), fault.Conflict)
+	// Only the entries of making, rotating and revoking the two keys were written since the refusals began.
+	if got := len(e.auditIDs()); got != wrote+4 {
+		e.Errorf("a refused ExtendKey wrote an audit entry: %d entries, want %d", got, wrote+4)
+	}
+}

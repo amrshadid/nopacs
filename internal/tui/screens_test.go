@@ -17,7 +17,7 @@ import (
 func TestMenuAndHeader(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, nil)
-		r.expect("nopacs | local operator (user 501) | ", "Menu", "Tenants", "Keys", "Settings", "Audit log", "q quit")
+		r.expect("NoPACs", "local operator (user 501)", "Server", "Home", "Tenants", "Keys", "Settings", "Audit log", "q quit")
 		if got := len(r.lines()); got != h {
 			t.Errorf("the frame has %d lines, want exactly the terminal's %d", got, h)
 		}
@@ -115,15 +115,19 @@ func TestTenantDetailAndItsScreens(t *testing.T) {
 				Object: "t000", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE, RequestId: "req-abc", KeyId: "k00000000001"})
 		})
 		r.key("enter", "enter")
-		r.expect("Tenant t000", "Name:", "Database:", "sqlite", "State:", "ready", "Created:", "2026-11-17 15:00:00 +03:00", "g grants", "s settings", "a audit")
+		r.expect("Tenant t000", "● ready · sqlite database · created 2026-11-17 15:00:00 +03:00", "g grants", "s settings", "a audit")
 		r.key("g")
 		r.expect("Grants on tenant t000", "no grant")
 		r.key("esc", "s")
-		r.expect("Settings of tenant t000", "nothing is set here")
+		r.expect("Settings of tenant t000", "Receiving", "receiver.ports", "setting 1 of ")
 		r.key("esc", "a")
-		r.expect("Audit log of tenant t000", "TIME", "OUTCOME", "TenantService/GetTenant", "k00000000001")
+		// A read is left out of the first view; s shows everything.
+		r.expect("Audit log of tenant t000 · changes and refusals", "no change or refusal")
+		r.key("s")
+		r.expect("Audit log of tenant t000 · everything", "TIME", "OUTCOME", "read a tenant", "k00000000001")
 		r.key("enter")
-		r.expect("Audit entry a1", "Request id:", "req-abc", "Outcome:", "done", "Reason:")
+		r.expect("Audit entry a1", "Request", "req-abc", "Outcome", "done", "TenantService/GetTenant")
+		r.refuse("Reason")
 		r.key("esc", "esc", "esc")
 		r.expect("Tenants  [2 rows]")
 	})
@@ -220,7 +224,11 @@ func TestSettingsSetAndUnset(t *testing.T) {
 		r.expect(row[0], row[1], "built-in default")
 		r.key("enter", "esc")
 	}
+	// A tenant's settings open in areas; a opens the plain list.
 	r.key("esc", "1", "enter", "s")
+	r.expect("Settings of tenant t000", "Receiving")
+	r.key("a")
+	r.expect("Settings of tenant t000  [")
 	r.key("s")
 	r.typeText("test.retention")
 	r.key("enter")
@@ -246,14 +254,19 @@ func TestAuditFilter(t *testing.T) {
 				Reason: "the key lacks the admin role", Details: map[string]string{"zeta": "last", "alpha": "first"}})
 		})
 		r.key("4")
-		r.expect("Audit log of the installation  [2 rows]", "CreateKey", "RevokeKey", "refused", "f filter")
+		r.expect("Audit log of the installation · changes and refusals  [2 rows]", "made a key", "revoked a key", "refused", "enter open")
+		r.key("?")
+		r.expect("f", "filter")
+		r.key("x")
 		lines := r.lines()
 		var first, second int
 		for i, l := range lines {
-			if strings.Contains(l, "CreateKey") {
+			// The first line of each: the pane under the table says the
+			// selected entry again.
+			if strings.Contains(l, "made a key") && first == 0 {
 				first = i
 			}
-			if strings.Contains(l, "RevokeKey") {
+			if strings.Contains(l, "revoked a key") && second == 0 {
 				second = i
 			}
 		}
@@ -265,10 +278,15 @@ func TestAuditFilter(t *testing.T) {
 		r.key("enter")
 		r.typeText("k00000000002")
 		r.key("enter")
-		r.expect("Audit log of the installation, refused only, key k00000000002  [1 row]", "RevokeKey")
-		r.refuse("CreateKey")
+		// The heading is cut on 80 columns; its start and the count are matched.
+		r.expect("Audit log of the installation · changes and refusals, refused", "revoked a key")
+		if w >= 120 {
+			r.expect("refused only, key k00000000002  [1 row]")
+		}
+		r.refuse("made a key")
 		r.key("enter")
-		r.expect("Audit entry a2", "Reason:", "the key lacks the admin role", "Request id:", "req-2", "Details:", "alpha = first", "zeta = last")
+		// The reason wraps at a space on 80 columns.
+		r.expect("Audit entry a2", "Reason", "the key lacks the admin", "role", "Request", "req-2", "Details", "alpha", "first", "zeta", "last")
 	})
 }
 
@@ -277,7 +295,7 @@ func TestAuditFilter(t *testing.T) {
 func TestHelpListsTheKeysOfTheScreen(t *testing.T) {
 	r := newRig(t, 80, 24, func(f *fakeserver.Server) { addKeys(f, 1) })
 	r.key("2", "?")
-	r.expect("Keys of: Keys", "up/down", "new key", "revoke", "this help", "quit")
+	r.expect("Help: Keys", "up/down", "new key", "revoke", "this help", "quit")
 	r.key("x")
 	r.expect("Keys  [1 row]")
 	r.key("/", "?")
@@ -297,13 +315,13 @@ func TestErrorIsOneLineWithTheRequestID(t *testing.T) {
 		r.key("enter")
 		lines := r.lines()
 		status := lines[len(lines)-2]
-		wantFull := "tenant list: the key lacks the reader role on the installation, and so it cannot list tenants for anyone at all (request id req-000002)"
+		wantFull := "tenant list: the key lacks the reader role on the installation, and so it cannot list tenants for anyone at all (request id req-000003)"
 		if s.w >= 140 {
 			if status != wantFull {
 				t.Errorf("%dx%d: the error line is %q, want %q", s.w, s.h, status, wantFull)
 			}
 		} else {
-			if !strings.HasPrefix(status, "tenant list: the key lacks") || !strings.HasSuffix(status, "…"+" (request id req-000002)") {
+			if !strings.HasPrefix(status, "tenant list: the key lacks") || !strings.HasSuffix(status, "…"+" (request id req-000003)") {
 				t.Errorf("%dx%d: the narrow error line is %q: the message must be cut and the request id kept", s.w, s.h, status)
 			}
 		}

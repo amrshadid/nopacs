@@ -5,17 +5,25 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"syscall"
 
 	"github.com/amrshadid/nopacs/internal/cli"
 )
 
 func main() {
-	// An interrupt cancels the call in flight instead of killing the process
-	// between a request and its answer.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := interruptContext(context.Background())
 	code := runIn(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
+}
+
+// interruptContext returns a context that an interrupt or a termination
+// request cancels. Either cancels the call in flight instead of killing the
+// process between a request and its answer, so a command that holds a
+// partial result (an export written beside its name) removes it on the way
+// out, whether a person pressed Ctrl-C or a supervisor sent SIGTERM.
+func interruptContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 }
 
 // run is the whole program with its arguments and writers passed in, so a test

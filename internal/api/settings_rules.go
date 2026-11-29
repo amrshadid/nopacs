@@ -25,6 +25,8 @@ var placeSettings = map[string]bool{
 	settings.SenderAllowPlainHTTP:  true,
 	settings.ImportRoots:           true,
 	settings.ImportAllowedRoots:    true,
+	settings.WebhookDestinations:   true,
+	settings.WebhookAllowPlainHTTP: true,
 }
 
 // checkSettingValue applies the rules of a setting's value that need more
@@ -197,6 +199,8 @@ func (c *core) takenAway(ctx context.Context, scope access.Scope, name, value st
 		return c.portsTakenAway(ctx, scope.Tenant, value)
 	case settings.ImportRoots, settings.ImportAllowedRoots:
 		return c.importTakenAway(ctx, scope, name, value)
+	case settings.WebhookDestinations, settings.WebhookAllowPlainHTTP:
+		return c.webhooksTakenAway(ctx, name, value)
 	}
 	return nil
 }

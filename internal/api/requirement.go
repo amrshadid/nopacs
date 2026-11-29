@@ -194,6 +194,7 @@ var rules = map[string]rule{
 	nopacsv1connect.AccessServiceGetKeyProcedure:      fixed(installationAdmin),
 	nopacsv1connect.AccessServiceRevokeKeyProcedure:   fixed(installationAdmin),
 	nopacsv1connect.AccessServiceSetKeyRulesProcedure: fixed(installationAdmin),
+	nopacsv1connect.AccessServiceExtendKeyProcedure:   fixed(installationAdmin),
 	// The grants on a tenant, and the keys that hold them: admin on the
 	// installation or on that tenant (access.TenantGrants), a tenant's admin
 	// held to its bounds by package access and the master. Every key, and a
@@ -394,6 +395,9 @@ var rules = map[string]rule{
 	nopacsv1connect.ReceptionServiceGetReceptionProcedure: byMessage(func(r *v1.GetReceptionRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: r.GetId()}
 	}),
+	nopacsv1connect.ReceptionServiceGetSessionIngestProcedure: byMessage(func(r *v1.GetSessionIngestRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: labelPath(r.GetSubjectLabel(), r.GetSessionLabel())}
+	}),
 	nopacsv1connect.ReceptionServiceRetryReceptionProcedure: byMessage(func(r *v1.RetryReceptionRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: r.GetId()}
 	}),
@@ -509,6 +513,46 @@ var rules = map[string]rule{
 	}),
 	nopacsv1connect.SenderServiceTestSenderProcedure: byMessage(func(r *v1.TestSenderRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: senderObject(r.GetName())}
+	}),
+
+	// WebhookService: admin on the tenant to make, change or test a webhook,
+	// reader to read one; the object is the webhook's name, recorded only
+	// when it passes the rule of a name. Where the archive's events go is a
+	// person's choice, never a masked key's (ChoosesDestination), and so are
+	// a pause, a resume, a skip, a rotation and a test, which decide what a
+	// platform receives and when.
+	nopacsv1connect.WebhookServiceCreateWebhookProcedure: byMessage(func(r *v1.CreateWebhookRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(),
+			access.Request{Object: webhookObject(r.GetName()), Details: map[string]string{detailEventTypes: webhookTypesDetail(r.GetEventTypes())}}
+	}),
+	nopacsv1connect.WebhookServiceGetWebhookProcedure: byMessage(func(r *v1.GetWebhookRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: webhookObject(r.GetName())}
+	}),
+	nopacsv1connect.WebhookServiceListWebhooksProcedure: byMessage(func(r *v1.ListWebhooksRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.WebhookServiceUpdateWebhookProcedure: byMessage(func(r *v1.UpdateWebhookRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(),
+			access.Request{Object: webhookObject(r.GetWebhook().GetName()), Details: maskDetails(r.GetUpdateMask().GetPaths())}
+	}),
+	nopacsv1connect.WebhookServiceDeleteWebhookProcedure: byMessage(func(r *v1.DeleteWebhookRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(), access.Request{Object: webhookObject(r.GetName())}
+	}),
+	nopacsv1connect.WebhookServiceRotateWebhookSecretProcedure: byMessage(func(r *v1.RotateWebhookSecretRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(), access.Request{Object: webhookObject(r.GetName())}
+	}),
+	nopacsv1connect.WebhookServicePauseWebhookProcedure: byMessage(func(r *v1.PauseWebhookRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(), access.Request{Object: webhookObject(r.GetName())}
+	}),
+	nopacsv1connect.WebhookServiceResumeWebhookProcedure: byMessage(func(r *v1.ResumeWebhookRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(),
+			access.Request{Object: webhookObject(r.GetName()), Details: map[string]string{detailFromNow: strconv.FormatBool(r.GetFromNow())}}
+	}),
+	nopacsv1connect.WebhookServiceSkipWebhookEventProcedure: byMessage(func(r *v1.SkipWebhookEventRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(), access.Request{Object: webhookObject(r.GetName())}
+	}),
+	nopacsv1connect.WebhookServiceTestWebhookProcedure: byMessage(func(r *v1.TestWebhookRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(), access.Request{Object: webhookObject(r.GetName())}
 	}),
 
 	nopacsv1connect.JobServiceCreateJobProcedure: byMessage(func(r *v1.CreateJobRequest) (access.Requirement, access.Request) {

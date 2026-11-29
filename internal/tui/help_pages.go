@@ -1,0 +1,231 @@
+package tui
+
+// helpPages is the help of every topic. The text sits here, beside the topics,
+// and not in each screen, so a person who changes a feature finds its help in
+// one place. Each page is short enough to read in a minute.
+var helpPages = mergePages(pagesGeneral(), pagesData(), pagesCare())
+
+// mergePages joins the pages of several files into one table.
+func mergePages(parts ...map[topic]helpPage) map[topic]helpPage {
+	all := map[topic]helpPage{}
+	for _, p := range parts {
+		for k, v := range p {
+			all[k] = v
+		}
+	}
+	return all
+}
+
+// cmd makes one line of a page's command list.
+func cmd(command, what string) keyHelp { return keyHelp{command, what} }
+
+// pagesGeneral are the pages about the program, the tenant and what is
+// installation-wide.
+func pagesGeneral() map[topic]helpPage {
+	return map[topic]helpPage{
+		topicProgram: {
+			name: "this program",
+			what: []string{
+				"This is the interactive program of NoPACs, a research imaging archive. Every screen is a task: pick a tenant (one independent archive), then open what it holds or what you may do to it.",
+				"Press ? on any screen for its help page, esc to go back, q to quit. A screen that shows things changing on their own says \"live\" in the top line; ctrl+p pauses it.",
+				"Under most screens a dim line shows the command of the command line that does the same, so what you learn here works in scripts.",
+			},
+			keys: []keyHelp{{"esc", "go back one screen; stops a request that is waiting"}, {"q", "quit the program from any screen where no text is being typed"}},
+			cmds: []keyHelp{
+				cmd("nopacs --help", "lists every command"),
+				cmd("nopacs health", "tells a server that is down from one that refuses the key"),
+			},
+			more: "docs/use/command-line.md, section The interactive program",
+		},
+		topicHome: {
+			name: "home",
+			what: []string{
+				"Home is the start: who you are connected as, what that key may do, and one line per tenant with what it holds, how its receivers stand and how many files wait in quarantine.",
+				"The numbered list opens the installation-wide screens: tenants, keys, settings, the audit log, retention clocks and the servers (contexts) this command line knows. Only what your grants allow is listed.",
+			},
+			keys: []keyHelp{
+				{"enter", "opens the screen on the cursor; the numbers open the numbered one; nothing changes by opening it"},
+				{"ctrl+r", "reads the summary again; it also refreshes by itself while this screen is open"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs tenant list", "the tenants and their state"),
+				cmd("nopacs tenant status <tenant>", "what one tenant holds and how its receivers stand"),
+			},
+			more: "docs/start/first-archive.md",
+		},
+		topicTenants: {
+			name: "tenants",
+			what: []string{
+				"A tenant is one independent archive inside the installation: its own database, its own storages, receivers, keys' grants and settings. Nothing in one tenant is visible from another.",
+				"The state column says whether its database answers. A tenant that is not ready shows its reason under the table.",
+			},
+			keys: []keyHelp{
+				{"enter", "its own screen; changes nothing"},
+				{"d", "unregisters the tenant after you type its name; nothing is deleted from disk"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs tenant list", "list the tenants"),
+				cmd("nopacs tenant create <name>", "make a tenant (an admin)"),
+				cmd("nopacs tenant show <name>", "one tenant in full"),
+			},
+			more: "docs/concepts/archive.md",
+		},
+		topicTenant: {
+			name: "a tenant",
+			what: []string{
+				"This is one tenant, as four panels: Holds (subjects, sessions, scans, instances, and receptions arriving now), Space (each storage and the quota), Nodes (the receivers that take data in and the senders that send it out, with their state, AE title and port) and Waiting (what needs a decision: quarantined files, a quota past its warning, scrub findings, corrections, retention due or paused). Under them are the keys that open everything it has, grouped by what you come to do.",
+				"A space bar shows what a storage uses against its capacity, or against what it uses and has free, and the quota bars use against each bound; the numbers and the percentage stand beside every bar. A dot's color says how a thing stands (green fine, orange waiting, red failed, gray off) and the word beside it says the same without color.",
+				"The panels stand two side by side on a terminal 78 columns wide or more, one under the other on a narrower one. The screen reads itself again every few seconds while it is in front.",
+			},
+			keys: []keyHelp{
+				{"c", "browse subject, session, scan and instance, with sizes"},
+				{"r", "the receivers: who may send in"},
+				{"n", "the senders: where it sends out"},
+				{"h", "files held, to release or reject"},
+				{"s", "settings, in areas, with each value's source"},
+				{"g", "who may do what on this tenant (admin)"},
+				{"a", "this tenant's audit log (admin)"},
+				{"d", "unregisters the tenant after you type its name; nothing is deleted from disk (installation admin)"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs tenant show <tenant>", "the tenant's record"),
+				cmd("nopacs tenant status <tenant>", "counts, receivers, storages, quota"),
+			},
+			more: "docs/concepts/archive.md",
+		},
+		topicStatus: {
+			name: "status",
+			what: []string{
+				"Status is the tenant's health in one page of panels: Holds (counts and receptions in progress by step, as bars), Flow (files received and archived per second, and the incoming area against its limit), Space (each storage's use as a bar, its tier, encryption and how much the scrub has proven, then the quota), Nodes (each receiver and sender with its state), Replicas and retention (each replica as a bar of the scans it holds in step) and Waiting (what needs a decision).",
+				"It follows the tenant's event stream, so it updates as studies arrive; the top line says live, and ctrl+p pauses it.",
+			},
+			cmds: []keyHelp{cmd("nopacs tenant status <tenant>", "the same page once"), cmd("nopacs health", "whether the server itself is up")},
+			more: "docs/operate/health.md",
+		},
+		topicKeys: {
+			name: "keys",
+			what: []string{
+				"A key is what a person or a system presents to the API. It is shown once, when it is made, and stored only hashed. It has an id, a holder, an expiry and grants (a role on a tenant or on the installation).",
+				"Status says active, revoked or expired. Renew makes a new key and ends the old one; revoke ends one now.",
+			},
+			keys: []keyHelp{
+				{"n", "asks for its holder and lifetime, then shows the secret once"},
+				{"w", "makes a new key with the same holder and roles, shown once; the old key keeps working for the overlap you pick, then stops; asks first"},
+				{"x", "moves the key's end later, in place: its secret, roles and rules stay, so its holder does nothing; asks how long"},
+				{"r", "the key stops working at once; asks first"},
+				{"g", "the roles this key holds"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs key list", "the keys"),
+				cmd("nopacs key create --holder TEXT [--expires 90d]", "make a key and show it once"),
+				cmd("nopacs key revoke <id>", "end a key now"),
+				cmd("nopacs key rotate <id> [--overlap 24h]", "renew: make a replacement, keep the old one for the overlap"),
+				cmd("nopacs key extend <id> --by 30d", "move the key's end later, in place"),
+			},
+			more: "docs/concepts/security.md",
+		},
+		topicGrants: {
+			name: "grants",
+			what: []string{
+				"A grant gives a key a role on one tenant or on the whole installation. Roles in order: reader (look), operator (change data and run jobs), admin (change who may do what). The server checks every call; this screen only keeps you from offering what would be refused.",
+			},
+			keys: []keyHelp{
+				{"s", "replaces the key's role on that scope; asks for the key id and the role"},
+				{"d", "removes the grant; asks first"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs grant list", "the grants"),
+				cmd("nopacs grant set <key-id> --role ROLE --tenant T", "give or change a role (--installation for the whole installation)"),
+				cmd("nopacs grant remove <key-id> --tenant T", "take it away"),
+			},
+			more: "docs/concepts/security.md",
+		},
+		topicSettings: {
+			name: "settings",
+			what: []string{
+				"A setting is a named value that changes how the server behaves. The installation holds defaults; a tenant may override the ones marked so. The FROM column says which applies: the tenant's own value, the installation's, or the built-in default.",
+			},
+			keys: []keyHelp{
+				{"s", "asks for the name and the value; the server checks the value and refuses a wrong one"},
+				{"u", "removes the selected value so the next level applies; asks you to type the name"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs setting list [--tenant T]", "the values set"),
+				cmd("nopacs setting set <name> <value>", "set one"),
+				cmd("nopacs setting unset <name>", "remove one"),
+			},
+			more: "docs/operate/settings.md, and the full list in docs/reference/settings.md",
+		},
+		topicTenantSetting: {
+			name: "tenant settings",
+			what: []string{
+				"The tenant's settings are grouped into areas you recognize: receiving, de-identification, storage and space, retention, sending, quotas, search and other. Each line shows the value, whether it is the tenant's own or inherited from the installation, and what it means.",
+				"Press enter on a line to change it; the server checks the value. A tenant's own value can be removed with u so the installation's applies again.",
+			},
+			keys: []keyHelp{
+				{"enter", "changes the selected setting on this tenant; asks for the new value"},
+				{"u", "removes the tenant's own value; asks you to type the name first"},
+				{"a", "the plain list of settings, as the command lists them"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs setting list --tenant T", "the values the tenant sets"),
+				cmd("nopacs setting set <name> <value> --tenant T", "set one for the tenant"),
+			},
+			more: "docs/operate/settings.md",
+		},
+		topicAudit: {
+			name: "audit log",
+			what: []string{
+				"The audit log records every call made to the server and every step it takes on its own: which key or local user, what, when, from where, and whether it was done, refused or failed. A person reads it to find who changed something, or who was turned away.",
+				"A change is a call that alters what the server keeps: a key made, a setting set, data deleted. A read only looks: a list, a status, a download. Reads are recorded too, so the screens that refresh themselves fill the log with status reads; the list therefore starts by showing the changes, and every entry that was refused or failed, and leaves the reads out. A method the program does not know counts as a change, so nothing new is hidden.",
+				"Each read of the list follows pages of entries until the screen is full, or stops after 10 pages (1,000 entries) and says so; moving down reads on. The line under the table says how many rows were kept of the entries read.",
+				"The log is sealed: each entry is chained to the one before it by a hash, and checkpoints of the chain are signed by the installation's key, so an entry changed or taken out afterwards is found by a verification. An entry does not carry its own part of the seal; verify the whole log with v.",
+			},
+			keys: []keyHelp{
+				{"s", "on the list: shows the next view, changes and refusals, then everything, then refusals only; reads the log again, changes nothing"},
+				{"f", "on the list: narrows the entries by outcome and key; changes only what is shown"},
+				{"v", "on the list: reads the whole log and says whether the seal is intact; changes nothing"},
+				{"enter", "on the list: opens the entry, drawn as panels: what happened, who, where, the outcome with its reason, and every detail"},
+				{"o", "on an entry: opens the key that made the request (an admin of the installation)"},
+				{"t", "on an entry: opens the tenant it was about"},
+				{"r", "on an entry: lists the entries of the same request, read from five minutes on either side of it"},
+				{"e", "on an entry: lists every entry of the same key"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs audit list [--tenant T] [--outcome refused] [--key-id ID] [--since 24h]", "the entries, newest first; every one, reads included"),
+				cmd("nopacs audit verify [--tenant T]", "recompute the hash chain and check the signed checkpoints"),
+				cmd("nopacs audit checkpoints [--tenant T]", "the signed checkpoints, newest first"),
+				cmd("nopacs audit export [--tenant T] [--out FILE]", "write the sealed entries out as JSON lines for another system"),
+				cmd("nopacs audit public-key", "the public key that checks the signatures, as PEM"),
+			},
+			more: "docs/concepts/security.md",
+		},
+		topicContexts: {
+			name: "contexts",
+			what: []string{
+				"A context is a saved way to reach one server: its address and the file that holds its key. This command line can know several, for example a test server and the real one.",
+				"Switching changes which server every screen talks to; the screens opened over the old one are closed.",
+			},
+			keys: []keyHelp{
+				{"enter", "asks first, then switches every screen to that server after checking that it answers"},
+				{"c", "dials each server to see which answer now; changes nothing"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs context list", "the contexts"),
+				cmd("nopacs context add <name> --server URL --key-file PATH", "save one"),
+				cmd("nopacs context use <name>", "make one the default"),
+			},
+			more: "docs/use/command-line.md",
+		},
+		topicClocks: {
+			name: "retention clocks",
+			what: []string{
+				"Retention counts time from the server's clock. If the clock jumps (a bad time source, a restored machine), disposal could run early, so the server pauses every tenant's retention clock until a person confirms the time.",
+				"This screen lists each tenant's clock: running, or paused with its reason. Nothing is disposed of while a clock is paused.",
+			},
+			keys: []keyHelp{{"c", "confirms the time for every paused tenant; asks first; retention resumes from the confirmed time"}},
+			cmds: []keyHelp{cmd("nopacs retention clock <tenant>", "show one tenant's clock; --confirm TIME --reason TEXT confirms it")},
+			more: "docs/use/retention.md",
+		},
+	}
+}

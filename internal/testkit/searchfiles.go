@@ -40,7 +40,7 @@ var searchAttributes = []string{
 	"Modality", "SeriesDescription", "SeriesNumber", "ProtocolName", "StudyDescription", "BodyPartExamined", "Manufacturer",
 	"ManufacturerModelName", "StationName", "SequenceName", "PatientSex", "PatientAge", "MagneticFieldStrength", "SliceThickness",
 	"RepetitionTime", "EchoTime", "FlipAngle", "AcquisitionDate", "AcquisitionDateTime", "ImageType", "ScanningSequence", "OperatorsName",
-	"PatientID", "StudyInstanceUID", "SeriesInstanceUID", "SOPInstanceUID", "StudyDate", "SpecificCharacterSet",
+	"PatientID", "PatientName", "AccessionNumber", "StudyID", "StudyTime", "StudyInstanceUID", "SeriesInstanceUID", "SOPInstanceUID", "StudyDate", "SpecificCharacterSet",
 }
 
 // The pools a scan's values are drawn from. Each holds the shapes a
@@ -68,6 +68,7 @@ var (
 	poolScanSeq  = []string{"GR", "SE", `SE\IR`, "EP"}
 	poolOperator = []string{"Doe^John", "Roe^Ann", `Doe^John\Roe^Ann`}
 	poolSex      = []string{"M", "F", "O"}
+	poolPatient  = []string{"Doe^Peter", "Roe^Jane^^Dr", "Müller^Hans", "Smith^Ann=Smith^Anne", "O'Neil^Pat"}
 )
 
 // SearchFiles returns the files of a small tenant a search is checked
@@ -88,17 +89,34 @@ func SearchFiles(tb testing.TB, corpusDir string, seed uint64) []SearchFile {
 	for subject := range 5 {
 		patient := fmt.Sprintf("SRCH-%02d", subject+1)
 		sex, age := pick(poolSex), fmt.Sprintf("%03dY", 20+r.IntN(60))
+		name := pick(poolPatient)
 		for study := range 1 + r.IntN(3) {
 			studyUID := fmt.Sprintf("1.2.826.0.1.3680043.8.498.%d.%d.%d", seed, subject+1, study+1)
 			day := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, r.IntN(1400))
 			studyDescription := pick(poolStudy)
+			// A study's accession number, ID and time: an accession number is
+			// left out one time in four, and a time is written to the second,
+			// to the minute or with a fraction.
+			accession, studyID := fmt.Sprintf("ACC-%02d-%d", subject+1, study+1), fmt.Sprintf("S%d%d", subject+1, study+1)
+			hasAccession := r.IntN(4) != 0
+			studyTime := fmt.Sprintf("%02d%02d%02d", r.IntN(24), r.IntN(60), r.IntN(60))
+			switch r.IntN(5) {
+			case 0:
+				studyTime = studyTime[:4]
+			case 1:
+				studyTime += ".250000"
+			}
 			for s := range 2 + r.IntN(4) {
 				scanNo++
 				seriesUID := fmt.Sprintf("1.2.826.0.1.3680043.8.498.%d.%d.%d.%d", seed, subject+1, study+1, s+1)
 				values := map[string]string{
 					"PatientID": patient, "PatientSex": sex, "PatientAge": age, "StudyInstanceUID": studyUID, "SeriesInstanceUID": seriesUID,
 					"StudyDate": day.Format("20060102"), "StudyDescription": studyDescription, "SeriesNumber": strconv.Itoa(s + 1),
-					"Modality": pick(poolModality),
+					"Modality":    pick(poolModality),
+					"PatientName": name, "StudyID": studyID, "StudyTime": studyTime,
+				}
+				if hasAccession {
+					values["AccessionNumber"] = accession
 				}
 				// An attribute some scans lack: each is left out one time in five.
 				for _, a := range []struct {

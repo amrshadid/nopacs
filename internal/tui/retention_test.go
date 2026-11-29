@@ -150,7 +150,8 @@ func TestDueListAndRetentionClock(t *testing.T) {
 	r.key("u")
 	r.expect("Sessions due in t000 under seven-years", "sub-1/ses-1", "sub-2/ses-1", "held", "50.0 MiB")
 	r.key("esc", "t")
-	r.expect("Retention of t000", "Paused:", "yes: clock jumped", "Clock step seen:", "3d", "Active holds:")
+	r.expect("Retention of t000", "State:", "paused: clock jumped", "Clock step seen:", "3d", "Active holds:",
+		"Sessions due:", "2 in all", "to dispose ██████████ 1", "held       ██████████ 1")
 	r.key("c")
 	r.expect("Confirm the time for t000", "type it with its offset")
 	clocks := r.calls("ConfirmClock")
@@ -166,7 +167,7 @@ func TestDueListAndRetentionClock(t *testing.T) {
 	if r.calls("ConfirmClock") != clocks+1 {
 		t.Fatalf("the confirmation was not sent")
 	}
-	r.expect("Retention of t000", "time confirmed; retention resumes", "Paused:", "no")
+	r.expect("Retention of t000", "time confirmed; retention resumes", "State:", "running")
 }
 
 // TestRetentionClocksShowEveryTenantAndConfirmForAllPaused guards the
@@ -188,7 +189,7 @@ func TestRetentionClocksShowEveryTenantAndConfirmForAllPaused(t *testing.T) {
 		r.expect("Retention clocks  [3 rows]", "t000", "PAUSED: clock jumped", "t001", "running", "t002")
 
 		r.key("enter")
-		r.expect("Retention of t000", "yes: clock jumped")
+		r.expect("Retention of t000", "paused: clock jumped")
 		r.key("esc")
 
 		r.key("c")

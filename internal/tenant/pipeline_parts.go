@@ -368,4 +368,5 @@ type PipelineParts interface {
 	DeidCoverages
 	Transfers
 	TransferTargets
+	WebhookStore
 }

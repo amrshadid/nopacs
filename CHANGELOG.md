@@ -259,15 +259,21 @@ scan, keeps it whole, and serves it through an API with keys.
   instance its new revision's profile version and pixel risk, so the rule
   judges the bytes the catalog points to.
 - Search: find subjects, sessions or scans by the header values their files
-  hold, in the routing condition language over 22 indexed attributes kept in
+  hold, in the routing condition language over 27 indexed attributes kept in
   step with the catalog by every correction and rebuild, with `has` and `every`
   across levels (`SearchService`, `nopacs search`, and series-level QIDO-RS). A
   query must be served by an index, `contains` needs three characters, and a
   query compiling past 64 KiB of SQL or 999 values is refused; counts stop at
   `search.facet-rows` and say "at least", and facets are refused above it; a
-  masked key never sees a row archived as received. A new attribute is filled
+  masked key never sees a row archived as received, and a subject's totals
+  count only the sessions it may see. A new attribute is filled
   by a backfill job (`nopacs search backfill`) that resumes after a restart.
-  Checked against a pydicom reference filter and dicomweb-client.
+  Search names the patient's name, patient ID, accession number, study ID and
+  study time of a scan as the archive holds them after de-identification.
+  `SearchService.ListSearchAttributes` and `nopacs search attributes`
+  describe every field a search can name: its kind, one line of what it holds
+  and an example value, the catalog fields included. Checked against a
+  pydicom reference filter and dicomweb-client.
 
 #### Keeping the archive whole
 
@@ -666,6 +672,35 @@ scan, keeps it whole, and serves it through an API with keys.
   server's version in the header and a warning when it differs from the
   program's. A file path given for a rule set, a pixel template or a trial
   must name a regular file.
+- The interactive program opens on a home screen: the name in large block
+  letters above a card with the server, its version, who is connected and
+  what that caller may do, then what each tenant holds with its receivers and
+  files waiting for a decision. Every screen shows its path, the `nopacs`
+  command that does the same, and key hints that fit the width; `?` explains
+  the feature (what it is, each key with what it changes and whether it asks
+  first, the commands and the docs page). Screens about things that change by
+  themselves refresh from the event stream or a timer (`● live`, `ctrl+p`
+  pauses) and keep the selected row. Every state has a colored dot with its
+  word beside it. Tables run to the footer with the row's position and the
+  same paging keys everywhere. A tenant is browsed as subjects, sessions,
+  scans and instances; a search is built condition by condition and read
+  back in words; keys show their roles and expiry as a date and how far off,
+  with renew and extend; a tenant has a DICOM nodes screen (receivers and
+  senders together, with test, switch on or off and a guided add) and its
+  settings in areas with each value's source and meaning; the quarantine,
+  receiver and sender screens say why and what to do. A tenant and its
+  status are shown as panels (what it holds, its space as bars against
+  capacity or quota, its DICOM nodes, what waits for a decision), and the
+  selected row of every list as a small card of labels and values.
+  The audit log opens on changes and refusals, each said in plain words with
+  who made it, and `s` steps to everything or refusals only; an entry is
+  shown as panels (what happened, outcome, who, where, details) with keys to
+  its key, its tenant, and the other entries of its request or key.
+- The API gives each instance's size (`InstanceMetadata.size_bytes`), each
+  key's roles in the key list for an installation admin (`Key.grants`;
+  `nopacs key list` shows them), and extends a key's expiry in place
+  (`AccessService.ExtendKey`, admin, audited, bounded by `key.max-lifetime`;
+  `nopacs key extend <id> (--by 30d | --until TIME)`).
 - `nopacs health` asks the server's health service and nothing else, with no
   key and no client certificate, and prints `serving` or `not serving`; it
   exits 0 only when the server serves, which makes it the command for a
@@ -679,6 +714,53 @@ scan, keeps it whole, and serves it through an API with keys.
   made without one for it. A page, "Is the server up", and the install page
   (a systemd unit, a Dockerfile with a health check, where each kind of
   configuration lives) show how to run and watch the server.
+- Learn when a study arrived: a tenant event `session_settled` (read by
+  `MonitorService.Watch` and `nopacs watch --type session-settled`) is
+  written in the same transaction as the step that ends a reception (done,
+  quarantined, or failed after its retries). It names the reception,
+  receiver, arrival number and whether it is the first, the session's labels,
+  the end reached, the reception's counts, the scans it archived into (label,
+  instances archived now, instances in the scan now, bytes), the files it
+  quarantined by reason, the rule set and profile version, and `retry_of` for
+  a retry; never a UID, a Patient ID, a name or a value read from a file.
+  Settled means quiet, not whole: a later arrival writes its own event with
+  `first_arrival` false. `ReceptionService.GetSessionIngest` and `nopacs
+  session ingest <tenant> <subject>/<session>` read every arrival of a
+  session with its step, counts and summary, and whether all have ended; a
+  masked key may call it.
+- Webhooks: a tenant's events pushed to a platform. `WebhookService`
+  (Create, Get, List, Update, Delete, RotateWebhookSecret, Pause, Resume,
+  SkipWebhookEvent, Test) and `nopacs webhook
+  create|list|show|update|rotate|pause|resume|skip|test|delete`. Each event is
+  one HTTP POST signed by the Standard Webhooks scheme (`webhook-id`,
+  `webhook-timestamp`, `webhook-signature` `v1,` HMAC-SHA256; two signatures
+  during a rotation's overlap of up to 7 days), in the feed's order, one in
+  flight per webhook, at least once with a stable id; the body is the event as
+  the API's JSON, at most 64 KiB. A failure is retried on the Standard
+  Webhooks schedule (a longer Retry-After honored up to 24 h; 429, 502, 504
+  not counted and wait for their Retry-After); the tenth failure pauses the webhook, 410 disables it, a place past
+  retention expires it, each with a `webhook_health` event; nothing is
+  dropped, and resume continues from the place (or `--from-now`). Where a
+  webhook may connect is the installation's: `webhook.destinations` (the form
+  of `sender.destinations`, resolved once per connection, a kept connection
+  dropped when the value changes, a change that would cut a webhook off
+  refused, metadata and special addresses never) and `webhook.allow-plain-http`; TLS 1.2+, no proxy,
+  no redirect. The 32-byte secret is shown once at create and rotate, sealed
+  per webhook and version, never in an answer, log, event or audit entry.
+  Admin makes and changes; a masked key is refused every change. The
+  allow-listed dial senders use is one package shared with webhooks.
+- Bulk metadata export: `GET /tenants/<tenant>/export` and `nopacs export
+  <tenant> ['<condition>'] [--level scan|session|subject] [--format csv|jsonl]
+  [--fields ...] [--spreadsheet-safe] [--to FILE]` write the rows of a search
+  (labels, counts and the indexed header values of the level and above) as
+  RFC 4180 CSV or JSON Lines, read in pages of 1,000 and streamed, the end
+  proved by the trailers `Nopacs-Rows` and `Nopacs-Complete` (and a last JSON
+  Lines line `{"_end": true, "rows": N}`), which the command checks before it
+  keeps a file. A key that may not learn original values is exported what
+  its search finds: subjects and sessions archived as received are left out,
+  a subject's totals count only the sessions the key may see, and a scan in a
+  session archived as received has no session values. `--spreadsheet-safe`
+  also guards cells that start with a tab or a carriage return.
 - Holds outlive a lost database: placing a hold writes a sealed record,
   `meta/.holds/<id>.json` (under its own derived key, never the reason's
   text), on every primary its target touches before the hold commits, and

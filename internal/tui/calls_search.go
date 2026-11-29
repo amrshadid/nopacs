@@ -54,11 +54,11 @@ func searchLevelOf(word string) v1.SearchLevel {
 func searchColumns(level v1.SearchLevel) []column {
 	switch level {
 	case v1.SearchLevel_SEARCH_LEVEL_SESSION:
-		return []column{{"SUBJECT", 7, 40}, {"SESSION", 7, 40}, {"DATE", 8, 10}, {"SCANS", 5, 6}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
+		return []column{{"SUBJECT", 12, 40}, {"SESSION", 12, 40}, {"DATE", 8, 10}, {"SCANS", 5, 6}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
 	case v1.SearchLevel_SEARCH_LEVEL_SUBJECT:
 		return []column{{"SUBJECT", 7, 40}, {"SESSIONS", 8, 8}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
 	}
-	return []column{{"SUBJECT", 7, 40}, {"SESSION", 7, 40}, {"SCAN", 4, 40}, {"MODALITY", 8, 10}, {"SERIES", 6, 8}, {"DESCRIPTION", 8, 40}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
+	return []column{{"SUBJECT", 12, 40}, {"SESSION", 12, 40}, {"SCAN", 10, 40}, {"MODALITY", 8, 10}, {"SERIES", 6, 8}, {"DESCRIPTION", 11, 40}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
 }
 
 // searchRows are the rows of a search's answer, each of the level it is. A
@@ -114,7 +114,12 @@ func searchAttributesPage(c *ctx, owner, gen int, tenant string) tea.Cmd {
 				if a.GetScansSkipped() > 0 {
 					skipped = itoa(a.GetScansSkipped())
 				}
-				rows = append(rows, row{cells: []string{a.GetField(), ready, skipped}, ref: a})
+				g := guideOf(a.GetField())
+				rows = append(rows, row{cells: []string{a.GetField(), g.meaning, g.example, ready, skipped}, ref: a})
+			}
+			for _, f := range catalogFields {
+				g := guideOf(f)
+				rows = append(rows, row{cells: []string{f, g.meaning, g.example, "yes", "-"}, ref: &v1.SearchAttribute{Field: f, Ready: true}})
 			}
 			return pageMsg{gen: gen, rows: rows}
 		})

@@ -123,6 +123,13 @@ type Store interface {
 	// NotFound. A revoked key is Conflict, decided in the change's
 	// transaction.
 	SetKeyRules(ctx context.Context, id string, rules KeyRules, audit AuditEntry, by Actor) error
+	// ExtendKey sets the end of a key to expires, which must be later than
+	// previous, the end the caller read, or is NotFound. In the change's
+	// transaction a key that is revoked, rotated, never expires or has an end
+	// other than previous (changed since the caller read it) is Conflict, so
+	// an extension never brings back a key that stopped nor overwrites a
+	// change it did not see. The audit entry is written with the change.
+	ExtendKey(ctx context.Context, id string, expires, previous time.Time, audit AuditEntry, by Actor) error
 	// RotateKey replaces the key id with successor, in one transaction: the
 	// successor is added with the rotated key's holder, rules and masked
 	// flag (read inside the change, as Successor sets them; successor's

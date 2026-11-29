@@ -127,6 +127,61 @@ func testSearch(t *testing.T) {
 			t.Errorf("a masked key's search %q finds %v counting %d, want the scans not archived as received %v", q, got, r.GetTotalCount(), visible)
 		}
 	}
+	t.Run("PatientAndStudyKeys", testSearchPatientAndStudyKeys)
+}
+
+// testSearchPatientAndStudyKeys guards the attributes of the patient and the
+// study a search can name: the reader finds scans by each, with every scan the
+// archive holds a value of, and a masked key finds none archived as received
+// however it asks for them (by a condition, a count or a facet), so it
+// learns no value read before de-identification.
+func testSearchPatientAndStudyKeys(t *testing.T) {
+	d := newCatalogData(t)
+	reader := d.f.as(d.f.lab1Reader)
+	masked, _ := d.f.maskedKey(d.f.onTenant("lab1", master.RoleReader))
+	search := func(c clients, q, facet string) *v1.SearchResponse {
+		return mustCall[*v1.SearchResponse](t, "Search "+q, call(c.search.Search, &v1.SearchRequest{Tenant: "lab1", Query: q, Count: true, Facet: facet, PageSize: 100}))
+	}
+	var visible []string
+	for _, s := range mustCall[*v1.ListScansResponse](t, "ListScans masked", call(d.f.as(masked).catalog.ListScans, &v1.ListScansRequest{Tenant: "lab1", PageSize: 1000})).GetScans() {
+		if !s.GetValuesWithheld() {
+			visible = append(visible, scanKey(s))
+		}
+	}
+	withheld := 0
+	for _, k := range []string{"PatientName", "PatientID", "AccessionNumber", "StudyID", "StudyTime"} {
+		q := k + ` present`
+		all := search(reader, q, k)
+		if len(all.GetScans()) == 0 {
+			continue
+		}
+		got := search(d.f.as(masked), q, k)
+		for _, s := range got.GetScans() {
+			if !slices.Contains(visible, scanKey(s)) {
+				t.Errorf("a masked key's search %q finds %s, archived as received", q, scanKey(s))
+			}
+		}
+		for _, s := range all.GetScans() {
+			if !slices.Contains(visible, scanKey(s)) {
+				withheld++
+			}
+		}
+		var counted, seenCount int64
+		for _, f := range got.GetFacet() {
+			counted += f.GetCount()
+		}
+		for _, s := range all.GetScans() {
+			if slices.Contains(visible, scanKey(s)) {
+				seenCount++
+			}
+		}
+		if counted != seenCount || got.GetTotalCount() != seenCount {
+			t.Errorf("a masked key's %q counts %d with a facet of %d, want the %d scans it may see", q, got.GetTotalCount(), counted, seenCount)
+		}
+	}
+	if withheld == 0 {
+		t.Error("no scan archived as received holds a patient or study attribute: the masked search proves nothing")
+	}
 }
 
 // sessionKeys returns the keys of sessions.
@@ -151,9 +206,37 @@ func testListSearchAttributes(t *testing.T) {
 	for _, a := range r.GetAttributes() {
 		got[a.GetField()] = a.GetReady()
 	}
-	for _, k := range []string{"Modality", "SeriesDescription", "SliceThickness", "ImageType", "OperatorsName"} {
+	for _, k := range []string{"Modality", "SeriesDescription", "SliceThickness", "ImageType", "OperatorsName",
+		"PatientName", "PatientID", "AccessionNumber", "StudyID", "StudyTime"} {
 		if ready, ok := got[k]; !ok || !ready {
 			t.Errorf("the attribute %s is listed %v ready %v, want listed and ready", k, ok, ready)
+		}
+	}
+	// Each attribute says what it holds, its kind and an example; the
+	// catalog fields do the same.
+	kinds := map[string]string{"PatientName": "person name", "PatientID": "text", "Modality": "code", "StudyTime": "time",
+		"SliceThickness": "number", "AcquisitionDate": "date", "AcquisitionDateTime": "date and time"}
+	for _, a := range r.GetAttributes() {
+		if a.GetDescription() == "" || a.GetKind() == "" || a.GetExample() == "" {
+			t.Errorf("the attribute %s is listed with description %q, kind %q and example %q", a.GetField(), a.GetDescription(), a.GetKind(), a.GetExample())
+		}
+		if want, ok := kinds[a.GetField()]; ok && a.GetKind() != want {
+			t.Errorf("the attribute %s has kind %q, want %q", a.GetField(), a.GetKind(), want)
+		}
+		if multi := a.GetField() == "PatientName" || a.GetField() == "ImageType"; multi && !a.GetMulti() {
+			t.Errorf("the attribute %s is not listed as holding several values", a.GetField())
+		}
+	}
+	catalog := map[string]*v1.SearchCatalogField{}
+	for _, f := range r.GetCatalogFields() {
+		catalog[f.GetField()] = f
+		if f.GetDescription() == "" || f.GetKind() == "" || f.GetExample() == "" || f.GetLevel() == "" {
+			t.Errorf("the catalog field %s is listed incompletely: %v", f.GetField(), f)
+		}
+	}
+	for field, level := range map[string]string{"session.date": "session", "session.receiver": "session", "calling_ae": "session", "called_ae": "session", "subject.label": "subject"} {
+		if f := catalog[field]; f == nil || f.GetLevel() != level {
+			t.Errorf("the catalog field %s is listed as %v, want level %s", field, f, level)
 		}
 	}
 }

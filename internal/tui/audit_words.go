@@ -1,0 +1,303 @@
+package tui
+
+import (
+	"strings"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/output"
+)
+
+// This file says what an audit entry's method did, in plain words, and
+// whether it read or changed something. The server audits every call, reads
+// included (a status read on a timer writes an entry every few seconds), so
+// the log is told apart by kind before a person can find the changes in it.
+
+// methodWords is what one audited method did, and whether it only reads.
+type methodWords struct {
+	words string
+	read  bool
+}
+
+// auditMethods are the methods an audit entry names, keyed as output.Method
+// writes them: the API's procedures without their package, the HTTP routes by
+// their pattern, and the steps the server takes by itself by their own names.
+// A method not here is shown by its raw name and counted as a change, so a new
+// method is never hidden from the list of changes by mistake.
+//
+// A method is a read when it changes nothing a person or the archive keeps;
+// the API marks most of them NO_SIDE_EFFECTS, and a test holds the two to
+// agree but for the exceptions it names.
+var auditMethods = map[string]methodWords{
+	// Keys and grants.
+	"AccessService/CreateKey":       {"made a key", false},
+	"AccessService/GetKey":          {"read a key", true},
+	"AccessService/ListKeys":        {"listed the keys", true},
+	"AccessService/RevokeKey":       {"revoked a key", false},
+	"AccessService/SetGrant":        {"gave a key a role", false},
+	"AccessService/ListGrants":      {"listed grants", true},
+	"AccessService/RemoveGrant":     {"took a role from a key", false},
+	"AccessService/WhoAmI":          {"asked who is calling", true},
+	"AccessService/RotateKey":       {"renewed a key", false},
+	"AccessService/ExtendKey":       {"extended a key's expiry", false},
+	"AccessService/SetKeyRules":     {"changed a key's network rules", false},
+	"AccessService/ReinstateKeys":   {"reinstated keys after a restore", false},
+	"AuditService/ListAuditEntries": {"read the audit log", true},
+
+	// The audit log's seal.
+	"AuditSealService/VerifyAudit":          {"verified the audit seal", true},
+	"AuditSealService/ListAuditCheckpoints": {"listed the audit checkpoints", true},
+	"AuditSealService/ExportAudit":          {"exported the audit log", true},
+	"AuditSealService/GetAuditPublicKey":    {"read the audit public key", true},
+
+	// Backup and export.
+	"BackupService/CreateBackup": {"made a backup", false},
+	"BackupService/ExportTenant": {"exported a tenant", false},
+
+	// The catalog and its files.
+	"CatalogService/ListSubjects":         {"listed subjects", true},
+	"CatalogService/GetSubject":           {"read a subject", true},
+	"CatalogService/ListSessions":         {"listed sessions", true},
+	"CatalogService/GetSession":           {"read a session", true},
+	"CatalogService/ListScans":            {"listed scans", true},
+	"CatalogService/GetScan":              {"read a scan", true},
+	"DataService/ReadFiles":               {"read files", true},
+	"MetadataService/GetScanMetadata":     {"read a scan's header", true},
+	"MetadataService/GetInstanceMetadata": {"read an instance's header", true},
+	"SearchService/Search":                {"searched", true},
+	"SearchService/ListSearchAttributes":  {"listed the search attributes", true},
+	"SearchService/BackfillAttribute":     {"filled a search attribute", false},
+
+	// Corrections.
+	"CorrectionService/Delete":                 {"deleted data", false},
+	"CorrectionService/DeleteBatch":            {"deleted data in a batch", false},
+	"CorrectionService/ListDeleteBatchTargets": {"listed a batch delete's targets", true},
+	"CorrectionService/Relabel":                {"relabeled data", false},
+	"CorrectionService/Replace":                {"replaced data", false},
+	"CorrectionService/Edit":                   {"edited header values", false},
+	"CorrectionService/Move":                   {"moved data", false},
+	"CorrectionService/Merge":                  {"merged data", false},
+	"CorrectionService/ListCorrections":        {"listed corrections", true},
+	"CorrectionService/GetCorrection":          {"read a correction", true},
+	"CorrectionService/UndoCorrection":         {"undid a correction", false},
+	"CorrectionService/PurgeCorrection":        {"purged a correction", false},
+	"CorrectionService/AllowArrivals":          {"allowed arrivals again", false},
+	"CorrectionService/ListScrubFindings":      {"listed scrub findings", true},
+	"CorrectionService/ResolveInstances":       {"looked up instances", true},
+
+	// De-identification.
+	"DeidService/Code":                    {"coded a value", false},
+	"DeidService/ImportLookupCodes":       {"imported lookup codes", false},
+	"DeidService/ListLookupTables":        {"listed lookup tables", true},
+	"DeidService/GetCoverage":             {"read the de-identification coverage", true},
+	"DeidService/RefreshCoverage":         {"refreshed the de-identification coverage", false},
+	"DeidService/AddPixelTemplates":       {"added pixel templates", false},
+	"DeidService/RemovePixelTemplate":     {"removed a pixel template", false},
+	"DeidService/ListPixelTemplates":      {"listed pixel templates", true},
+	"ProfileService/CreateProfileVersion": {"made a profile version", false},
+	"ProfileService/GetProfileVersion":    {"read a profile version", true},
+	"ProfileService/ListProfiles":         {"listed profiles", true},
+	"ProfileService/ListProfileVersions":  {"listed profile versions", true},
+	"ProfileService/ValidateProfile":      {"checked a profile", true},
+	"ProfileService/ListProfileBases":     {"listed profile bases", true},
+	"ProfileService/TryProfile":           {"tried a profile", true},
+	"ProfileService/ExplainProfile":       {"explained a profile", true},
+	"ProfileService/DiffProfileVersions":  {"compared profile versions", true},
+	"ProfileService/DescribeProfile":      {"described a profile", true},
+
+	// Jobs.
+	"JobService/CreateJob":       {"started a job", false},
+	"JobService/GetJob":          {"read a job", true},
+	"JobService/ListJobs":        {"listed jobs", true},
+	"JobService/CancelJob":       {"canceled a job", false},
+	"JobService/PauseJob":        {"paused a job", false},
+	"JobService/ResumeJob":       {"resumed a job", false},
+	"JobService/RetryJob":        {"retried a job", false},
+	"JobService/ListJobFailures": {"listed a job's failures", true},
+	"JobService/ListImportFiles": {"listed an import's files", true},
+	"JobService/ListImportUnits": {"listed an import's units", true},
+
+	// Status.
+	"MonitorService/GetStatus": {"read the status", true},
+	"MonitorService/Watch":     {"followed the events", true},
+
+	// Quarantine and receptions.
+	"QuarantineService/ListQuarantinedFiles":   {"listed held files", true},
+	"QuarantineService/GetQuarantinedFile":     {"read a held file", true},
+	"QuarantineService/ReleaseQuarantinedFile": {"released a held file", false},
+	"QuarantineService/RejectQuarantinedFile":  {"rejected a held file", false},
+	"ReceptionService/ListReceptions":          {"listed receptions", true},
+	"ReceptionService/GetReception":            {"read a reception", true},
+	"ReceptionService/GetSessionIngest":        {"read a session's arrival", true},
+	"ReceptionService/RetryReception":          {"retried a reception", false},
+	"ReceptionService/DiscardReception":        {"discarded a reception", false},
+
+	// Receivers, senders and routes.
+	"ReceiverService/AddReceiver":        {"added a receiver", false},
+	"ReceiverService/GetReceiver":        {"read a receiver", true},
+	"ReceiverService/ListReceivers":      {"listed receivers", true},
+	"ReceiverService/SetReceiver":        {"changed a receiver", false},
+	"ReceiverService/RemoveReceiver":     {"removed a receiver", false},
+	"ReceiverService/TryReceiverProfile": {"tried a receiver's profile", false},
+	"SenderService/AddSender":            {"added a sender", false},
+	"SenderService/GetSender":            {"read a sender", true},
+	"SenderService/ListSenders":          {"listed senders", true},
+	"SenderService/SetSender":            {"changed a sender", false},
+	"SenderService/RemoveSender":         {"removed a sender", false},
+	"SenderService/TestSender":           {"tested a sender", false},
+	"RouteService/CreateRuleSet":         {"made a route rule set", false},
+	"RouteService/GetRuleSet":            {"read a route rule set", true},
+	"RouteService/ListRuleSets":          {"listed route rule sets", true},
+	"RouteService/ActivateRuleSet":       {"activated a route rule set", false},
+	"RouteService/ExplainRoute":          {"explained a route", true},
+	"RouteService/DryRunRoutes":          {"tried the routes", true},
+	"RouteService/GetRouteHits":          {"read the route hits", true},
+
+	// Storage, replicas and transfers.
+	"StorageService/AddStorage":      {"added a storage", false},
+	"StorageService/GetStorage":      {"read a storage", true},
+	"StorageService/ListStorages":    {"listed storages", true},
+	"StorageService/SetStorage":      {"changed a storage", false},
+	"StorageService/RemoveStorage":   {"removed a storage", false},
+	"StorageService/TestStorage":     {"tested a storage", false},
+	"ReplicaService/ListReplicas":    {"listed replicas", true},
+	"ReplicaService/AttachReplica":   {"attached a replica", false},
+	"ReplicaService/DetachReplica":   {"detached a replica", false},
+	"ReplicaService/BackfillReplica": {"filled a replica", false},
+	"ReplicaService/Repair":          {"started a repair", false},
+	"ReplicaService/Recall":          {"recalled data from the archive tier", false},
+	"ReplicaService/SwitchStorage":   {"switched a storage", false},
+	"ReplicaService/VerifySample":    {"verified a sample", true},
+	"TransferService/CreateTransfer": {"started a transfer", false},
+	"TransferService/GetTransfer":    {"read a transfer", true},
+	"TransferService/ListTransfers":  {"listed transfers", true},
+
+	// Retention and holds.
+	"RetentionService/AddRetentionRule":    {"added a retention rule", false},
+	"RetentionService/GetRetentionRule":    {"read a retention rule", true},
+	"RetentionService/ListRetentionRules":  {"listed retention rules", true},
+	"RetentionService/SetRetentionRule":    {"changed a retention rule", false},
+	"RetentionService/RemoveRetentionRule": {"removed a retention rule", false},
+	"RetentionService/ListDueSessions":     {"listed sessions due", true},
+	"RetentionService/Dispose":             {"disposed of sessions", false},
+	"RetentionService/ConfirmClock":        {"confirmed the clock", false},
+	"RetentionService/PlaceHold":           {"placed a hold", false},
+	"RetentionService/ReleaseHold":         {"released a hold", false},
+	"RetentionService/GetHold":             {"read a hold", true},
+	"RetentionService/ListHolds":           {"listed holds", true},
+
+	// Settings and tenants.
+	"SettingsService/GetSetting":   {"read a setting", true},
+	"SettingsService/SetSetting":   {"set a setting", false},
+	"SettingsService/UnsetSetting": {"unset a setting", false},
+	"SettingsService/ListSettings": {"listed settings", true},
+	"TenantService/CreateTenant":   {"made a tenant", false},
+	"TenantService/GetTenant":      {"read a tenant", true},
+	"TenantService/ListTenants":    {"listed tenants", true},
+	"TenantService/RemoveTenant":   {"removed a tenant", false},
+	"TenantService/ReclaimTenant":  {"reclaimed a tenant", false},
+
+	// Webhooks.
+	"WebhookService/CreateWebhook":       {"made a webhook", false},
+	"WebhookService/GetWebhook":          {"read a webhook", true},
+	"WebhookService/ListWebhooks":        {"listed webhooks", true},
+	"WebhookService/UpdateWebhook":       {"changed a webhook", false},
+	"WebhookService/DeleteWebhook":       {"deleted a webhook", false},
+	"WebhookService/RotateWebhookSecret": {"renewed a webhook's secret", false},
+	"WebhookService/PauseWebhook":        {"paused a webhook", false},
+	"WebhookService/ResumeWebhook":       {"resumed a webhook", false},
+	"WebhookService/SkipWebhookEvent":    {"skipped a webhook event", false},
+	"WebhookService/TestWebhook":         {"tested a webhook", false},
+
+	// HTTP routes, by their pattern.
+	"GET /metrics": {"read the metrics", true},
+	"GET /tenants/{tenant}/instances/{subject}/{session}/{scan}/{instance}": {"downloaded a file", true},
+	"GET /tenants/{tenant}/export":                                          {"exported files", true},
+	"GET /tenants/{tenant}/dicom-web/{rest...}":                             {"read by DICOMweb", true},
+	"POST /tenants/{tenant}/dicom-web/{rest...}":                            {"stored by DICOMweb (STOW-RS)", false},
+
+	// DICOM query and retrieve from a node.
+	"dimse.CFind": {"searched by DICOM (C-FIND)", true},
+	"dimse.CMove": {"sent by DICOM (C-MOVE)", true},
+	"dimse.CGet":  {"sent by DICOM (C-GET)", true},
+
+	// Steps the server takes by itself.
+	"scrub.schedule":                         {"scheduled a scrub", false},
+	"scrub.request":                          {"asked for a scrub", false},
+	"correction.profile_rerun":               {"re-ran a profile", false},
+	"correction.delete_batch":                {"deleted data in a batch", false},
+	"transfer.delete_source":                 {"deleted a transfer's source", false},
+	"retention.dispose":                      {"disposed of a session (retention)", false},
+	"hold.adopt":                             {"adopted a hold", false},
+	"storage.switch":                         {"switched a storage", false},
+	"repair.object":                          {"repaired an object", false},
+	"repair.automatic":                       {"started a repair on its own", false},
+	"AuditRetention":                         {"pruned the audit log (retention)", false},
+	"access.AuditWriter":                     {"dropped audit entries under load", false},
+	"nopacs init":                            {"set the installation up", false},
+	"nopacs tenant import":                   {"imported a tenant", false},
+	"nopacs backup restore":                  {"restored a backup", false},
+	"nopacs backup restore --reconcile-only": {"reconciled after a restore", false},
+	"nopacs.registry/CreateTenantStarted":    {"began making a tenant", false},
+	"nopacs.registry/SetTenantState":         {"changed a tenant's state", false},
+}
+
+// methodOf is what an entry's method did: its words from the table, or its
+// raw name, counted as a change, when the table does not know it.
+func methodOf(raw string) methodWords {
+	name := output.Method(raw)
+	if w, ok := auditMethods[name]; ok {
+		return w
+	}
+	if name == "" {
+		return methodWords{words: "an unnamed call"}
+	}
+	return methodWords{words: name}
+}
+
+// auditKind words what an entry was: a read, a change, or a refusal of one.
+func auditKind(e *v1.AuditEntry) string {
+	what := "a change"
+	if methodOf(e.GetMethod()).read {
+		what = "a read"
+	}
+	if e.GetOutcome() == v1.AuditOutcome_AUDIT_OUTCOME_REFUSED {
+		return "a refusal of " + what
+	}
+	return what
+}
+
+// outcomeMeaning says in a sentence what an outcome means for what was asked.
+func outcomeMeaning(o v1.AuditOutcome) string {
+	switch o {
+	case v1.AuditOutcome_AUDIT_OUTCOME_DONE:
+		return "the server did what was asked"
+	case v1.AuditOutcome_AUDIT_OUTCOME_REFUSED:
+		return "the server refused it before doing anything"
+	case v1.AuditOutcome_AUDIT_OUTCOME_FAILED:
+		return "the server tried and did not finish"
+	}
+	return ""
+}
+
+// serverUser is the local user the server records for a step it takes by
+// itself.
+const serverUser = "server"
+
+// whoShort names who made a request for a list's cell: the key's holder when
+// it is known, else its id; "the server" for a step it took by itself; the
+// local operator's user; "no caller" when the request carried neither, as a
+// call refused before it was authenticated does.
+func whoShort(e *v1.AuditEntry, names map[string]string) string {
+	switch {
+	case e.GetKeyId() != "":
+		if n := strings.TrimSpace(names[e.GetKeyId()]); n != "" {
+			return n
+		}
+		return e.GetKeyId()
+	case e.GetLocalUserId() == serverUser:
+		return "the server"
+	case e.GetLocalUserId() != "":
+		return "user " + e.GetLocalUserId()
+	}
+	return "no caller"
+}
