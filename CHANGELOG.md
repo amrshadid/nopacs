@@ -742,6 +742,21 @@ scan, keeps it whole, and serves it through an API with keys.
   oldest held file passes `quarantine.warn-age` or the bytes held pass
   `quarantine.warn-bytes`, with gauges and an event when a warning starts and
   when it ends.
+- `quarantine release --all` and `quarantine reject --all` decide every file
+  the list's filters select, after the tenant's name is typed, each by the
+  one-file call, with a summary of done, refused by reason and failed; they
+  stop on a server that does not answer or a tenant moved or fenced.
+- An import job can carry a retention start (`job import --retention-start`,
+  admin only, from 1970 to the job's own time, audited): the sessions it
+  archives first count retention from it, never due before their archive time
+  plus the shorten-notice, and a session two jobs share takes the later
+  start. An ended import job is retried (`job retry`): a new job walks again
+  the units that failed, were canceled, lost a file or skipped one as
+  unreadable, too large or in a directory too wide, with the kept map and the
+  same retention start, without walking again a folder that finished, and
+  counts what is held as already held; it is refused when the receiver's
+  root, layout, pattern, unit depth, map file, map configuration, naming rule
+  or namespace changed since the job was made.
 - Storage quotas per tenant: `quota.bytes` and `quota.instances`, set on a
   tenant by the installation's admin only and never by a masked key, bound what
   a tenant holds on its storages, counted in its database as files are recorded

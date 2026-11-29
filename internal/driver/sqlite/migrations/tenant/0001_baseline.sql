@@ -1040,7 +1040,9 @@ CREATE TABLE job_tallies (
 -- next_unit and next_file number its units and its listed files.
 -- fail_reason is the first failed unit's reason; settling_since when its
 -- last walk ended with files processing; retention_start the start time an
--- admin gave the sessions it archives first (NULL for their archive time).
+-- admin gave the sessions it archives first (NULL for their archive time);
+-- shape a hash of the receiver's root, layout, path pattern and unit depth
+-- when the job was made, which a retry compares with the receiver's now.
 -- The CHECKs make the counts
 -- reconcile: every file found is skipped or handed in, and every file
 -- handed in has one outcome.
@@ -1088,6 +1090,7 @@ CREATE TABLE import_jobs (
     bytes_handed_in  INTEGER NOT NULL,
     label_differs    INTEGER NOT NULL,
     retention_start  INTEGER,
+    shape            TEXT    NOT NULL,
     CHECK (found = skipped + handed_in),
     CHECK (handed_in = archived + already_held + quarantined + lost + failed + discarded + processing),
     CHECK (skipped >= 0 AND archived >= 0 AND already_held >= 0 AND quarantined >= 0 AND lost >= 0 AND failed >= 0

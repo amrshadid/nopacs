@@ -2,6 +2,7 @@ package api
 
 import (
 	"strings"
+	"time"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
@@ -18,6 +19,9 @@ const (
 	detailStates     = "states"
 	detailCancelJobs = "cancel_jobs"
 	detailProfile    = "profile"
+	// detailRetentionStart is the retention start an admin gave an import
+	// job, in RFC 3339 UTC.
+	detailRetentionStart = "retention_start"
 )
 
 // maxSenderName is the longest name a sender may have: the rule of a
@@ -94,7 +98,16 @@ func createJobDetails(r *v1.CreateJobRequest) map[string]string {
 		if tenant.ValidateName("receiver", receiver) != nil {
 			receiver = invalidValue
 		}
-		return map[string]string{detailKind: "import", detailReceiver: receiver}
+		d := map[string]string{detailKind: "import", detailReceiver: receiver}
+		if rs := ij.GetRetentionStart(); rs != nil {
+			// Recorded as given: a start an admin chose decides when
+			// retention counts from, so the entry says which.
+			d[detailRetentionStart] = invalidValue
+			if rs.CheckValid() == nil {
+				d[detailRetentionStart] = rs.AsTime().Format(time.RFC3339)
+			}
+		}
+		return d
 	}
 	send := r.GetSend()
 	if send == nil {

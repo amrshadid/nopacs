@@ -54,6 +54,35 @@ func TestImportReceiverCommands(t *testing.T) {
 	}
 }
 
+// TestImportJobRetentionStartFlag guards "job import --retention-start":
+// a time with its offset is sent as given and shown by "job show" in UTC;
+// a date is read as midnight in the zone times are shown in; a value that
+// is neither is refused before anything is sent; a job without it sends
+// none and shows none.
+func TestImportJobRetentionStartFlag(t *testing.T) {
+	r := importRig(t)
+	made := document(t, r.run("job", "import", "lab1", "old-tree", "proj1", "--retention-start", "2019-03-01T10:00:00+02:00", "--json"))
+	job := made["job"].(map[string]any)
+	if got := job["importJob"].(map[string]any)["retentionStart"]; got != "2019-03-01T08:00:00Z" {
+		t.Errorf("job import --retention-start 2019-03-01T10:00:00+02:00 sent %v, want 2019-03-01T08:00:00Z", got)
+	}
+	show := r.run("job", "show", "lab1", job["id"].(string))
+	if got := field(show.stdout, "Retention starts"); show.code != 0 || got != "2019-03-01T08:00:00Z" {
+		t.Errorf("job show: Retention starts is %q, want 2019-03-01T08:00:00Z:\n%s", got, show.stdout)
+	}
+	if res := r.run("job", "import", "lab1", "old-tree", "proj2", "--retention-start", "2019-03-01", "--json"); res.code != 0 ||
+		!strings.Contains(res.stdout, `"retentionStart"`) {
+		t.Errorf("job import --retention-start 2019-03-01: %+v, want the date sent", res)
+	}
+	if res := r.run("job", "import", "lab1", "old-tree", "proj3", "--retention-start", "last spring"); res.code != 2 || !strings.Contains(res.stderr, "--retention-start") {
+		t.Errorf("job import --retention-start last spring: %+v, want a usage error naming the flag", res)
+	}
+	plain := document(t, r.run("job", "import", "lab1", "old-tree", "proj4", "--json"))
+	if got := plain["job"].(map[string]any)["importJob"].(map[string]any)["retentionStart"]; got != nil {
+		t.Errorf("job import without --retention-start sent one: %v", plain)
+	}
+}
+
 // TestImportJobCommands guards "job import", "job files" and "job units":
 // the job is made with its path and the map read from a local file, shown
 // with its counts, and its files and units listed by path with why, in both

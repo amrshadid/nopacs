@@ -133,12 +133,6 @@ func (s jobService) CreateJob(ctx context.Context, req *v1.CreateJobRequest) (*v
 	if err != nil {
 		return nil, err
 	}
-	if ij := req.GetImportJob(); ij != nil && ij.GetRetentionStart() != nil {
-		return nil, c.refuseNotServed(d, st, "import_job.retention_start: retention is not served yet")
-	}
-	if rj := req.GetRebuild(); rj != nil && rj.GetFromStorage() != "" {
-		return nil, c.refuseNotServed(d, st, "rebuild.from_storage: a rebuild from one storage is not served yet")
-	}
 	if req.GetImportJob() != nil {
 		return s.createImportJob(ctx, d, p, st, req)
 	}
@@ -329,10 +323,10 @@ func (s jobService) RetryJob(ctx context.Context, req *v1.RetryJobRequest) (*v1.
 	if err := serverID("id", req.GetId()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	// The retry of an import job is in the contract and not served yet: it
-	// is answered as a part not served, never as a refusal of this job.
+	// An import job's retry reads the file system and the receiver as a
+	// new import job does, so it has its own path.
 	if j, err := p.Job(ctx, req.GetId()); err == nil && j.Kind == tenant.JobImport {
-		return nil, c.refuseNotServed(d, st, "a retry of an import job is not served yet; a new import job over the same path counts what is held as already held")
+		return s.retryImportJob(ctx, d, p, st, req)
 	}
 	newID := c.newID()
 	if master.ValidateID("job id", newID) != nil {

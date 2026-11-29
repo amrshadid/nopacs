@@ -45,6 +45,8 @@ func runImporting(t *testing.T, open OpenEvents) {
 		{"ImportQuarantinedEnd", testImportQuarantinedEnd},
 		{"ImportEndEventLast", testImportEndEventLast},
 		{"ImportNameHeld", testImportNameHeld},
+		{"ImportRetry", testImportRetry},
+		{"ImportRetryListing", testImportRetryListing},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -85,6 +87,16 @@ func (e *ienv) newImport(id, path string) tenant.Job {
 	e.Helper()
 	j, err := e.p.CreateImportJob(e.ctx, tenant.NewImportJob{ID: id, Receiver: importReceiver, Path: path,
 		FailuresKept: tenant.MinFailuresKept, Created: T0}, e.audit(), nil)
+	e.ok("CreateImportJob", err)
+	return j
+}
+
+// newImportStarting makes an import job of the path, at T0, whose sessions
+// count their retention from start.
+func (e *ienv) newImportStarting(id, path string, start time.Time) tenant.Job {
+	e.Helper()
+	j, err := e.p.CreateImportJob(e.ctx, tenant.NewImportJob{ID: id, Receiver: importReceiver, Path: path,
+		FailuresKept: tenant.MinFailuresKept, RetentionStart: start, Created: T0}, e.audit(), nil)
 	e.ok("CreateImportJob", err)
 	return j
 }

@@ -107,15 +107,12 @@ func TestImportJobMapFileBound(t *testing.T) {
 		connect.CodeFailedPrecondition, "3 MiB")
 }
 
-// TestImportJobEndedHoldsName guards what an ended import job holds: its
-// retry is answered UNIMPLEMENTED, a part of the contract not served yet,
-// not refused as a precondition; and once its receiver is removed, the
-// receiver's name is not given to a new receiver while the job names it
-// (ALREADY_EXISTS, as for a name a reception holds).
+// TestImportJobEndedHoldsName guards what an ended import job holds: once
+// its receiver is removed, the receiver's name is not given to a new
+// receiver while the job names it (ALREADY_EXISTS, as for a name a
+// reception holds).
 func TestImportJobEndedHoldsName(t *testing.T) {
-	f, id, _ := endedImport(t)
-	wantCode(t, "the retry of an import job", call(f.as(f.lab1Operator).jobs.RetryJob, &v1.RetryJobRequest{Tenant: "lab1", Id: id}),
-		connect.CodeUnimplemented, "not served yet")
+	f, _, _ := endedImport(t)
 	mustCall[*v1.RemoveReceiverResponse](t, "remove from-tree", call(f.as(local).receivers.RemoveReceiver,
 		&v1.RemoveReceiverRequest{Tenant: "lab1", Name: "from-tree"}))
 	wantCode(t, "the name of a receiver an import job names", addReceiver("lab1", importReceiverMsg("from-tree"))(f.as(local)),

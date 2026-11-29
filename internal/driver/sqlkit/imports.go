@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/amrshadid/nopacs/internal/core/importpath"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -27,7 +26,7 @@ const (
 const importJobColumns = `job_id, receiver, path, map_file, map_key_columns, map_value_column, map_key_parts, map_gives,
 	failures_kept, files_listed, files_not_listed, listed, units, units_walked, next_unit, next_file, fail_reason,
 	settling_since, found, skipped, handed_in, archived, already_held, quarantined, lost, failed, discarded, processing,
-	bytes_handed_in, label_differs, retention_start`
+	bytes_handed_in, label_differs, retention_start, shape`
 
 // importJobRow is an import job's row: what a read answers, and what only
 // the store's own work reads.
@@ -52,7 +51,7 @@ func scanImportJob(row Row) (importJobRow, error) {
 	err := row.Scan(&r.jobID, &s.Receiver, &s.Path, &s.MapFile, &keyColumns, &s.Map.ValueColumn, &keyParts, &s.Map.Gives,
 		&s.FailuresKept, &r.filesListed, &s.FilesNotListed, &s.Listed, &c.Units, &c.UnitsWalked, &r.nextUnit, &r.nextFile,
 		&r.failReason, &settling, &c.Found, &r.skipped, &c.HandedIn, &c.Archived, &c.AlreadyHeld, &r.quarantined, &c.Lost,
-		&c.Failed, &c.Discarded, &c.Processing, &c.BytesHandedIn, &c.LabelDiffers, &retentionStart)
+		&c.Failed, &c.Discarded, &c.Processing, &c.BytesHandedIn, &c.LabelDiffers, &retentionStart, &s.Shape)
 	if err != nil {
 		return r, err
 	}
@@ -152,20 +151,8 @@ func (k Sending) CreateImportJob(ctx context.Context, j tenant.NewImportJob, aud
 	if err := audit.Validate(); err != nil {
 		return tenant.Job{}, err
 	}
-	keyColumns, err := JSONText(nonNil(j.Map.KeyColumns))
-	if err != nil {
-		return tenant.Job{}, err
-	}
-	keyParts, err := JSONText(nonNil(j.Map.KeyParts))
-	if err != nil {
-		return tenant.Job{}, err
-	}
-	var mapCSV any
-	if len(j.MapCSV) > 0 {
-		mapCSV = j.MapCSV
-	}
 	var out tenant.Job
-	err = k.Host.Write(ctx, "the import job cannot be made", func(tx SendingTx) error {
+	err := k.Host.Write(ctx, "the import job cannot be made", func(tx SendingTx) error {
 		// Two jobs of one receiver are compared under the tenant's lock of
 		// configuration, so two made at once cannot both pass the overlap
 		// rule.
@@ -186,39 +173,10 @@ func (k Sending) CreateImportJob(ctx context.Context, j tenant.NewImportJob, aud
 		if taken {
 			return fault.New(fault.Conflict, "a job with this id exists")
 		}
-		overlap := false
-		if err := tx.Query(ctx, `SELECT ij.path FROM import_jobs AS ij JOIN jobs AS j ON j.id = ij.job_id
-			WHERE ij.receiver = ? AND `+k.D.NotEnded, []any{j.Receiver}, func(r Row) error {
-			var p string
-			if err := r.Scan(&p); err != nil {
-				return err
-			}
-			overlap = overlap || importpath.Overlap(p, j.Path)
-			return nil
-		}); err != nil {
+		if err := k.refuseImportOverlap(ctx, tx, j.Receiver, j.Path); err != nil {
 			return err
 		}
-		if overlap {
-			return tenant.Precondition("another import job of this receiver, queued or running, reads some of the same files")
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, subject_label, session_label, scan_label, reception_id,
-			receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
-			retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_session, list_scan, list_id, scans,
-			scans_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
-			failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version)
-			VALUES (?, 'import', '', '', '', '', '', ?, NULL, 'queued', ?, '', ?, ?, NULL, ?, NULL, ?, '', '', '', ?, ?, ?, 0, '', '', 0,
-			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0)`,
-			j.ID, j.Receiver, k.D.Bool(false), audit.KeyID, k.D.Time(j.Created), k.D.Time(j.Created), k.D.Time(j.Created),
-			k.D.Bool(false), k.D.Bool(true), k.D.Bool(true)); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO import_jobs (job_id, receiver, path, map_file, map_csv, map_key_columns,
-			map_value_column, map_key_parts, map_gives, failures_kept, files_listed, files_not_listed, listed, units, units_walked,
-			next_unit, next_file, fail_reason, settling_since, found, skipped, handed_in, archived, already_held, quarantined, lost,
-			failed, discarded, processing, bytes_handed_in, label_differs, retention_start)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 1, 0, 1, 1, '', NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ?)`,
-			j.ID, j.Receiver, j.Path, j.MapFile, mapCSV, keyColumns, j.Map.ValueColumn, keyParts, j.Map.Gives, j.FailuresKept,
-			k.D.Bool(false), k.nullTime(j.RetentionStart)); err != nil {
+		if err := k.insertImportJob(ctx, tx, j, "", audit.KeyID, false, 1); err != nil {
 			return err
 		}
 		if err := k.insertImportUnit(ctx, tx, j.ID, 0, j.Path, true, j.Created); err != nil {

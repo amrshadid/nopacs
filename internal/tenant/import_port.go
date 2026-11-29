@@ -153,6 +153,22 @@ type Imports interface {
 	// the inline map included; NotFound when the tenant has no job of that
 	// id, and a precondition failure for a job of another kind.
 	ImportJob(ctx context.Context, id string) (Job, error)
+	// RetryImportJob makes a new import job of what an ended one did not
+	// finish, as RetryJob does a send job's: the same receiver, path, map
+	// as kept, map configuration, retention start and bound on listed
+	// files, with retry_of set, and as units those of the ended job that
+	// failed or were canceled, that lost a file's copy, or that skipped an
+	// entry as unreadable, too large or in a directory too wide, each to
+	// walk its folder again from the start, so what the tenant holds
+	// counts as already held. A job retried already is answered as it
+	// stands. Precondition failures: the job is not ended, its receiver
+	// was removed, shape (ImportShape of the receiver now; empty when the caller saw the job not ended and did not read it) is not the one
+	// the job was made with, no unit has anything to walk again, or another
+	// import job of the receiver, queued or running, overlaps its path; a
+	// job of another kind is one too. That the receiver's root, the path
+	// and the map still pass the checks of CreateImportJob is the caller's
+	// to check first.
+	RetryImportJob(ctx context.Context, id, newID, shape string, now time.Time, audit master.AuditEntry, guard Guard) (ended, retry Job, err error)
 	// ListImportUnits returns a page of an import job's units that the
 	// filter keeps, in importpath.Compare's order of their folders (the
 	// listing unit first). A job not there is NotFound; one of another

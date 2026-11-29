@@ -12,6 +12,7 @@ import (
 	"maps"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -99,7 +100,7 @@ func (a *app) quarantineDetails(f *v1.QuarantinedFile) []output.Pair {
 
 // newQuarantineList builds "quarantine list".
 func (a *app) newQuarantineList() *cobra.Command {
-	var state, reason, receiver, reception, since, until, study, sop string
+	var f quarantineFilter
 	var l listFlags
 	cmd := &cobra.Command{
 		Use:   "list <tenant> [--state STATE] [--reason REASON] [--receiver NAME] [--reception ID] [--since TIME] [--until TIME]",
@@ -125,19 +126,8 @@ the audit log as present, not as their value.`,
 			if err := l.check(); err != nil {
 				return err
 			}
-			req := &v1.ListQuarantinedFilesRequest{Tenant: args[0], Receiver: receiver, Reception: reception, StudyInstanceUid: study, SopInstanceUid: sop}
-			var err error
-			if state != "" {
-				if req.State, err = parseEnum[v1.QuarantineState]("state", state, v1.QuarantineState_name, quarantineStatePrefix); err != nil {
-					return err
-				}
-			}
-			if reason != "" {
-				if req.Reason, err = parseEnum[v1.QuarantineReason]("reason", reason, v1.QuarantineReason_name, quarantineReasonPrefix); err != nil {
-					return err
-				}
-			}
-			if req.StartTime, req.EndTime, err = a.timeRange(since, until); err != nil {
+			req, err := f.request(a, args[0], v1.QuarantineState_QUARANTINE_STATE_UNSPECIFIED)
+			if err != nil {
 				return err
 			}
 			c, closeClient, err := a.open(cmd)
@@ -146,13 +136,8 @@ the audit log as present, not as their value.`,
 			}
 			defer closeClient()
 			files, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]*v1.QuarantinedFile, string, error) {
-				page := &v1.ListQuarantinedFilesRequest{
-					Tenant: req.GetTenant(), State: req.GetState(), Reason: req.GetReason(), Receiver: req.GetReceiver(), Reception: req.GetReception(),
-					StartTime: req.GetStartTime(), EndTime: req.GetEndTime(), StudyInstanceUid: req.GetStudyInstanceUid(), SopInstanceUid: req.GetSopInstanceUid(),
-					PageSize: size, PageToken: token,
-				}
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListQuarantinedFilesResponse, error) {
-					return c.Quarantine.ListQuarantinedFiles(ctx, page)
+					return c.Quarantine.ListQuarantinedFiles(ctx, quarantinePage(req, size, token))
 				})
 				if err != nil {
 					return nil, "", err
@@ -176,16 +161,7 @@ the audit log as present, not as their value.`,
 			})
 		}),
 	}
-	cmd.Flags().StringVar(&state, "state", "", "only the files in this state")
-	cmd.Flags().StringVar(&reason, "reason", "", "only the files quarantined for this reason")
-	cmd.Flags().StringVar(&receiver, "receiver", "", "only the files that arrived at the receiver of this name")
-	cmd.Flags().StringVar(&reception, "reception", "", "only the files of the reception with this id")
-	cmd.Flags().StringVar(&since, "since", "", "only files quarantined at or after this time: a date, a time with its offset, or an age such as 24h")
-	cmd.Flags().StringVar(&until, "until", "", "only files quarantined before this time, written like --since")
-	cmd.Flags().StringVar(&study, "study-uid", "", "only the files of this Study Instance UID, as received (needs the operator role)")
-	cmd.Flags().StringVar(&sop, "sop-uid", "", "only the files of this SOP Instance UID, as received (needs the operator role)")
-	enumCompletion(cmd, "state", v1.QuarantineState_name, quarantineStatePrefix)
-	enumCompletion(cmd, "reason", v1.QuarantineReason_name, quarantineReasonPrefix)
+	f.add(cmd, "reason", "receiver")
 	l.add(cmd)
 	return cmd
 }
@@ -257,8 +233,10 @@ data set cannot be read, or it is longer than 1 MiB; the output says which.`,
 // newQuarantineRelease builds "quarantine release".
 func (a *app) newQuarantineRelease() *cobra.Command {
 	var receiver, reason, storage, profileArg string
+	var all, yes bool
+	var f quarantineFilter
 	cmd := &cobra.Command{
-		Use:   "release <tenant> <id> [--receiver NAME] [--storage NAME] [--profile NAME@VERSION] [--reason TEXT]",
+		Use:   "release <tenant> (<id> | --all [filters]) [--receiver NAME] [--storage NAME] [--profile NAME@VERSION] [--reason TEXT] [--yes]",
 		Short: "Run a held file through the pipeline again",
 		Long: `Run a held file through the pipeline again, as if it arrived now at the
 receiver it first came to, or at the one --receiver names, which is needed when
@@ -290,13 +268,39 @@ checks a receiver's version passes, and the receiver must de-identify (exit 5
 otherwise). Try the version on the held file first ("profile try --record").
 
 A file held at a receiver that de-identifies is released only through a
-receiver that de-identifies (exit 5): it is never archived as received.`,
+receiver that de-identifies (exit 5): it is never archived as received.
+
+--all releases every held file the filters select, in place of one file named by
+its id: --state (held when left out), --quarantine-reason, --from-receiver,
+--reception, --since, --until, --study-uid and --sop-uid, written as in "quarantine
+list" (where they are --reason and --receiver, names a release uses for other
+things). The command lists the files, shows how many there are of each reason and
+asks for the tenant's name to be typed (--yes skips that; with no terminal and no
+--yes it sends nothing and exits 2). Then each file is released by the same call
+as one file is, at the receiver it first came to (--receiver is for one file),
+with the --storage, --profile and --reason given. A summary says how many were
+released, how many were refused and why (left as they were), and how many failed.
+It stops when the server cannot be reached or refuses the key, and says how many
+files it did not ask; the files not asked are still held, so running it again
+goes on. Exit 5 when a file was refused. At most 100000 files at once.`,
 		Example: `  nopacs quarantine release lab1 q_41Ab
   nopacs quarantine release lab1 q_41Ab --receiver scanner2 --reason "naming rule fixed"
   nopacs quarantine release lab1 q_7Zr2 --storage lab-a --reason "study from lab A, sent from a new AE title"
-  nopacs quarantine release lab1 q_9Kc4 --profile research@2 --reason "version 2 removes the scanner's private tags"`,
-		Args: exactArgs(2),
+  nopacs quarantine release lab1 q_9Kc4 --profile research@2 --reason "version 2 removes the scanner's private tags"
+  nopacs quarantine release lab1 --all --quarantine-reason bad-label --from-receiver scanner1 --reason "naming rule fixed"`,
+		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			if err := bulkArgs(cmd, args, all); err != nil {
+				return err
+			}
+			if all && cmd.Flags().Changed("receiver") {
+				return fault.New(fault.Invalid, "--receiver names the receiver one file is released at; with --all each file is released at the receiver it came to, and --from-receiver selects the files that came to one")
+			}
+			if !all {
+				if err := refuseFilterWithoutAll(cmd, "state", "quarantine-reason", "from-receiver", "reception", "since", "until", "study-uid", "sop-uid"); err != nil {
+					return err
+				}
+			}
 			if cmd.Flags().Changed("reason") {
 				if err := checkReason(reason); err != nil {
 					return err
@@ -309,6 +313,23 @@ receiver that de-identifies (exit 5): it is never archived as received.`,
 					return fault.New(fault.Invalid, fmt.Sprintf("--profile %q is not NAME@VERSION, such as research@3: a release names the exact version it runs", output.Clean(profileArg)))
 				}
 				version = &v1.ProfileVersionRef{Name: ref.Name, Version: ref.Version}
+			}
+			if all {
+				return a.quarantineAll(ctx, cmd, args[0], &f, yes, bulkKind{verb: "release", done: "released",
+					effect: func(n int, tenant, state string) string {
+						if state != "held" {
+							return fmt.Sprintf("ask the server to release %d %s files of tenant %s: a released file is answered as it stands, and a rejected one is refused", n, state, tenant)
+						}
+						return fmt.Sprintf("release %d held files of tenant %s, each into a reception as if it arrived now", n, tenant)
+					},
+					decide: func(ctx context.Context, c *client.Client, cmd *cobra.Command, id string) error {
+						_, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ReleaseQuarantinedFileResponse, error) {
+							return c.Quarantine.ReleaseQuarantinedFile(ctx, &v1.ReleaseQuarantinedFileRequest{
+								Tenant: args[0], Id: id, Mode: v1.ReleaseMode_RELEASE_MODE_AS_IS, Reason: reason, Storage: storage, Profile: version,
+							})
+						})
+						return err
+					}})
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -332,6 +353,9 @@ receiver that de-identifies (exit 5): it is never archived as received.`,
 			})
 		}),
 	}
+	cmd.Flags().BoolVar(&all, "all", false, "release every held file the filters select, in place of one file named by its id")
+	cmd.Flags().BoolVar(&yes, "yes", false, "with --all, do not ask for the tenant's name to be typed")
+	f.add(cmd, "quarantine-reason", "from-receiver")
 	cmd.Flags().StringVar(&receiver, "receiver", "", "the receiver whose storage and naming rule the file runs by (default: the receiver it first came to)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why the file is released, kept with its record (1 to 1024 bytes, not only spaces)")
 	cmd.Flags().StringVar(&storage, "storage", "", "the storage the study is archived to, in place of what the receiver's routes choose")
@@ -342,9 +366,10 @@ receiver that de-identifies (exit 5): it is never archived as received.`,
 // newQuarantineReject builds "quarantine reject".
 func (a *app) newQuarantineReject() *cobra.Command {
 	var reason string
-	var yes bool
+	var yes, all bool
+	var f quarantineFilter
 	cmd := &cobra.Command{
-		Use:   "reject <tenant> <id> --reason TEXT [--yes]",
+		Use:   "reject <tenant> (<id> | --all [filters]) --reason TEXT [--yes]",
 		Short: "Remove a held file's bytes for good, and keep its record",
 		Long: `Remove a held file's bytes from the server, for good, and keep its record as
 rejected, with the reason given, in words for whoever reads the record later.
@@ -354,12 +379,50 @@ file that was released cannot be rejected (exit 5).
 
 This cannot be undone. Without --yes the command asks for the id to be typed
 again on a terminal; with no terminal it sends nothing, says what it would do
-and exits 2.`,
+and exits 2.
+
+--all rejects every held file the filters select, in place of one file named by
+its id, with one reason for all: --state (held when left out),
+--quarantine-reason, --from-receiver, --reception, --since, --until, --study-uid
+and --sop-uid, written as in "quarantine list" (where they are --reason and
+--receiver; here --reason is the reason for the rejection). Pass --reception to
+reject the files of one reception alone: a receiver's name that was removed and
+made again selects the files of both. The command lists the files, shows how
+many there are of each reason and asks for the tenant's name to be typed (--yes
+skips that; with no terminal and no --yes it sends nothing and exits 2). Then
+each file is rejected by the same call as one file is. A summary says how many
+were rejected, how many were refused and why (left as they were, such as a file
+that was released), and how many failed. It stops when the server cannot be
+reached or refuses the key, and says how many files it did not ask; they are
+still held, so running it again goes on. Exit 5 when a file was refused. At
+most 100000 files at once.`,
 		Example: `  nopacs quarantine reject lab1 q_41Ab --reason "not a study of this project"
-  nopacs quarantine reject lab1 q_41Ab --reason "duplicate upload" --yes`,
-		Args: exactArgs(2),
+  nopacs quarantine reject lab1 q_41Ab --reason "duplicate upload" --yes
+  nopacs quarantine reject lab1 --all --quarantine-reason not-dicom --since 30d --reason "stray files from the gateway"`,
+		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			if err := bulkArgs(cmd, args, all); err != nil {
+				return err
+			}
 			if err := checkReason(reason); err != nil {
+				return err
+			}
+			if all {
+				return a.quarantineAll(ctx, cmd, args[0], &f, yes, bulkKind{verb: "reject", done: "rejected",
+					effect: func(n int, tenant, state string) string {
+						if state != "held" {
+							return fmt.Sprintf("ask the server to reject %d %s files of tenant %s: a rejected file is answered as it stands, a released one is refused, and no held file's bytes are removed", n, state, tenant)
+						}
+						return fmt.Sprintf("remove for good the bytes of %d held files of tenant %s; their records stay", n, tenant)
+					},
+					decide: func(ctx context.Context, c *client.Client, cmd *cobra.Command, id string) error {
+						_, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RejectQuarantinedFileResponse, error) {
+							return c.Quarantine.RejectQuarantinedFile(ctx, &v1.RejectQuarantinedFileRequest{Tenant: args[0], Id: id, Reason: reason})
+						})
+						return err
+					}})
+			}
+			if err := refuseFilterWithoutAll(cmd, "state", "quarantine-reason", "from-receiver", "reception", "since", "until", "study-uid", "sop-uid"); err != nil {
 				return err
 			}
 			if err := a.confirmTyped(yes, args[1], "rejected", fmt.Sprintf("remove for good the bytes of quarantined file %q; its record stays", output.Clean(args[1]))); err != nil {
@@ -384,7 +447,9 @@ and exits 2.`,
 		}),
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "why the file is rejected, in words for whoever reads the record later (required)")
-	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for the id to be typed again")
+	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for the id to be typed again (with --all, the tenant's name)")
+	cmd.Flags().BoolVar(&all, "all", false, "reject every held file the filters select, in place of one file named by its id")
+	f.add(cmd, "quarantine-reason", "from-receiver")
 	_ = cmd.MarkFlagRequired("reason")
 	return cmd
 }

@@ -1,12 +1,16 @@
 package tenant
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/importpath"
+	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
@@ -382,6 +386,9 @@ type ImportJob struct {
 	// RetentionStart is the start time retention counts from for the
 	// sessions it archives first; zero for their archive time.
 	RetentionStart time.Time
+	// Shape is ImportShape of the receiver's configuration when the job
+	// was made; empty for a job made without one.
+	Shape string
 }
 
 // NewImportJob is an import job a person asks for (Imports.CreateImportJob).
@@ -407,8 +414,44 @@ type NewImportJob struct {
 	// file's): not before 1970 and not after Created
 	// (ValidateRetentionStart).
 	RetentionStart time.Time
+	// Shape is ImportShape of the receiver's configuration when the job is
+	// made, kept so a retry can tell the folders its units name still mean
+	// what they did. Empty for a caller that does not retry.
+	Shape string
 	// Created is when it is made.
 	Created time.Time
+}
+
+// ImportShapeChanged is the refusal of a retry whose receiver was changed
+// since the job was made: what the job's folders are, how its files are
+// named or which map it reads may differ now, so a retry would walk the same
+// folders under other rules.
+const ImportShapeChanged = "the import receiver's root, layout, path pattern, unit depth, map file, map configuration, naming rule or namespace changed since the job was made, so a retry would read its folders under other rules; make a new import job"
+
+// ImportShape returns a fingerprint of what an import job's units and the
+// names their files get depend on, read from its receiver: the root, the
+// layout, the path pattern and unit depth (which folders are units), the map
+// file and map configuration (which map the walk reads), and the naming rule
+// and namespace (what labels a file gets). A retry of an ended job walks the
+// same folders again under the job's kept map, so it is refused once any of
+// these differs from the job's, since a folder that was a unit under one
+// layout may be none under another, and a map file the job never kept makes
+// every retried unit fail. The setting a retry is meant to mend (a file's
+// largest size, a receiver's enabled flag) is not in it. The fingerprint is a
+// hash, so a stored one repeats neither a root name nor a pattern.
+func ImportShape(r Receiver) string {
+	rule := naming.DefaultSpec()
+	if r.Naming != nil {
+		rule = *r.Naming
+	}
+	b, err := json.Marshal([]any{r.Import.Root, r.Import.Layout, r.Import.Pattern, r.Import.UnitDepth, r.Import.MapFile,
+		r.Import.Map.KeyColumns, r.Import.Map.ValueColumn, r.Import.Map.KeyParts, r.Import.Map.Gives, rule, r.Namespace})
+	if err != nil {
+		// Only strings, numbers and slices of them: it cannot fail.
+		panic("tenant: the shape of an import receiver cannot be encoded: " + err.Error())
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 // Validate returns an Invalid error unless j can be made. No message names

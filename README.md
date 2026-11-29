@@ -31,10 +31,10 @@ research platforms are built on.
 - a command line and an interactive program for all of it, and generated
   clients for Python (`clients/python`) and TypeScript (`clients/typescript`).
 
-Not yet built: replication between installations and retention (their API is
-defined and not served), and a backup made through the API (`nopacs-server backup create` makes one on the
-server's machine). Until you have checked a profile on test data with `nopacs
-profile try`, send only synthetic or public test data.
+Not yet built: DICOM query and retrieve, webhooks and the integrations planned
+with them, and face removal for head MR and CT. Until you have checked a
+profile on test data with `nopacs profile try`, send only synthetic or public
+test data.
 
 ## Build
 

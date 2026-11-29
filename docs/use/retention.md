@@ -55,8 +55,11 @@ A period counts from the session's **start time**: when it was first archived, b
 server's clock, kept as the earliest arrival of its scans. **No date inside a DICOM file ever
 sets it**, shifted or not, so a study dated 1990 or 2030, or whose dates de-identification
 moved, is due on the same day as one dated today. A scan that arrives later joins its
-session's start time. An import job may carry a start time an admin gives (never before
-1970), audited; such a session is never due before it was archived plus the notice below.
+session's start time. An import job may carry a start time an admin gives
+(`nopacs job import --retention-start`, from 1970 to the job's own time), audited; a session the
+tenant held before keeps its own start, and a session that takes its start from the job is
+never due before it was archived plus the notice below
+([Importing](importing.md#giving-the-sessions-an-older-start-for-retention)).
 
 Of the rules that match a session, the latest keep-at-least and the earliest dispose-after
 apply: the session is due when its start plus that dispose-after has passed and no matching

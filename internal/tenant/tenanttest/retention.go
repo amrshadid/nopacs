@@ -27,6 +27,8 @@ func runRetention(t *testing.T, open OpenEvents) {
 		{"RetentionClamp", testRetentionClamp},
 		{"RetentionFollowsScansAndDeletes", testRetentionFollowsScans},
 		{"RetentionImportStart", testRetentionImportStart},
+		{"RetentionImportStartLater", testRetentionImportStartLater},
+		{"RetentionImportStartLatest", testRetentionImportStartLatest},
 		{"RetentionClock", testRetentionClock},
 		{"RetentionClockSetBack", testRetentionClockSetBack},
 		{"RetentionClockDrift", testRetentionClockDrift},
@@ -130,14 +132,33 @@ func (e *tenv) archiveScans(receiver string, study int, series []int, base int, 
 func (e *tenv) archiveScansOf(subject, storage, receiver string, study int, series []int, base int, when time.Time, session string,
 	imp *tenant.Work) {
 	e.Helper()
+	var imps []importHand
+	if imp != nil {
+		imps = []importHand{{*imp, "dir"}}
+	}
+	e.archiveScansFrom(subject, storage, receiver, study, series, base, when, session, imps)
+}
+
+// importHand is an import unit and the folder its files are read from.
+type importHand struct {
+	w   tenant.Work
+	dir string
+}
+
+// archiveScansFrom is archiveScansOf with the files handed in by several
+// import units in turn (file i by imps[i modulo their number]), or received
+// the ordinary way when none is given.
+func (e *tenv) archiveScansFrom(subject, storage, receiver string, study int, series []int, base int, when time.Time, session string,
+	imps []importHand) {
+	e.Helper()
 	r, _, err := e.p.OpenReception(e.ctx, receiver, uidOf(1, study), e.id("rc"), when)
 	e.ok("OpenReception", err)
 	var files []tenant.ReceivedFile
 	for i, s := range series {
 		f := file(r, study, base+i)
 		f.SeriesUID = uidOf(2, s)
-		if imp != nil {
-			f = importFile(r, study, base+i, *imp, "dir/f"+uidOf(3, base+i))
+		if len(imps) > 0 {
+			f = importFile(r, study, base+i, imps[i%len(imps)].w, imps[i%len(imps)].dir+"/f"+uidOf(3, base+i))
 			f.SeriesUID = uidOf(2, s)
 		}
 		files = append(files, f)
@@ -429,6 +450,48 @@ func testRetentionImportStart(e *tenv) {
 	got := e.sessionTimes(1)
 	if !got.Start.Equal(given) || got.Floor.IsZero() || !got.Due.Equal(got.Floor) || got.Floor.Before(got.Archived.Add(notice)) {
 		e.Fatalf("an imported session is %+v, want started %v and due no sooner than its archive time plus the notice", got, given)
+	}
+}
+
+// testRetentionImportStartLater guards a session an import archives while no
+// rule exists: it is stored with a floor and no due time, and a rule added
+// afterwards gives it times that keep the floor, so a start long ago never
+// makes it due before its archive time plus the notice.
+func testRetentionImportStartLater(e *tenv) {
+	ie := &ienv{senv: e.senv}
+	ie.setupImport()
+	early := time.Date(2001, 6, 1, 0, 0, 0, 0, time.UTC)
+	ie.newImportStarting("early", "dir", early)
+	we := ie.claimImport("w", at(20))
+	ie.start(we, at(20))
+	e.archiveScans(importReceiver, 2, []int{100}, 0, at(21), "ses-2", &we)
+	if got := e.sessionTimes(2); !got.Start.Equal(early) || !got.Due.IsZero() || got.Floor.IsZero() {
+		e.Fatalf("a session archived by an import with no rule yet is %+v, want started %v, a floor and no due time", got, early)
+	}
+	e.addRule(rule("late", 0, 365), change(22))
+	got := e.sessionTimes(2)
+	if !got.Start.Equal(early) || got.Due.IsZero() || got.Due.Before(got.Archived.Add(notice)) || got.Due.Before(got.Floor) {
+		e.Fatalf("a rule added after the import archived the session gives %+v, want due no sooner than its archive time plus the notice", got)
+	}
+}
+
+// testRetentionImportStartLatest guards a reception that holds the files of
+// two import jobs with different retention starts: the session counts from
+// the later start, whichever order the jobs' rows are read in, since a later
+// start can only make it due later.
+func testRetentionImportStartLatest(e *tenv) {
+	ie := &ienv{senv: e.senv}
+	ie.setupImport()
+	older, newer := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2002, 1, 1, 0, 0, 0, 0, time.UTC)
+	ie.newImportStarting("older", "a", older)
+	ie.newImportStarting("newer", "b", newer)
+	w1 := ie.claimImport("w", at(2))
+	ie.start(w1, at(2))
+	w2 := ie.claimImport("w", at(2))
+	ie.start(w2, at(2))
+	e.archiveScansFrom("sub-01", "store", importReceiver, 1, []int{100, 101}, 0, at(3), "ses-1", []importHand{{w1, "a"}, {w2, "b"}})
+	if got := e.sessionTimes(1); !got.Start.Equal(newer) {
+		e.Fatalf("a session two jobs handed files into is %+v, want it started at the later start %v", got, newer)
 	}
 }
 

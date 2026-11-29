@@ -3572,12 +3572,12 @@ export const JobService: GenService<{
    * and its units are the ended job's units that failed or were canceled,
    * and those with a file lost, or skipped as unreadable, too large or in
    * a directory too wide; each walks its folder again from the start, so
-   * what is already held counts as already held. A file quarantined,
+   * what is already held counts as already held. A listing unit among them
+   * lists the tree again, but queues no unit for a folder whose unit ended
+   * done in the ended job with nothing to walk again. A file quarantined,
    * failed or discarded is not retried: it is released, retried or sent
-   * again through QuarantineService, ReceptionService or the source. The
-   * retry of an import job is not served yet: it is answered
-   * UNIMPLEMENTED, and a new import job over the same path stands for it,
-   * counting what is held as already held.
+   * again through QuarantineService, ReceptionService or the source. Its
+   * retention start and failures kept are those of the ended job.
    *
    * Role: operator on the tenant.
    * Audit: one entry in the tenant's log, with the ended job's id as its
@@ -3588,13 +3588,13 @@ export const JobService: GenService<{
    * exist, for a caller who may list every tenant), precondition (the job
    * is queued or running, or ended done with nothing to send again; its
    * sender has been removed; for an import, its receiver has been removed
-   * or its root, layout, path pattern or unit depth changed since the job
-   * was made, every precondition CreateJob checks of an import, or no unit
-   * to walk again; a dispose job, which a new preview and Dispose replace;
+   * or its root, layout, path pattern, unit depth, map file, map
+   * configuration, naming rule or namespace changed since the job was
+   * made, every precondition CreateJob checks of an import, or no unit to
+   * walk again; a dispose job, which a new preview and Dispose replace;
    * for every kind, a tenant moved or fenced, with ErrorInfo
    * reason TENANT_MOVED or TENANT_FENCED), unavailable (the tenant's database does not
-   * answer, or the tenant is not ready), unimplemented (an import job,
-   * whose retry is not served yet).
+   * answer, or the tenant is not ready).
    *
    * @generated from rpc nopacs.v1.JobService.RetryJob
    */

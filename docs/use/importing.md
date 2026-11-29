@@ -386,6 +386,7 @@ follows the job to its end as `nopacs job watch` does:
 ```sh
 nopacs job import lab1 old-tree trial-a --wait
 nopacs job import lab1 old-tree trial-b/visit2 --map-csv subjects.csv
+nopacs job import lab1 old-tree trial-c --retention-start 2019-03-01   # admin only
 ```
 
 `nopacs job show` gives the job's counts. `nopacs job files` lists each file that did
@@ -393,9 +394,7 @@ not reach the archive, by path, with why (`--kind skipped`, `quarantined`, `lost
 `failed`, `discarded`; `--unit`), and `nopacs job units` lists each unit's folder,
 state and counts (`--state`); both need the operator role, since they answer paths.
 Each command takes `--json`. `nopacs job cancel` stops a job within one file.
-`nopacs job retry` of an import job is not served yet (the server answers
-`UNIMPLEMENTED`): make a new job over the same path instead, which counts what is
-already archived as `already_held`.
+`nopacs job retry` of an ended import job is described [below](#retrying-an-import-job).
 
 A map read from a file is kept with the job as it was read, in the job's inline
 map, so it is at most 3 MiB as an inline map is; a larger map file is refused by its
@@ -417,6 +416,55 @@ Where an import root may lie is compared by the directories themselves, not only
 how their paths are written: a second spelling of a directory (an accent written
 decomposed on a file system that ignores Unicode normalization, as macOS's do) or
 a bind mount of it is that directory, for import roots and storage roots alike.
+
+## Retrying an import job
+
+`nopacs job retry <tenant> <id>` makes a new import job of what an ended one did not
+finish. The ended job stays as it is and names the new one (`retry_job`); the new one
+names it (`retry_of`). The new job has the same receiver, path, map configuration,
+retention start and bound on listed files, and the **map kept with the ended job**,
+not the file as it is now. Its units are those of the ended job that
+
+- failed or were canceled,
+- lost a file (the incoming copy was gone before the pipeline read it), or
+- skipped a file as `unreadable`, `too_large` or `directory_too_wide`, the causes that can
+  pass: a permission mended, `max_file_bytes` or `import.max-dir-entries` raised.
+
+Each such unit walks its folder again **from the start**, so what the tenant already
+holds counts as `already_held`. When the job's listing unit is among them, the retry lists
+the tree again but queues no unit for a folder whose unit ended done in the ended job. A unit that only skipped files for not being DICOM, for
+lying outside the layout or for a name or path the server refuses is not retried:
+nothing about it would come out differently. A file that was quarantined, failed or
+discarded is not retried by the job either: release or reject it
+(`nopacs quarantine release`), retry its reception (`nopacs reception retry`) or send it
+again from the source.
+
+The retry is checked as a new job is: the root, the path and the kept map must pass again.
+It is refused (`FAILED_PRECONDITION`, exit 5) when the job has not ended, when its receiver
+was removed, when the receiver's **root, layout, path pattern, unit depth, map file, map configuration,
+naming rule or namespace changed since the job was made** (the folders its units name, the
+map it reads or the labels its files get would mean something else, so make a new job),
+when no unit has anything to walk again, or when another import job of the receiver, queued
+or running, reads some of the same files. A job already retried is answered as it
+stands, so asking twice starts nothing more.
+
+## Giving the sessions an older start for retention
+
+`nopacs job import --retention-start TIME` (`ImportJob.retention_start`) says when
+retention counts from for every session the job archives first, in place of the time the
+server archives it: an older archive's own date of archiving, as its keeper recorded it.
+It is a date or a time with its offset, from 1970-01-01 to the time the job is made (a
+start outside that is `FAILED_PRECONDITION`, a timestamp the protocol cannot hold is
+`INVALID_ARGUMENT`). It needs the **admin** role on the tenant, since it decides when
+data may be disposed of; an operator is refused whatever the time. It is kept with the job,
+shown by `nopacs job show` and recorded in the job's audit entry. It is never read from a
+file's header.
+
+A session the tenant already held keeps its own start. A session that takes its start from
+the job is **never due before the time it was archived plus the tenant's
+`retention.shorten-notice`**, so an old date cannot make an import due the night it
+lands. A retry keeps the ended job's retention start. See
+[Retention](retention.md#when-a-session-is-due).
 
 ## Recipes
 

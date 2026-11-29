@@ -336,7 +336,19 @@ never sent, or left when it was canceled), to the same sender. The ended job
 stays as it is and names the new one. A job already retried is answered as it
 stands, so a repeated command starts nothing more. A job that has not ended, or
 sent everything, cannot be retried (exit 5). It may send again at most one batch
-of each unit that was still sending when the job ended.`,
+of each unit that was still sending when the job ended.
+
+An import job is retried the same way: the new job has the same receiver, path,
+map (the one kept with the ended job, checked again), map configuration and
+retention start, and as its units those of the ended job that failed or were
+canceled, that lost a file, or that skipped a file as unreadable, too large or
+in a directory too wide. Each walks its folder again from the start, so what the
+tenant holds counts as already held. A file quarantined, failed or discarded is
+not retried here: release it ("quarantine release"), retry it ("reception
+retry") or send it again from the source. It is refused (exit 5) when no unit
+has anything to walk again, when its receiver was removed, or when the
+receiver's root, layout, path pattern or unit depth changed since the job was
+made; the checks of "job import" apply again.`,
 		Example: `  nopacs job retry lab1 job_8Qm2`,
 		Args:    exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {

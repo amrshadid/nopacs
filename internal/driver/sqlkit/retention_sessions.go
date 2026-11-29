@@ -243,14 +243,18 @@ func correctionStudies(ctx context.Context, tx SendingTx, id string) ([]string, 
 // ImportRetentionStart answers, in a commit's transaction before the
 // commit decides its files' arrivals, the retention start the import job
 // that handed the reception's files in gave, or the zero time for none (or
-// for a commit that makes no scan, whose start is its session's already).
+// for a commit that makes no scan, whose start is its session's already). A
+// reception holds the files of every job that handed one into it; when
+// several gave a start the latest is taken, since a later start only makes a
+// session due later, so no job's files are disposed of sooner than that job
+// allowed, whichever order the rows are read in.
 func (k Sending) ImportRetentionStart(ctx context.Context, tx SendingTx, receptionID string, newScan bool) (time.Time, error) {
 	if !newScan {
 		return time.Time{}, nil
 	}
 	var given DBTime
-	_, err := tx.QueryRow(ctx, `SELECT j.retention_start FROM import_arrivals AS a JOIN import_jobs AS j ON j.job_id = a.job_id
-		WHERE a.reception_id = ? AND j.retention_start IS NOT NULL LIMIT 1`, []any{receptionID}, &given)
+	_, err := tx.QueryRow(ctx, `SELECT max(j.retention_start) FROM import_arrivals AS a JOIN import_jobs AS j ON j.job_id = a.job_id
+		WHERE a.reception_id = ? AND j.retention_start IS NOT NULL`, []any{receptionID}, &given)
 	return given.T, err
 }
 

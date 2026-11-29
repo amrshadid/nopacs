@@ -15,8 +15,8 @@ import (
 // and, on a Postgres tenant, the scratch schema its shadow is built in,
 // which the store checks. One that replaces the catalog needs admin on the
 // tenant, checked after the operator's requirement, so an operator is
-// answered permission denied. A rebuild from one storage is refused before
-// this as not served. Its audit entry names its mode.
+// answered permission denied. A compare may name the one storage its shadow
+// is built from. Its audit entry names its mode, and that storage.
 func (s jobService) createRebuildJob(ctx context.Context, d access.Decision, p tenant.Pipeline, st tenant.Store,
 	req *v1.CreateJobRequest) (*v1.CreateJobResponse, error) {
 	c := s.c
@@ -35,11 +35,24 @@ func (s jobService) createRebuildJob(ctx context.Context, d access.Decision, p t
 			return nil, c.failIn(d, st, fieldOf("rebuild.scratch_schema", err))
 		}
 	}
+	from := rj.GetFromStorage()
+	if from != "" {
+		// Only a compare reads one storage: a replace builds the catalog
+		// in use from every storage, so naming one would leave the rest
+		// out of it. That the tenant has the storage is the store's check,
+		// a failed precondition.
+		if mode != tenant.RebuildCompare {
+			return nil, c.failIn(d, st, invalid("rebuild.from_storage", "is for a compare; a replace reads every storage"))
+		}
+		if err := tenant.ValidateName("storage", from); err != nil {
+			return nil, c.failIn(d, st, fieldOf("rebuild.from_storage", err))
+		}
+	}
 	id := c.newID()
 	if master.ValidateID("job id", id) != nil {
 		return nil, c.failIn(d, st, fault.New(fault.Internal, "api: the id source made a job id that is not valid"))
 	}
-	nj := tenant.NewJob{ID: id, Kind: tenant.JobRebuild, Rebuild: &tenant.RebuildJob{Mode: mode, Scratch: rj.GetScratchSchema()}, Created: c.now()}
+	nj := tenant.NewJob{ID: id, Kind: tenant.JobRebuild, Rebuild: &tenant.RebuildJob{Mode: mode, Scratch: rj.GetScratchSchema(), FromStorage: from}, Created: c.now()}
 	if err := nj.Validate(); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -54,7 +67,11 @@ func (s jobService) createRebuildJob(ctx context.Context, d access.Decision, p t
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	facts := access.Facts{Object: id, Details: map[string]string{detailKind: "rebuild", detailMode: string(mode)}}
+	details := map[string]string{detailKind: "rebuild", detailMode: string(mode)}
+	if from != "" {
+		details[detailStorage] = from
+	}
+	facts := access.Facts{Object: id, Details: details}
 	out, err := p.CreateJob(ctx, nj, changeEntry(d, facts), c.roleGuard(d, need))
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -77,5 +94,5 @@ func rebuildMessage(r *tenant.RebuildJob) *v1.RebuildJob {
 		return &v1.RebuildJob{}
 	}
 	mode := v1.RebuildJobMode(v1.RebuildJobMode_value["REBUILD_JOB_MODE_"+strings.ToUpper(string(r.Mode))])
-	return &v1.RebuildJob{Mode: mode, ScratchSchema: r.Scratch}
+	return &v1.RebuildJob{Mode: mode, ScratchSchema: r.Scratch, FromStorage: r.FromStorage}
 }

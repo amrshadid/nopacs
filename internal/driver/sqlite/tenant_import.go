@@ -37,6 +37,11 @@ func (t *Tenant) CreateImportJob(ctx context.Context, j tenant.NewImportJob, aud
 	return t.sending().CreateImportJob(ctx, j, audit, guard)
 }
 
+// RetryImportJob implements tenant.Imports.
+func (t *Tenant) RetryImportJob(ctx context.Context, id, newID, shape string, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Job, tenant.Job, error) {
+	return t.sending().RetryImportJob(ctx, id, newID, shape, now, audit, guard)
+}
+
 // ImportJob implements tenant.Imports.
 func (t *Tenant) ImportJob(ctx context.Context, id string) (tenant.Job, error) {
 	return t.sending().ImportJob(ctx, id)

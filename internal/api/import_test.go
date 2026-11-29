@@ -6,11 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	connect "connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/master"
 )
 
 // importFixture is the place fixture with an import root "src" allotted to
@@ -179,7 +181,7 @@ func TestImportReceiverRules(t *testing.T) {
 // changes nothing; a path that is not a directory, a map file and an inline
 // map together, an inline map past 3 MiB, counts given, a receiver that is
 // not an import receiver and a path overlapping a queued job's are refused;
-// a retention start is answered unimplemented; a reader reads no path.
+// a reader reads no path.
 func TestImportJobRules(t *testing.T) {
 	f := newImportFixture(t)
 	op := f.as(f.lab1Operator)
@@ -204,8 +206,50 @@ func TestImportJobRules(t *testing.T) {
 	wantCode(t, "an inline map too large", create("other", &v1.ImportJob{MapCsv: bytes.Repeat([]byte("a"), 3<<20+1)}), connect.CodeInvalidArgument, "3 MiB")
 	wantCode(t, "counts given", create("other", &v1.ImportJob{Counts: &v1.ImportCounts{}}), connect.CodeInvalidArgument, "import_job.counts")
 	wantCode(t, "an overlapping path", create("proj1/sess1", &v1.ImportJob{MapCsv: []byte(importMap)}), connect.CodeFailedPrecondition, "")
-	wantCode(t, "a retention start", create("proj1", &v1.ImportJob{RetentionStart: timestamppb.Now()}), connect.CodeUnimplemented, "retention")
 	mustCall[*v1.AddReceiverResponse](t, "add scanner1", addReceiver("lab1", dimseReceiver("scanner1", "main", 11112))(f.as(local)))
 	wantCode(t, "not an import receiver", call(op.jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1", Kind: &v1.CreateJobRequest_ImportJob{
 		ImportJob: &v1.ImportJob{Receiver: "scanner1", Path: "proj1"}}}), connect.CodeFailedPrecondition, "not an import receiver")
+}
+
+// TestImportJobRetentionStart guards import_job.retention_start: setting
+// one needs admin on the tenant, so an operator is answered permission
+// denied whatever the time, before it is judged; an admin's start after
+// the job's time or before 1970 is a failed precondition, and a timestamp
+// outside the range a Timestamp may hold is invalid; one in range is kept
+// with the job, answered by CreateJob and GetJob as given, and recorded in
+// the job's audit entry.
+func TestImportJobRetentionStart(t *testing.T) {
+	f := newImportFixture(t)
+	given := time.Date(2001, 2, 3, 4, 5, 6, 0, time.UTC)
+	withStart := func(ts *timestamppb.Timestamp) func(clients) outcome {
+		return func(c clients) outcome {
+			return call(c.jobs.CreateJob, importJob("proj1", &v1.ImportJob{RetentionStart: ts}))
+		}
+	}
+	var id string
+	f.run(t, []tcase{
+		{name: "an operator, in range", as: f.lab1Operator, call: withStart(timestamppb.New(given)), code: connect.CodePermissionDenied},
+		{name: "an operator, out of range", as: f.lab1Operator, call: withStart(timestamppb.New(time.Now().AddDate(10, 0, 0))), code: connect.CodePermissionDenied},
+		{name: "after the job's time", as: f.lab1Admin, call: withStart(timestamppb.New(time.Now().AddDate(10, 0, 0))),
+			code: connect.CodeFailedPrecondition, msg: "import_job.retention_start"},
+		{name: "before 1970", as: f.lab1Admin, call: withStart(timestamppb.New(time.Date(1969, 12, 31, 23, 59, 59, 0, time.UTC))),
+			code: connect.CodeFailedPrecondition, msg: "import_job.retention_start"},
+		{name: "a timestamp out of range", as: f.lab1Admin, call: withStart(&timestamppb.Timestamp{Seconds: 1 << 40}),
+			code: connect.CodeInvalidArgument, msg: "import_job.retention_start"},
+		{name: "in range", as: f.lab1Admin, call: withStart(timestamppb.New(given)),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"kind": "import", "retention_start": "2001-02-03T04:05:06Z"}},
+			check: func(t *testing.T, o outcome) {
+				j := o.res.(*v1.CreateJobResponse).GetJob()
+				id = j.GetId()
+				if got := j.GetImportJob().GetRetentionStart().AsTime(); !got.Equal(given) {
+					t.Errorf("the job made answers the retention start %v, want %v", got, given)
+				}
+			}},
+	})
+	for name, as := range map[string]caller{"an operator": f.lab1Operator, "a reader": f.lab1Reader} {
+		got := mustCall[*v1.GetJobResponse](t, "get as "+name, call(f.as(as).jobs.GetJob, &v1.GetJobRequest{Tenant: "lab1", Id: id}))
+		if rs := got.GetJob().GetImportJob().GetRetentionStart().AsTime(); !rs.Equal(given) {
+			t.Errorf("%s reads the retention start %v, want %v", name, rs, given)
+		}
+	}
 }

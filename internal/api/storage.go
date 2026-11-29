@@ -6,13 +6,11 @@ import (
 	"slices"
 	"strconv"
 
-	connect "connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
-	"github.com/amrshadid/nopacs/internal/api/codes"
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -70,14 +68,6 @@ func storageTier(field string, tier v1.StorageTier, directory bool) error {
 		return nil
 	}
 	return invalid(field, "is online or archive")
-}
-
-// refuseNotServed records a request that asks for a part of the contract
-// the server does not serve yet, as one that did not complete, and answers
-// it UNIMPLEMENTED with msg.
-func (c *core) refuseNotServed(d access.Decision, st tenant.Store, msg string) error {
-	c.record(d, st, master.OutcomeFailed, msg, access.Facts{})
-	return codes.Ensure(connect.NewError(connect.CodeUnimplemented, msg))
 }
 
 // recallSpeedOf returns the recall speed an S3 storage's recall_tier names:

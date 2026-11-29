@@ -359,18 +359,27 @@ func checkReason(reason string) error {
 // would have happened, and nothing is sent. done is the past participle of
 // what the command does ("rejected") and effect says what it would do.
 func (a *app) confirmTyped(yes bool, id, done, effect string) error {
+	return a.confirmTypedNamed(yes, "the id", id, done, effect)
+}
+
+// confirmTypedNamed is confirmTyped asking for what ("the id", "the name of
+// tenant") to be typed again.
+func (a *app) confirmTypedNamed(yes bool, what, id, done, effect string) error {
 	if yes {
 		return nil
 	}
 	if a.env.Stdin == nil || !a.terminal() {
 		return fault.New(fault.Invalid, fmt.Sprintf("nothing was %s: this would %s; run it again with --yes to do it", done, effect))
 	}
-	_, _ = fmt.Fprintf(a.env.Stderr, "This would %s.\nType the id %s again to go on: ", output.Clean(effect), output.Clean(id))
+	_, _ = fmt.Fprintf(a.env.Stderr, "This would %s.\nType %s %s again to go on: ", output.Clean(effect), what, output.Clean(id))
 	line, err := bufio.NewReader(io.LimitReader(a.env.Stdin, 4096)).ReadString('\n')
 	if err != nil && line == "" {
 		return fault.New(fault.Invalid, fmt.Sprintf("nothing was %s: no confirmation was typed", done))
 	}
 	if strings.TrimSpace(line) != id {
+		if what != "the id" {
+			return fault.New(fault.Invalid, fmt.Sprintf("nothing was %s: the name typed is not the tenant's name", done))
+		}
 		return fault.New(fault.Invalid, fmt.Sprintf("nothing was %s: the id typed is not the id given", done))
 	}
 	return nil

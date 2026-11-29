@@ -107,7 +107,11 @@ moved by two offsets; a release holds it again unless it now agrees
   and event stream (`MonitorService`), shown step by step in
   [Receiving through the API](../api/reception-walkthrough.md).
 - A quarantined file: `nopacs quarantine show --header`, then `release` or
-  `reject` with a reason.
+  `reject` with a reason; many files at once with `release --all` or
+  `reject --all`, over the filters of `quarantine list`, each file decided by
+  the one-file call and a summary of what was done, refused and failed. After a
+  reused receiver name, `--reception ID` keeps the files of an earlier reception
+  apart from a later one's.
 - A failed reception: `nopacs reception retry`, or `discard` with a reason.
 
 Nothing is deleted from a storage by the pipeline, and a file leaves the incoming

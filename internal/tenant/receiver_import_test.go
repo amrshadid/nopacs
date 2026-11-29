@@ -80,3 +80,40 @@ func TestAnImportReceiverIsCheckedWithTheParts(t *testing.T) {
 		t.Errorf("a dimse receiver took an importer: %v", err)
 	}
 }
+
+// TestImportShapeFollowsWhatAFolderAndItsNamesDependOn guards ImportShape: a
+// receiver's root, layout, pattern, unit depth, map file, map configuration,
+// naming rule and namespace each change it, an unset naming rule is the
+// default one, and the settings a retry is meant to mend (a file's size bound,
+// the enabled flag) do not.
+func TestImportShapeFollowsWhatAFolderAndItsNamesDependOn(t *testing.T) {
+	base := Receiver{Import: ImportReceiver{Root: "src", Layout: importpath.Pattern,
+		Pattern: `^(?P<a>[^/]+)/.+$`, UnitDepth: 1}}
+	rule := naming.DefaultSpec()
+	same := base
+	same.Naming, same.MaxFileBytes, same.Enabled = &rule, 99, true
+	if ImportShape(same) != ImportShape(base) {
+		t.Errorf("an explicit default naming rule, a size bound and the enabled flag changed the shape")
+	}
+	custom := naming.DefaultSpec()
+	custom.Scan = "{a}"
+	for what, change := range map[string]func(*Receiver){
+		"root":        func(r *Receiver) { r.Import.Root = "other" },
+		"pattern":     func(r *Receiver) { r.Import.Pattern = `^(?P<b>[^/]+)/.+$` },
+		"unit depth":  func(r *Receiver) { r.Import.UnitDepth = 2 },
+		"map file":    func(r *Receiver) { r.Import.MapFile = "m.csv" },
+		"map columns": func(r *Receiver) { r.Import.Map.KeyColumns = []string{"k"} },
+		"map value":   func(r *Receiver) { r.Import.Map.ValueColumn = "v" },
+		"map parts":   func(r *Receiver) { r.Import.Map.KeyParts = []string{"a"} },
+		"map gives":   func(r *Receiver) { r.Import.Map.Gives = "subject" },
+		"naming rule": func(r *Receiver) { r.Naming = &custom },
+		"namespace":   func(r *Receiver) { r.Namespace = "ns" },
+		"layout":      func(r *Receiver) { r.Import.Layout = importpath.Plain },
+	} {
+		r := base
+		change(&r)
+		if ImportShape(r) == ImportShape(base) {
+			t.Errorf("a change of the %s left the shape as it was", what)
+		}
+	}
+}

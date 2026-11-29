@@ -33,6 +33,17 @@ func (s jobService) createImportJob(ctx context.Context, d access.Decision, p te
 	if err := itemName("import_job.receiver", ij.GetReceiver()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	need := master.RoleOperator
+	if ij.GetRetentionStart() != nil {
+		// A start time decides when retention counts from, so setting one
+		// needs admin on the tenant: checked before the time is judged, so
+		// an operator is told the role it lacks, not whether its time was
+		// in range, and again in the transaction that makes the job.
+		need = master.RoleAdmin
+		if err := c.roleGuard(d, need)(ctx); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+	}
 	id := c.newID()
 	if master.ValidateID("job id", id) != nil {
 		return nil, c.failIn(d, st, fault.New(fault.Internal, "api: the id source made a job id that is not valid"))
@@ -46,6 +57,18 @@ func (s jobService) createImportJob(ctx context.Context, d access.Decision, p te
 		Map: tenant.ImportMap{KeyColumns: ij.GetMapKeyColumns(), ValueColumn: ij.GetMapValueColumn(),
 			KeyParts: ij.GetMapKeyParts(), Gives: ij.GetMapGives()},
 		FailuresKept: kept, Created: c.now(),
+	}
+	if rs := ij.GetRetentionStart(); rs != nil {
+		if err := rs.CheckValid(); err != nil {
+			return nil, c.failIn(d, st, invalid("import_job.retention_start", "is not a valid timestamp"))
+		}
+		// The contract names a start after the job's time, or before 1970,
+		// a failed precondition: the argument is well formed, and what is
+		// refused is the time it names.
+		nj.RetentionStart = rs.AsTime()
+		if err := tenant.ValidateRetentionStart(nj.RetentionStart, nj.Created); err != nil {
+			return nil, c.failIn(d, st, precondition("import_job.retention_start: must lie from 1970-01-01T00:00:00Z to the time the job is made"))
+		}
 	}
 	if err := nj.Validate(); err != nil {
 		return nil, c.failIn(d, st, fieldOf("import_job", err))
@@ -88,7 +111,8 @@ func (s jobService) createImportJob(ctx context.Context, d access.Decision, p te
 	}
 	details := maps.Clone(createJobDetails(req))
 	details[detailRoot] = rcv.Import.Root
-	out, err := p.CreateImportJob(ctx, nj, changeEntry(d, access.Facts{Object: id, Details: details}), c.roleGuard(d, master.RoleOperator))
+	nj.Shape = tenant.ImportShape(rcv)
+	out, err := p.CreateImportJob(ctx, nj, changeEntry(d, access.Facts{Object: id, Details: details}), c.roleGuard(d, need))
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("import_job", err))
 	}
@@ -155,6 +179,7 @@ func importJobMessage(j tenant.Job) *v1.ImportJob {
 	return &v1.ImportJob{
 		Receiver: i.Receiver, Path: i.Path, MapFile: i.MapFile, Counts: importCountsMessage(i.Counts),
 		MapKeyColumns: i.Map.KeyColumns, MapValueColumn: i.Map.ValueColumn, MapKeyParts: i.Map.KeyParts, MapGives: i.Map.Gives,
+		RetentionStart: timestamp(i.RetentionStart),
 	}
 }
 

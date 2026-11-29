@@ -132,6 +132,15 @@ func (k Sending) AddImportUnits(ctx context.Context, fence tenant.WorkFence, fol
 			if u.cursorSet && importpath.Compare(f, u.unit.Cursor) <= 0 {
 				return tenant.Precondition("a folder is at or before the listing unit's cursor")
 			}
+			if r.job.RetryOf != "" {
+				done, err := k.finishedInRetriedJob(ctx, tx, r.job.RetryOf, key)
+				if err != nil {
+					return err
+				}
+				if done {
+					continue
+				}
+			}
 			if err := k.insertImportUnit(ctx, tx, u.jobID, ij.nextUnit, f, false, now); err != nil {
 				return err
 			}

@@ -8,8 +8,10 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
@@ -29,7 +31,7 @@ const maxInlineMap = 3 << 20
 
 // newJobImport builds "job import".
 func (a *app) newJobImport() *cobra.Command {
-	var mapFile, mapCSV, valueColumn, gives string
+	var mapFile, mapCSV, valueColumn, gives, retentionStart string
 	var keyColumns, keyParts []string
 	var wait bool
 	cmd := &cobra.Command{
@@ -50,12 +52,22 @@ when the job is made and kept with it, so a map file changed later changes
 nothing. A tree that is not there, or a map that names two values for one key,
 is refused at once; a refusal names the map's line by number, never a cell.
 
+--retention-start gives the time retention counts from for every session the job
+archives first, in place of the time the server archives it: an older archive's
+own date of archiving, as its keeper recorded it (a date, or a time with its
+offset). It needs the admin role on the tenant, must not lie before 1970 or
+after the time the job is made, and is recorded in the audit log. A session the
+tenant held before keeps its own start. Whatever the date, a session that takes
+its start from it is never due before the time it was archived plus the
+tenant's retention.shorten-notice.
+
 A path can name a person, so the job's path is shown to operators only. The
 job ends done when every file found has an outcome and none was held, partial
 otherwise. With --wait the command follows it, as "job watch" does, with its
 exit codes.`,
 		Example: `  nopacs job import lab1 old-tree proj1
   nopacs job import lab1 old-tree proj1/sess-0017 --map-csv subjects.csv --wait
+  nopacs job import lab1 old-tree proj1 --retention-start 2019-03-01
   nopacs job import lab1 plain-tree --json`,
 		Args: rangeArgs(2, 3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -63,6 +75,13 @@ exit codes.`,
 				MapValueColumn: valueColumn, MapGives: gives}
 			if len(args) > 2 {
 				job.Path = args[2]
+			}
+			if retentionStart != "" {
+				t, err := parseTime("retention-start", retentionStart, a.env.Now(), a.env.Location)
+				if err != nil {
+					return err
+				}
+				job.RetentionStart = timestamppb.New(t)
 			}
 			if mapCSV != "" {
 				if mapFile != "" {
@@ -105,6 +124,7 @@ exit codes.`,
 	fl.StringArrayVar(&keyParts, "map-key-part", nil, "a part of the receiver's layout that forms a file's key, in the order of --map-key-column; repeat")
 	fl.StringVar(&valueColumn, "map-value-column", "", "the map's column whose value fills --map-gives")
 	fl.StringVar(&gives, "map-gives", "", "the part the map fills, the one the receiver's naming rule takes from a map")
+	fl.StringVar(&retentionStart, "retention-start", "", "when retention counts from for the sessions the job archives: a date or a time with its offset (needs admin on the tenant)")
 	cmd.MarkFlagsMutuallyExclusive("map-file", "map-csv")
 	return cmd
 }
@@ -189,6 +209,9 @@ func importJobDetails(ij *v1.ImportJob) []output.Pair {
 		output.Pair{Label: "Processing", Value: strconv.FormatInt(cn.GetProcessing(), 10)})
 	if cn.GetLabelDiffers() > 0 {
 		pairs = append(pairs, output.Pair{Label: "Label differs", Value: strconv.FormatInt(cn.GetLabelDiffers(), 10)})
+	}
+	if rs := ij.GetRetentionStart(); rs != nil {
+		pairs = append(pairs, output.Pair{Label: "Retention starts", Value: rs.AsTime().UTC().Format(time.RFC3339)})
 	}
 	return pairs
 }

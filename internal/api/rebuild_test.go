@@ -13,8 +13,10 @@ import (
 // TestCreateRebuildJob guards JobService.CreateJob for a rebuild: an
 // operator makes a compare; a replace needs admin (an operator is answered
 // permission denied); a mode is required, a rebuild from one storage is
-// not served, a SQLite tenant takes no scratch schema, and the job is
-// answered and read back with its mode.
+// from a storage the tenant lacks is a failed precondition, one from a name
+// that is no storage's or a replace from one storage is invalid, a SQLite
+// tenant takes no scratch schema, and the job is answered and read back
+// with its mode.
 func TestCreateRebuildJob(t *testing.T) {
 	f := newFixture(t)
 	rebuild := func(mode v1.RebuildJobMode, scratch, from string) *v1.CreateJobRequest {
@@ -37,7 +39,9 @@ func TestCreateRebuildJob(t *testing.T) {
 		{"no mode", f.lab1Operator, rebuild(v1.RebuildJobMode_REBUILD_JOB_MODE_UNSPECIFIED, "", ""), connect.CodeInvalidArgument},
 		{"a scratch schema on SQLite", f.lab1Operator, rebuild(v1.RebuildJobMode_REBUILD_JOB_MODE_COMPARE, "scratch", ""), connect.CodeInvalidArgument},
 		{"a scratch schema not an identifier", f.lab1Operator, rebuild(v1.RebuildJobMode_REBUILD_JOB_MODE_COMPARE, "No-Way", ""), connect.CodeInvalidArgument},
-		{"from one storage", f.lab1Operator, rebuild(v1.RebuildJobMode_REBUILD_JOB_MODE_COMPARE, "", "main"), connect.CodeUnimplemented},
+		{"from a storage the tenant does not have", f.lab1Operator, rebuild(v1.RebuildJobMode_REBUILD_JOB_MODE_COMPARE, "", "main"), connect.CodeFailedPrecondition},
+		{"from a name that is not a storage name", f.lab1Operator, rebuild(v1.RebuildJobMode_REBUILD_JOB_MODE_COMPARE, "", "No-Way"), connect.CodeInvalidArgument},
+		{"a replace from one storage", f.lab1Admin, rebuild(v1.RebuildJobMode_REBUILD_JOB_MODE_REPLACE, "", "main"), connect.CodeInvalidArgument},
 		{"a replace by an operator", f.lab1Operator, rebuild(v1.RebuildJobMode_REBUILD_JOB_MODE_REPLACE, "", ""), connect.CodePermissionDenied},
 		{"a compare by a reader", f.lab1Reader, rebuild(v1.RebuildJobMode_REBUILD_JOB_MODE_COMPARE, "", ""), connect.CodePermissionDenied},
 	} {

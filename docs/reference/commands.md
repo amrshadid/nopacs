@@ -715,6 +715,7 @@ Usage: `nopacs job import <tenant> <receiver> [<path>] [--map-file PATH | --map-
 | `--map-key-column` | stringArray |  | a column of the map's header that forms a row's key; repeat, in order (replaces the receiver's map configuration) |
 | `--map-key-part` | stringArray |  | a part of the receiver's layout that forms a file's key, in the order of --map-key-column; repeat |
 | `--map-value-column` | string |  | the map's column whose value fills --map-gives |
+| `--retention-start` | string |  | when retention counts from for the sessions the job archives: a date or a time with its offset (needs admin on the tenant) |
 | `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
 
 #### `nopacs job list`
@@ -1058,25 +1059,44 @@ Usage: `nopacs quarantine list <tenant> [--state STATE] [--reason REASON] [--rec
 
 Remove a held file's bytes for good, and keep its record
 
-Usage: `nopacs quarantine reject <tenant> <id> --reason TEXT [--yes] [flags]`
+Usage: `nopacs quarantine reject <tenant> (<id> | --all [filters]) --reason TEXT [--yes] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--all` | bool |  | reject every held file the filters select, in place of one file named by its id |
+| `--from-receiver` | string |  | only the files that arrived at the receiver of this name |
+| `--quarantine-reason` | string |  | only the files quarantined for this reason |
 | `--reason` | string |  | why the file is rejected, in words for whoever reads the record later (required) |
-| `--yes` | bool |  | do not ask for the id to be typed again |
+| `--reception` | string |  | only the files of the reception with this id |
+| `--since` | string |  | only files quarantined at or after this time: a date, a time with its offset, or an age such as 24h |
+| `--sop-uid` | string |  | only the files of this SOP Instance UID, as received (needs the operator role) |
+| `--state` | string |  | only the files in this state |
+| `--study-uid` | string |  | only the files of this Study Instance UID, as received (needs the operator role) |
+| `--until` | string |  | only files quarantined before this time, written like --since |
+| `--yes` | bool |  | do not ask for the id to be typed again (with --all, the tenant's name) |
 
 #### `nopacs quarantine release`
 
 Run a held file through the pipeline again
 
-Usage: `nopacs quarantine release <tenant> <id> [--receiver NAME] [--storage NAME] [--profile NAME@VERSION] [--reason TEXT] [flags]`
+Usage: `nopacs quarantine release <tenant> (<id> | --all [filters]) [--receiver NAME] [--storage NAME] [--profile NAME@VERSION] [--reason TEXT] [--yes] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--all` | bool |  | release every held file the filters select, in place of one file named by its id |
+| `--from-receiver` | string |  | only the files that arrived at the receiver of this name |
 | `--profile` | string |  | the profile version, NAME@VERSION, the file is de-identified with, in place of its route's or receiver's (admin); it applies to the whole reception the file joins, files still arriving included |
+| `--quarantine-reason` | string |  | only the files quarantined for this reason |
 | `--reason` | string |  | why the file is released, kept with its record (1 to 1024 bytes, not only spaces) |
 | `--receiver` | string |  | the receiver whose storage and naming rule the file runs by (default: the receiver it first came to) |
+| `--reception` | string |  | only the files of the reception with this id |
+| `--since` | string |  | only files quarantined at or after this time: a date, a time with its offset, or an age such as 24h |
+| `--sop-uid` | string |  | only the files of this SOP Instance UID, as received (needs the operator role) |
+| `--state` | string |  | only the files in this state |
 | `--storage` | string |  | the storage the study is archived to, in place of what the receiver's routes choose |
+| `--study-uid` | string |  | only the files of this Study Instance UID, as received (needs the operator role) |
+| `--until` | string |  | only files quarantined before this time, written like --since |
+| `--yes` | bool |  | with --all, do not ask for the tenant's name to be typed |
 
 #### `nopacs quarantine show`
 
