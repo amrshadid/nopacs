@@ -85,8 +85,20 @@ func jobMessage(j tenant.Job, held string) *v1.Job {
 	case tenant.JobDeidCoverage:
 		// Its counts are the job's own row, which a view reads.
 		m.Kind = &v1.Job_DeidCoverage{DeidCoverage: &v1.DeidCoverageJob{}}
+	case tenant.JobQRMove:
+		// Its requestor and destination are the job's own row, which a view
+		// reads.
+		m.Kind = &v1.Job_QrMove{QrMove: &v1.QueryRetrieveJob{Receiver: j.Receiver}}
+	case tenant.JobQRGet:
+		m.Kind = &v1.Job_QrGet{QrGet: &v1.QueryRetrieveJob{Receiver: j.Receiver}}
 	}
 	return m
+}
+
+// qrJobMessage returns a retrieve's own part as the contract writes it.
+func qrJobMessage(qj tenant.QRJob) *v1.QueryRetrieveJob {
+	return &v1.QueryRetrieveJob{Receiver: qj.Job.Receiver, CallingAeTitle: qj.CallingAE, Address: qj.Address,
+		Destination: qj.Destination, Level: qj.Level}
 }
 
 // disposeJobMessage returns a dispose job's own part as the contract writes

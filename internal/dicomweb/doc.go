@@ -2,7 +2,9 @@
 // per tenant, without the archive behind it: the resources a request path
 // names (PS3.18 10.4, 10.6), the query of a search read into matching keys,
 // the attributes to return and the page asked for (PS3.18 8.3.4, 10.6.1),
-// the matching of a value against a key (PS3.4 C.2.2.2), the result of a
+// the values a key is matched against (the matching itself, PS3.4
+// C.2.2.2, is the condition internal/query builds of the key, which a
+// C-FIND's keys share), the result of a
 // search written as DICOM JSON by go-dicom (PS3.18 F.2), and the media
 // types and transfer syntaxes a request accepts (PS3.18 8.7).
 //
@@ -19,7 +21,8 @@
 //     syntax: the stored bytes are the only answer certain to be the
 //     instance archived, and decoding is a later capability.
 //   - No fuzzy matching of person names: a request that asks for it is
-//     matched literally and told so in a Warning header (PS3.18 10.6.1.2.2).
+//     matched as any other, a name without regard to case, and told so in
+//     a Warning header (PS3.18 10.6.1.2.2).
 //   - No matching inside a sequence: a key with a dotted path is refused
 //     with 400, since the catalog and the metadata files hold no index of
 //     a sequence's items.

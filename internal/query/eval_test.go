@@ -291,6 +291,66 @@ func TestEvalCatalogAndSearchOnly(t *testing.T) {
 	}
 }
 
+// TestEvalValuesAsText guards a condition evaluated over values given as
+// text in place of a data set: the same comparisons (a QIDO-RS key's
+// leaves: a name folded, a number by value, a time range to the second,
+// a pattern), an empty value as none, an indexed field reading its one
+// value, and the reader's error returned.
+func TestEvalValuesAsText(t *testing.T) {
+	held := map[uint32][]string{
+		0x00100010: {"Müller^Hans", "ミュラー^ハンス"},
+		0x00200013: {"06"},
+		0x00080030: {"223420.25"},
+		0x0008103E: {"T1 MPRAGE"},
+		0x00080060: {""},
+		0x00080061: {"CT", "MR"},
+	}
+	values := func(f Field) ([]string, error) { return held[f.Path[len(f.Path)-1].Tag], nil }
+	run := func(params ...QIDOParam) Truth {
+		t.Helper()
+		n, _, err := FromQIDO(params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := Eval(n, Subject{Values: values})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Truth
+	}
+	cases := []struct {
+		p    QIDOParam
+		want Truth
+	}{
+		{QIDOParam{"PatientName", "MULLER^HANS"}, True},
+		{QIDOParam{"PatientName", "ミュラー*"}, True},
+		{QIDOParam{"PatientName", "Doe*"}, False},
+		{QIDOParam{"InstanceNumber", "6"}, True},
+		{QIDOParam{"StudyTime", "223420"}, True},
+		{QIDOParam{"StudyTime", "-2234"}, False},
+		{QIDOParam{"StudyTime", "-223420"}, True},
+		{QIDOParam{"SeriesDescription", "T1*"}, True},
+		{QIDOParam{"SeriesDescription", "t1*"}, False},
+		{QIDOParam{"Modality", "CT"}, False},
+		{QIDOParam{"ModalitiesInStudy", "MR"}, True},
+		{QIDOParam{"StudyDate", "20240101"}, False},
+	}
+	for _, c := range cases {
+		if got := run(c.p); got != c.want {
+			t.Errorf("%s=%s: %v, want %v", c.p.Key, c.p.Value, got, c.want)
+		}
+	}
+	f := Field{Path: []Step{{Tag: 0x00080061}}, Indexed: true, Index: 1}
+	l := &Leaf{Field: f, Op: OpEqual, Values: []Value{{Kind: KindText, Text: "CT"}}}
+	if r, err := Eval(l, Subject{Values: values}); err != nil || r.Truth != False {
+		t.Errorf("the second value of ModalitiesInStudy is CT: %v %v", r.Truth, err)
+	}
+	broken := errors.New("unreadable")
+	if _, err := Eval(l, Subject{Values: func(Field) ([]string, error) { return nil, broken }}); !errors.Is(err, broken) {
+		t.Errorf("the reader's error gave %v", err)
+	}
+}
+
 // TestGlob guards the pattern match of "like": "*" and "?" only, any
 // other character literal, and no blow-up on patterns made to backtrack.
 func TestGlob(t *testing.T) {

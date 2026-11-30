@@ -41,6 +41,13 @@ type archive struct {
 	// its units (archive_import.go).
 	importFiles map[string][]*v1.ImportFile
 	importUnits map[string][]*v1.ImportUnit
+	// trials are the receiver profile trials made (archive_receiver.go), by
+	// receiver and version; gated says SetReceiver asks for one.
+	trials map[string]int64
+	gated  bool
+	// qrChecked says SetReceiver checks a Query/Retrieve block as the server
+	// does (receiver_qr.go).
+	qrChecked bool
 }
 
 // key joins a tenant and an item's name into the key of the tables above.
@@ -78,6 +85,7 @@ func (a *archive) ensure() {
 		a.failures = map[string][]*v1.JobFailure{}
 		a.importFiles = map[string][]*v1.ImportFile{}
 		a.importUnits = map[string][]*v1.ImportUnit{}
+		a.trials = map[string]int64{}
 	}
 }
 

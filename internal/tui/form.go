@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -17,11 +18,78 @@ type formField struct {
 	// into it is refused and wiped from the field, so a secret never sits on
 	// a screen that was not made to show one.
 	keyID bool
+	// hidden marks a field that takes a secret, such as a storage's secret
+	// access key: it is drawn as stars, never as itself.
+	hidden bool
 	// choices, when set, make this a choice: left and right pick one, and sel
 	// is the index of the one picked.
 	choices []string
 	sel     int
-	in      field
+	// multi makes the choices a set: left and right move among them, space
+	// marks or unmarks the one under the cursor (sel), and the value is the
+	// marked words joined by commas, empty for none. picked holds the marks,
+	// one for each choice; labels, when set, are what each choice is drawn as
+	// where its word alone says too little (a key's id and its holder).
+	multi  bool
+	picked []bool
+	labels []string
+	in     field
+	// empty marks a choice with nothing to choose from: the field shows its
+	// hint and takes no text, so nothing typed into it is sent as a name the
+	// server never offered.
+	empty bool
+}
+
+// emptyChoice is a choice field with nothing to choose from, its hint saying
+// why and what to do.
+func emptyChoice(label, why string) formField {
+	return formField{label: label, hint: "none to choose: " + why, empty: true}
+}
+
+// multiOf makes a multi-select field of the words offered, the ones in chosen
+// already marked, and the cursor on the first. Words in chosen that are not
+// offered are offered too, so a value held and no longer among the choices is
+// shown and can be unmarked, never lost silently.
+func multiOf(label, hint string, words []string, labels map[string]string, chosen []string) formField {
+	all := append([]string{}, words...)
+	for _, w := range chosen {
+		if !slices.Contains(all, w) {
+			all = append(all, w)
+		}
+	}
+	f := formField{label: label, hint: hint, choices: all, multi: true, picked: make([]bool, len(all))}
+	for i, w := range all {
+		f.picked[i] = slices.Contains(chosen, w)
+		if l := labels[w]; l != "" {
+			if f.labels == nil {
+				f.labels = make([]string, len(all))
+			}
+			f.labels[i] = l
+		}
+	}
+	return f
+}
+
+// chosenWords are the words a multi-select field has marked, in the order
+// offered.
+func (fld formField) chosenWords() []string {
+	var out []string
+	for i, w := range fld.choices {
+		if i < len(fld.picked) && fld.picked[i] {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// chosenText says how many a multi-select field has marked and which, in the
+// words "3 chosen: a, b, c".
+func (fld formField) chosenText() string {
+	ws := fld.chosenWords()
+	if len(ws) == 0 {
+		return "none chosen"
+	}
+	return itoa(int64(len(ws))) + " chosen: " + strings.Join(ws, ", ")
 }
 
 // formScreen is every screen that asks for something before it acts: making a
@@ -61,8 +129,10 @@ type formScreen struct {
 	// person who typed a value sees why it was refused beside it.
 	refusal bool
 	// cmd is the command of the command line that does the same, for the hint
-	// line; empty shows none.
-	cmd string
+	// line; empty shows none. cmdOf, when set, builds it from the fields as
+	// they are now, so a choice made shows in the command.
+	cmd   string
+	cmdOf func(f formScreen) string
 	// topic is the form's help page; empty takes the feature of the screen it
 	// was opened from.
 	topic topic
@@ -72,15 +142,43 @@ type formScreen struct {
 func (f formScreen) helpTopic() topic { return f.topic }
 
 // command is the command that does what the form does.
-func (f formScreen) command(*ctx) string { return f.cmd }
+func (f formScreen) command(*ctx) string {
+	if f.cmdOf != nil {
+		return f.cmdOf(f)
+	}
+	return f.cmd
+}
 
 // value is what field i holds: its text, or the word chosen.
 func (f formScreen) value(i int) string {
 	fld := f.fields[i]
+	if fld.multi {
+		return strings.Join(fld.chosenWords(), ",")
+	}
 	if len(fld.choices) > 0 {
 		return fld.choices[fld.sel]
 	}
 	return strings.TrimSpace(fld.in.value())
+}
+
+// valueOf is what the field with a label holds, or "" when the form has none:
+// a form whose fields depend on the caller or the thing changed reads them by
+// label, never by a position that moves.
+func (f formScreen) valueOf(label string) string {
+	if i := f.index(label); i >= 0 {
+		return f.value(i)
+	}
+	return ""
+}
+
+// index is the position of the field with a label, or -1.
+func (f formScreen) index(label string) int {
+	for i, fld := range f.fields {
+		if fld.label == label {
+			return i
+		}
+	}
+	return -1
 }
 
 // update applies a message.
@@ -92,7 +190,10 @@ func (f formScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	}
 	switch msg := msg.(type) {
 	case actionDoneMsg:
-		return f, func() tea.Msg { return backMsg{n: max(f.pop, 1), reload: true, note: msg.note} }
+		return f, func() tea.Msg { return backMsg{n: max(f.pop, 1), reload: true, note: msg.note, seek: msg.seek} }
+	case partialMsg:
+		f.busy = false
+		return f, partialResult(c, f, msg)
 	case failMsg:
 		f.busy = false
 		if f.refusal {
@@ -102,7 +203,7 @@ func (f formScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		f.busy = false
 	case tea.PasteMsg:
 		f.fields = append([]formField{}, f.fields...)
-		if len(f.fields[f.focus].choices) == 0 {
+		if len(f.fields[f.focus].choices) == 0 && !f.fields[f.focus].empty {
 			f.fields[f.focus].in, _ = f.fields[f.focus].in.update(msg)
 		}
 	case tea.KeyPressMsg:
@@ -133,6 +234,19 @@ func (f formScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		}
 		return f.send(c)
 	}
+	if cur.multi {
+		switch k.String() {
+		case "left", "h":
+			cur.sel = (cur.sel + len(cur.choices) - 1) % len(cur.choices)
+		case "right", "l":
+			cur.sel = (cur.sel + 1) % len(cur.choices)
+		case "space":
+			// The marks are a slice shared with older copies of the form.
+			cur.picked = slices.Clone(cur.picked)
+			cur.picked[cur.sel] = !cur.picked[cur.sel]
+		}
+		return f, nil
+	}
 	if len(cur.choices) > 0 {
 		switch k.String() {
 		case "left", "h":
@@ -140,6 +254,9 @@ func (f formScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		case "right", "l", "space":
 			cur.sel = (cur.sel + 1) % len(cur.choices)
 		}
+		return f, nil
+	}
+	if cur.empty {
 		return f, nil
 	}
 	cur.in, _ = cur.in.update(k)
@@ -193,14 +310,39 @@ func (f formScreen) keys() []keyHelp {
 		verb = "ok"
 	}
 	ks := []keyHelp{{"tab", "next field"}, {"enter", verb}, {"esc", "cancel"}}
-	if f.focus < len(f.fields) && len(f.fields[f.focus].choices) > 0 {
+	if f.focus < len(f.fields) && f.fields[f.focus].multi {
+		ks = append([]keyHelp{{"left/right", "move"}, {"space", "mark"}}, ks...)
+	} else if f.focus < len(f.fields) && len(f.fields[f.focus].choices) > 0 {
 		ks = append([]keyHelp{{"left/right", "choose"}}, ks...)
 	}
 	return ks
 }
 
-// layoutLines draws the form and says where the cursor goes.
+// layoutLines draws the form within the body's height and says where the
+// cursor goes. A form taller than the body first shows the hint of the field
+// being filled only, then scrolls to keep that field in sight, the line that
+// says why a submit was refused always kept at the bottom.
 func (f formScreen) layoutLines(c *ctx) (lines []string, cx, cy int) {
+	room := c.bodyHeight()
+	lines, cx, cy, _ = f.layoutWith(c, true)
+	if len(lines) <= room {
+		return lines, cx, cy
+	}
+	lines, cx, cy, at := f.layoutWith(c, false)
+	if len(lines) <= room || room < 3 {
+		return lines, cx, cy
+	}
+	n := len(f.statusLines(c))
+	status, lines := lines[len(lines)-n:], lines[:len(lines)-n]
+	shown := room - len(status)
+	from := min(max(at-shown/2, 0), max(len(lines)-shown, 0))
+	lines = append(append([]string{}, lines[from:min(from+shown, len(lines))]...), status...)
+	return lines, cx, cy - from
+}
+
+// layoutWith draws the whole form, every field's hint or only the focused
+// one's, and says where the cursor goes and on which line the focused field is.
+func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, at int) {
 	for _, l := range f.intro {
 		lines = append(lines, wrap(clean(l), c.w)...)
 	}
@@ -216,8 +358,13 @@ func (f formScreen) layoutLines(c *ctx) (lines []string, cx, cy int) {
 			prefix = "> "
 		}
 		avail := c.w - 2 - labelW - 2
-		var text string
-		if len(fld.choices) > 0 {
+		var text, options string
+		if fld.multi {
+			text = trunc(clean(fld.chosenText()), max(avail, 1))
+			if i == f.focus {
+				options = f.multiOptions(fld, avail)
+			}
+		} else if len(fld.choices) > 0 {
 			parts := make([]string, len(fld.choices))
 			for j, ch := range fld.choices {
 				if j == fld.sel {
@@ -229,7 +376,7 @@ func (f formScreen) layoutLines(c *ctx) (lines []string, cx, cy int) {
 			text = choiceLine(parts, fld.sel, avail)
 		} else {
 			shown := fld.in
-			if fld.keyID && strings.HasPrefix(strings.TrimSpace(shown.value()), "nopacs_") {
+			if fld.hidden || (fld.keyID && strings.HasPrefix(strings.TrimSpace(shown.value()), "nopacs_")) {
 				// A whole key was typed or pasted where an id belongs: it is
 				// drawn as stars while it is there, never as itself.
 				stars := make([]rune, len(shown.val))
@@ -244,19 +391,66 @@ func (f formScreen) layoutLines(c *ctx) (lines []string, cx, cy int) {
 				cx, cy = 2+labelW+2+col, len(lines)
 			}
 		}
+		if i == f.focus {
+			at = len(lines)
+		}
 		lines = append(lines, prefix+label+"  "+text)
-		if fld.hint != "" {
+		if options != "" {
+			lines = append(lines, "  "+padRight("", labelW)+"  "+options)
+		}
+		if fld.hint != "" && (allHints || i == f.focus) {
 			lines = append(lines, "  "+padRight("", labelW)+"  "+c.st.faint(trunc(clean(fld.hint), max(avail, 1))))
 		}
 	}
 	lines = append(lines, "")
+	lines = append(lines, f.statusLines(c)...)
+	return lines, cx, cy, at
+}
+
+// maxStatusLines bounds the lines the form's refusal may take, so a long
+// message never pushes the fields off a small screen.
+const maxStatusLines = 3
+
+// statusLines are the lines at the foot of the form: that it waits for the
+// server, or why the last attempt was refused, worded across the width so the
+// server's reason is read whole and not cut at the edge.
+func (f formScreen) statusLines(c *ctx) []string {
 	switch {
 	case f.busy:
-		lines = append(lines, c.st.faint("waiting for the server; esc cancels"))
+		return []string{c.st.faint("waiting for the server; esc cancels")}
 	case f.msg != "":
-		lines = append(lines, c.st.bad(trunc(clean(f.msg), c.w)))
+		ls := wrap(clean(f.msg), c.w)
+		if len(ls) > maxStatusLines {
+			ls = append(ls[:maxStatusLines-1], trunc(strings.Join(ls[maxStatusLines-1:], " "), c.w))
+		}
+		for i := range ls {
+			ls[i] = c.st.bad(ls[i])
+		}
+		return ls
 	}
-	return lines, cx, cy
+	return nil
+}
+
+// multiOptions draws the choices of a multi-select field that has the focus:
+// each with its mark, the one under the cursor between arrows, cut to the
+// width so the cursor is always in sight.
+func (f formScreen) multiOptions(fld formField, avail int) string {
+	parts := make([]string, len(fld.choices))
+	for j, ch := range fld.choices {
+		if j < len(fld.labels) && fld.labels[j] != "" {
+			ch = fld.labels[j]
+		}
+		mark := "[ ] "
+		if j < len(fld.picked) && fld.picked[j] {
+			mark = "[x] "
+		}
+		if j == fld.sel {
+			parts[j] = ">" + mark + clean(ch)
+		} else {
+			parts[j] = " " + mark + clean(ch)
+		}
+	}
+	return choiceLine(parts, fld.sel, avail)
 }
 
 // view draws the form.

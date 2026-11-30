@@ -454,6 +454,10 @@ func TestSettingCommands(t *testing.T) {
 			"key.default-lifetime            90d              built-in default\n"+
 			"key.expiry-warning              7d               built-in default\n"+
 			"key.max-lifetime                3650d            built-in default\n"+
+			"qr.caller-associations          8                built-in default\n"+
+			"qr.caller-finds-per-minute      600              built-in default\n"+
+			"qr.max-matches                  10000            built-in default\n"+
+			"qr.max-retrieves                4                built-in default\n"+
 			"quarantine.warn-age             30d              built-in default\n"+
 			"quarantine.warn-bytes           0                built-in default\n"+
 			"quota.bytes                                      built-in default\n"+
@@ -500,7 +504,7 @@ func TestSettingCommands(t *testing.T) {
 		t.Errorf("get --json: %v", doc)
 	}
 	document(t, r.run("setting", "set", "key.default-lifetime", "30d", "--json"))
-	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 65 {
+	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 69 {
 		t.Errorf("list --json: %v", ss)
 	}
 	document(t, r.run("setting", "unset", "test.retention", "--tenant", "lab1", "--json"))

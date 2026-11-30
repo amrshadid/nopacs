@@ -677,6 +677,56 @@ enum EventType {
   // disabled by its delivery or by a person, or active again
   // (WebhookHealthChanged).
   EVENT_TYPE_WEBHOOK_HEALTH = 24;
+
+  // A DIMSE receiver refused Query/Retrieve attempts of a caller: one its
+  // block does not list, one on plain TCP where the block requires TLS, or
+  // one past a per-caller bound (QrRefused). At most one a minute for a
+  // caller's refusals of one kind.
+  EVENT_TYPE_QR_REFUSED = 25;
+}
+
+// QrRefusal is why a DIMSE receiver refused a Query/Retrieve attempt. A
+// value added in a later version is a new value.
+enum QrRefusal {
+  // Never answered by the server.
+  QR_REFUSAL_UNSPECIFIED = 0;
+
+  // A caller the receiver's Query/Retrieve block does not list, by its
+  // address, its certificate, or both: its association was rejected, or
+  // its request answered Unable to process (C000, "not permitted").
+  QR_REFUSAL_NOT_LISTED = 1;
+
+  // A caller on plain TCP where the block requires TLS (require_tls),
+  // answered Unable to process (C000).
+  QR_REFUSAL_TLS_REQUIRED = 2;
+
+  // A caller with more Query/Retrieve associations open than the setting
+  // qr.caller-associations, answered Out of resources (A700 for a C-FIND,
+  // A702 for a retrieve).
+  QR_REFUSAL_CALLER_ASSOCIATIONS = 3;
+
+  // A caller past qr.caller-finds-per-minute, answered Out of resources
+  // (A700).
+  QR_REFUSAL_CALLER_FINDS = 4;
+}
+
+// QrOperation is what a refused Query/Retrieve caller asked for. A value
+// added in a later version is a new value.
+enum QrOperation {
+  // Never answered by the server.
+  QR_OPERATION_UNSPECIFIED = 0;
+
+  // An association, rejected before any request.
+  QR_OPERATION_ASSOCIATE = 1;
+
+  // A C-FIND.
+  QR_OPERATION_FIND = 2;
+
+  // A C-MOVE.
+  QR_OPERATION_MOVE = 3;
+
+  // A C-GET.
+  QR_OPERATION_GET = 4;
 }
 
 // AssociationFailure is why a DIMSE receiver turned a caller away. Each
@@ -1394,6 +1444,9 @@ message Event {
 
     // A webhook's state changed.
     WebhookHealthChanged webhook_health = 28;
+
+    // A DIMSE receiver refused Query/Retrieve attempts of a caller.
+    QrRefused qr_refused = 29;
   }
 }
 
@@ -1463,6 +1516,28 @@ message WebhookHealthChanged {
 
   // How many of its attempts in a row failed.
   int64 consecutive_failures = 5;
+}
+
+// QrRefused is Query/Retrieve attempts of one caller a DIMSE receiver
+// refused for one reason: the first at once, then at most one event a
+// minute standing for those since the one before. Every attempt is also an
+// entry of the tenant's audit log. It names the caller's AE titles and
+// address, never a key's value.
+message QrRefused {
+  // The receiver's name.
+  string receiver = 1;
+
+  // Who called: the host's address without its port, and the AE titles.
+  Caller caller = 2;
+
+  // What the last attempt the event stands for asked for.
+  QrOperation operation = 3;
+
+  // Why it was refused.
+  QrRefusal refusal = 4;
+
+  // How many attempts the event stands for, at least 1.
+  int64 count = 5;
 }
 
 // WatchKeepAlive opens every stream, and is sent again when no event has

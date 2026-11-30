@@ -41,7 +41,7 @@ func changeActions(c *ctx, tenant string, ref func(any) []string, more ...action
 	if !c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
 		return nil
 	}
-	return append([]action{editAction(tenant, ref), markAction(tenant, ref), batchAction(tenant)}, more...)
+	return append([]action{editAction(tenant, ref), batchAction(tenant), holdAction(tenant, ref)}, more...)
 }
 
 // newScanDetail makes the screen of one scan: its catalog row, with the keys
@@ -50,32 +50,31 @@ func newScanDetail(c *ctx, tenant string, s *v1.Scan) screen {
 	d := detailScreen{base: base{c.newID()}, heading: "Scan " + clean(s.GetSubjectLabel()) + "/" + clean(s.GetSessionLabel()) + "/" + clean(s.GetLabel()), ref: s}
 	d.crumbText = "record"
 	d.cmd = "nopacs scan show " + clean(tenant) + " " + clean(s.GetSubjectLabel()) + "/" + clean(s.GetSessionLabel()) + "/" + clean(s.GetLabel())
-	d.pairs = func(c *ctx, ref any) []pair {
+	d.panels = func(c *ctx, ref any) []panelSpec {
 		s, _ := ref.(*v1.Scan)
-		return []pair{
-			{"Series UID", output.Value(s.GetValuesWithheld(), s.GetSeriesInstanceUid())}, {"Modality", output.Value(s.GetValuesWithheld(), s.GetModality())}, {"Series number", seriesText(s)},
-			{"Description", output.Value(s.GetValuesWithheld(), s.GetSeriesDescription())}, {"Instances", num(s.GetInstanceCount())}, {"Size", output.Human(s.GetSizeBytes())},
-			{"Storage", output.Dash(s.GetStorage())}, {"Manifest SHA-256", output.Dash(s.GetManifestSha256())}, {"Receiver", output.Dash(s.GetReceiver())},
-			{"Archived", output.Time(s.GetArchiveTime(), c.loc)}, {"Updated", output.Time(s.GetUpdateTime(), c.loc)},
-		}
+		return scanPanels(c, s)
 	}
 	d.refetch = func(c *ctx, id int, ref any) tea.Cmd {
 		s, _ := ref.(*v1.Scan)
 		return getScan(c, id, tenant, s)
 	}
 	d.actions = []action{
-		{key: "m", help: "instances", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "m", help: "instances and DICOM headers", group: "Open", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			s, _ := ref.(*v1.Scan)
 			ns, cmd := newHeaderList(c, tenant, s)
 			return push(ns, cmd)
 		}},
-		{key: "d", help: "download", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "d", help: "download", group: "Data out", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			s, _ := ref.(*v1.Scan)
 			return push(newDownloadForm(c, tenant, []string{s.GetSubjectLabel(), s.GetSessionLabel(), s.GetLabel()}), nil)
 		}},
-		{key: "e", help: "edit headers", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "e", help: "edit headers", group: "Change", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			s, _ := ref.(*v1.Scan)
 			return push(newEditForm(c, tenant, s.GetSubjectLabel()+"/"+s.GetSessionLabel()+"/"+s.GetLabel(), ""), nil)
+		}},
+		{key: "S", help: "send", group: "Data out", need: v1.Role_ROLE_OPERATOR, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			s, _ := ref.(*v1.Scan)
+			return newSendFlow(c, tenant, []string{s.GetSubjectLabel(), s.GetSessionLabel(), s.GetLabel()})
 		}},
 	}
 	d.actions = allowed(c, tenant, d.actions)
@@ -85,10 +84,7 @@ func newScanDetail(c *ctx, tenant string, s *v1.Scan) screen {
 // newInstanceHeader makes the screen of one instance's header: one line per
 // attribute, in tag order, as the DICOM JSON model carries them.
 func newInstanceHeader(c *ctx, in *v1.InstanceMetadata) screen {
-	return detailScreen{base: base{c.newID()}, heading: "Header of " + clean(in.GetInstanceId()), ref: in, pairs: func(_ *ctx, ref any) []pair {
-		in, _ := ref.(*v1.InstanceMetadata)
-		return headerPairs(in)
-	}}
+	return detailScreen{base: base{c.newID()}, heading: "Header of " + clean(in.GetInstanceId()), ref: in, panels: headerPanels}
 }
 
 // maxHeaderValue is the longest value drawn for one attribute; a longer one
@@ -167,6 +163,10 @@ func attributeText(raw json.RawMessage) string {
 			vals = append(vals, string(v))
 		}
 	}
+	if len(vals) == 0 {
+		// An empty attribute, or a header answered without its values.
+		return a.VR
+	}
 	out := a.VR + ": " + strings.Join(vals, `\`)
 	if len(out) > maxHeaderValue {
 		out = out[:maxHeaderValue] + ellipsis
@@ -177,27 +177,45 @@ func attributeText(raw json.RawMessage) string {
 // newDownloadForm asks for the directory to download into and starts the
 // download on the screen that replaces it.
 func newDownloadForm(c *ctx, tenant string, ref []string) screen {
+	target := strings.Join(ref, "/")
+	others := othersMarked(c, tenant, target)
+	fields := []formField{{label: "Directory", hint: "where the files go; made when missing", in: field{}.set("./nopacs-download")}}
+	if others > 0 {
+		fields = append(fields, markedChoice(others, "downloaded one after the other"))
+	}
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Download " + clean(strings.Join(ref, "/")),
+		heading: "Download " + clean(target),
 		intro: []string{
 			"The files are written to <directory>/<subject>/<session>/<scan>/<instance>.dcm, each checked against its SHA-256 as it arrives.",
 			"They hold what the sender sent, identifying data included. Running it again continues where it stopped.",
 		},
-		fields: []formField{{label: "Directory", hint: "where the files go; made when missing", in: field{}.set("./nopacs-download")}},
+		fields: fields,
 		verb:   "download",
+		cmd:    "nopacs download " + clean(tenant) + " " + clean(target) + " --dir D",
+		topic:  topicDownload,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		dir := f.value(0)
 		if dir == "" {
 			return nil, fault.New(fault.Invalid, "say which directory to download into")
 		}
-		for _, p := range ref {
-			if err := label.Check(p); err != nil {
-				return nil, fault.New(fault.Invalid, "not a label: "+p)
+		refs := [][]string{ref}
+		if f.index(lblMarkedToo) >= 0 && markedWanted(f) {
+			for _, m := range c.marked.marked(tenant) {
+				if m != target {
+					refs = append(refs, strings.Split(m, "/"))
+				}
 			}
 		}
-		s, cmd := newDownload(c, tenant, ref, dir)
+		for _, r := range refs {
+			for _, p := range r {
+				if err := label.Check(p); err != nil {
+					return nil, fault.New(fault.Invalid, "not a label: "+p)
+				}
+			}
+		}
+		s, cmd := newDownloadMany(c, tenant, refs, dir)
 		return func() tea.Msg { return replaceMsg{s: s, cmd: cmd} }, nil
 	}
 	return f
@@ -211,8 +229,10 @@ type downloadScreen struct {
 	base
 	tenant string
 	ref    []string
-	dir    string
-	st     *dlState
+	// more are the targets after the first, which the marked rows added.
+	more [][]string
+	dir  string
+	st   *dlState
 	// failed collects the files removed for not matching, as they happen.
 	failed *failedFiles
 	done   bool
@@ -241,10 +261,11 @@ func (f *failedFiles) all() []string {
 	return append([]string(nil), f.list...)
 }
 
-// newDownload makes the screen and starts the download.
-func newDownload(c *ctx, tenant string, ref []string, dir string) (screen, tea.Cmd) {
-	s := downloadScreen{base: base{c.newID()}, tenant: tenant, ref: ref, dir: dir, st: &dlState{}, failed: &failedFiles{}}
-	cmd := runDownload(c, s.id, tenant, ref, dir, s.st, s.failed.add)
+// newDownloadMany makes the screen and starts the download of one target or
+// more, one after the other into the same directory.
+func newDownloadMany(c *ctx, tenant string, refs [][]string, dir string) (screen, tea.Cmd) {
+	s := downloadScreen{base: base{c.newID()}, tenant: tenant, ref: refs[0], more: refs[1:], dir: dir, st: &dlState{}, failed: &failedFiles{}}
+	cmd := runDownload(c, s.id, tenant, refs, dir, s.st, s.failed.add)
 	if c.refresh > 0 {
 		cmd = tea.Batch(cmd, tea.Tick(downloadTick, func(time.Time) tea.Msg { return tickMsg{to: s.id} }))
 	}
@@ -271,7 +292,13 @@ func (s downloadScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 }
 
 // title names the screen.
-func (s downloadScreen) title(*ctx) string { return "Download " + clean(strings.Join(s.ref, "/")) }
+func (s downloadScreen) title(*ctx) string {
+	t := "Download " + clean(strings.Join(s.ref, "/"))
+	if n := len(s.more); n > 0 {
+		t += " and " + plural(n, "more target")
+	}
+	return t
+}
 
 // helpTopic is the download's help page.
 func (downloadScreen) helpTopic() topic { return topicDownload }

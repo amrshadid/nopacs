@@ -126,7 +126,7 @@ func wordTone(text string) (word string, t tone) {
 	word = trimmed[:end]
 	switch strings.ToLower(word) {
 	case "ready", "up", "healthy", "ok", "done", "archived", "whole", "under", "reachable", "verified", "complete", "completed", "released",
-		"active", "idle", "serving", "running", "yes", "enabled":
+		"active", "idle", "serving", "running", "yes", "enabled", "passed":
 		return word, toneGood
 	case "starting", "warned", "partial", "pending", "waiting", "switching", "held", "importing", "receiving", "storing", "checking",
 		"degraded", "suspended", "nearly":

@@ -137,7 +137,12 @@ def refusal(status, headers, body):
             err = next((m.get("error", {}) for f, m in fr if f & 2), {})
         else:
             err = json.loads(body or b"{}")
-            extra = set(err) - {"code", "message"} != set()
+            # Every error carries one google.rpc.ErrorInfo detail (its reason
+            # and domain, never a value); anything else beside the code and
+            # message would be more than the error.
+            details = err.get("details", [])
+            extra = set(err) - {"code", "message", "details"} != set() or not all(
+                isinstance(d, dict) and d.get("type") == "google.rpc.ErrorInfo" for d in details)
     except ValueError:
         extra = True
     return (status, err.get("code", ""), err.get("message", ""), headers.get("www-authenticate", "")), extra

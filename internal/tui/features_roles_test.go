@@ -36,15 +36,15 @@ func TestChangingKeysFollowTheRoleAndTheMaskOfTheCaller(t *testing.T) {
 	r.key("x", "esc")
 	r.key("c")
 	helpOf(r, "Subjects of t000")
-	r.expect("download")
-	r.refuse("edit headers", "mark", "batch delete", "merge", "transfer")
+	r.expect("download", "mark")
+	r.refuse("edit headers", "batch delete", "merge", "transfer", "hold")
 
 	r = openKeyTenant(t, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_ADMIN}}, setup)
 	corrections(r)
 	r.expect(append([]string{"move", "delete"}, changing...)...)
 	r.key("x", "esc")
 	catalog(r)
-	r.expect("download", "edit headers", "mark", "batch delete", "merge", "transfer")
+	r.expect("download", "edit headers", "mark", "batch delete", "merge", "transfer", "hold")
 
 	r = openKeyTenant(t, []keyGrant{{role: v1.Role_ROLE_ADMIN}}, maskedKeySetup(setup))
 	corrections(r)
@@ -52,8 +52,8 @@ func TestChangingKeysFollowTheRoleAndTheMaskOfTheCaller(t *testing.T) {
 	r.refuse(changing...)
 	r.key("x", "esc")
 	catalog(r)
-	r.expect("download")
-	r.refuse("edit headers", "mark", "batch delete", "merge", "transfer")
+	r.expect("download", "mark")
+	r.refuse("edit headers", "batch delete", "merge", "transfer", "hold")
 
 	// The tenant's own screen offers transfers to an operator and not to a reader.
 	r = openKeyTenant(t, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_READER}}, setup)

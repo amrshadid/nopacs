@@ -402,7 +402,14 @@ export const SettingSourceSchema: GenEnum<SettingSource> = /*@__PURE__*/
  * what a tenant's own admin can make go at once; and
  * retention.max-clock-step (a period from "1h" to "30d"; installation-only,
  * since the clock is the server's; built-in default "2d")
- * (RetentionService).
+ * (RetentionService). Those of the Query/Retrieve service of a DIMSE
+ * receiver (DimseReceiver.query_retrieve): qr.max-matches (a whole number
+ * from 100 to 1000000; an ordinary setting a tenant may override; built-in
+ * default "10000"), the most matches a C-FIND answers and the most
+ * instances a retrieve plans; and qr.max-retrieves (a whole number from 1
+ * to 64; set on a tenant by the installation's admin only, with an
+ * installation value; built-in default "4"), the most C-MOVE and C-GET
+ * operations one receiver runs at once.
  *
  * The paths of import.roots, like those of storage.directory-roots, are
  * answered only to an admin on the installation; any other caller is

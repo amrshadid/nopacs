@@ -65,7 +65,7 @@ func EventTypes() []EventType {
 		EventReceiverHealth, EventStorageSpace, EventFramesAdded, EventJobStep, EventJobProgress, EventSenderHealth,
 		EventScrubFinding, EventCatalogChanged, EventCatalogRebuilt, EventReplicaBehind, EventStorageSwitched,
 		EventQuarantineAging, EventSenderAllowIdentified, EventQuota, EventSessionMoved, EventSubjectMerged, EventSessionSettled,
-		EventWebhookHealth}
+		EventWebhookHealth, EventQRRefused}
 }
 
 // Valid reports whether t is one of EventTypes.
@@ -76,7 +76,7 @@ func (t EventType) Valid() bool { return slices.Contains(EventTypes(), t) }
 // others are written by the store with the change they report.
 func ServerEventType(t EventType) bool {
 	return t == EventAssociationFailed || t == EventReceiverHealth || t == EventStorageSpace || t == EventFramesAdded ||
-		t == EventSenderHealth || t == EventReplicaBehind || t == EventQuarantineAging || t == EventQuota
+		t == EventSenderHealth || t == EventReplicaBehind || t == EventQuarantineAging || t == EventQuota || t == EventQRRefused
 }
 
 // ValidateEventTypes returns an Invalid error unless types is a filter a
@@ -87,7 +87,7 @@ func ValidateEventTypes(types []EventType) error {
 	}
 	for _, t := range types {
 		if !t.Valid() {
-			return invalid("an event type is one of association_failed, reception_step, file_quarantined, quarantine_decided, receiver_health, storage_space, frames_added, job_step, job_progress, sender_health, scrub_finding, catalog_changed, catalog_rebuilt, replica_behind, storage_switched, quarantine_aging, sender_allow_identified, quota, session_moved, subject_merged, session_settled, webhook_health")
+			return invalid("an event type is one of association_failed, reception_step, file_quarantined, quarantine_decided, receiver_health, storage_space, frames_added, job_step, job_progress, sender_health, scrub_finding, catalog_changed, catalog_rebuilt, replica_behind, storage_switched, quarantine_aging, sender_allow_identified, quota, session_moved, subject_merged, session_settled, webhook_health, qr_refused")
 		}
 	}
 	return nil
@@ -220,6 +220,8 @@ func DecodeEvent(t EventType, payload string) (EventPayload, bool) {
 		p = &SessionSettled{}
 	case EventWebhookHealth:
 		p = &WebhookHealthChanged{}
+	case EventQRRefused:
+		p = &QRRefused{}
 	default:
 		return nil, true
 	}

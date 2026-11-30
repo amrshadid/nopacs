@@ -22,7 +22,7 @@ func newReplicaList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return replicasPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		rs, _ := r.ref.(*v1.ReplicaStatus)
-		d := detailScreen{base: base{c.newID()}, heading: "Replica " + clean(rs.GetReplica()), ref: rs, pairs: replicaPairs}
+		d := detailScreen{base: base{c.newID()}, heading: "Replica " + clean(rs.GetReplica()), ref: rs, topic: topicReplicas, panels: replicaPanels}
 		return push(d, nil)
 	}
 	canAdmin := c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN)

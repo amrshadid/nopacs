@@ -167,8 +167,16 @@ func (w *writer) compare(l *Leaf, col Column, alias, row string) (string, error)
 	}
 	switch l.Op {
 	case OpPresent:
+		if col.EmptyAbsent {
+			// NULL <> '' is not true: a NULL is absent too.
+			return presence + " <> ''", nil
+		}
 		return presence + " IS NOT NULL", nil
 	case OpAbsent:
+		if col.EmptyAbsent {
+			// NULL too, should a row hold one: absent either way.
+			return "(" + presence + " IS NULL OR " + presence + " = '')", nil
+		}
 		return presence + " IS NULL", nil
 	case OpEqual:
 		return q + " = " + w.bind(w.value(l, l.Values[0])), nil
@@ -179,9 +187,9 @@ func (w *writer) compare(l *Leaf, col Column, alias, row string) (string, error)
 		}
 		return q + " IN (" + strings.Join(ph, ", ") + ")", nil
 	case OpLess, OpLessEqual, OpGreater, OpGreaterEqual:
-		return q + " " + l.Op.String() + " " + w.bind(w.value(l, l.Values[0])), nil
+		return ranged(col, q, q+" "+l.Op.String()+" "+w.bind(w.value(l, l.Values[0]))), nil
 	case OpBetween:
-		return q + " BETWEEN " + w.bind(w.value(l, l.Values[0])) + " AND " + w.bind(w.value(l, l.Values[1])), nil
+		return ranged(col, q, q+" BETWEEN "+w.bind(w.value(l, l.Values[0]))+" AND "+w.bind(w.value(l, l.Values[1]))), nil
 	case OpPrefix:
 		return match(OpPrefix, w.text(l, l.Values[0].Text), l.Fold), nil
 	case OpLike:
@@ -284,4 +292,16 @@ var spacesAroundStar = regexp.MustCompile(`\s*\*\s*`)
 // characters a value has.
 func foldedFinder(p string) string {
 	return spacesAroundStar.ReplaceAllString(strings.ReplaceAll(Fold(p), "?", "*"), "*")
+}
+
+// ranged returns the comparison cmp of a range on the column q, which, on
+// a column that keeps an absent value as empty text (Column.EmptyAbsent),
+// also requires a value: empty text compares less than every bound, and an
+// attribute with no value matches no range (PS3.4 C.2.2.2.5). A column that
+// keeps it as NULL needs nothing: NULL satisfies no comparison.
+func ranged(col Column, q, cmp string) string {
+	if col.EmptyAbsent {
+		return "(" + cmp + " AND " + q + " <> '')"
+	}
+	return cmp
 }

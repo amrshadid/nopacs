@@ -15,6 +15,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/cli/newfile"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
@@ -62,10 +63,10 @@ Needs the admin role on the installation.`,
 			if out == "" {
 				return fault.New(fault.Invalid, "--out is required: the file to write the backup to")
 			}
-			if err := absent(out, "backup"); err != nil {
+			if err := newfile.Absent(out, "backup"); err != nil {
 				return err
 			}
-			file, err := createPart(out, "backup")
+			file, err := newfile.CreatePart(out, "backup")
 			if err != nil {
 				return err
 			}
@@ -94,7 +95,7 @@ Needs the admin role on the installation.`,
 				return fault.Wrap(fault.Internal, err, "writing the backup: "+err.Error())
 			}
 			file = nil
-			if err := publish(part, out, "backup"); err != nil {
+			if err := newfile.Publish(part, out, "backup"); err != nil {
 				return err
 			}
 			part = ""

@@ -167,6 +167,11 @@ const (
 	// disabled by its delivery or by a person, or active again
 	// (WebhookHealthChanged).
 	EventType_EVENT_TYPE_WEBHOOK_HEALTH EventType = 24
+	// A DIMSE receiver refused Query/Retrieve attempts of a caller: one its
+	// block does not list, one on plain TCP where the block requires TLS, or
+	// one past a per-caller bound (QrRefused). At most one a minute for a
+	// caller's refusals of one kind.
+	EventType_EVENT_TYPE_QR_REFUSED EventType = 25
 )
 
 // Enum value maps for EventType.
@@ -197,6 +202,7 @@ var (
 		22: "EVENT_TYPE_SUBJECT_MERGED",
 		23: "EVENT_TYPE_SESSION_SETTLED",
 		24: "EVENT_TYPE_WEBHOOK_HEALTH",
+		25: "EVENT_TYPE_QR_REFUSED",
 	}
 	EventType_value = map[string]int32{
 		"EVENT_TYPE_UNSPECIFIED":             0,
@@ -224,6 +230,7 @@ var (
 		"EVENT_TYPE_SUBJECT_MERGED":          22,
 		"EVENT_TYPE_SESSION_SETTLED":         23,
 		"EVENT_TYPE_WEBHOOK_HEALTH":          24,
+		"EVENT_TYPE_QR_REFUSED":              25,
 	}
 )
 
@@ -252,6 +259,136 @@ func (x EventType) Number() protoreflect.EnumNumber {
 // Deprecated: Use EventType.Descriptor instead.
 func (EventType) EnumDescriptor() ([]byte, []int) {
 	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{1}
+}
+
+// QrRefusal is why a DIMSE receiver refused a Query/Retrieve attempt. A
+// value added in a later version is a new value.
+type QrRefusal int32
+
+const (
+	// Never answered by the server.
+	QrRefusal_QR_REFUSAL_UNSPECIFIED QrRefusal = 0
+	// A caller the receiver's Query/Retrieve block does not list, by its
+	// address, its certificate, or both: its association was rejected, or
+	// its request answered Unable to process (C000, "not permitted").
+	QrRefusal_QR_REFUSAL_NOT_LISTED QrRefusal = 1
+	// A caller on plain TCP where the block requires TLS (require_tls),
+	// answered Unable to process (C000).
+	QrRefusal_QR_REFUSAL_TLS_REQUIRED QrRefusal = 2
+	// A caller with more Query/Retrieve associations open than the setting
+	// qr.caller-associations, answered Out of resources (A700 for a C-FIND,
+	// A702 for a retrieve).
+	QrRefusal_QR_REFUSAL_CALLER_ASSOCIATIONS QrRefusal = 3
+	// A caller past qr.caller-finds-per-minute, answered Out of resources
+	// (A700).
+	QrRefusal_QR_REFUSAL_CALLER_FINDS QrRefusal = 4
+)
+
+// Enum value maps for QrRefusal.
+var (
+	QrRefusal_name = map[int32]string{
+		0: "QR_REFUSAL_UNSPECIFIED",
+		1: "QR_REFUSAL_NOT_LISTED",
+		2: "QR_REFUSAL_TLS_REQUIRED",
+		3: "QR_REFUSAL_CALLER_ASSOCIATIONS",
+		4: "QR_REFUSAL_CALLER_FINDS",
+	}
+	QrRefusal_value = map[string]int32{
+		"QR_REFUSAL_UNSPECIFIED":         0,
+		"QR_REFUSAL_NOT_LISTED":          1,
+		"QR_REFUSAL_TLS_REQUIRED":        2,
+		"QR_REFUSAL_CALLER_ASSOCIATIONS": 3,
+		"QR_REFUSAL_CALLER_FINDS":        4,
+	}
+)
+
+func (x QrRefusal) Enum() *QrRefusal {
+	p := new(QrRefusal)
+	*p = x
+	return p
+}
+
+func (x QrRefusal) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (QrRefusal) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_monitor_proto_enumTypes[2].Descriptor()
+}
+
+func (QrRefusal) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_monitor_proto_enumTypes[2]
+}
+
+func (x QrRefusal) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use QrRefusal.Descriptor instead.
+func (QrRefusal) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{2}
+}
+
+// QrOperation is what a refused Query/Retrieve caller asked for. A value
+// added in a later version is a new value.
+type QrOperation int32
+
+const (
+	// Never answered by the server.
+	QrOperation_QR_OPERATION_UNSPECIFIED QrOperation = 0
+	// An association, rejected before any request.
+	QrOperation_QR_OPERATION_ASSOCIATE QrOperation = 1
+	// A C-FIND.
+	QrOperation_QR_OPERATION_FIND QrOperation = 2
+	// A C-MOVE.
+	QrOperation_QR_OPERATION_MOVE QrOperation = 3
+	// A C-GET.
+	QrOperation_QR_OPERATION_GET QrOperation = 4
+)
+
+// Enum value maps for QrOperation.
+var (
+	QrOperation_name = map[int32]string{
+		0: "QR_OPERATION_UNSPECIFIED",
+		1: "QR_OPERATION_ASSOCIATE",
+		2: "QR_OPERATION_FIND",
+		3: "QR_OPERATION_MOVE",
+		4: "QR_OPERATION_GET",
+	}
+	QrOperation_value = map[string]int32{
+		"QR_OPERATION_UNSPECIFIED": 0,
+		"QR_OPERATION_ASSOCIATE":   1,
+		"QR_OPERATION_FIND":        2,
+		"QR_OPERATION_MOVE":        3,
+		"QR_OPERATION_GET":         4,
+	}
+)
+
+func (x QrOperation) Enum() *QrOperation {
+	p := new(QrOperation)
+	*p = x
+	return p
+}
+
+func (x QrOperation) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (QrOperation) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_monitor_proto_enumTypes[3].Descriptor()
+}
+
+func (QrOperation) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_monitor_proto_enumTypes[3]
+}
+
+func (x QrOperation) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use QrOperation.Descriptor instead.
+func (QrOperation) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{3}
 }
 
 // AssociationFailure is why a DIMSE receiver turned a caller away. Each
@@ -340,11 +477,11 @@ func (x AssociationFailure) String() string {
 }
 
 func (AssociationFailure) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_monitor_proto_enumTypes[2].Descriptor()
+	return file_nopacs_v1_monitor_proto_enumTypes[4].Descriptor()
 }
 
 func (AssociationFailure) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_monitor_proto_enumTypes[2]
+	return &file_nopacs_v1_monitor_proto_enumTypes[4]
 }
 
 func (x AssociationFailure) Number() protoreflect.EnumNumber {
@@ -353,7 +490,7 @@ func (x AssociationFailure) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AssociationFailure.Descriptor instead.
 func (AssociationFailure) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{2}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{4}
 }
 
 // StorageSpaceState is whether a storage has room.
@@ -394,11 +531,11 @@ func (x StorageSpaceState) String() string {
 }
 
 func (StorageSpaceState) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_monitor_proto_enumTypes[3].Descriptor()
+	return file_nopacs_v1_monitor_proto_enumTypes[5].Descriptor()
 }
 
 func (StorageSpaceState) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_monitor_proto_enumTypes[3]
+	return &file_nopacs_v1_monitor_proto_enumTypes[5]
 }
 
 func (x StorageSpaceState) Number() protoreflect.EnumNumber {
@@ -407,7 +544,7 @@ func (x StorageSpaceState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StorageSpaceState.Descriptor instead.
 func (StorageSpaceState) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{3}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{5}
 }
 
 // WebhookState is whether a webhook delivers. A value added in a later
@@ -461,11 +598,11 @@ func (x WebhookState) String() string {
 }
 
 func (WebhookState) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_monitor_proto_enumTypes[4].Descriptor()
+	return file_nopacs_v1_monitor_proto_enumTypes[6].Descriptor()
 }
 
 func (WebhookState) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_monitor_proto_enumTypes[4]
+	return &file_nopacs_v1_monitor_proto_enumTypes[6]
 }
 
 func (x WebhookState) Number() protoreflect.EnumNumber {
@@ -474,7 +611,7 @@ func (x WebhookState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WebhookState.Descriptor instead.
 func (WebhookState) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{4}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{6}
 }
 
 // WebhookReason is why a webhook is not active. A value added in a later
@@ -529,11 +666,11 @@ func (x WebhookReason) String() string {
 }
 
 func (WebhookReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_monitor_proto_enumTypes[5].Descriptor()
+	return file_nopacs_v1_monitor_proto_enumTypes[7].Descriptor()
 }
 
 func (WebhookReason) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_monitor_proto_enumTypes[5]
+	return &file_nopacs_v1_monitor_proto_enumTypes[7]
 }
 
 func (x WebhookReason) Number() protoreflect.EnumNumber {
@@ -542,7 +679,7 @@ func (x WebhookReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WebhookReason.Descriptor instead.
 func (WebhookReason) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{5}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{7}
 }
 
 // ReceptionStepCount is how many receptions are in one step.
@@ -4218,6 +4355,7 @@ type Event struct {
 	//	*Event_SubjectMerged
 	//	*Event_SessionSettled
 	//	*Event_WebhookHealth
+	//	*Event_QrRefused
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4504,6 +4642,15 @@ func (x *Event) GetWebhookHealth() *WebhookHealthChanged {
 	return nil
 }
 
+func (x *Event) GetQrRefused() *QrRefused {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_QrRefused); ok {
+			return x.QrRefused
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -4628,6 +4775,11 @@ type Event_WebhookHealth struct {
 	WebhookHealth *WebhookHealthChanged `protobuf:"bytes,28,opt,name=webhook_health,json=webhookHealth,proto3,oneof"`
 }
 
+type Event_QrRefused struct {
+	// A DIMSE receiver refused Query/Retrieve attempts of a caller.
+	QrRefused *QrRefused `protobuf:"bytes,29,opt,name=qr_refused,json=qrRefused,proto3,oneof"`
+}
+
 func (*Event_AssociationFailed) isEvent_Payload() {}
 
 func (*Event_ReceptionStep) isEvent_Payload() {}
@@ -4675,6 +4827,8 @@ func (*Event_SubjectMerged) isEvent_Payload() {}
 func (*Event_SessionSettled) isEvent_Payload() {}
 
 func (*Event_WebhookHealth) isEvent_Payload() {}
+
+func (*Event_QrRefused) isEvent_Payload() {}
 
 // WebhookHealthChanged is a webhook's state changing: its name, its state
 // and reason after the change, and what its last attempt was answered;
@@ -4760,6 +4914,92 @@ func (x *WebhookHealthChanged) GetConsecutiveFailures() int64 {
 	return 0
 }
 
+// QrRefused is Query/Retrieve attempts of one caller a DIMSE receiver
+// refused for one reason: the first at once, then at most one event a
+// minute standing for those since the one before. Every attempt is also an
+// entry of the tenant's audit log. It names the caller's AE titles and
+// address, never a key's value.
+type QrRefused struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The receiver's name.
+	Receiver string `protobuf:"bytes,1,opt,name=receiver,proto3" json:"receiver,omitempty"`
+	// Who called: the host's address without its port, and the AE titles.
+	Caller *Caller `protobuf:"bytes,2,opt,name=caller,proto3" json:"caller,omitempty"`
+	// What the last attempt the event stands for asked for.
+	Operation QrOperation `protobuf:"varint,3,opt,name=operation,proto3,enum=nopacs.v1.QrOperation" json:"operation,omitempty"`
+	// Why it was refused.
+	Refusal QrRefusal `protobuf:"varint,4,opt,name=refusal,proto3,enum=nopacs.v1.QrRefusal" json:"refusal,omitempty"`
+	// How many attempts the event stands for, at least 1.
+	Count         int64 `protobuf:"varint,5,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QrRefused) Reset() {
+	*x = QrRefused{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QrRefused) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QrRefused) ProtoMessage() {}
+
+func (x *QrRefused) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QrRefused.ProtoReflect.Descriptor instead.
+func (*QrRefused) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *QrRefused) GetReceiver() string {
+	if x != nil {
+		return x.Receiver
+	}
+	return ""
+}
+
+func (x *QrRefused) GetCaller() *Caller {
+	if x != nil {
+		return x.Caller
+	}
+	return nil
+}
+
+func (x *QrRefused) GetOperation() QrOperation {
+	if x != nil {
+		return x.Operation
+	}
+	return QrOperation_QR_OPERATION_UNSPECIFIED
+}
+
+func (x *QrRefused) GetRefusal() QrRefusal {
+	if x != nil {
+		return x.Refusal
+	}
+	return QrRefusal_QR_REFUSAL_UNSPECIFIED
+}
+
+func (x *QrRefused) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
 // WatchKeepAlive opens every stream, and is sent again when no event has
 // been sent for 15 seconds.
 type WatchKeepAlive struct {
@@ -4808,7 +5048,7 @@ type WatchKeepAlive struct {
 
 func (x *WatchKeepAlive) Reset() {
 	*x = WatchKeepAlive{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[40]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4820,7 +5060,7 @@ func (x *WatchKeepAlive) String() string {
 func (*WatchKeepAlive) ProtoMessage() {}
 
 func (x *WatchKeepAlive) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[40]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4833,7 +5073,7 @@ func (x *WatchKeepAlive) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchKeepAlive.ProtoReflect.Descriptor instead.
 func (*WatchKeepAlive) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{40}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *WatchKeepAlive) GetTime() *timestamppb.Timestamp {
@@ -4918,7 +5158,7 @@ type WatchRequest struct {
 
 func (x *WatchRequest) Reset() {
 	*x = WatchRequest{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[41]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4930,7 +5170,7 @@ func (x *WatchRequest) String() string {
 func (*WatchRequest) ProtoMessage() {}
 
 func (x *WatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[41]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4943,7 +5183,7 @@ func (x *WatchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchRequest.ProtoReflect.Descriptor instead.
 func (*WatchRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{41}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *WatchRequest) GetScope() *Scope {
@@ -4997,7 +5237,7 @@ type WatchResponse struct {
 
 func (x *WatchResponse) Reset() {
 	*x = WatchResponse{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[42]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5009,7 +5249,7 @@ func (x *WatchResponse) String() string {
 func (*WatchResponse) ProtoMessage() {}
 
 func (x *WatchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[42]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5022,7 +5262,7 @@ func (x *WatchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchResponse.ProtoReflect.Descriptor instead.
 func (*WatchResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{42}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *WatchResponse) GetKind() isWatchResponse_Kind {
@@ -5394,7 +5634,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x03job\x18\x01 \x01(\tR\x03job\x12\x1c\n" +
 	"\tinstances\x18\x02 \x01(\x03R\tinstances\x12\x1f\n" +
 	"\vnew_history\x18\x03 \x01(\bR\n" +
-	"newHistory\"\xae\x0e\n" +
+	"newHistory\"\xe5\x0e\n" +
 	"\x05Event\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
@@ -5424,14 +5664,22 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\rsession_moved\x18\x19 \x01(\v2\x17.nopacs.v1.SessionMovedH\x00R\fsessionMoved\x12A\n" +
 	"\x0esubject_merged\x18\x1a \x01(\v2\x18.nopacs.v1.SubjectMergedH\x00R\rsubjectMerged\x12D\n" +
 	"\x0fsession_settled\x18\x1b \x01(\v2\x19.nopacs.v1.SessionSettledH\x00R\x0esessionSettled\x12H\n" +
-	"\x0ewebhook_health\x18\x1c \x01(\v2\x1f.nopacs.v1.WebhookHealthChangedH\x00R\rwebhookHealthB\t\n" +
+	"\x0ewebhook_health\x18\x1c \x01(\v2\x1f.nopacs.v1.WebhookHealthChangedH\x00R\rwebhookHealth\x125\n" +
+	"\n" +
+	"qr_refused\x18\x1d \x01(\v2\x14.nopacs.v1.QrRefusedH\x00R\tqrRefusedB\t\n" +
 	"\apayload\"\xe1\x01\n" +
 	"\x14WebhookHealthChanged\x12\x18\n" +
 	"\awebhook\x18\x01 \x01(\tR\awebhook\x12-\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x17.nopacs.v1.WebhookStateR\x05state\x120\n" +
 	"\x06reason\x18\x03 \x01(\x0e2\x18.nopacs.v1.WebhookReasonR\x06reason\x12\x1b\n" +
 	"\tlast_code\x18\x04 \x01(\x05R\blastCode\x121\n" +
-	"\x14consecutive_failures\x18\x05 \x01(\x03R\x13consecutiveFailures\"\x8b\x04\n" +
+	"\x14consecutive_failures\x18\x05 \x01(\x03R\x13consecutiveFailures\"\xce\x01\n" +
+	"\tQrRefused\x12\x1a\n" +
+	"\breceiver\x18\x01 \x01(\tR\breceiver\x12)\n" +
+	"\x06caller\x18\x02 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x124\n" +
+	"\toperation\x18\x03 \x01(\x0e2\x16.nopacs.v1.QrOperationR\toperation\x12.\n" +
+	"\arefusal\x18\x04 \x01(\x0e2\x14.nopacs.v1.QrRefusalR\arefusal\x12\x14\n" +
+	"\x05count\x18\x05 \x01(\x03R\x05count\"\x8b\x04\n" +
 	"\x0eWatchKeepAlive\x12.\n" +
 	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\x12S\n" +
@@ -5466,7 +5714,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x16STORAGE_VERSIONING_OFF\x10\x02\x12\x1e\n" +
 	"\x1aSTORAGE_VERSIONING_ENABLED\x10\x03\x12 \n" +
 	"\x1cSTORAGE_VERSIONING_SUSPENDED\x10\x04\x12\x1e\n" +
-	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\x92\x06\n" +
+	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\xad\x06\n" +
 	"\tEventType\x12\x1a\n" +
 	"\x16EVENT_TYPE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dEVENT_TYPE_ASSOCIATION_FAILED\x10\x01\x12\x1d\n" +
@@ -5493,7 +5741,20 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x18EVENT_TYPE_SESSION_MOVED\x10\x15\x12\x1d\n" +
 	"\x19EVENT_TYPE_SUBJECT_MERGED\x10\x16\x12\x1e\n" +
 	"\x1aEVENT_TYPE_SESSION_SETTLED\x10\x17\x12\x1d\n" +
-	"\x19EVENT_TYPE_WEBHOOK_HEALTH\x10\x18*\xba\x03\n" +
+	"\x19EVENT_TYPE_WEBHOOK_HEALTH\x10\x18\x12\x19\n" +
+	"\x15EVENT_TYPE_QR_REFUSED\x10\x19*\xa0\x01\n" +
+	"\tQrRefusal\x12\x1a\n" +
+	"\x16QR_REFUSAL_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15QR_REFUSAL_NOT_LISTED\x10\x01\x12\x1b\n" +
+	"\x17QR_REFUSAL_TLS_REQUIRED\x10\x02\x12\"\n" +
+	"\x1eQR_REFUSAL_CALLER_ASSOCIATIONS\x10\x03\x12\x1b\n" +
+	"\x17QR_REFUSAL_CALLER_FINDS\x10\x04*\x8b\x01\n" +
+	"\vQrOperation\x12\x1c\n" +
+	"\x18QR_OPERATION_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16QR_OPERATION_ASSOCIATE\x10\x01\x12\x15\n" +
+	"\x11QR_OPERATION_FIND\x10\x02\x12\x15\n" +
+	"\x11QR_OPERATION_MOVE\x10\x03\x12\x14\n" +
+	"\x10QR_OPERATION_GET\x10\x04*\xba\x03\n" +
 	"\x12AssociationFailure\x12#\n" +
 	"\x1fASSOCIATION_FAILURE_UNSPECIFIED\x10\x00\x12*\n" +
 	"&ASSOCIATION_FAILURE_CALLER_NOT_ALLOWED\x10\x01\x126\n" +
@@ -5540,205 +5801,212 @@ func file_nopacs_v1_monitor_proto_rawDescGZIP() []byte {
 	return file_nopacs_v1_monitor_proto_rawDescData
 }
 
-var file_nopacs_v1_monitor_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_nopacs_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
+var file_nopacs_v1_monitor_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
+var file_nopacs_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
 var file_nopacs_v1_monitor_proto_goTypes = []any{
 	(StorageVersioning)(0),               // 0: nopacs.v1.StorageVersioning
 	(EventType)(0),                       // 1: nopacs.v1.EventType
-	(AssociationFailure)(0),              // 2: nopacs.v1.AssociationFailure
-	(StorageSpaceState)(0),               // 3: nopacs.v1.StorageSpaceState
-	(WebhookState)(0),                    // 4: nopacs.v1.WebhookState
-	(WebhookReason)(0),                   // 5: nopacs.v1.WebhookReason
-	(*ReceptionStepCount)(nil),           // 6: nopacs.v1.ReceptionStepCount
-	(*TenantCounts)(nil),                 // 7: nopacs.v1.TenantCounts
-	(*JobStateCount)(nil),                // 8: nopacs.v1.JobStateCount
-	(*SenderStatus)(nil),                 // 9: nopacs.v1.SenderStatus
-	(*Throughput)(nil),                   // 10: nopacs.v1.Throughput
-	(*StorageStatus)(nil),                // 11: nopacs.v1.StorageStatus
-	(*ScrubCoverage)(nil),                // 12: nopacs.v1.ScrubCoverage
-	(*RecallCounts)(nil),                 // 13: nopacs.v1.RecallCounts
-	(*ReceiverStatus)(nil),               // 14: nopacs.v1.ReceiverStatus
-	(*TenantStatus)(nil),                 // 15: nopacs.v1.TenantStatus
-	(*QuarantineWarnings)(nil),           // 16: nopacs.v1.QuarantineWarnings
-	(*ScrubSummary)(nil),                 // 17: nopacs.v1.ScrubSummary
-	(*ScrubFindingCount)(nil),            // 18: nopacs.v1.ScrubFindingCount
-	(*GetStatusRequest)(nil),             // 19: nopacs.v1.GetStatusRequest
-	(*GetStatusResponse)(nil),            // 20: nopacs.v1.GetStatusResponse
-	(*AssociationFailed)(nil),            // 21: nopacs.v1.AssociationFailed
-	(*ReceptionStepReached)(nil),         // 22: nopacs.v1.ReceptionStepReached
-	(*FileQuarantined)(nil),              // 23: nopacs.v1.FileQuarantined
-	(*QuarantineDecided)(nil),            // 24: nopacs.v1.QuarantineDecided
-	(*ReceiverHealthChanged)(nil),        // 25: nopacs.v1.ReceiverHealthChanged
-	(*StorageSpaceChanged)(nil),          // 26: nopacs.v1.StorageSpaceChanged
-	(*FramesAdded)(nil),                  // 27: nopacs.v1.FramesAdded
-	(*JobStepReached)(nil),               // 28: nopacs.v1.JobStepReached
-	(*JobProgressed)(nil),                // 29: nopacs.v1.JobProgressed
-	(*SenderHealthChanged)(nil),          // 30: nopacs.v1.SenderHealthChanged
-	(*ScrubFindingChanged)(nil),          // 31: nopacs.v1.ScrubFindingChanged
-	(*CatalogChanged)(nil),               // 32: nopacs.v1.CatalogChanged
-	(*ReplicaBehind)(nil),                // 33: nopacs.v1.ReplicaBehind
-	(*StorageSwitched)(nil),              // 34: nopacs.v1.StorageSwitched
-	(*HoldChanged)(nil),                  // 35: nopacs.v1.HoldChanged
-	(*RetentionClock)(nil),               // 36: nopacs.v1.RetentionClock
-	(*QuarantineAging)(nil),              // 37: nopacs.v1.QuarantineAging
-	(*SenderAllowIdentifiedChanged)(nil), // 38: nopacs.v1.SenderAllowIdentifiedChanged
-	(*SessionMoved)(nil),                 // 39: nopacs.v1.SessionMoved
-	(*SubjectMerged)(nil),                // 40: nopacs.v1.SubjectMerged
-	(*SessionSettled)(nil),               // 41: nopacs.v1.SessionSettled
-	(*QuotaChanged)(nil),                 // 42: nopacs.v1.QuotaChanged
-	(*CatalogRebuilt)(nil),               // 43: nopacs.v1.CatalogRebuilt
-	(*Event)(nil),                        // 44: nopacs.v1.Event
-	(*WebhookHealthChanged)(nil),         // 45: nopacs.v1.WebhookHealthChanged
-	(*WatchKeepAlive)(nil),               // 46: nopacs.v1.WatchKeepAlive
-	(*WatchRequest)(nil),                 // 47: nopacs.v1.WatchRequest
-	(*WatchResponse)(nil),                // 48: nopacs.v1.WatchResponse
-	nil,                                  // 49: nopacs.v1.WatchKeepAlive.TenantCursorsEntry
-	nil,                                  // 50: nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
-	nil,                                  // 51: nopacs.v1.WatchRequest.TenantCursorsEntry
-	(ReceptionStep)(0),                   // 52: nopacs.v1.ReceptionStep
-	(JobState)(0),                        // 53: nopacs.v1.JobState
-	(*SenderHealth)(nil),                 // 54: nopacs.v1.SenderHealth
-	(StorageTier)(0),                     // 55: nopacs.v1.StorageTier
-	(*timestamppb.Timestamp)(nil),        // 56: google.protobuf.Timestamp
-	(EncryptionAtRest)(0),                // 57: nopacs.v1.EncryptionAtRest
-	(*durationpb.Duration)(nil),          // 58: google.protobuf.Duration
-	(*ReceiverHealth)(nil),               // 59: nopacs.v1.ReceiverHealth
-	(TenantState)(0),                     // 60: nopacs.v1.TenantState
-	(*AuditSealStatus)(nil),              // 61: nopacs.v1.AuditSealStatus
-	(*ReplicaStatus)(nil),                // 62: nopacs.v1.ReplicaStatus
-	(*RetentionStatus)(nil),              // 63: nopacs.v1.RetentionStatus
-	(*TenantQuota)(nil),                  // 64: nopacs.v1.TenantQuota
-	(ScrubFindingKind)(0),                // 65: nopacs.v1.ScrubFindingKind
-	(*Scope)(nil),                        // 66: nopacs.v1.Scope
-	(*Key)(nil),                          // 67: nopacs.v1.Key
-	(*Caller)(nil),                       // 68: nopacs.v1.Caller
-	(*ReceptionCounts)(nil),              // 69: nopacs.v1.ReceptionCounts
-	(QuarantineReason)(0),                // 70: nopacs.v1.QuarantineReason
-	(QuarantineState)(0),                 // 71: nopacs.v1.QuarantineState
-	(ReleaseMode)(0),                     // 72: nopacs.v1.ReleaseMode
-	(*JobCounts)(nil),                    // 73: nopacs.v1.JobCounts
-	(CorrectionKind)(0),                  // 74: nopacs.v1.CorrectionKind
-	(CorrectionState)(0),                 // 75: nopacs.v1.CorrectionState
-	(CorrectionOrigin)(0),                // 76: nopacs.v1.CorrectionOrigin
-	(HoldState)(0),                       // 77: nopacs.v1.HoldState
-	(*IngestSummary)(nil),                // 78: nopacs.v1.IngestSummary
-	(QuotaState)(0),                      // 79: nopacs.v1.QuotaState
+	(QrRefusal)(0),                       // 2: nopacs.v1.QrRefusal
+	(QrOperation)(0),                     // 3: nopacs.v1.QrOperation
+	(AssociationFailure)(0),              // 4: nopacs.v1.AssociationFailure
+	(StorageSpaceState)(0),               // 5: nopacs.v1.StorageSpaceState
+	(WebhookState)(0),                    // 6: nopacs.v1.WebhookState
+	(WebhookReason)(0),                   // 7: nopacs.v1.WebhookReason
+	(*ReceptionStepCount)(nil),           // 8: nopacs.v1.ReceptionStepCount
+	(*TenantCounts)(nil),                 // 9: nopacs.v1.TenantCounts
+	(*JobStateCount)(nil),                // 10: nopacs.v1.JobStateCount
+	(*SenderStatus)(nil),                 // 11: nopacs.v1.SenderStatus
+	(*Throughput)(nil),                   // 12: nopacs.v1.Throughput
+	(*StorageStatus)(nil),                // 13: nopacs.v1.StorageStatus
+	(*ScrubCoverage)(nil),                // 14: nopacs.v1.ScrubCoverage
+	(*RecallCounts)(nil),                 // 15: nopacs.v1.RecallCounts
+	(*ReceiverStatus)(nil),               // 16: nopacs.v1.ReceiverStatus
+	(*TenantStatus)(nil),                 // 17: nopacs.v1.TenantStatus
+	(*QuarantineWarnings)(nil),           // 18: nopacs.v1.QuarantineWarnings
+	(*ScrubSummary)(nil),                 // 19: nopacs.v1.ScrubSummary
+	(*ScrubFindingCount)(nil),            // 20: nopacs.v1.ScrubFindingCount
+	(*GetStatusRequest)(nil),             // 21: nopacs.v1.GetStatusRequest
+	(*GetStatusResponse)(nil),            // 22: nopacs.v1.GetStatusResponse
+	(*AssociationFailed)(nil),            // 23: nopacs.v1.AssociationFailed
+	(*ReceptionStepReached)(nil),         // 24: nopacs.v1.ReceptionStepReached
+	(*FileQuarantined)(nil),              // 25: nopacs.v1.FileQuarantined
+	(*QuarantineDecided)(nil),            // 26: nopacs.v1.QuarantineDecided
+	(*ReceiverHealthChanged)(nil),        // 27: nopacs.v1.ReceiverHealthChanged
+	(*StorageSpaceChanged)(nil),          // 28: nopacs.v1.StorageSpaceChanged
+	(*FramesAdded)(nil),                  // 29: nopacs.v1.FramesAdded
+	(*JobStepReached)(nil),               // 30: nopacs.v1.JobStepReached
+	(*JobProgressed)(nil),                // 31: nopacs.v1.JobProgressed
+	(*SenderHealthChanged)(nil),          // 32: nopacs.v1.SenderHealthChanged
+	(*ScrubFindingChanged)(nil),          // 33: nopacs.v1.ScrubFindingChanged
+	(*CatalogChanged)(nil),               // 34: nopacs.v1.CatalogChanged
+	(*ReplicaBehind)(nil),                // 35: nopacs.v1.ReplicaBehind
+	(*StorageSwitched)(nil),              // 36: nopacs.v1.StorageSwitched
+	(*HoldChanged)(nil),                  // 37: nopacs.v1.HoldChanged
+	(*RetentionClock)(nil),               // 38: nopacs.v1.RetentionClock
+	(*QuarantineAging)(nil),              // 39: nopacs.v1.QuarantineAging
+	(*SenderAllowIdentifiedChanged)(nil), // 40: nopacs.v1.SenderAllowIdentifiedChanged
+	(*SessionMoved)(nil),                 // 41: nopacs.v1.SessionMoved
+	(*SubjectMerged)(nil),                // 42: nopacs.v1.SubjectMerged
+	(*SessionSettled)(nil),               // 43: nopacs.v1.SessionSettled
+	(*QuotaChanged)(nil),                 // 44: nopacs.v1.QuotaChanged
+	(*CatalogRebuilt)(nil),               // 45: nopacs.v1.CatalogRebuilt
+	(*Event)(nil),                        // 46: nopacs.v1.Event
+	(*WebhookHealthChanged)(nil),         // 47: nopacs.v1.WebhookHealthChanged
+	(*QrRefused)(nil),                    // 48: nopacs.v1.QrRefused
+	(*WatchKeepAlive)(nil),               // 49: nopacs.v1.WatchKeepAlive
+	(*WatchRequest)(nil),                 // 50: nopacs.v1.WatchRequest
+	(*WatchResponse)(nil),                // 51: nopacs.v1.WatchResponse
+	nil,                                  // 52: nopacs.v1.WatchKeepAlive.TenantCursorsEntry
+	nil,                                  // 53: nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
+	nil,                                  // 54: nopacs.v1.WatchRequest.TenantCursorsEntry
+	(ReceptionStep)(0),                   // 55: nopacs.v1.ReceptionStep
+	(JobState)(0),                        // 56: nopacs.v1.JobState
+	(*SenderHealth)(nil),                 // 57: nopacs.v1.SenderHealth
+	(StorageTier)(0),                     // 58: nopacs.v1.StorageTier
+	(*timestamppb.Timestamp)(nil),        // 59: google.protobuf.Timestamp
+	(EncryptionAtRest)(0),                // 60: nopacs.v1.EncryptionAtRest
+	(*durationpb.Duration)(nil),          // 61: google.protobuf.Duration
+	(*ReceiverHealth)(nil),               // 62: nopacs.v1.ReceiverHealth
+	(TenantState)(0),                     // 63: nopacs.v1.TenantState
+	(*AuditSealStatus)(nil),              // 64: nopacs.v1.AuditSealStatus
+	(*ReplicaStatus)(nil),                // 65: nopacs.v1.ReplicaStatus
+	(*RetentionStatus)(nil),              // 66: nopacs.v1.RetentionStatus
+	(*TenantQuota)(nil),                  // 67: nopacs.v1.TenantQuota
+	(ScrubFindingKind)(0),                // 68: nopacs.v1.ScrubFindingKind
+	(*Scope)(nil),                        // 69: nopacs.v1.Scope
+	(*Key)(nil),                          // 70: nopacs.v1.Key
+	(*Caller)(nil),                       // 71: nopacs.v1.Caller
+	(*ReceptionCounts)(nil),              // 72: nopacs.v1.ReceptionCounts
+	(QuarantineReason)(0),                // 73: nopacs.v1.QuarantineReason
+	(QuarantineState)(0),                 // 74: nopacs.v1.QuarantineState
+	(ReleaseMode)(0),                     // 75: nopacs.v1.ReleaseMode
+	(*JobCounts)(nil),                    // 76: nopacs.v1.JobCounts
+	(CorrectionKind)(0),                  // 77: nopacs.v1.CorrectionKind
+	(CorrectionState)(0),                 // 78: nopacs.v1.CorrectionState
+	(CorrectionOrigin)(0),                // 79: nopacs.v1.CorrectionOrigin
+	(HoldState)(0),                       // 80: nopacs.v1.HoldState
+	(*IngestSummary)(nil),                // 81: nopacs.v1.IngestSummary
+	(QuotaState)(0),                      // 82: nopacs.v1.QuotaState
 }
 var file_nopacs_v1_monitor_proto_depIdxs = []int32{
-	52,  // 0: nopacs.v1.ReceptionStepCount.step:type_name -> nopacs.v1.ReceptionStep
-	6,   // 1: nopacs.v1.TenantCounts.receptions_in_progress:type_name -> nopacs.v1.ReceptionStepCount
-	8,   // 2: nopacs.v1.TenantCounts.jobs_in_progress:type_name -> nopacs.v1.JobStateCount
-	53,  // 3: nopacs.v1.JobStateCount.state:type_name -> nopacs.v1.JobState
-	54,  // 4: nopacs.v1.SenderStatus.health:type_name -> nopacs.v1.SenderHealth
+	55,  // 0: nopacs.v1.ReceptionStepCount.step:type_name -> nopacs.v1.ReceptionStep
+	8,   // 1: nopacs.v1.TenantCounts.receptions_in_progress:type_name -> nopacs.v1.ReceptionStepCount
+	10,  // 2: nopacs.v1.TenantCounts.jobs_in_progress:type_name -> nopacs.v1.JobStateCount
+	56,  // 3: nopacs.v1.JobStateCount.state:type_name -> nopacs.v1.JobState
+	57,  // 4: nopacs.v1.SenderStatus.health:type_name -> nopacs.v1.SenderHealth
 	0,   // 5: nopacs.v1.StorageStatus.versioning:type_name -> nopacs.v1.StorageVersioning
-	55,  // 6: nopacs.v1.StorageStatus.tier:type_name -> nopacs.v1.StorageTier
-	56,  // 7: nopacs.v1.StorageStatus.last_switch_time:type_name -> google.protobuf.Timestamp
-	57,  // 8: nopacs.v1.StorageStatus.encryption_at_rest:type_name -> nopacs.v1.EncryptionAtRest
-	12,  // 9: nopacs.v1.StorageStatus.coverage:type_name -> nopacs.v1.ScrubCoverage
-	58,  // 10: nopacs.v1.ScrubCoverage.oldest_unverified:type_name -> google.protobuf.Duration
-	59,  // 11: nopacs.v1.ReceiverStatus.health:type_name -> nopacs.v1.ReceiverHealth
-	60,  // 12: nopacs.v1.TenantStatus.database_state:type_name -> nopacs.v1.TenantState
-	56,  // 13: nopacs.v1.TenantStatus.database_state_time:type_name -> google.protobuf.Timestamp
-	7,   // 14: nopacs.v1.TenantStatus.counts:type_name -> nopacs.v1.TenantCounts
-	10,  // 15: nopacs.v1.TenantStatus.throughput:type_name -> nopacs.v1.Throughput
-	11,  // 16: nopacs.v1.TenantStatus.storages:type_name -> nopacs.v1.StorageStatus
-	14,  // 17: nopacs.v1.TenantStatus.receivers:type_name -> nopacs.v1.ReceiverStatus
-	9,   // 18: nopacs.v1.TenantStatus.senders:type_name -> nopacs.v1.SenderStatus
-	17,  // 19: nopacs.v1.TenantStatus.last_scrub:type_name -> nopacs.v1.ScrubSummary
-	18,  // 20: nopacs.v1.TenantStatus.open_findings:type_name -> nopacs.v1.ScrubFindingCount
-	61,  // 21: nopacs.v1.TenantStatus.audit_seal:type_name -> nopacs.v1.AuditSealStatus
-	62,  // 22: nopacs.v1.TenantStatus.replicas:type_name -> nopacs.v1.ReplicaStatus
-	13,  // 23: nopacs.v1.TenantStatus.recalls:type_name -> nopacs.v1.RecallCounts
-	63,  // 24: nopacs.v1.TenantStatus.retention:type_name -> nopacs.v1.RetentionStatus
-	16,  // 25: nopacs.v1.TenantStatus.quarantine:type_name -> nopacs.v1.QuarantineWarnings
-	64,  // 26: nopacs.v1.TenantStatus.quota:type_name -> nopacs.v1.TenantQuota
-	58,  // 27: nopacs.v1.QuarantineWarnings.oldest_age:type_name -> google.protobuf.Duration
-	53,  // 28: nopacs.v1.ScrubSummary.state:type_name -> nopacs.v1.JobState
-	56,  // 29: nopacs.v1.ScrubSummary.start_time:type_name -> google.protobuf.Timestamp
-	56,  // 30: nopacs.v1.ScrubSummary.end_time:type_name -> google.protobuf.Timestamp
-	18,  // 31: nopacs.v1.ScrubSummary.findings:type_name -> nopacs.v1.ScrubFindingCount
-	65,  // 32: nopacs.v1.ScrubFindingCount.kind:type_name -> nopacs.v1.ScrubFindingKind
-	66,  // 33: nopacs.v1.GetStatusRequest.scope:type_name -> nopacs.v1.Scope
-	15,  // 34: nopacs.v1.GetStatusResponse.tenants:type_name -> nopacs.v1.TenantStatus
-	56,  // 35: nopacs.v1.GetStatusResponse.time:type_name -> google.protobuf.Timestamp
-	67,  // 36: nopacs.v1.GetStatusResponse.expiring_keys:type_name -> nopacs.v1.Key
-	61,  // 37: nopacs.v1.GetStatusResponse.installation_audit_seal:type_name -> nopacs.v1.AuditSealStatus
-	68,  // 38: nopacs.v1.AssociationFailed.caller:type_name -> nopacs.v1.Caller
-	2,   // 39: nopacs.v1.AssociationFailed.failure:type_name -> nopacs.v1.AssociationFailure
-	52,  // 40: nopacs.v1.ReceptionStepReached.step:type_name -> nopacs.v1.ReceptionStep
-	52,  // 41: nopacs.v1.ReceptionStepReached.previous_step:type_name -> nopacs.v1.ReceptionStep
-	69,  // 42: nopacs.v1.ReceptionStepReached.counts:type_name -> nopacs.v1.ReceptionCounts
-	70,  // 43: nopacs.v1.FileQuarantined.reason:type_name -> nopacs.v1.QuarantineReason
-	71,  // 44: nopacs.v1.QuarantineDecided.state:type_name -> nopacs.v1.QuarantineState
-	72,  // 45: nopacs.v1.QuarantineDecided.release_mode:type_name -> nopacs.v1.ReleaseMode
-	59,  // 46: nopacs.v1.ReceiverHealthChanged.health:type_name -> nopacs.v1.ReceiverHealth
-	3,   // 47: nopacs.v1.StorageSpaceChanged.state:type_name -> nopacs.v1.StorageSpaceState
-	53,  // 48: nopacs.v1.JobStepReached.state:type_name -> nopacs.v1.JobState
-	53,  // 49: nopacs.v1.JobStepReached.previous_state:type_name -> nopacs.v1.JobState
-	73,  // 50: nopacs.v1.JobStepReached.counts:type_name -> nopacs.v1.JobCounts
-	73,  // 51: nopacs.v1.JobProgressed.counts:type_name -> nopacs.v1.JobCounts
-	54,  // 52: nopacs.v1.SenderHealthChanged.health:type_name -> nopacs.v1.SenderHealth
-	65,  // 53: nopacs.v1.ScrubFindingChanged.kind:type_name -> nopacs.v1.ScrubFindingKind
-	74,  // 54: nopacs.v1.CatalogChanged.kind:type_name -> nopacs.v1.CorrectionKind
-	75,  // 55: nopacs.v1.CatalogChanged.state:type_name -> nopacs.v1.CorrectionState
-	76,  // 56: nopacs.v1.CatalogChanged.origin:type_name -> nopacs.v1.CorrectionOrigin
-	58,  // 57: nopacs.v1.ReplicaBehind.lag:type_name -> google.protobuf.Duration
-	58,  // 58: nopacs.v1.StorageSwitched.pause:type_name -> google.protobuf.Duration
-	77,  // 59: nopacs.v1.HoldChanged.state:type_name -> nopacs.v1.HoldState
-	58,  // 60: nopacs.v1.RetentionClock.clock_step:type_name -> google.protobuf.Duration
-	56,  // 61: nopacs.v1.RetentionClock.last_pass_time:type_name -> google.protobuf.Timestamp
-	58,  // 62: nopacs.v1.QuarantineAging.oldest_age:type_name -> google.protobuf.Duration
-	75,  // 63: nopacs.v1.SessionMoved.state:type_name -> nopacs.v1.CorrectionState
-	75,  // 64: nopacs.v1.SubjectMerged.state:type_name -> nopacs.v1.CorrectionState
-	52,  // 65: nopacs.v1.SessionSettled.end:type_name -> nopacs.v1.ReceptionStep
-	69,  // 66: nopacs.v1.SessionSettled.counts:type_name -> nopacs.v1.ReceptionCounts
-	78,  // 67: nopacs.v1.SessionSettled.summary:type_name -> nopacs.v1.IngestSummary
-	79,  // 68: nopacs.v1.QuotaChanged.state:type_name -> nopacs.v1.QuotaState
-	56,  // 69: nopacs.v1.Event.time:type_name -> google.protobuf.Timestamp
+	58,  // 6: nopacs.v1.StorageStatus.tier:type_name -> nopacs.v1.StorageTier
+	59,  // 7: nopacs.v1.StorageStatus.last_switch_time:type_name -> google.protobuf.Timestamp
+	60,  // 8: nopacs.v1.StorageStatus.encryption_at_rest:type_name -> nopacs.v1.EncryptionAtRest
+	14,  // 9: nopacs.v1.StorageStatus.coverage:type_name -> nopacs.v1.ScrubCoverage
+	61,  // 10: nopacs.v1.ScrubCoverage.oldest_unverified:type_name -> google.protobuf.Duration
+	62,  // 11: nopacs.v1.ReceiverStatus.health:type_name -> nopacs.v1.ReceiverHealth
+	63,  // 12: nopacs.v1.TenantStatus.database_state:type_name -> nopacs.v1.TenantState
+	59,  // 13: nopacs.v1.TenantStatus.database_state_time:type_name -> google.protobuf.Timestamp
+	9,   // 14: nopacs.v1.TenantStatus.counts:type_name -> nopacs.v1.TenantCounts
+	12,  // 15: nopacs.v1.TenantStatus.throughput:type_name -> nopacs.v1.Throughput
+	13,  // 16: nopacs.v1.TenantStatus.storages:type_name -> nopacs.v1.StorageStatus
+	16,  // 17: nopacs.v1.TenantStatus.receivers:type_name -> nopacs.v1.ReceiverStatus
+	11,  // 18: nopacs.v1.TenantStatus.senders:type_name -> nopacs.v1.SenderStatus
+	19,  // 19: nopacs.v1.TenantStatus.last_scrub:type_name -> nopacs.v1.ScrubSummary
+	20,  // 20: nopacs.v1.TenantStatus.open_findings:type_name -> nopacs.v1.ScrubFindingCount
+	64,  // 21: nopacs.v1.TenantStatus.audit_seal:type_name -> nopacs.v1.AuditSealStatus
+	65,  // 22: nopacs.v1.TenantStatus.replicas:type_name -> nopacs.v1.ReplicaStatus
+	15,  // 23: nopacs.v1.TenantStatus.recalls:type_name -> nopacs.v1.RecallCounts
+	66,  // 24: nopacs.v1.TenantStatus.retention:type_name -> nopacs.v1.RetentionStatus
+	18,  // 25: nopacs.v1.TenantStatus.quarantine:type_name -> nopacs.v1.QuarantineWarnings
+	67,  // 26: nopacs.v1.TenantStatus.quota:type_name -> nopacs.v1.TenantQuota
+	61,  // 27: nopacs.v1.QuarantineWarnings.oldest_age:type_name -> google.protobuf.Duration
+	56,  // 28: nopacs.v1.ScrubSummary.state:type_name -> nopacs.v1.JobState
+	59,  // 29: nopacs.v1.ScrubSummary.start_time:type_name -> google.protobuf.Timestamp
+	59,  // 30: nopacs.v1.ScrubSummary.end_time:type_name -> google.protobuf.Timestamp
+	20,  // 31: nopacs.v1.ScrubSummary.findings:type_name -> nopacs.v1.ScrubFindingCount
+	68,  // 32: nopacs.v1.ScrubFindingCount.kind:type_name -> nopacs.v1.ScrubFindingKind
+	69,  // 33: nopacs.v1.GetStatusRequest.scope:type_name -> nopacs.v1.Scope
+	17,  // 34: nopacs.v1.GetStatusResponse.tenants:type_name -> nopacs.v1.TenantStatus
+	59,  // 35: nopacs.v1.GetStatusResponse.time:type_name -> google.protobuf.Timestamp
+	70,  // 36: nopacs.v1.GetStatusResponse.expiring_keys:type_name -> nopacs.v1.Key
+	64,  // 37: nopacs.v1.GetStatusResponse.installation_audit_seal:type_name -> nopacs.v1.AuditSealStatus
+	71,  // 38: nopacs.v1.AssociationFailed.caller:type_name -> nopacs.v1.Caller
+	4,   // 39: nopacs.v1.AssociationFailed.failure:type_name -> nopacs.v1.AssociationFailure
+	55,  // 40: nopacs.v1.ReceptionStepReached.step:type_name -> nopacs.v1.ReceptionStep
+	55,  // 41: nopacs.v1.ReceptionStepReached.previous_step:type_name -> nopacs.v1.ReceptionStep
+	72,  // 42: nopacs.v1.ReceptionStepReached.counts:type_name -> nopacs.v1.ReceptionCounts
+	73,  // 43: nopacs.v1.FileQuarantined.reason:type_name -> nopacs.v1.QuarantineReason
+	74,  // 44: nopacs.v1.QuarantineDecided.state:type_name -> nopacs.v1.QuarantineState
+	75,  // 45: nopacs.v1.QuarantineDecided.release_mode:type_name -> nopacs.v1.ReleaseMode
+	62,  // 46: nopacs.v1.ReceiverHealthChanged.health:type_name -> nopacs.v1.ReceiverHealth
+	5,   // 47: nopacs.v1.StorageSpaceChanged.state:type_name -> nopacs.v1.StorageSpaceState
+	56,  // 48: nopacs.v1.JobStepReached.state:type_name -> nopacs.v1.JobState
+	56,  // 49: nopacs.v1.JobStepReached.previous_state:type_name -> nopacs.v1.JobState
+	76,  // 50: nopacs.v1.JobStepReached.counts:type_name -> nopacs.v1.JobCounts
+	76,  // 51: nopacs.v1.JobProgressed.counts:type_name -> nopacs.v1.JobCounts
+	57,  // 52: nopacs.v1.SenderHealthChanged.health:type_name -> nopacs.v1.SenderHealth
+	68,  // 53: nopacs.v1.ScrubFindingChanged.kind:type_name -> nopacs.v1.ScrubFindingKind
+	77,  // 54: nopacs.v1.CatalogChanged.kind:type_name -> nopacs.v1.CorrectionKind
+	78,  // 55: nopacs.v1.CatalogChanged.state:type_name -> nopacs.v1.CorrectionState
+	79,  // 56: nopacs.v1.CatalogChanged.origin:type_name -> nopacs.v1.CorrectionOrigin
+	61,  // 57: nopacs.v1.ReplicaBehind.lag:type_name -> google.protobuf.Duration
+	61,  // 58: nopacs.v1.StorageSwitched.pause:type_name -> google.protobuf.Duration
+	80,  // 59: nopacs.v1.HoldChanged.state:type_name -> nopacs.v1.HoldState
+	61,  // 60: nopacs.v1.RetentionClock.clock_step:type_name -> google.protobuf.Duration
+	59,  // 61: nopacs.v1.RetentionClock.last_pass_time:type_name -> google.protobuf.Timestamp
+	61,  // 62: nopacs.v1.QuarantineAging.oldest_age:type_name -> google.protobuf.Duration
+	78,  // 63: nopacs.v1.SessionMoved.state:type_name -> nopacs.v1.CorrectionState
+	78,  // 64: nopacs.v1.SubjectMerged.state:type_name -> nopacs.v1.CorrectionState
+	55,  // 65: nopacs.v1.SessionSettled.end:type_name -> nopacs.v1.ReceptionStep
+	72,  // 66: nopacs.v1.SessionSettled.counts:type_name -> nopacs.v1.ReceptionCounts
+	81,  // 67: nopacs.v1.SessionSettled.summary:type_name -> nopacs.v1.IngestSummary
+	82,  // 68: nopacs.v1.QuotaChanged.state:type_name -> nopacs.v1.QuotaState
+	59,  // 69: nopacs.v1.Event.time:type_name -> google.protobuf.Timestamp
 	1,   // 70: nopacs.v1.Event.type:type_name -> nopacs.v1.EventType
-	21,  // 71: nopacs.v1.Event.association_failed:type_name -> nopacs.v1.AssociationFailed
-	22,  // 72: nopacs.v1.Event.reception_step:type_name -> nopacs.v1.ReceptionStepReached
-	23,  // 73: nopacs.v1.Event.file_quarantined:type_name -> nopacs.v1.FileQuarantined
-	24,  // 74: nopacs.v1.Event.quarantine_decided:type_name -> nopacs.v1.QuarantineDecided
-	25,  // 75: nopacs.v1.Event.receiver_health:type_name -> nopacs.v1.ReceiverHealthChanged
-	26,  // 76: nopacs.v1.Event.storage_space:type_name -> nopacs.v1.StorageSpaceChanged
-	27,  // 77: nopacs.v1.Event.frames_added:type_name -> nopacs.v1.FramesAdded
-	28,  // 78: nopacs.v1.Event.job_step:type_name -> nopacs.v1.JobStepReached
-	29,  // 79: nopacs.v1.Event.job_progress:type_name -> nopacs.v1.JobProgressed
-	30,  // 80: nopacs.v1.Event.sender_health:type_name -> nopacs.v1.SenderHealthChanged
-	31,  // 81: nopacs.v1.Event.scrub_finding:type_name -> nopacs.v1.ScrubFindingChanged
-	32,  // 82: nopacs.v1.Event.catalog_changed:type_name -> nopacs.v1.CatalogChanged
-	43,  // 83: nopacs.v1.Event.catalog_rebuilt:type_name -> nopacs.v1.CatalogRebuilt
-	33,  // 84: nopacs.v1.Event.replica_behind:type_name -> nopacs.v1.ReplicaBehind
-	34,  // 85: nopacs.v1.Event.storage_switched:type_name -> nopacs.v1.StorageSwitched
-	35,  // 86: nopacs.v1.Event.hold_changed:type_name -> nopacs.v1.HoldChanged
-	36,  // 87: nopacs.v1.Event.retention_clock:type_name -> nopacs.v1.RetentionClock
-	37,  // 88: nopacs.v1.Event.quarantine_aging:type_name -> nopacs.v1.QuarantineAging
-	38,  // 89: nopacs.v1.Event.sender_allow_identified:type_name -> nopacs.v1.SenderAllowIdentifiedChanged
-	42,  // 90: nopacs.v1.Event.quota:type_name -> nopacs.v1.QuotaChanged
-	39,  // 91: nopacs.v1.Event.session_moved:type_name -> nopacs.v1.SessionMoved
-	40,  // 92: nopacs.v1.Event.subject_merged:type_name -> nopacs.v1.SubjectMerged
-	41,  // 93: nopacs.v1.Event.session_settled:type_name -> nopacs.v1.SessionSettled
-	45,  // 94: nopacs.v1.Event.webhook_health:type_name -> nopacs.v1.WebhookHealthChanged
-	4,   // 95: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
-	5,   // 96: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
-	56,  // 97: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
-	49,  // 98: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
-	50,  // 99: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
-	66,  // 100: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
-	1,   // 101: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
-	51,  // 102: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
-	44,  // 103: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
-	46,  // 104: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
-	19,  // 105: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
-	47,  // 106: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
-	20,  // 107: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
-	48,  // 108: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
-	107, // [107:109] is the sub-list for method output_type
-	105, // [105:107] is the sub-list for method input_type
-	105, // [105:105] is the sub-list for extension type_name
-	105, // [105:105] is the sub-list for extension extendee
-	0,   // [0:105] is the sub-list for field type_name
+	23,  // 71: nopacs.v1.Event.association_failed:type_name -> nopacs.v1.AssociationFailed
+	24,  // 72: nopacs.v1.Event.reception_step:type_name -> nopacs.v1.ReceptionStepReached
+	25,  // 73: nopacs.v1.Event.file_quarantined:type_name -> nopacs.v1.FileQuarantined
+	26,  // 74: nopacs.v1.Event.quarantine_decided:type_name -> nopacs.v1.QuarantineDecided
+	27,  // 75: nopacs.v1.Event.receiver_health:type_name -> nopacs.v1.ReceiverHealthChanged
+	28,  // 76: nopacs.v1.Event.storage_space:type_name -> nopacs.v1.StorageSpaceChanged
+	29,  // 77: nopacs.v1.Event.frames_added:type_name -> nopacs.v1.FramesAdded
+	30,  // 78: nopacs.v1.Event.job_step:type_name -> nopacs.v1.JobStepReached
+	31,  // 79: nopacs.v1.Event.job_progress:type_name -> nopacs.v1.JobProgressed
+	32,  // 80: nopacs.v1.Event.sender_health:type_name -> nopacs.v1.SenderHealthChanged
+	33,  // 81: nopacs.v1.Event.scrub_finding:type_name -> nopacs.v1.ScrubFindingChanged
+	34,  // 82: nopacs.v1.Event.catalog_changed:type_name -> nopacs.v1.CatalogChanged
+	45,  // 83: nopacs.v1.Event.catalog_rebuilt:type_name -> nopacs.v1.CatalogRebuilt
+	35,  // 84: nopacs.v1.Event.replica_behind:type_name -> nopacs.v1.ReplicaBehind
+	36,  // 85: nopacs.v1.Event.storage_switched:type_name -> nopacs.v1.StorageSwitched
+	37,  // 86: nopacs.v1.Event.hold_changed:type_name -> nopacs.v1.HoldChanged
+	38,  // 87: nopacs.v1.Event.retention_clock:type_name -> nopacs.v1.RetentionClock
+	39,  // 88: nopacs.v1.Event.quarantine_aging:type_name -> nopacs.v1.QuarantineAging
+	40,  // 89: nopacs.v1.Event.sender_allow_identified:type_name -> nopacs.v1.SenderAllowIdentifiedChanged
+	44,  // 90: nopacs.v1.Event.quota:type_name -> nopacs.v1.QuotaChanged
+	41,  // 91: nopacs.v1.Event.session_moved:type_name -> nopacs.v1.SessionMoved
+	42,  // 92: nopacs.v1.Event.subject_merged:type_name -> nopacs.v1.SubjectMerged
+	43,  // 93: nopacs.v1.Event.session_settled:type_name -> nopacs.v1.SessionSettled
+	47,  // 94: nopacs.v1.Event.webhook_health:type_name -> nopacs.v1.WebhookHealthChanged
+	48,  // 95: nopacs.v1.Event.qr_refused:type_name -> nopacs.v1.QrRefused
+	6,   // 96: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
+	7,   // 97: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
+	71,  // 98: nopacs.v1.QrRefused.caller:type_name -> nopacs.v1.Caller
+	3,   // 99: nopacs.v1.QrRefused.operation:type_name -> nopacs.v1.QrOperation
+	2,   // 100: nopacs.v1.QrRefused.refusal:type_name -> nopacs.v1.QrRefusal
+	59,  // 101: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
+	52,  // 102: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
+	53,  // 103: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
+	69,  // 104: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
+	1,   // 105: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
+	54,  // 106: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
+	46,  // 107: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
+	49,  // 108: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
+	21,  // 109: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
+	50,  // 110: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
+	22,  // 111: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
+	51,  // 112: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
+	111, // [111:113] is the sub-list for method output_type
+	109, // [109:111] is the sub-list for method input_type
+	109, // [109:109] is the sub-list for extension type_name
+	109, // [109:109] is the sub-list for extension extendee
+	0,   // [0:109] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_monitor_proto_init() }
@@ -5785,8 +6053,9 @@ func file_nopacs_v1_monitor_proto_init() {
 		(*Event_SubjectMerged)(nil),
 		(*Event_SessionSettled)(nil),
 		(*Event_WebhookHealth)(nil),
+		(*Event_QrRefused)(nil),
 	}
-	file_nopacs_v1_monitor_proto_msgTypes[42].OneofWrappers = []any{
+	file_nopacs_v1_monitor_proto_msgTypes[43].OneofWrappers = []any{
 		(*WatchResponse_Event)(nil),
 		(*WatchResponse_KeepAlive)(nil),
 	}
@@ -5795,8 +6064,8 @@ func file_nopacs_v1_monitor_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_monitor_proto_rawDesc), len(file_nopacs_v1_monitor_proto_rawDesc)),
-			NumEnums:      6,
-			NumMessages:   46,
+			NumEnums:      8,
+			NumMessages:   47,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

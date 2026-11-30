@@ -177,6 +177,7 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 			return push(newFacetValues(c, st), nil)
 		}},
 	}
+	l.actions = append(l.actions, sendActions(c, tenant, searchRef)...)
 	return l
 }
 
@@ -184,16 +185,9 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 // have each.
 func newFacetValues(c *ctx, st searchState) screen {
 	d := detailScreen{base: base{c.newID()}, heading: "Values of " + clean(st.params.facet), ref: st}
-	d.pairs = func(c *ctx, ref any) []pair {
+	d.panels = func(c *ctx, ref any) []panelSpec {
 		st, _ := ref.(searchState)
-		if len(st.facet) == 0 {
-			return []pair{{"Values", "none: no row held the attribute"}}
-		}
-		ps := make([]pair, 0, len(st.facet))
-		for _, v := range st.facet {
-			ps = append(ps, pair{v.GetValue(), itoa(v.GetCount()) + " rows"})
-		}
-		return ps
+		return facetPanels(c, st)
 	}
 	return d
 }

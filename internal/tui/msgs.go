@@ -38,6 +38,9 @@ type backMsg struct {
 	n      int
 	reload bool
 	note   string
+	// seek, when set, is a name the list returned to selects once its rows
+	// come again: the row a change just made.
+	seek string
 	// then, when set, runs once the screens are left: a change that ends on
 	// a screen of its own (the correction an edit made, the job a batch
 	// started) opens it over the screen it returns to.
@@ -48,8 +51,9 @@ type backMsg struct {
 // that worked on a screen that stays.
 type noteMsg struct{ note string }
 
-// reloadMsg tells a screen to fetch what it shows again.
-type reloadMsg struct{}
+// reloadMsg tells a screen to fetch what it shows again; seek, when set, is a
+// name a list selects once the rows come.
+type reloadMsg struct{ seek string }
 
 // deliverMsg carries a message to a screen by id, wherever it is in the
 // stack. It is how a form tells the list under it what was chosen.
@@ -92,8 +96,9 @@ type pageMsg struct {
 }
 
 // actionDoneMsg is the answer of a change that worked, with the sentence to
-// show.
-type actionDoneMsg struct{ note string }
+// show and, for a change that made a row, its name, which the list returned to
+// selects.
+type actionDoneMsg struct{ note, seek string }
 
 // detailMsg is a fresh copy of the thing a detail screen shows.
 type detailMsg struct{ ref any }

@@ -247,3 +247,15 @@ func classOf(tb testing.TB, df *filereader.DICOMFile) string {
 	}
 	return string(bytes.TrimRight(b, "\x00 "))
 }
+
+// DatelessSearchFile returns one file made as SearchFiles makes them, of a
+// study of its own, with no Study Date: a search's range of dates must not
+// find it (PS3.4 C.2.2.2.5).
+func DatelessSearchFile(tb testing.TB, corpusDir string) SearchFile {
+	tb.Helper()
+	const study, series = "1.2.826.0.1.3680043.8.498.99.1", "1.2.826.0.1.3680043.8.498.99.1.1"
+	sop := series + ".1"
+	values := map[string]string{"PatientID": "SRCH-99", "PatientName": "Dateless^Study", "StudyInstanceUID": study,
+		"SeriesInstanceUID": series, "SOPInstanceUID": sop, "Modality": "MR", "SeriesNumber": "1", "StudyID": "S99"}
+	return SearchFile{Bytes: writeSearchFile(tb, filepath.Join(corpusDir, searchBases[0]), values), Study: study, Series: series, SOP: sop}
+}

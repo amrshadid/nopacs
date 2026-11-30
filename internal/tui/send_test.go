@@ -39,7 +39,10 @@ func TestSendersShowTheirHealthAndTheirTest(t *testing.T) {
 		r.key("enter", "enter", "n")
 		r.expect("Senders of t000", "pacs", "web", "up", "down (")
 		r.key("down", "enter")
-		r.expect("Sender web", "Credential held:", "yes", "https://pacs2.lab.example/dicom-web")
+		r.expect("Sender web", "─ Destination ")
+		r.expectRow("Credential", "held (never shown)")
+		r.expectRow("Sign-in", "bearer")
+		r.expectWhole("https://pacs2.lab.example/dicom-web")
 		r.refuse("tok-", "Bearer")
 		r.fake.SetSenderTest("t000", "web", []*v1.SenderTestResult{
 			{Step: v1.SenderTestStep_SENDER_TEST_STEP_CONNECT, Outcome: v1.SenderTestOutcome_SENDER_TEST_OUTCOME_PASSED, Duration: durationpb.New(3e6)},
@@ -47,7 +50,10 @@ func TestSendersShowTheirHealthAndTheirTest(t *testing.T) {
 				Fault: v1.SenderFault_SENDER_FAULT_REJECTED, Detail: "HTTP 401"},
 		})
 		r.key("t")
-		r.expect("Test of sender web", "connect:", "passed, 3ms", "request:", "failed, 2ms, rejected: HTTP 401", "the peer was not reached: step request failed")
+		r.expect("Test of sender web", "─ Steps ")
+		r.expectRow("Connect", "● passed, 3ms")
+		r.expectRow("Request", "● failed, 2ms, rejected:")
+		r.expectWhole("HTTP 401", "the peer was not reached", "request failed")
 		r.key("esc", "esc", "esc")
 		r.expect("Tenant t000")
 	})
@@ -72,7 +78,10 @@ func TestJobProgressFollowsTheEventFeed(t *testing.T) {
 			Payload: &v1.Event_JobStep{JobStep: &v1.JobStepReached{Job: "job_1", State: v1.JobState_JOB_STATE_PARTIAL, Counts: jobCounts(90, 10), Reason: "10 refused"}}})
 		watches := r.calls("Watch")
 		r.key("enter")
-		r.expect("Job job_1", "State:", "partial", "100%", "Refused:", "10", "Reason:", "10 refused")
+		r.expect("Job job_1", "100%")
+		r.expectRow("State", "● partial")
+		r.expectRow("Refused", "10")
+		r.expectRow("Reason", "10 refused")
 		r.refuse("waiting for the server")
 		if got := r.calls("Watch") - watches; got != 3 {
 			t.Errorf("the feed was followed %d times, want 3: once for each event, the last ending the job", got)
@@ -148,7 +157,8 @@ func TestJobFailuresCancelAndRetry(t *testing.T) {
 	if r.calls("RetryJob") != 1 {
 		t.Fatal("the retry was not sent")
 	}
-	r.expect("Job job_2", "Retried as:", "job_3", "retried job_2 as job_3")
+	r.expect("Job job_2", "retried job_2 as job_3")
+	r.expectRow("Retried as", "job_3")
 
 	// A running job is canceled with its id.
 	r.key("esc")

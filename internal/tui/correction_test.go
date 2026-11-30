@@ -34,8 +34,9 @@ func TestCorrectionsListAndDetail(t *testing.T) {
 		r.key("enter", "enter", "x")
 		r.expect("Corrections of t000", "cor_1", "delete", "committed", "sub-1", "cor_2", "relabel")
 		r.key("down", "enter")
-		r.expect("Correction cor_1", "On main:", "4 removed: the bytes are gone", "On copy (replica of main):", "may still be there",
-			"Copies abandoned:", "detached before the purge reached them", "Retention overridden:", "consent withdrawn in writing")
+		r.expect("Correction cor_1", "─ What it changes ")
+		r.expectWhole("─ Storages ", "On main", "4 removed:", "On copy (replica of main)", "4 unknown", "Abandoned", "detached before")
+		r.expectRow("Rule lifted", "consent withdrawn")
 	})
 }
 
@@ -64,8 +65,12 @@ func TestDeleteShowsItsPreviewAndNeedsTheTargetTyped(t *testing.T) {
 		}
 		r.typeText("consent withdrawn in writing")
 		r.key("enter")
-		r.expect("Delete sub-9/ses-1", "Removes:", "1 subjects, 1 sessions", "On main:", "removed (directory)", "Retention:", "overridden: consent withdrawn in writing",
-			"Confirm token:", "fake.sub-9/ses-1")
+		r.expect("Delete sub-9/ses-1", "─ Delete ")
+		r.expectWhole("─ Per storage ", "─ Confirm ", "overridden: consent withdrawn")
+		r.expectRow("Removes", "1 subjects, 1")
+		r.expectRow("On main", "removed (directory)")
+		r.expectRow("Retention", "overridden:")
+		r.expectRow("Confirm token", "fake.sub-9/ses-1")
 		if got := r.calls("Delete"); got != deletes+1 {
 			t.Fatalf("Delete was called %d times for the preview", got-deletes)
 		}
@@ -180,7 +185,8 @@ func TestFindingsAreListedAndScrubAndRebuildAskFirst(t *testing.T) {
 	r.key("enter", "enter", "f")
 	r.expect("Scrub findings of t000", "fnd_9", "orphan", "fnd_8", "manifest-damaged")
 	r.key("enter")
-	r.expect("Finding fnd_9", "Kind:", "orphan")
+	r.expect("Finding fnd_9")
+	r.expectRow("Kind", "orphan")
 	r.key("esc")
 
 	r.key("s")
@@ -232,14 +238,20 @@ func TestProfilesRoutesAndTheSealVerify(t *testing.T) {
 	r.key("enter", "enter", "p")
 	r.expect("Profiles of t000", "research", "1")
 	r.key("enter")
-	r.expect("Profile research", "Latest version:", "1")
+	r.expect("Profile research")
+	r.expectRow("Latest", "version 1")
 	r.key("esc", "esc", "r", "enter", "u")
 	r.expect("Routes of scanner1", "lab-a", "lab-b", "every study")
 	r.key("esc", "esc", "esc", "v")
-	r.expect("Audit seal of tenant t000", "Intact:", "yes", "Last checkpoint:")
+	r.expect("Audit seal of tenant t000")
+	r.expectRow("Intact", "yes")
+	r.expectRow("Last checkpoint", "")
 	r.key("esc")
 
 	r.fake.SetVerifyAnswer(&v1.VerifyAuditResponse{Intact: false, EntriesChecked: 10, Problems: []*v1.AuditVerifyProblem{{Kind: v1.AuditVerifyProblemKind_AUDIT_VERIFY_PROBLEM_KIND_CHAIN_BROKEN, Seq: 7, Detail: "the entry's chain does not match"}}}, 0)
 	r.key("v")
-	r.expect("Audit seal of tenant t000", "Intact:", "NO", "Problem:", "at seq 7", "the entry's chain does not match")
+	r.expect("Audit seal of tenant t000", "─ Problems ")
+	r.expectRow("Intact", "NO")
+	r.expectRow("Problem", "")
+	r.expectWhole("at seq 7", "the entry's chain does not match")
 }

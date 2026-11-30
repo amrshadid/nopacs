@@ -2,7 +2,7 @@
 
 import ipaddress
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import Any, Optional
 
 import grpc
@@ -25,12 +25,18 @@ from nopacs.v1 import (
     reception_pb2_grpc,
     replica_pb2_grpc,
     retention_pb2_grpc,
+    route_pb2_grpc,
+    search_pb2_grpc,
     sender_pb2_grpc,
     settings_pb2_grpc,
     storage_pb2_grpc,
     tenant_pb2_grpc,
+    transfer_pb2_grpc,
+    webhook_pb2_grpc,
 )
+from nopacs.download import Download, download_scan
 from nopacs.errors import Error
+from nopacs.export import HttpTarget, export_rows
 
 # A key is the visible ASCII characters, with no space: anything else cannot
 # be an HTTP header value, and would be echoed back by the transport's errors.
@@ -251,6 +257,9 @@ class Client:
         self._channel = grpc.intercept_channel(channel, _NoKeyInterceptor() if key is None else _KeyInterceptor(key))
         self._raw_channel = channel
         self._timeout = timeout
+        # The plain HTTP routes are reached on demand: a Unix socket address has
+        # none, and that must not stop a client that never uses them.
+        self._http_args = (address, key, tls, root_certificates, timeout)
 
         def stub(module, name):
             return _Stub(getattr(module, name)(self._channel), timeout)
@@ -272,10 +281,14 @@ class Client:
         self.receptions = stub(reception_pb2_grpc, "ReceptionServiceStub")
         self.replicas = stub(replica_pb2_grpc, "ReplicaServiceStub")
         self.retention = stub(retention_pb2_grpc, "RetentionServiceStub")
+        self.routes = stub(route_pb2_grpc, "RouteServiceStub")
+        self.search = stub(search_pb2_grpc, "SearchServiceStub")
         self.senders = stub(sender_pb2_grpc, "SenderServiceStub")
         self.settings = stub(settings_pb2_grpc, "SettingsServiceStub")
         self.storages = stub(storage_pb2_grpc, "StorageServiceStub")
         self.tenants = stub(tenant_pb2_grpc, "TenantServiceStub")
+        self.transfers = stub(transfer_pb2_grpc, "TransferServiceStub")
+        self.webhooks = stub(webhook_pb2_grpc, "WebhookServiceStub")
 
     def health(self, service: str = "") -> bool:
         """Ask the server's health service whether it is serving.
@@ -301,6 +314,89 @@ class Client:
             return call(service, timeout=self._timeout) == _SERVING
         except grpc.RpcError as err:
             raise Error.from_rpc_error(err) from None
+
+    def export(
+        self,
+        tenant: str,
+        query: str = "",
+        *,
+        level: str = "scan",
+        fields: Optional[Sequence[str]] = None,
+        format: str = "csv",
+        spreadsheet_safe: bool = False,
+    ) -> Iterator[dict]:
+        """Stream the rows of a search over a tenant, one dict for each subject, session or scan.
+
+        This is the bulk route ``GET /tenants/<tenant>/export`` on the server's
+        port, with the same key (reader role on the tenant); it reads only the
+        tenant's database. The rows are the ones ``client.search.Search`` finds
+        for the same query and level, without paging through the API.
+
+        Args:
+            tenant: the tenant's name.
+            query: the search condition, such as ``'Modality == "MR"'``; empty
+                for every row.
+            level: what a row is: ``"scan"`` (the default), ``"session"`` or
+                ``"subject"``.
+            fields: the search fields written after the level's fixed columns;
+                None for every indexed attribute of the level.
+            format: ``"csv"`` or ``"jsonl"``. With CSV each row is a dict of
+                strings keyed by the header, a field with several values one
+                string joined by a backslash. With JSON Lines it is the parsed
+                object: a field with several values is a list, a number a
+                number, a missing value None.
+            spreadsheet_safe: CSV only: write a cell that starts like a formula
+                (``=``, ``+``, ``-``, ``@``) with a leading apostrophe, for a
+                file a person opens in a spreadsheet. It changes those cells,
+                a negative number among them, so leave it off for a program.
+
+        The rows come as they are read, so the iterator holds one at a time.
+        The server proves the end of an export with the trailers
+        ``Nopacs-Rows`` and ``Nopacs-Complete`` (and, in JSON Lines, a last
+        line); the iterator checks them after the last row, and raises
+        ``nopacs.Error`` with ``DATA_LOSS`` when they are missing or disagree
+        with what was read, so a server that stopped mid-answer cannot pass for
+        a short result. Rows already yielded then are not whole: do not keep
+        them. A proxy that drops trailers makes a CSV export raise for that
+        reason; JSON Lines still proves its end by its last line.
+
+        Raises:
+            nopacs.Error: the request was refused (``code`` and ``reason`` say
+                why; the failure comes before the first row), the connection
+                broke, or the export was not whole.
+            ValueError: ``format`` is neither ``"csv"`` nor ``"jsonl"``, or the
+                client's address is a Unix socket.
+        """
+        return export_rows(
+            HttpTarget.of(*self._http_args),
+            tenant,
+            query,
+            level=level,
+            fields=fields,
+            format=format,
+            spreadsheet_safe=spreadsheet_safe,
+        )
+
+    def download_scan(
+        self,
+        tenant: str,
+        subject_label: str,
+        session_label: str,
+        scan_label: str,
+        directory,
+        *,
+        timeout: Optional[float] = None,
+    ) -> Download:
+        """Write one scan's files into a directory, each checked against its announced SHA-256.
+
+        See nopacs.download.download_scan, which does the work: a file that
+        does not match is deleted and the call raises ``nopacs.Error``
+        (``DATA_LOSS``); a ``manifest-sha256.txt`` that ``sha256sum -c`` reads
+        is written once every file is in.
+        """
+        return download_scan(
+            self, tenant, subject_label, session_label, scan_label, directory, timeout=timeout
+        )
 
     def close(self) -> None:
         """Close the connection."""

@@ -40,6 +40,8 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"BindAddressClash", testBindAddressClash},
 		{"STOWReceivers", testSTOWReceivers},
 		{"ReceiverDeidentification", testReceiverDeidentification},
+		{"QueryRetrieveConfig", testQueryRetrieveConfig},
+		{"QRJobs", testQRJobs},
 		{"DeidentifiedRows", testDeidentifiedRows},
 		{"MustDeidentifyRows", testMustDeidentifyRows},
 		{"ReleasedProfile", testReleasedProfile},

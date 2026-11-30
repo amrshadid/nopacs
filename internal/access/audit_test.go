@@ -729,6 +729,29 @@ func TestRecordToTenant(t *testing.T) {
 	}
 }
 
+// TestRecordEntryToTenant guards the entry of a read no key made (a DIMSE
+// caller's C-FIND): it goes to the tenant's log in a batch, its details
+// kept, and an entry that is not valid is counted failed, never written.
+func TestRecordEntryToTenant(t *testing.T) {
+	m, _ := newMem(t)
+	a := newMemAccessWith(t, m, access.Config{AuditInterval: time.Hour, AuditBackoff: time.Millisecond})
+	lab := &memSink{}
+	at := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	a.RecordEntryTo(lab, master.AuditEntry{ID: "e1", Time: at, RemoteAddress: "192.0.2.7:4000", Method: "dimse.CFind", TenantName: "lab",
+		Object: "scanner", Outcome: master.OutcomeDone, Details: map[string]string{"calling_ae": "VIEWER", "keys": "00100010"}})
+	a.RecordEntryTo(lab, master.AuditEntry{ID: "", Time: at, Method: "dimse.CFind", Outcome: master.OutcomeDone})
+	if err := a.FlushAudit(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(lab.entries) != 1 || lab.entries[0].Method != "dimse.CFind" || lab.entries[0].KeyID != "" ||
+		lab.entries[0].Details["calling_ae"] != "VIEWER" || lab.entries[0].Details["keys"] != "00100010" {
+		t.Fatalf("tenant log %+v", lab.entries)
+	}
+	if s := a.AuditStats(); s.Written != 1 || s.Failed != 1 {
+		t.Fatalf("stats %+v, want one written and one failed", s)
+	}
+}
+
 // unhashable is a sink that cannot be compared, which the writer could not
 // batch by.
 type unhashable struct {

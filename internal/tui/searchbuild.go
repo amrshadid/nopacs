@@ -468,7 +468,9 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 			a, _ := ref.(*v1.SearchAttribute)
 			return push(newSearchForm(c, tenant, searchParams{}, a.GetField()), nil)
 		}},
+		backfillAction(tenant),
 	}
+	l.actions = allowed(c, tenant, l.actions)
 	l.onMsg = func(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
 		b := l.params.(searchBuild)
 		switch m := msg.(type) {

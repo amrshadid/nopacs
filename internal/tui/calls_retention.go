@@ -253,6 +253,33 @@ func placeHold(c *ctx, owner int, tenant string, target *v1.HoldTarget, reason s
 	})
 }
 
+// placeHolds places one hold for each target, in order, with one reason, and
+// stops at the first refusal: the holds placed before it stay, and the answer
+// lists them, the target refused and the ones not tried (partialMsg).
+func placeHolds(c *ctx, owner int, tenant string, refs []string, targets []*v1.HoldTarget, reason string) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		var ids []string
+		for i, t := range targets {
+			res, err := client.Call(ctx, cl, "hold place", func(ctx context.Context) (*v1.PlaceHoldResponse, error) {
+				return cl.Retention.PlaceHold(ctx, &v1.PlaceHoldRequest{Tenant: tenant, Target: t, Reason: reason})
+			})
+			if err != nil {
+				err = client.OrNotServed("hold place", err)
+				if len(ids) > 0 {
+					return partialOf(tenant, "holds on "+clean(tenant), refs, ids, i, refusalLine(err))
+				}
+				return failMsg{err}
+			}
+			ids = append(ids, res.GetHold().GetId())
+		}
+		if len(ids) == 1 {
+			return actionDoneMsg{note: "hold " + ids[0] + " placed on " + clean(refs[0])}
+		}
+		return actionDoneMsg{note: plural(len(ids), "hold") + " placed (" + strings.Join(ids, ", ") + ")"}
+	})
+}
+
 // releaseHold releases a hold.
 func releaseHold(c *ctx, owner int, tenant, id, reason string) tea.Cmd {
 	cl := c.client

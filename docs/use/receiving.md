@@ -10,6 +10,10 @@ a crash safe), [incoming](../../internal/receive/incoming/doc.go),
 [dimse](../../internal/receive/dimse/doc.go), [stow](../../internal/receive/stow/doc.go),
 [supervise](../../internal/receive/supervise/doc.go).
 
+A DIMSE receiver may also answer C-FIND, C-MOVE and C-GET for the tenant, on
+the same AE title and port, for callers of its own list:
+[Query/Retrieve](query-retrieve.md).
+
 ## The flow
 
 ```mermaid

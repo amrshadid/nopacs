@@ -244,6 +244,12 @@ func jobKindText(j *v1.Job) (string, string) {
 	if j.GetDeidCoverage() != nil {
 		return "deid coverage", "the whole tenant"
 	}
+	if q := j.GetQrMove(); q != nil {
+		return "c-move " + q.GetReceiver(), "to " + output.Dash(q.GetDestination())
+	}
+	if q := j.GetQrGet(); q != nil {
+		return "c-get " + q.GetReceiver(), "to the requestor"
+	}
 	return j.GetSend().GetSender(), output.JobTarget(j.GetSend())
 }
 

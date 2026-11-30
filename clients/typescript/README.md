@@ -70,11 +70,13 @@ try {
 
 - `createNopacsClient({ baseUrl, key?, transport?, timeoutMs?, allowInsecure? })` returns one
   client per service: `access`, `audit`, `auditSeal`, `backups`, `catalog`,
-  `corrections`, `data`, `jobs`,
-  `metadata`, `monitor`, `profiles`, `quarantine`, `receivers`, `receptions`,
-  `replicas`, `retention`, `senders`, `settings`, `storages`, `tenants`. Each method takes the request (a plain object of its
-  fields) and returns the response message; a server-streaming method returns
-  an async iterable. `key` (`nopacs_<id>_<secret>`) is sent with every call as
+  `corrections`, `data`, `deid`, `jobs`, `metadata`, `monitor`, `profiles`,
+  `quarantine`, `receivers`, `receptions`, `replicas`, `retention`, `routes`,
+  `search`, `senders`, `settings`, `storages`, `tenants`, `transfers`,
+  `webhooks`. A test compares these with every `service` in `api/proto`, so a
+  service the contract gains cannot be left out. Each method takes the request
+  (a plain object of its fields) and returns the response message; a
+  server-streaming method returns an async iterable. `key` (`nopacs_<id>_<secret>`) is sent with every call as
   `Authorization: Bearer <key>`. A key with a space, a line break or any other
   character a header cannot carry makes `createNopacsClient` throw a
   `TypeError` that does not repeat it. Without a `key` the client can only ask
@@ -120,6 +122,33 @@ try {
   `ConnectError`. A reason the client does not know is one added later: treat
   it as its code alone. The reasons are listed in `docs/reference/errors.md`
   and explained in `docs/api/errors.md`.
+- `Reason` (from `nopacs` and `nopacs/node`) holds the words of `reason` the
+  server names (`Reason.HELD`, `Reason.NOT_ONLINE`, ...); a test fails when the
+  server's table has one it lacks.
+- On `nopacs/node` only (they use `node:http`, `node:fs` and `node:crypto`):
+  - `exportRows({ baseUrl, key, tenant, query?, level?, fields?, format?, spreadsheetSafe?, nodeOptions? })`
+    is an async generator over the rows of a search from the bulk route
+    `GET /tenants/<tenant>/export` ([exporting](../../docs/use/export.md)): an
+    object of strings for each CSV row, the parsed object for each JSON Lines
+    row. It checks the server's proof that the export is whole (the
+    `Nopacs-Rows` and `Nopacs-Complete` trailers, and the JSON Lines end line)
+    after the last row and throws a `NopacsError` with `Code.DataLoss` when it
+    is not there, so a server that stopped mid-answer is never read as a short
+    result; a refused request throws before the first row with the usual `code`
+    and `reason`. `fetch` does not expose trailers, which is why this is not in
+    the browser entry.
+  - `downloadScan(clients, { tenant, subjectLabel, sessionLabel, scanLabel, directory })`
+    writes one scan's files with each one's length and SHA-256 checked as it
+    arrives against what the server announced, deletes one that differs and
+    throws `NopacsError` (`Code.DataLoss`), and writes `manifest-sha256.txt` in
+    the format `sha256sum -c` reads. Whole sessions and subjects, resuming and
+    a BagIt bag are what `nopacs download` does.
+  - `verifyWebhook(secret, headers, body, { toleranceSeconds?, now? })` checks
+    a webhook delivery's [signature](../../docs/use/webhooks.md#verifying-a-delivery)
+    (Standard Webhooks: HMAC-SHA256 over `id.timestamp.body` keyed with the
+    secret's base64 bytes) and its timestamp (five minutes either way); it
+    returns when the delivery is good and throws `WebhookVerificationError`
+    when it is not. Pass the body exactly as received.
 - To bring your own transport, build it with `nopacsInterceptors(key)` among
   its interceptors and pass it as `transport`.
 - Messages, enums and service descriptors are in the generated modules, for

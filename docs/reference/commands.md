@@ -1199,11 +1199,21 @@ Usage: `nopacs receiver add <tenant> <name> --storage NAME [--port N] --aet TITL
 | `--pattern` | string |  | import: the RE2 pattern over a file's path under the root with named parts the naming templates use, such as ^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$ |
 | `--port` | int |  | the TCP port to listen on, one of the ports the installation allotted to the tenant; on add, left out, the server gives the lowest of them that is free |
 | `--profile` | string |  | de-identify what it receives by this version of one of the tenant's profiles, written NAME@VERSION, such as research@3 |
+| `--qr-allow-identified` | bool |  | answer and send what the tenant archived as received too; without it such data is left out of every answer |
+| `--qr-caller` | stringArray |  | admit to query and retrieve the caller written TITLE@CIDR or @CIDR, such as VIEWER@10.20.0.0/24, or by client certificate, adding +sha256:DIGEST (its SHA-256 in lowercase hexadecimal) with or without a range, such as VIEWER+sha256:3f2a...; an AE title alone is refused; repeat for more; none admits nobody |
+| `--qr-destination` | stringArray |  | the name of one of the tenant's DIMSE senders a C-MOVE may send to, found by its called AE title; repeat for more |
+| `--qr-find` | bool |  | answer C-FIND for the callers --qr-caller lists; any --qr-* flag sets the whole Query/Retrieve block, the flags left out off |
+| `--qr-get` | bool |  | answer C-GET, sent back on the caller's association as archived, never transcoded |
+| `--qr-move` | bool |  | answer C-MOVE, to the senders --qr-destination lists |
+| `--qr-patient-root` | bool |  | answer the Patient Root model (default, with neither model flag: both) |
+| `--qr-require-tls` | bool |  | refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS |
+| `--qr-study-root` | bool |  | answer the Study Root model (default, with neither model flag: both) |
 | `--quiet-period` | string |  | how long without a file for a study before its reception is complete: a number and s, m or h, from 5s to 1h (default 60s) |
 | `--root` | string |  | import: the name of the import root, among those the installation allotted to the tenant (the setting import.allowed-roots), whose directory its jobs read |
 | `--sop-class` | stringArray |  | accept this SOP Class UID; repeat for more (default: every storage class the server knows) |
 | `--storage` | string |  | the name of the tenant's storage that what arrives is archived to |
 | `--tls-certificate-file` | string |  | the name of the certificate chain file, PEM, in the tenant's TLS directory on the server |
+| `--tls-client-ca-file` | string |  | the name of the file of CA certificates, PEM, in the tenant's TLS directory, that callers' client certificates are verified against (mutual TLS); --tls-client-ca-file "" on set stops asking for them |
 | `--tls-private-key-file` | string |  | the name of the private key file, PEM, in the tenant's TLS directory on the server; it is a file name, not the key |
 | `--transfer-syntax` | stringArray |  | accept this Transfer Syntax UID; repeat for more (default: every transfer syntax the server knows) |
 | `--type` | string | `dimse` | the receiver's type: dimse, a DICOM listener on a port; stow, the tenant's STOW-RS service for the keys it lists; or import, which takes the files its import jobs read from a directory |
@@ -1268,15 +1278,26 @@ Usage: `nopacs receiver set <tenant> <name> [flags of the fields to change] [fla
 | `--naming-subject` | string |  | the template of a new subject's label, such as sub-{#SubjectIdentity} (the Patient ID with its issuer, the default) or sub-{#PatientID} |
 | `--no-callers` | bool |  | admit nobody: the receiver stays closed until callers are listed again |
 | `--no-keys` | bool |  | stow: take requests from no key; the receiver stays closed until keys are listed again |
+| `--no-qr` | bool |  | remove the Query/Retrieve block: the receiver answers no query or retrieve |
 | `--no-tls` | bool |  | turn TLS off |
 | `--pattern` | string |  | import: the RE2 pattern over a file's path under the root with named parts the naming templates use, such as ^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$ |
 | `--port` | int |  | the TCP port to listen on, one of the ports the installation allotted to the tenant; on add, left out, the server gives the lowest of them that is free |
 | `--profile` | string |  | de-identify what it receives by this version of one of the tenant's profiles, written NAME@VERSION, such as research@3 |
+| `--qr-allow-identified` | bool |  | answer and send what the tenant archived as received too; without it such data is left out of every answer |
+| `--qr-caller` | stringArray |  | admit to query and retrieve the caller written TITLE@CIDR or @CIDR, such as VIEWER@10.20.0.0/24, or by client certificate, adding +sha256:DIGEST (its SHA-256 in lowercase hexadecimal) with or without a range, such as VIEWER+sha256:3f2a...; an AE title alone is refused; repeat for more; none admits nobody |
+| `--qr-destination` | stringArray |  | the name of one of the tenant's DIMSE senders a C-MOVE may send to, found by its called AE title; repeat for more |
+| `--qr-find` | bool |  | answer C-FIND for the callers --qr-caller lists; any --qr-* flag sets the whole Query/Retrieve block, the flags left out off |
+| `--qr-get` | bool |  | answer C-GET, sent back on the caller's association as archived, never transcoded |
+| `--qr-move` | bool |  | answer C-MOVE, to the senders --qr-destination lists |
+| `--qr-patient-root` | bool |  | answer the Patient Root model (default, with neither model flag: both) |
+| `--qr-require-tls` | bool |  | refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS |
+| `--qr-study-root` | bool |  | answer the Study Root model (default, with neither model flag: both) |
 | `--quiet-period` | string |  | how long without a file for a study before its reception is complete: a number and s, m or h, from 5s to 1h (default 60s) |
 | `--root` | string |  | import: the name of the import root, among those the installation allotted to the tenant (the setting import.allowed-roots), whose directory its jobs read |
 | `--sop-class` | stringArray |  | accept this SOP Class UID; repeat for more (default: every storage class the server knows) |
 | `--storage` | string |  | the name of the tenant's storage that what arrives is archived to |
 | `--tls-certificate-file` | string |  | the name of the certificate chain file, PEM, in the tenant's TLS directory on the server |
+| `--tls-client-ca-file` | string |  | the name of the file of CA certificates, PEM, in the tenant's TLS directory, that callers' client certificates are verified against (mutual TLS); --tls-client-ca-file "" on set stops asking for them |
 | `--tls-private-key-file` | string |  | the name of the private key file, PEM, in the tenant's TLS directory on the server; it is a file name, not the key |
 | `--transfer-syntax` | stringArray |  | accept this Transfer Syntax UID; repeat for more (default: every transfer syntax the server knows) |
 | `--unit-depth` | int |  | import: how many folders from the root make one unit of work, 1 to 16 (the pattern layout's) |

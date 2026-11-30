@@ -50,9 +50,9 @@ func newAuditDetail(c *ctx, e *v1.AuditEntry, scope *v1.Scope, names map[string]
 	// The command lists the entries around this one, as r does; the line is
 	// left without the list's note, which a terminal of 80 columns cannot hold.
 	d.cmd = strings.TrimSuffix(auditCommand(auditFilter{scope: scope, keyID: e.GetKeyId(), view: viewEverything}.around(e)), auditCommandNote)
-	d.body = func(c *ctx, ref any) []string {
+	d.panels = func(c *ctx, ref any) []panelSpec {
 		e, _ := ref.(*v1.AuditEntry)
-		return panelGrid(c, auditPanels(c, e, names), c.w)
+		return auditPanels(c, e, names)
 	}
 	var acts []action
 	if id := e.GetKeyId(); id != "" {
@@ -80,6 +80,9 @@ func newAuditDetail(c *ctx, e *v1.AuditEntry, scope *v1.Scope, names map[string]
 			return push(s, cmd)
 		}})
 	}
+	for i := range acts {
+		acts[i].group = "Open"
+	}
 	d.actions = allowed(c, e.GetTenant(), acts)
 	return d, nil
 }
@@ -99,9 +102,7 @@ func (f auditFilter) around(e *v1.AuditEntry) auditFilter {
 // empty: what happened, who, where, the outcome, and the details.
 func auditPanels(c *ctx, e *v1.AuditEntry, names map[string]string) []panelSpec {
 	m := methodOf(e.GetMethod())
-	rows := func(title string, ps []pair) panelSpec {
-		return panelSpec{title: title, lines: func(inner int) []string { return labeledLines(c, ps, inner, false) }}
-	}
+	rows := func(title string, ps []pair) panelSpec { return rowsPanel(c, title, ps) }
 	what := present([]pair{
 		{"Did", m.words},
 		{"Kind", auditKind(e)},
@@ -171,12 +172,12 @@ func detailPairs(e *v1.AuditEntry) []pair {
 	return present(ps)
 }
 
-// present leaves out the pairs whose value is empty: an entry says what it
-// holds, never a row of dashes.
+// present leaves out the pairs whose value is empty or a dash: a screen says
+// what it holds, never a row of dashes.
 func present(ps []pair) []pair {
 	out := ps[:0:0]
 	for _, p := range ps {
-		if strings.TrimSpace(p.value) != "" {
+		if v := strings.TrimSpace(p.value); v != "" && v != "-" {
 			out = append(out, p)
 		}
 	}

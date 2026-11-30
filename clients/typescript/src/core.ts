@@ -19,10 +19,14 @@ import { ReceiverService } from "./gen/nopacs/v1/receiver_pb.js";
 import { ReceptionService } from "./gen/nopacs/v1/reception_pb.js";
 import { ReplicaService } from "./gen/nopacs/v1/replica_pb.js";
 import { RetentionService } from "./gen/nopacs/v1/retention_pb.js";
+import { RouteService } from "./gen/nopacs/v1/route_pb.js";
+import { SearchService } from "./gen/nopacs/v1/search_pb.js";
 import { SenderService } from "./gen/nopacs/v1/sender_pb.js";
 import { SettingsService } from "./gen/nopacs/v1/settings_pb.js";
 import { StorageService } from "./gen/nopacs/v1/storage_pb.js";
 import { TenantService } from "./gen/nopacs/v1/tenant_pb.js";
+import { TransferService } from "./gen/nopacs/v1/transfer_pb.js";
+import { WebhookService } from "./gen/nopacs/v1/webhook_pb.js";
 import { NopacsError } from "./errors.js";
 
 /**
@@ -120,6 +124,10 @@ export interface NopacsClients {
   readonly replicas: Client<typeof ReplicaService>;
   /** Retention rules, due sessions, disposal and holds. */
   readonly retention: Client<typeof RetentionService>;
+  /** Routing rule sets of each receiver: what the rules decide for a file, a dry run and the hits. */
+  readonly routes: Client<typeof RouteService>;
+  /** Subjects, sessions and scans of a tenant found by a condition on their values. */
+  readonly search: Client<typeof SearchService>;
   /** The senders of a tenant: the destinations its data may be sent to. */
   readonly senders: Client<typeof SenderService>;
   /** Settings of the installation and of its tenants. */
@@ -128,6 +136,10 @@ export interface NopacsClients {
   readonly storages: Client<typeof StorageService>;
   /** Tenants. */
   readonly tenants: Client<typeof TenantService>;
+  /** Copies or moves a subject or a session into another tenant of the installation. */
+  readonly transfers: Client<typeof TransferService>;
+  /** Webhooks: where a tenant's events are delivered, and their control. */
+  readonly webhooks: Client<typeof WebhookService>;
 }
 
 /**
@@ -309,9 +321,13 @@ export function createClients(transport: Transport, options: ClientsOptions = {}
     receptions: make(ReceptionService),
     replicas: make(ReplicaService),
     retention: make(RetentionService),
+    routes: make(RouteService),
+    search: make(SearchService),
     senders: make(SenderService),
     settings: make(SettingsService),
     storages: make(StorageService),
     tenants: make(TenantService),
+    transfers: make(TransferService),
+    webhooks: make(WebhookService),
   };
 }

@@ -68,7 +68,7 @@ func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 // in the order tried, what happens to a study none chooses, and its forward
 // rules.
 func newRuleSetDetail(c *ctx, tenant string, rs *v1.RuleSet) screen {
-	d := detailScreen{base: base{c.newID()}, heading: "Rule set " + clean(rs.GetReceiver()) + "@" + strconv.Itoa(int(rs.GetVersion())), ref: rs, pairs: ruleSetLines}
+	d := detailScreen{base: base{c.newID()}, heading: "Rule set " + clean(rs.GetReceiver()) + "@" + strconv.Itoa(int(rs.GetVersion())), ref: rs, panels: ruleSetPanels}
 	d.refetch = func(c *ctx, id int, ref any) tea.Cmd {
 		rs, _ := ref.(*v1.RuleSet)
 		return getRuleSet(c, id, tenant, rs.GetReceiver(), rs.GetVersion())
@@ -146,7 +146,7 @@ func newExplainForm(c *ctx, tenant, receiver string, version int32) screen {
 		if !ok {
 			return nil, nil, false
 		}
-		d := detailScreen{base: base{c.newID()}, heading: "Explanation by " + clean(receiver) + "@" + strconv.Itoa(int(m.res.GetVersion())), ref: m, pairs: explainLines}
+		d := detailScreen{base: base{c.newID()}, heading: "Explanation by " + clean(receiver) + "@" + strconv.Itoa(int(m.res.GetVersion())), ref: m, panels: explainPanels}
 		return d, nil, true
 	}
 	return f
@@ -179,7 +179,7 @@ func newDryRunForm(c *ctx, tenant, receiver string, version int32) screen {
 		if !ok {
 			return nil, nil, false
 		}
-		d := detailScreen{base: base{c.newID()}, heading: "Dry run of " + clean(receiver) + "@" + strconv.Itoa(int(m.res.GetVersion())), ref: m, pairs: dryRunLines}
+		d := detailScreen{base: base{c.newID()}, heading: "Dry run of " + clean(receiver) + "@" + strconv.Itoa(int(m.res.GetVersion())), ref: m, panels: dryRunPanels}
 		return d, nil, true
 	}
 	return f

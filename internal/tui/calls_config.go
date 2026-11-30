@@ -97,40 +97,43 @@ func routesPage(c *ctx, owner, gen int, tenant, receiver string) tea.Cmd {
 	})
 }
 
-// sealVerifiedMsg is the answer of a verification of an audit log.
-type sealVerifiedMsg struct{ res *v1.VerifyAuditResponse }
+// sealPageMsg is the answer of one page of a verification of an audit log; the
+// screen adds it to what it has and asks for the next, so it can say how far
+// the verification is and stop it between pages.
+type sealPageMsg struct {
+	res  *v1.VerifyAuditResponse
+	from int64
+}
 
-// verifySeal verifies a scope's audit log from its first entry, page after
-// page, and answers what it found in one piece.
-func verifySeal(c *ctx, owner int, scope *v1.Scope) tea.Cmd {
+// verifySealPage verifies one page of a scope's audit log, from a seq (0 for
+// the first entry).
+func verifySealPage(c *ctx, owner int, scope *v1.Scope, from int64) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		req := &v1.VerifyAuditRequest{Scope: scope}
-		total := &v1.VerifyAuditResponse{Intact: true}
-		for {
-			res, err := client.Call(ctx, cl, "audit verify", func(ctx context.Context) (*v1.VerifyAuditResponse, error) {
-				return cl.AuditSeal.VerifyAudit(ctx, req)
-			})
-			if err != nil {
-				return failMsg{err}
-			}
-			total.Intact = total.Intact && res.GetIntact()
-			total.EntriesChecked += res.GetEntriesChecked()
-			total.CheckpointsChecked += res.GetCheckpointsChecked()
-			total.UnsealedEntries, total.LastCheckpoint = res.GetUnsealedEntries(), res.GetLastCheckpoint()
-			if len(total.Problems) < 100 {
-				total.Problems = append(total.Problems, res.GetProblems()...)
-			}
-			next := res.GetNextSeq()
-			if next == 0 {
-				return sealVerifiedMsg{res: total}
-			}
-			if next <= req.GetFromSeq() {
-				return failMsg{fault.New(fault.Internal, "the server answered a next seq that does not go forward")}
-			}
-			req.FromSeq = next
-		}
+		req := &v1.VerifyAuditRequest{Scope: scope, FromSeq: from}
+		res, err := client.Call(ctx, cl, "audit verify", func(ctx context.Context) (*v1.VerifyAuditResponse, error) {
+			return cl.AuditSeal.VerifyAudit(ctx, req)
+		})
+		return answer(res, err, func(r *v1.VerifyAuditResponse) tea.Msg { return sealPageMsg{res: r, from: from} })
 	})
+}
+
+// addSealPage folds one page of a verification into the total: intact only if
+// every page is, the counts added, the problems kept up to a bound. It returns
+// the next seq to ask for, 0 when the verification is whole.
+func addSealPage(total, res *v1.VerifyAuditResponse, from int64) (int64, error) {
+	total.Intact = total.Intact && res.GetIntact()
+	total.EntriesChecked += res.GetEntriesChecked()
+	total.CheckpointsChecked += res.GetCheckpointsChecked()
+	total.UnsealedEntries, total.LastCheckpoint = res.GetUnsealedEntries(), res.GetLastCheckpoint()
+	if len(total.Problems) < 100 {
+		total.Problems = append(total.Problems, res.GetProblems()...)
+	}
+	next := res.GetNextSeq()
+	if next != 0 && next <= from {
+		return 0, fault.New(fault.Internal, "the server answered a next seq that does not go forward")
+	}
+	return next, nil
 }
 
 // sealLines are the labeled lines of a verification.

@@ -196,6 +196,11 @@ func FrameMedia(ts string) string {
 		return "image/jpx"
 	case "1.2.840.10008.1.2.4.201", "1.2.840.10008.1.2.4.202", "1.2.840.10008.1.2.4.203":
 		return "image/jphc"
+	case "1.2.840.10008.1.2.4.110", "1.2.840.10008.1.2.4.111", "1.2.840.10008.1.2.4.112":
+		// JPEG XL Lossless, JPEG XL JPEG Recompression and JPEG XL (PS3.5
+		// A.4.12): Table 8.7.3-2 names their frames image/jxl, which a
+		// client asks for by that type and not as octet-stream.
+		return "image/jxl"
 	case "1.2.840.10008.1.2.5":
 		return "image/dicom-rle"
 	case "1.2.840.10008.1.2.4.100", "1.2.840.10008.1.2.4.101":

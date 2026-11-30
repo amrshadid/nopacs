@@ -81,9 +81,14 @@ func TestQuarantineListAndShow(t *testing.T) {
 			"Receiver:         scanner1\nReception:        rcp-1\nCalling AE title: PRISMA1\nCalled AE title:  NOPACS\nAddress:          192.0.2.7:51234\n"+
 			"Size:             2048 bytes\nSHA-256:          "+strings.Repeat("ab", 32)+"\nSOP class:        -\nSOP instance:     1.2.3.4\nStudy:            1.2.3\n"+
 			"Series:           -\nTransfer syntax:  -\nBytes held:       yes\nQuarantined:      2026-11-17 15:00:00 +03:00\nDecided:          -\n", "")
+	// Without --show-values the server answers each attribute's VR alone.
 	with := r.run("quarantine", "show", "lab1", "q-label", "--header")
-	if !strings.HasSuffix(with.stdout, "\nHeader:\n{\"00080060\":{\"vr\":\"CS\",\"Value\":[\"MR\"]}}\n") {
+	if !strings.HasSuffix(with.stdout, "\nHeader:\n{\"00080060\":{\"vr\":\"CS\"}}\n") {
 		t.Errorf("show --header:\n%s", with.stdout)
+	}
+	with = r.run("quarantine", "show", "lab1", "q-label", "--header", "--show-values")
+	if !strings.HasSuffix(with.stdout, "\nHeader:\n{\"00080060\":{\"vr\":\"CS\",\"Value\":[\"MR\"]}}\n") {
+		t.Errorf("show --header --show-values:\n%s", with.stdout)
 	}
 	if res := r.run("quarantine", "show", "lab1", "q-large", "--header"); !strings.HasSuffix(res.stdout, "\nHeader:\n(not available: the file's bytes are gone or its data set could not be read)\n") {
 		t.Errorf("a header that is not there:\n%s", res.stdout)

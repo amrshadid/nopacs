@@ -57,7 +57,7 @@ func newRecallForm(c *ctx, tenant string) screen {
 // newRecallPreview shows what a recall would ask the store for, with the key
 // that goes on to the confirmation when there is something to ask for.
 func newRecallPreview(c *ctx, m recallPreviewMsg) screen {
-	d := detailScreen{base: base{c.newID()}, heading: "Recall " + clean(m.target), ref: m, pairs: recallLines}
+	d := detailScreen{base: base{c.newID()}, heading: "Recall " + clean(m.target), ref: m, panels: recallPreviewPanels}
 	d.actions = []action{{key: "c", help: "confirm", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 		if m.res.GetConfirm() == "" || recallToAsk(m.res) <= 0 {
 			return say("nothing to ask for: every object is online or being recalled already")

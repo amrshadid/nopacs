@@ -23,6 +23,12 @@ const messageNoSender = "the tenant has no sender with this name"
 
 // messageMarkNotAdmin answers a request that sets or clears a sender's
 // allow_identified from a caller who is not the installation's admin.
+// messageBlockMarkNotAdmin is the refusal of a change of a receiver's
+// Query/Retrieve block that sets, clears or redirects allow_identified by
+// someone who may not mark a sender (mayMark).
+const messageBlockMarkNotAdmin = "dimse.query_retrieve.allow_identified: only an admin on the installation, or the local operator, sets or clears it, " +
+	"or changes a block that has it, as a sender's allow_identified"
+
 const messageMarkNotAdmin = "sender.allow_identified: only an admin on the installation, or the local operator, sets or clears it; " +
 	"what may leave the archive identified is the installation's to decide, not a tenant's"
 

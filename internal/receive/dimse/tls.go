@@ -1,8 +1,10 @@
 package dimse
 
 import (
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"io"
@@ -50,7 +52,35 @@ func loadTLS(dir string, files tenant.ReceiverTLS, now time.Time) (*tls.Config, 
 	if err := validAt(leaf, now); err != nil {
 		return nil, nil, err
 	}
-	return &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}, leaf, nil
+	c := &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}
+	if files.ClientCAFile != "" {
+		caPEM, err := readTLSFile(dir, files.ClientCAFile)
+		if err != nil {
+			return nil, nil, &DownError{Reason: tenant.DownTLS, Detail: tenant.PhraseClientCAUnreadable, Err: err}
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(caPEM) {
+			return nil, nil, &DownError{Reason: tenant.DownTLS, Detail: tenant.PhraseClientCAUnreadable, Err: errors.New("no PEM certificate")}
+		}
+		// A caller's certificate is verified when it presents one, and
+		// none is required: a modality storing on the same port may have
+		// none, and its rules name no certificate. A Query/Retrieve rule
+		// that names one admits only the leaf of a chain verified here
+		// (network.AssociationRequest.VerifiedChains).
+		c.ClientCAs, c.ClientAuth = pool, tls.VerifyClientCertIfGiven
+	}
+	return c, leaf, nil
+}
+
+// fileSum returns the SHA-256 of one file of the TLS directory, in
+// hexadecimal.
+func fileSum(dir, name string) (string, error) {
+	b, err := readTLSFile(dir, name)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // validAt returns the DownError of a certificate outside its validity at

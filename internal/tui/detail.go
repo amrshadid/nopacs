@@ -7,14 +7,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// rowBreak ends a line inside a value, where a value is several lines of its
-// own (the rows of a bar chart): a newline cannot do it, since the cleaner
-// turns every newline in a value into "?".
-const rowBreak = "\ue000"
-
-// joinRows makes one value of several lines.
-func joinRows(lines []string) string { return strings.Join(lines, rowBreak) }
-
 // pair is one labeled value of a detail screen.
 type pair struct{ label, value string }
 
@@ -26,11 +18,13 @@ type detailScreen struct {
 	base
 	heading string
 	ref     any
-	// pairs makes the labeled values of ref. It is a function of the thing
-	// shown, so a fresh copy is drawn the same way.
-	pairs func(c *ctx, ref any) []pair
-	// body, when set, draws the screen's lines itself in place of pairs: a
-	// dashboard of panels rather than labeled values.
+	// panels draws the thing as grouped panels of labeled values, two side by
+	// side on a wide terminal, with the screen's keys in their groups under
+	// them. It is a function of the thing shown, so a fresh copy is drawn the
+	// same way.
+	panels func(c *ctx, ref any) []panelSpec
+	// body, when set, draws the screen's lines itself in place of panels: a
+	// dashboard with its own layout.
 	body func(c *ctx, ref any) []string
 	// refetch asks for the thing again; nil when it cannot change under the
 	// person's hands, as an audit entry cannot.
@@ -80,6 +74,14 @@ func (d detailScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 			d.loading = true
 			return d, d.refetch(c, d.id, d.ref)
 		}
+	case actionDoneMsg:
+		// A change made from a key of this screen itself, with no form: the
+		// thing is read again and the change is said at the bottom.
+		if d.refetch != nil {
+			d.loading = true
+			return d, tea.Batch(d.refetch(c, d.id, d.ref), say(msg.note))
+		}
+		return d, say(msg.note)
 	case tea.KeyPressMsg:
 		return d.key(c, msg)
 	}
@@ -119,8 +121,11 @@ func (d detailScreen) lines(c *ctx) []string {
 	if d.body != nil {
 		return d.body(c, d.ref)
 	}
+	if d.panels == nil {
+		return nil
+	}
 	// A label can be built from a name the server sent: labeledLines cleans it.
-	return labeledLines(c, d.pairs(c, d.ref), c.w, true)
+	return panelBodyOf(c, d.panels(c, d.ref), d.actions)
 }
 
 // maxScroll is how far the lines can scroll.

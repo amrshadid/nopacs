@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"strconv"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -50,39 +48,22 @@ func newSenderList(c *ctx, tenant string) (screen, tea.Cmd) {
 // sender is never here: the server answers only whether one is held.
 func newSenderDetail(c *ctx, tenant string, s *v1.Sender) screen {
 	d := detailScreen{base: base{c.newID()}, heading: "Sender " + clean(s.GetName()), ref: s}
-	d.pairs = func(c *ctx, ref any) []pair {
+	d.panels = func(c *ctx, ref any) []panelSpec {
 		s, _ := ref.(*v1.Sender)
-		ps := []pair{{"Name", s.GetName()}, {"Type", output.SenderType(s)}, {"Enabled", yesNoWord(s.GetEnabled())},
-			{"Health", output.SenderHealth(s.GetHealth())}, {"Allow identified", allowIdentifiedText(s.GetAllowIdentified())}}
-		if t := s.GetHealth().GetNextTryTime(); t != nil {
-			ps = append(ps, pair{"Next try", output.Time(t, c.loc)})
-		}
-		if t := s.GetHealth().GetLastSuccessTime(); t != nil {
-			ps = append(ps, pair{"Last success", output.Time(t, c.loc)})
-		}
-		ps = append(ps, pair{"To", output.SenderWhere(s)})
-		switch {
-		case s.GetDimse() != nil:
-			tls := "none (plain TCP)"
-			if s.GetDimse().GetTls() != nil {
-				tls = "on, CA file " + s.GetDimse().GetTls().GetCaFile()
-			}
-			ps = append(ps, pair{"Calling AE title", s.GetDimse().GetCallingAeTitle()}, pair{"TLS", tls})
-		case s.GetStow() != nil:
-			st := s.GetStow()
-			ps = append(ps, pair{"Credential held", yesNoWord(st.GetCredentialSet())}, pair{"Max request size", output.Bytes(st.GetMaxRequestBytes())})
-		}
-		return append(ps, pair{"Max associations", itoa(int64(s.GetMaxAssociations()))}, pair{"Created", output.Time(s.GetCreateTime(), c.loc)})
+		return senderPanels(c, s)
 	}
 	d.refetch = func(c *ctx, id int, ref any) tea.Cmd {
 		s, _ := ref.(*v1.Sender)
 		return getSender(c, id, tenant, s.GetName())
 	}
-	d.actions = []action{{key: "t", help: "test", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+	d.actions = []action{{key: "t", help: "test", group: "Check", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 		s, _ := ref.(*v1.Sender)
 		ts, cmd := newSenderTest(c, tenant, s)
 		return push(ts, cmd)
-	}}, {key: "i", help: "allow identified", installation: true, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+	}}, {key: "c", help: "change", group: "Change", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		s, _ := ref.(*v1.Sender)
+		return push(newEditSenderForm(c, tenant, s), nil)
+	}}, {key: "i", help: "allow identified", group: "Change", installation: true, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 		s, _ := ref.(*v1.Sender)
 		return push(newAllowIdentifiedForm(c, tenant, s), nil)
 	}}}
@@ -96,26 +77,9 @@ func newSenderDetail(c *ctx, tenant string, s *v1.Sender) screen {
 func newSenderTest(c *ctx, tenant string, s *v1.Sender) (screen, tea.Cmd) {
 	dimse := s.GetDimse() != nil
 	d := detailScreen{base: base{c.newID()}, heading: "Test of sender " + clean(s.GetName()), ref: senderTest{res: &v1.TestSenderResponse{}, dimse: dimse}, loading: true}
-	d.pairs = func(c *ctx, ref any) []pair {
+	d.panels = func(c *ctx, ref any) []panelSpec {
 		t, _ := ref.(senderTest)
-		var ps []pair
-		for _, r := range t.res.GetResults() {
-			v := output.SenderTestOutcome(r.GetOutcome())
-			if r.GetDuration() != nil {
-				v += ", " + r.GetDuration().AsDuration().Round(time.Millisecond).String()
-			}
-			if r.GetFault() != v1.SenderFault_SENDER_FAULT_UNSPECIFIED {
-				v += ", " + output.SenderFault(r.GetFault())
-			}
-			if r.GetDetail() != "" {
-				v += ": " + r.GetDetail()
-			}
-			ps = append(ps, pair{output.SenderTestStep(r.GetStep()), v})
-		}
-		if len(ps) == 0 {
-			return []pair{{"Test", "waiting for the peer"}}
-		}
-		return append(ps, pair{"Found", output.SenderTestSummary(t.res.GetResults(), t.dimse)})
+		return senderTestPanels(c, t)
 	}
 	d.refetch = func(c *ctx, id int, _ any) tea.Cmd { return testSender(c, id, tenant, s.GetName(), dimse) }
 	return d, d.refetch(c, d.id, nil)
@@ -135,13 +99,29 @@ type jobListScreen struct {
 
 // newJobList makes a tenant's jobs list, newest first.
 func newJobList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, topicJobs, "Jobs of "+clean(tenant), []column{{"ID", 8, 26}, {"SENDER", 8, 40}, {"SENDS", 8, 40}, {"STATE", 5, 8},
+	return newJobListOf(c, tenant, "")
+}
+
+// newJobListOf makes a tenant's jobs list, newest first, of one sender when
+// one is named: the server filters them, so a sender's jobs are all found
+// however many other jobs come before them.
+func newJobListOf(c *ctx, tenant, sender string) (screen, tea.Cmd) {
+	heading, empty := "Jobs of "+clean(tenant), "no job yet: S on a subject, session or scan sends it"
+	if sender != "" {
+		heading, empty = "Jobs of "+clean(tenant)+" to "+clean(sender), "no job sends to "+clean(sender)+" yet"
+	}
+	l := newList(c, topicJobs, heading, []column{{"ID", 8, 26}, {"SENDER", 8, 40}, {"SENDS", 8, 40}, {"STATE", 5, 8},
 		{"PROGRESS", 22, 28}, {"SENT", 4, 8}, {"REFUSED", 7, 8}, {"CREATED", 8, 19}},
-		"no job yet; \"nopacs job create\" makes one")
+		empty)
 	l.live = true
 	l.crumbText = "jobs"
 	l.cmd = "nopacs job list " + clean(tenant)
-	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return jobsPage(c, l.id, l.gen, token, tenant) }
+	if sender != "" {
+		l.cmd += " --sender " + clean(sender)
+	}
+	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
+		return jobsPage(c, l.id, l.gen, token, tenant, sender)
+	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		j, _ := r.ref.(*v1.Job)
 		s, cmd := newJobDetail(c, tenant, j.GetId())
@@ -154,16 +134,19 @@ func newJobList(c *ctx, tenant string) (screen, tea.Cmd) {
 		}
 		return ""
 	}
-	l.actions = []action{
-		{key: "c", help: "cancel", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+	l.actions = allowed(c, tenant, []action{
+		{key: "n", help: "new import", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, _ screen, _ any) tea.Cmd {
+			return newImportFlow(c, tenant, "")
+		}},
+		{key: "c", help: "cancel", needsRow: true, need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			j, _ := ref.(*v1.Job)
 			return push(newCancelJob(c, tenant, j.GetId()), nil)
 		}},
-		{key: "r", help: "retry", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "r", help: "retry", needsRow: true, need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			j, _ := ref.(*v1.Job)
 			return push(newRetryJob(c, tenant, j.GetId()), nil)
 		}},
-	}
+	})
 	nl, cmd := l.start(c)
 	return jobListScreen{listScreen: nl, tenant: tenant}, cmd
 }
@@ -230,7 +213,10 @@ type jobScreen struct {
 // of the event feed.
 func newJobDetail(c *ctx, tenant, id string) (screen, tea.Cmd) {
 	d := detailScreen{base: base{c.newID()}, heading: "Job " + clean(id), ref: &v1.Job{Id: id}, loading: true}
-	d.pairs = jobPairs
+	d.panels = func(c *ctx, ref any) []panelSpec {
+		j, _ := ref.(*v1.Job)
+		return jobPanels(c, j)
+	}
 	d.topic = topicJobs
 	d.autoRefresh = c.refresh > 0
 	d.refetch = func(c *ctx, id int, ref any) tea.Cmd {
@@ -248,32 +234,35 @@ func newJobDetail(c *ctx, tenant, id string) (screen, tea.Cmd) {
 // as the server asks.
 func jobActions(c *ctx, tenant string, j *v1.Job) []action {
 	acts := []action{
-		{key: "f", help: "failures", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "f", help: "failures", group: "Open", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			j, _ := ref.(*v1.Job)
 			s, cmd := newJobFailureList(c, tenant, j.GetId())
 			return push(s, cmd)
 		}},
-		{key: "c", help: "cancel", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "c", help: "cancel", group: "Change", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			j, _ := ref.(*v1.Job)
 			return push(newCancelJob(c, tenant, j.GetId()), nil)
 		}},
-		{key: "r", help: "retry", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "r", help: "retry", group: "Change", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			j, _ := ref.(*v1.Job)
 			return push(newRetryJob(c, tenant, j.GetId()), nil)
 		}},
 	}
+	if j.GetImportJob() != nil {
+		acts = append(acts, importActions(tenant)...)
+	}
 	if j.GetDeleteBatch() != nil {
 		acts = append(acts,
-			action{key: "t", help: "targets", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			action{key: "t", help: "targets", group: "Open", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				j, _ := ref.(*v1.Job)
 				s, cmd := newBatchTargets(c, tenant, j.GetId())
 				return push(s, cmd)
 			}},
-			action{key: "p", help: "pause", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, self screen, ref any) tea.Cmd {
+			action{key: "p", help: "pause", group: "Change", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, self screen, ref any) tea.Cmd {
 				j, _ := ref.(*v1.Job)
 				return pauseJob(c, self.sid(), tenant, j.GetId(), false)
 			}},
-			action{key: "u", help: "resume", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, self screen, ref any) tea.Cmd {
+			action{key: "u", help: "resume", group: "Change", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, self screen, ref any) tea.Cmd {
 				j, _ := ref.(*v1.Job)
 				return pauseJob(c, self.sid(), tenant, j.GetId(), true)
 			}})
@@ -345,62 +334,6 @@ func (s jobScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	return next, cmd
 }
 
-// jobPairs are the lines of a job: its progress bar first, then where it
-// sends and how far it got.
-func jobPairs(c *ctx, ref any) []pair {
-	j, _ := ref.(*v1.Job)
-	cn := j.GetCounts()
-	ps := []pair{
-		{"Id", j.GetId()},
-		{"State", output.JobState(j.GetState())},
-		{"Progress", output.JobBar(cn, min(max(c.w-20, 12), 44)) + " " + strconv.Itoa(output.JobPercent(cn)) + "%"},
-	}
-	if s := j.GetSend(); s != nil {
-		ps = append(ps, pair{"Sends", output.JobTarget(s)}, pair{"To sender", s.GetSender()})
-		if s.GetReception() != "" {
-			ps = append(ps, pair{"Forwarded from", "receiver " + s.GetReceiver() + ", reception " + s.GetReception()})
-		}
-	}
-	if ij := j.GetImportJob(); ij != nil {
-		ic := ij.GetCounts()
-		ps = append(ps, pair{"Imports", ij.GetPath()}, pair{"Receiver", ij.GetReceiver()},
-			pair{"Found", itoa(ic.GetFound())}, pair{"Handed in", itoa(ic.GetHandedIn())},
-			pair{"Archived", itoa(ic.GetArchived())}, pair{"Already held", itoa(ic.GetAlreadyHeld())},
-			pair{"Processing", itoa(ic.GetProcessing())})
-	}
-	for _, p := range output.ReplicationJobPairs(j) {
-		ps = append(ps, pair{p.Label, p.Value})
-	}
-	if sj := j.GetScrub(); sj != nil {
-		ps = append(ps, pair{"Scrubs", output.Dash(sj.GetStorage())})
-	}
-	if rj := j.GetRebuild(); rj != nil {
-		ps = append(ps, pair{"Rebuilds", "the catalog, " + strings.ToLower(strings.TrimPrefix(rj.GetMode().String(), "REBUILD_JOB_MODE_"))}, pair{"From storage", output.Dash(rj.GetFromStorage())})
-	}
-	if j.GetReason() != "" {
-		ps = append(ps, pair{"Reason", j.GetReason()})
-	}
-	ps = append(ps,
-		pair{"Instances", itoa(cn.GetInstances()) + ", " + output.Human(cn.GetBytes())},
-		pair{"Sent", itoa(cn.GetInstancesSent()) + ", " + output.Human(cn.GetBytesSent())},
-		pair{"Warned", itoa(cn.GetInstancesWarned())},
-		pair{"Refused", itoa(cn.GetInstancesRefused()) + ", " + output.Human(cn.GetBytesRefused())},
-		pair{"Remaining", itoa(cn.GetInstancesRemaining()) + ", " + output.Human(cn.GetBytesRemaining())},
-		pair{"Scans", itoa(cn.GetScansDone()) + " of " + itoa(cn.GetScans()) + " done"},
-		pair{"Created", output.Time(j.GetCreateTime(), c.loc)},
-		pair{"Ended", output.Time(j.GetEndTime(), c.loc)})
-	if !cn.GetListed() {
-		ps = append(ps, pair{"Note", "still listing the scans: the total grows"})
-	}
-	if j.GetRetryJob() != "" {
-		ps = append(ps, pair{"Retried as", j.GetRetryJob()})
-	}
-	if j.GetRetryOf() != "" {
-		ps = append(ps, pair{"Retry of", j.GetRetryOf()})
-	}
-	return ps
-}
-
 // newJobFailureList makes the list of what a job did not send, with the
 // instances the peer kept with a warning.
 func newJobFailureList(c *ctx, tenant, id string) (screen, tea.Cmd) {
@@ -411,15 +344,9 @@ func newJobFailureList(c *ctx, tenant, id string) (screen, tea.Cmd) {
 	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		f, _ := r.ref.(*v1.JobFailure)
-		d := detailScreen{base: base{c.newID()}, heading: "Failure of " + clean(f.GetInstanceId()), ref: f, pairs: func(c *ctx, ref any) []pair {
+		d := detailScreen{base: base{c.newID()}, heading: "Failure of " + clean(f.GetInstanceId()), ref: f, panels: func(c *ctx, ref any) []panelSpec {
 			f, _ := ref.(*v1.JobFailure)
-			status := "-"
-			if f.GetPeerStatus() != 0 {
-				status = strings.ToUpper(strconv.FormatInt(int64(f.GetPeerStatus()), 16))
-			}
-			return []pair{{"Instance", f.GetInstanceId()}, {"Scan", f.GetSubjectLabel() + "/" + f.GetSessionLabel() + "/" + f.GetScanLabel()},
-				{"Why", output.JobFailureCode(f.GetCode())}, {"Peer status", status}, {"Detail", output.Dash(f.GetDetail())},
-				{"SOP class", output.Dash(f.GetSopClassUid())}, {"Transfer syntax", output.Dash(f.GetTransferSyntaxUid())}, {"Time", output.Time(f.GetTime(), c.loc)}}
+			return failurePanels(c, f)
 		}}
 		return push(d, nil)
 	}

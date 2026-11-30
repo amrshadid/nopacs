@@ -10,6 +10,18 @@
 
 from nopacs import v1
 from nopacs.client import Client
+from nopacs.download import Download, DownloadedFile
 from nopacs.errors import Error
+from nopacs.reasons import Reason
+from nopacs.webhook import WebhookVerificationError, verify_webhook
 
-__all__ = ["Client", "Error", "v1"]
+__all__ = [
+    "Client",
+    "Download",
+    "DownloadedFile",
+    "Error",
+    "Reason",
+    "WebhookVerificationError",
+    "v1",
+    "verify_webhook",
+]

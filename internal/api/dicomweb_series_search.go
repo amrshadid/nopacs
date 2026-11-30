@@ -3,8 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/amrshadid/go-dicom/tag"
@@ -56,54 +56,55 @@ type seriesSearch struct {
 // tables: they serve a request that names at least one key they index, and
 // no key outside them and the study and series UIDs (checkKeys refuses
 // those). A request that names a Series Instance UID and only the catalog's
-// own keys is served by the UID's lookup, as it always was. The keys are
-// mapped from the request's parameters (query.FromQIDO), the same text a
-// QIDO-RS client sent; a key the mapping refuses is a 400 when no other
-// path serves it.
-func seriesSearchOf(q dicomweb.Query, rawQuery string) (seriesSearch, *dicomweb.Error) {
+// own keys is served by the UID's lookup, as it always was. The condition
+// is the keys' own (keyConditions), on the attributes the tables index.
+func seriesSearchOf(q dicomweb.Query, conds []keyCond) seriesSearch {
 	var out seriesSearch
-	values, err := url.ParseQuery(rawQuery)
-	if err != nil {
-		return out, nil
-	}
-	var params []query.QIDOParam
-	for _, k := range q.Keys {
+	var parts []query.Node
+	for _, c := range conds {
+		k := c.key
 		switch {
 		case k.Tag == dicomweb.TagStudyInstanceUID, k.Tag == dicomweb.TagSeriesInstanceUID:
 			continue
 		case !indexedKey(k):
-			return out, nil
+			return seriesSearch{}
 		}
-		vs := values[k.Keyword]
-		if len(vs) == 0 {
-			for name, v := range values {
-				if strings.EqualFold(name, k.Tag.Hex()) {
-					vs = v
-				}
-			}
+		if c.node != nil {
+			parts = append(parts, c.node)
 		}
-		if len(vs) == 0 {
-			return out, nil
-		}
-		params = append(params, query.QIDOParam{Key: k.Keyword, Value: vs[len(vs)-1]})
 		out.extended = out.extended || !slices.Contains(catalogSeriesKeys, k.Tag)
 	}
-	if len(params) == 0 {
-		return out, nil
+	if len(parts) == 0 {
+		return seriesSearch{}
 	}
 	if _, byUID := q.Key(dicomweb.TagSeriesInstanceUID); byUID && !out.extended {
-		return out, nil
+		return seriesSearch{}
 	}
-	cond, _, err := query.FromQIDO(params)
-	if err != nil {
-		if out.extended {
-			return out, &dicomweb.Error{Status: http.StatusBadRequest, Message: err.Error()}
+	out.cond, out.used = parts[0], true
+	if len(parts) > 1 {
+		out.cond = &query.And{Children: parts}
+	}
+	return out
+}
+
+// scanValues returns what a scan's row of the catalog holds of an
+// attribute a search of series matches from the catalog.
+func scanValues(s tenant.CatalogScan) func(tag.Tag) ([]string, error) {
+	return func(t tag.Tag) ([]string, error) {
+		switch t {
+		case dicomweb.TagSeriesInstanceUID:
+			return []string{s.SeriesUID}, nil
+		case dicomweb.TagModality:
+			return []string{s.Values.Modality}, nil
+		case dicomweb.TagSeriesDescription:
+			return []string{s.Values.SeriesDescription}, nil
+		case dicomweb.TagSeriesNumber:
+			if s.Values.HasSeriesNumber {
+				return []string{strconv.Itoa(int(s.Values.SeriesNumber))}, nil
+			}
 		}
-		out.extended = false
-		return out, nil
+		return nil, nil
 	}
-	out.cond, out.used = cond, true
-	return out, nil
 }
 
 // searchedScans iterates the scans the search tables answer for cond, in
@@ -134,10 +135,22 @@ func searchRefusal(err error) (*dicomweb.Error, bool) {
 }
 
 // searchKeysNote ends the message of a key a level does not match: at the
-// series level, every attribute the search tables index is matched too.
+// series level, every attribute the search tables index is matched too; at
+// the study level, the patient's and the study's.
 func searchKeysNote(l dicomweb.Level) string {
-	if l == dicomweb.Series {
+	switch l {
+	case dicomweb.Series:
 		return " and the attributes the search tables index (SearchService.ListSearchAttributes)"
+	case dicomweb.Study:
+		var names []string
+		for _, kw := range search.StudyAttributes() {
+			if t := tag.GlobalDictionary().GetByKeyword(kw); t != 0 && studyIndexedKey(t) {
+				names = append(names, kw)
+			}
+		}
+		if len(names) > 0 {
+			return ", and " + strings.Join(names, ", ") + " as the search tables index them"
+		}
 	}
 	return ""
 }

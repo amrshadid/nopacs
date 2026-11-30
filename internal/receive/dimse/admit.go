@@ -7,6 +7,7 @@ import (
 
 	"github.com/amrshadid/go-dicom/network"
 
+	"github.com/amrshadid/nopacs/internal/qr"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -31,8 +32,20 @@ func (l *Listener) admit(_ context.Context, req *network.AssociationRequest) *ne
 		caller.Address = addr.String()
 	}
 	d := l.cfg.Receiver.DIMSE
-	if !d.Admits(req.CallingAE, addr) {
+	stores := d.Admits(req.CallingAE, addr)
+	cert := leafSHA256(req.VerifiedChains)
+	// A caller the Query/Retrieve block lists is admitted to query, whether
+	// or not it may store; what each may negotiate is narrowed after
+	// (narrow).
+	queries := d.QueryRetrieve.Admits(req.CallingAE, addr, cert)
+	if !stores && !queries {
 		l.cfg.Report(tenant.FailureCallerNotAllowed, caller)
+		if d.QueryRetrieve != nil && l.qr != nil {
+			// It may have come to query: a refused attempt is seen as one.
+			_, port := hostOf(req.RemoteAddr)
+			l.qr.RefusedAssociation(l.cfg.Receiver, qr.Caller{CallingAE: req.CallingAE, Address: addr, Port: port,
+				TLS: l.leaf != nil, CertificateSHA256: cert})
+		}
 		return network.RejectCallingAE()
 	}
 	if req.CalledAE != d.AETitle {
@@ -42,9 +55,18 @@ func (l *Listener) admit(_ context.Context, req *network.AssociationRequest) *ne
 	if l.isStopping() {
 		return network.RejectBusy()
 	}
+	if !stores {
+		// A caller that only queries takes no file, so a full disk or the
+		// tenant's incoming limit is no reason to turn it away.
+		l.track(req.RemoteAddr, addr, cert)
+		return nil
+	}
 	if f := l.cfg.Refusal(); f != "" {
 		l.cfg.Report(f, caller)
 		return network.RejectBusy()
+	}
+	if queries {
+		l.track(req.RemoteAddr, addr, cert)
 	}
 	return nil
 }

@@ -895,7 +895,7 @@ CREATE TABLE senders (
 -- progress event, which is written at most once in a period.
 CREATE TABLE jobs (
     id                  TEXT    NOT NULL PRIMARY KEY,
-    kind                TEXT    NOT NULL CHECK (kind IN ('send', 'deid', 'import', 'scrub', 'rebuild', 'replicate', 'repair', 'dispose', 'delete_batch', 'transfer', 'search_backfill', 'deid_coverage')),
+    kind                TEXT    NOT NULL CHECK (kind IN ('send', 'deid', 'import', 'scrub', 'rebuild', 'replicate', 'repair', 'dispose', 'delete_batch', 'transfer', 'search_backfill', 'deid_coverage', 'qr_move', 'qr_get')),
     sender              TEXT    NOT NULL,
     subject_label       TEXT    NOT NULL,
     session_label       TEXT    NOT NULL,
@@ -2185,6 +2185,18 @@ CREATE TABLE search_backfill_jobs (
     skipped       INTEGER NOT NULL CHECK (skipped >= 0)
 ) STRICT;
 
+-- A retrieve a DIMSE receiver answered (a job of kind qr_move or qr_get):
+-- the requestor's calling AE title and address as the association gave
+-- them, the sender a C-MOVE sent to ('' for a C-GET), and the level asked.
+-- The job's receiver column names the receiver.
+CREATE TABLE qr_jobs (
+    job_id      TEXT NOT NULL PRIMARY KEY,
+    calling_ae  TEXT NOT NULL,
+    address     TEXT NOT NULL,
+    destination TEXT NOT NULL,
+    level       TEXT NOT NULL
+) STRICT;
+
 -- A coverage job's own part: the place it reached, the scans it could not read,
 -- the instances it counted and how many carried a record (and how many of
 -- those were cut at the per-file bound), the occurrences past the report's
@@ -2474,7 +2486,7 @@ END;
 -- catalog holds it under now, so a move or a merge changes no row of the search table.
 -- Both joins are on a primary key and a search that names neither column does not
 -- make them.
-CREATE VIEW scan_search_view AS SELECT ss.scan_id, s.session_id AS session_id, se.subject_id AS subject_id,
+CREATE VIEW scan_search_view AS SELECT ss.scan_id, s.session_id AS session_id, se.subject_id AS subject_id, s.series_uid AS series_uid,
     ss.source_uid, ss.modality, ss.modality_folded, ss.series_description, ss.series_description_folded, ss.series_number, ss.protocol_name, ss.protocol_name_folded, ss.study_description, ss.study_description_folded, ss.body_part_examined, ss.body_part_examined_folded, ss.manufacturer, ss.manufacturer_folded, ss.manufacturer_model_name, ss.manufacturer_model_name_folded, ss.station_name, ss.station_name_folded, ss.sequence_name, ss.sequence_name_folded, ss.patient_sex, ss.patient_age, ss.magnetic_field_strength, ss.slice_thickness, ss.repetition_time, ss.echo_time, ss.flip_angle, ss.acquisition_date, ss.acquisition_date_time, ss.patient_id, ss.patient_id_folded, ss.accession_number, ss.accession_number_folded, ss.study_id, ss.study_id_folded, ss.study_time
     FROM scan_search AS ss LEFT JOIN scans AS s ON s.id = ss.scan_id LEFT JOIN sessions AS se ON se.id = s.session_id;
 

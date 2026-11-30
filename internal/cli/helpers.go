@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -26,10 +25,6 @@ const (
 	defaultLimit = 100
 	maxPageSize  = 1000
 )
-
-// maxAddressFile is the contract's limit on a database address, 4 KiB. The
-// file is read one byte past it, so a longer one is refused, not cut.
-const maxAddressFile = 4096
 
 // roleText is a role as a word; no role is "none".
 func roleText(r v1.Role) string { return output.Role(r) }
@@ -97,39 +92,10 @@ func parseTime(flag, s string, now time.Time, loc *time.Location) (time.Time, er
 func checkKeyID(id string) error { return output.CheckKeyID(id) }
 
 // readAddress reads a tenant's database address from the environment variable
-// named by dbEnv or from the file named by dbFile, and from nowhere else. The
-// messages name the variable or the file and never show any of the address.
+// named by dbEnv or from the file named by dbFile, and from nowhere else
+// (output.ReadAddress).
 func (a *app) readAddress(dbEnv, dbFile string) (string, error) {
-	switch {
-	case dbEnv != "":
-		v := strings.TrimSpace(a.env.Getenv(dbEnv))
-		if v == "" {
-			return "", fault.New(fault.Invalid, "--db-env names "+dbEnv+", which is not set or is empty")
-		}
-		if len(v) > maxAddressFile {
-			return "", fault.New(fault.Invalid, dbEnv+" holds an address longer than 4 KiB")
-		}
-		return v, nil
-	case dbFile != "":
-		f, err := os.Open(dbFile) // #nosec G304 -- the path is the person's own --db-file
-		if err != nil {
-			return "", fault.Wrap(fault.Invalid, err, "cannot read --db-file "+dbFile)
-		}
-		defer func() { _ = f.Close() }()
-		b, err := io.ReadAll(io.LimitReader(f, maxAddressFile+1))
-		if err != nil {
-			return "", fault.Wrap(fault.Invalid, err, "cannot read --db-file "+dbFile)
-		}
-		if len(b) > maxAddressFile {
-			return "", fault.New(fault.Invalid, dbFile+" holds an address longer than 4 KiB")
-		}
-		v := strings.TrimSpace(string(b))
-		if v == "" {
-			return "", fault.New(fault.Invalid, "--db-file "+dbFile+" is empty")
-		}
-		return v, nil
-	}
-	return "", nil
+	return output.ReadAddress(a.env.Getenv, dbEnv, dbFile)
 }
 
 // scopeFlags are the two ways to name a scope on the command line: a tenant,

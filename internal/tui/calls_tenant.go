@@ -39,11 +39,11 @@ func getStatus(c *ctx, owner int, tenant string) tea.Cmd {
 // followEvents follows a tenant's events after cursor until one comes, in a
 // call the screen does not wait for (ctx.follow): leaving the screen stops
 // it. Keep-alives are passed over.
-func followEvents(c *ctx, owner int, tenant, cursor string) tea.Cmd {
+func followEvents(c *ctx, owner int, tenant, cursor string, types ...v1.EventType) tea.Cmd {
 	cl := c.client
 	return c.follow(owner, func(ctx context.Context) tea.Msg {
 		seen := ""
-		err := cl.Watch(ctx, &v1.WatchRequest{Scope: tenantScope(tenant), Cursor: cursor}, func(m *v1.WatchResponse) bool {
+		err := cl.Watch(ctx, &v1.WatchRequest{Scope: tenantScope(tenant), Cursor: cursor, Types: types}, func(m *v1.WatchResponse) bool {
 			if e := m.GetEvent(); e != nil {
 				seen = e.GetCursor()
 				return false
@@ -117,11 +117,11 @@ func receiversPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 }
 
 // receptionsPage asks for one page of a tenant's receptions, newest first.
-func receptionsPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
+func receptionsPage(c *ctx, owner, gen int, token, tenant, receiver string) tea.Cmd {
 	cl, loc := c.client, c.loc
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "reception list", func(ctx context.Context) (*v1.ListReceptionsResponse, error) {
-			return cl.Receptions.ListReceptions(ctx, &v1.ListReceptionsRequest{Tenant: tenant, PageSize: pageSize, PageToken: token})
+			return cl.Receptions.ListReceptions(ctx, &v1.ListReceptionsRequest{Tenant: tenant, Receiver: receiver, PageSize: pageSize, PageToken: token})
 		})
 		return answer(res, err, func(r *v1.ListReceptionsResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetReceptions()))
@@ -155,16 +155,18 @@ func quarantinePage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 	})
 }
 
-// releaseFile releases a quarantined file as it is, with the reason given.
-func releaseFile(c *ctx, owner int, tenant, id, reason string) tea.Cmd {
+// releaseFile releases a quarantined file as it is, with what the request
+// names besides: its reason, and the storage, profile version or receiver
+// chosen in place of the routing's.
+func releaseFile(c *ctx, owner int, req *v1.ReleaseQuarantinedFileRequest) tea.Cmd {
 	cl := c.client
+	req.Mode, req.Reason = v1.ReleaseMode_RELEASE_MODE_AS_IS, strings.TrimSpace(req.GetReason())
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "quarantine release", func(ctx context.Context) (*v1.ReleaseQuarantinedFileResponse, error) {
-			return cl.Quarantine.ReleaseQuarantinedFile(ctx, &v1.ReleaseQuarantinedFileRequest{Tenant: tenant, Id: id,
-				Mode: v1.ReleaseMode_RELEASE_MODE_AS_IS, Reason: strings.TrimSpace(reason)})
+			return cl.Quarantine.ReleaseQuarantinedFile(ctx, req)
 		})
 		return answer(res, err, func(r *v1.ReleaseQuarantinedFileResponse) tea.Msg {
-			return actionDoneMsg{note: "released " + id + " into reception " + r.GetFile().GetReleaseReception()}
+			return actionDoneMsg{note: "released " + req.GetId() + " into reception " + r.GetFile().GetReleaseReception()}
 		})
 	})
 }

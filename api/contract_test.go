@@ -243,8 +243,12 @@ var textFields = []string{
 	"nopacs.v1.StowReceiver.key_ids",
 	"nopacs.v1.CallerRule.calling_ae_title",
 	"nopacs.v1.CallerRule.address_range",
+	// A certificate's digest, which proves nothing to whoever reads it:
+	// the private key stays with the caller.
+	"nopacs.v1.CallerRule.certificate_sha256",
 	"nopacs.v1.ReceiverTls.certificate_file",
 	"nopacs.v1.ReceiverTls.private_key_file",
+	"nopacs.v1.ReceiverTls.client_ca_file",
 	"nopacs.v1.NamingRule.subject",
 	"nopacs.v1.NamingRule.session",
 	"nopacs.v1.NamingRule.scan",
@@ -269,6 +273,7 @@ var textFields = []string{
 	"nopacs.v1.GetStatusRequest.page_token",
 	"nopacs.v1.GetStatusResponse.next_page_token",
 	"nopacs.v1.AssociationFailed.receiver",
+	"nopacs.v1.QrRefused.receiver",
 	"nopacs.v1.ReceptionStepReached.reception",
 	"nopacs.v1.ReceptionStepReached.receiver",
 	"nopacs.v1.ReceptionStepReached.subject_label",
@@ -1027,6 +1032,15 @@ var textFields = []string{
 	"nopacs.v1.DeidJob.reason",
 	"nopacs.v1.DeleteBatchJob.reason",
 	"nopacs.v1.SearchBackfillJob.fields",
+	// A retrieve a receiver answered: its receiver, the requestor's AE title
+	// and address, the sender it sent to and the level asked; and the
+	// senders a receiver's Query/Retrieve block names.
+	"nopacs.v1.QueryRetrieveJob.receiver",
+	"nopacs.v1.QueryRetrieveJob.calling_ae_title",
+	"nopacs.v1.QueryRetrieveJob.address",
+	"nopacs.v1.QueryRetrieveJob.destination",
+	"nopacs.v1.QueryRetrieveJob.level",
+	"nopacs.v1.QueryRetrieve.destinations",
 	"nopacs.v1.PauseJobRequest.tenant",
 	"nopacs.v1.PauseJobRequest.id",
 	"nopacs.v1.ResumeJobRequest.tenant",

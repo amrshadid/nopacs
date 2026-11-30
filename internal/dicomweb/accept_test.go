@@ -97,6 +97,25 @@ func TestAcceptFramesAnswersOnlyAsStored(t *testing.T) {
 	}
 }
 
+// TestFrameMediaNamesJPEGXL guards the media type of a frame of each JPEG
+// XL transfer syntax (PS3.18 Table 8.7.3-2): image/jxl, never
+// application/octet-stream, so a request for image/jxl is answered and
+// one for octet-stream without the stored syntax is refused.
+func TestFrameMediaNamesJPEGXL(t *testing.T) {
+	for _, ts := range []string{"1.2.840.10008.1.2.4.110", "1.2.840.10008.1.2.4.111", "1.2.840.10008.1.2.4.112"} {
+		if got := FrameMedia(ts); got != "image/jxl" {
+			t.Errorf("FrameMedia(%s) = %q, want image/jxl", ts, got)
+		}
+		media, syntax, err := AcceptFrames(request(`multipart/related; type="image/jxl"`), ts)
+		if err != nil || media != "image/jxl" || syntax != ts {
+			t.Errorf("image/jxl for %s: got %s %s %v", ts, media, syntax, err)
+		}
+		if _, _, err := AcceptFrames(request(`multipart/related; type="application/octet-stream"`), ts); err == nil || err.Status != http.StatusNotAcceptable {
+			t.Errorf("octet-stream without a syntax for %s: got %v, want 406", ts, err)
+		}
+	}
+}
+
 // TestAcceptJSONAndBulk guards the JSON answers' type (PS3.18 8.7.3.2)
 // and the form of bulk data (PS3.18 8.7.3.3.1).
 func TestAcceptJSONAndBulk(t *testing.T) {

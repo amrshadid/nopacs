@@ -67,7 +67,8 @@ func TestArchiveBrowserWalksFourLevels(t *testing.T) {
 		r.key("esc")
 		r.expect("Scans of sub-u7ltdkd4/ses-k9w0p4ra")
 		r.key("i")
-		r.expect("Scan sub-u7ltdkd4/ses-k9w0p4ra/scan-f1abc", "Series number:", "m instances")
+		r.expect("Scan sub-u7ltdkd4/ses-k9w0p4ra/scan-f1abc", "m instances")
+		r.expectRow("Number", "1")
 		r.key("esc", "esc")
 		r.expect("Sessions of sub-u7ltdkd4")
 		r.key("esc")
@@ -106,7 +107,10 @@ func TestQuarantineListSaysWhyAndWhatEachDecisionDoes(t *testing.T) {
 	r.expect("Quarantine of lab1  [1 row]", "enter decide", "─ q-0001 ", "Why      the bytes are not a DICOM file", "Release  r: the file goes through the pipeline again",
 		"Reject   d: its bytes are removed for good", "$ nopacs quarantine list lab1")
 	r.key("enter")
-	r.expect("Quarantined file q-0001", "Why:", "not a DICOM file", "Release:", "goes through the pipeline again", "Reject:", "removed for good")
+	r.expect("Quarantined file q-0001", "─ The two decisions ")
+	r.expectRow("Means", "the bytes are not a DICOM file")
+	r.expectRow("r release", "the file goes through the pipeline again")
+	r.expectRow("d reject", "its bytes are removed for good")
 	r.key("r")
 	r.expect("Release q-0001", "checked as it was the first time")
 }

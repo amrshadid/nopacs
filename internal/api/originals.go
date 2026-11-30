@@ -31,15 +31,37 @@ import (
 // receiverChangeNeed returns the requirement of adding the receiver rcv
 // (paths nil) or of changing the fields paths name to rcv's values, on the
 // tenant named name: admin, refused to a masked key when the change makes
-// the receiver forward by forward_to. A change that empties it, or does not
-// name it, is not; a rule set's forward rules are RouteService's.
+// the receiver forward by forward_to, or sets or changes its Query/Retrieve
+// block, which names who may read the archive and where a C-MOVE may send
+// it, or its client CA file, whose CAs vouch for the block's callers. A change that empties either, or does not name it, is not; a rule
+// set's forward rules are RouteService's.
 func receiverChangeNeed(name string, rcv *v1.Receiver, paths []string) access.Requirement {
 	need := onTenantNamed(name, master.RoleAdmin)
 	names := func(p string) bool { return paths == nil || slices.Contains(paths, p) }
 	if names("forward_to") && len(rcv.GetForwardTo()) > 0 {
 		need = need.ChoosesDestination()
 	}
+	if names(string(tenant.FieldDIMSEQueryRetrieve)) && rcv.GetDimse().GetQueryRetrieve() != nil {
+		need = need.ChoosesDestination()
+	}
+	// The client CA file decides whose certificates a block's callers are
+	// verified against: changing it, or setting TLS with one, is choosing
+	// who may read.
+	if (paths != nil && slices.Contains(paths, string(tenant.FieldDIMSETLSClientCA))) ||
+		(names(string(tenant.FieldDIMSETLS)) && rcv.GetDimse().GetTls().GetClientCaFile() != "") {
+		need = need.ChoosesDestination()
+	}
 	return need
+}
+
+// blockMarks reports whether a change of a receiver's Query/Retrieve block
+// from before to after needs what a sender's allow_identified needs
+// (mayMark): it sets or clears allow_identified, or changes a block that
+// has it, whose callers then read, and whose destinations then receive,
+// what the tenant archived as received.
+func blockMarks(before, after *tenant.QueryRetrieve) bool {
+	identified := (before != nil && before.AllowIdentified) || (after != nil && after.AllowIdentified)
+	return identified && !before.Equal(after)
 }
 
 // detailShowValues is the detail of a request that asked for values a

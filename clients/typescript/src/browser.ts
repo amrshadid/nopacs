@@ -9,6 +9,7 @@ export { pages } from "./pages.js";
 export { nopacsInterceptors, createClients, errorInterceptor, keyInterceptor } from "./core.js";
 export type { NopacsClients } from "./core.js";
 export { Code } from "@connectrpc/connect";
+export { Reason } from "./reasons.js";
 
 /** Options of {@link createNopacsClient} for a browser or any runtime with fetch. */
 export type NopacsClientOptions =

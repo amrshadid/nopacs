@@ -9,14 +9,16 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// markAction is the key of a catalog list that marks the row under the cursor
-// for a batch delete, or unmarks it. ref says the subject, then the session and
-// scan when they apply.
+// markAction is the key of a catalog list that marks the row under the cursor,
+// or unmarks it. The marked rows go along when a send, a download, a transfer,
+// a hold or a batch delete is started from another row, each of which asks the
+// caller for its own role. ref says the subject, then the session and scan when
+// they apply.
 func markAction(tenant string, ref func(any) []string) action {
-	return action{key: "x", help: "mark", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
+	return action{key: "x", help: "mark", needsRow: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 		path := strings.Join(ref(r), "/")
 		if c.marked.toggle(tenant, path) {
-			return say(path + " marked for a batch delete (" + itoa(int64(len(c.marked.marked(tenant)))) + " marked); b starts it")
+			return say(path + " marked (" + itoa(int64(len(c.marked.marked(tenant)))) + " marked): send, download, transfer, hold and batch delete take the marked rows too")
 		}
 		return say(path + " unmarked (" + itoa(int64(len(c.marked.marked(tenant)))) + " marked)")
 	}}
@@ -96,7 +98,7 @@ func newBatchForm(c *ctx, tenant string) screen {
 // newBatchPreview shows what a batch delete would remove, with the key that
 // goes on to the confirmation.
 func newBatchPreview(c *ctx, m batchPreviewMsg) screen {
-	d := detailScreen{base: base{c.newID()}, heading: "Delete " + itoa(int64(len(m.prev.GetItems()))) + " targets of " + clean(m.req.GetTenant()), ref: m, pairs: batchPreviewLines}
+	d := detailScreen{base: base{c.newID()}, heading: "Delete " + itoa(int64(len(m.prev.GetItems()))) + " targets of " + clean(m.req.GetTenant()), ref: m, panels: batchPreviewPanels}
 	d.actions = []action{{key: "c", help: "confirm", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 		if m.prev.GetConfirm() == "" {
 			return nil

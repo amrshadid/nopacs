@@ -151,9 +151,9 @@ func TestStorageListCardShowsTheSpaceBar(t *testing.T) {
 		})
 	})
 	r.key("enter", "enter", "o")
-	r.expect("┌─ main ", "Space       ███░░░░░░░ 25%  1.0 GiB used, 3.0 GiB free", "Capacity    no limit")
+	r.expect("┌─ main ", "Space     ███░░░░░░░ 25%  1.0 GiB used, 3.0 GiB free", "Capacity  no limit")
 	r.key("enter")
-	r.expect("Storage main", "Space:", "25%  1.0 GiB used, 3.0 GiB free")
+	r.expect("Storage main", "─ Space ", "███░░░░░░░ 25%", "1.0 GiB used, 3.0 GiB free")
 }
 
 // TestPercentBarNeverRoundsToNothingOrAll guards the number beside a bar: a

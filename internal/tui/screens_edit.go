@@ -75,7 +75,7 @@ func newEditForm(c *ctx, tenant, target, instance string) screen {
 // newEditPreview shows what an edit would change, with the key that goes on to
 // the confirmation.
 func newEditPreview(c *ctx, m editPreviewMsg, typed string) screen {
-	d := detailScreen{base: base{c.newID()}, heading: "Edit " + clean(targetWord(m.req.GetTarget())), ref: m, pairs: editPreviewLines}
+	d := detailScreen{base: base{c.newID()}, heading: "Edit " + clean(targetWord(m.req.GetTarget())), ref: m, panels: editPreviewPanels}
 	d.actions = []action{{key: "c", help: "confirm", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 		if m.prev.GetConfirm() == "" {
 			return nil
@@ -111,7 +111,8 @@ func newEditConfirm(c *ctx, m editPreviewMsg, typed string) screen {
 			return nil, nil, false
 		}
 		note := "edit " + done.cor.GetId() + " is " + correctionWord(done.cor.GetState().String(), correctionStatePrefix)
-		return f, backThen(f.pop, note, push(newCorrectionDetail(c, done.cor), nil)), true
+		s, cmd := newCorrectionDetail(c, m.req.GetTenant(), done.cor)
+		return f, backThen(f.pop, note, push(s, cmd)), true
 	}
 	return f
 }

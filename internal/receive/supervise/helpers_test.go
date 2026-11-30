@@ -128,10 +128,23 @@ type listener struct {
 	stopped atomic.Bool
 	// expires, when set, is when its certificate ends (Check).
 	expires *time.Time
+	// restart, when set, has Check ask to be started again.
+	restart atomic.Bool
 }
 
-// Check answers as a listener whose certificate ends at expires.
+// restartError asks for a start again, as a listener whose client CA file
+// changed does.
+type restartError struct{}
+
+func (restartError) Error() string { return "changed" }
+func (restartError) Restart() bool { return true }
+
+// Check answers as a listener whose certificate ends at expires, or that
+// asks to be started again.
 func (l *listener) Check(now time.Time) error {
+	if l.restart.Load() {
+		return restartError{}
+	}
 	if l.expires != nil && now.After(*l.expires) {
 		return &downError{reason: tenant.DownTLS, detail: tenant.PhraseCertificateExpired}
 	}

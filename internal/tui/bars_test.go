@@ -97,14 +97,16 @@ func TestStatusDrawsBarsBesideNumbers(t *testing.T) {
 // line about a name does not.
 func TestDetailColorsStateLinesOnly(t *testing.T) {
 	c := &ctx{w: 80, st: styler{on: true}}
-	d := detailScreen{pairs: func(*ctx, any) []pair {
-		return []pair{{"State", "ready"}, {"Receiver scanner1", "down (address in use)"}, {"Name", "ready-lab"}}
+	d := detailScreen{panels: func(c *ctx, _ any) []panelSpec {
+		return []panelSpec{rowsPanel(c, "T", []pair{{"State", "ready"}, {"Receiver scanner1", "down (address in use)"}, {"Name", "ready-lab"}})}
 	}}
+	// The panel's top edge, its three rows, its bottom edge.
 	lines := d.lines(c)
-	if len(lines) != 3 || !strings.Contains(lines[0], "\x1b[") || !strings.Contains(lines[0], "ready") || !strings.Contains(lines[1], "\x1b[") {
+	if len(lines) != 5 || !strings.Contains(lines[1], "\x1b[") || !strings.Contains(lines[1], "ready") || !strings.Contains(lines[2], "\x1b[") {
 		t.Errorf("the state lines are not colored: %q", lines)
 	}
-	if strings.Contains(strings.SplitN(lines[2], "ready-lab", 2)[1], "\x1b") || strings.Contains(strings.SplitN(lines[2], "ready", 2)[0], "ready") {
-		t.Errorf("a name line was colored as a state: %q", lines[2])
+	name := strings.SplitN(lines[3], "ready-lab", 2)
+	if len(name) != 2 || strings.Contains(strings.TrimSuffix(name[1], "│"), "\x1b") {
+		t.Errorf("a name line was colored as a state: %q", lines[3])
 	}
 }

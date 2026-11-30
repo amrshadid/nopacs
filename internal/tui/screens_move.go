@@ -118,7 +118,7 @@ func newMovePreview(c *ctx, m movePreviewMsg) screen {
 	if m.ask.merge {
 		word = "Merge"
 	}
-	d := detailScreen{base: base{c.newID()}, heading: word + " " + clean(m.ask.what) + " under " + clean(m.ask.to), ref: m, pairs: movePreviewLines}
+	d := detailScreen{base: base{c.newID()}, heading: word + " " + clean(m.ask.what) + " under " + clean(m.ask.to), ref: m, panels: movePreviewPanels}
 	d.actions = []action{{key: "c", help: "confirm", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 		if m.prev.GetConfirm() == "" {
 			return nil
@@ -156,7 +156,7 @@ func newMoveConfirm(c *ctx, m movePreviewMsg) screen {
 		if !ok {
 			return nil, nil, false
 		}
-		d := detailScreen{base: base{c.newID()}, heading: "Correction " + clean(done.cor.GetId()), ref: moveResult{cor: done.cor, rewrite: done.ask.rewrite}, pairs: moveResultLines}
+		d := detailScreen{base: base{c.newID()}, heading: "Correction " + clean(done.cor.GetId()), ref: moveResult{cor: done.cor, rewrite: done.ask.rewrite}, panels: moveResultPanels}
 		note := correctionWord(done.cor.GetKind().String(), correctionKindPrefix) + " " + done.cor.GetId() + " is " + correctionWord(done.cor.GetState().String(), correctionStatePrefix)
 		return f, backThen(f.pop, note, push(d, nil)), true
 	}

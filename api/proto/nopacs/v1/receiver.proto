@@ -655,6 +655,88 @@ message DimseReceiver {
   // application must accept (PS3.5 10.1), is accepted whatever this list
   // holds.
   repeated string transfer_syntaxes = 8;
+
+  // The Query/Retrieve service the receiver answers for the tenant on its
+  // own AE title and port (PS3.4 Annex C). Absent for none: no
+  // Query/Retrieve presentation context is negotiated. Changed whole, by the
+  // path "dimse.query_retrieve".
+  QueryRetrieve query_retrieve = 9;
+}
+
+// QueryRetrieve is the Query/Retrieve service of a DIMSE receiver: C-FIND,
+// C-MOVE and C-GET in the Patient Root and Study Root models (PS3.4 C.6.1,
+// C.6.2; Patient/Study Only, retired, never), hierarchical matching only
+// (C.4.1.2.2; relational is not negotiated, and a query without the unique
+// keys above its level is answered A900).
+//
+// It is closed apart from storing: a caller the receiver admits to store
+// may not query unless callers lists it, and one callers lists may query
+// and retrieve without being admitted to store. Each caller negotiates
+// only the classes it may use (PS3.8 9.3.3.2); a C-STORE from a caller
+// admitted only to query is refused (0124).
+//
+// What it answers is what the archive holds: the archived (de-identified)
+// values and the archived (remapped) UIDs. Patient ID is the subject's
+// label, as a QIDO-RS search answers it; a query by an original value
+// matches nothing. A required key is always matched; an optional key no
+// search attribute holds is not matched, is answered empty, and each match
+// is sent with the pending status FF01 (C.2.2.1.2). A C-FIND answers at
+// most qr.max-matches, then ends A700 with an Error Comment asking to
+// narrow the query; a retrieve plans at most as many instances.
+//
+// A retrieve sends each instance as archived, read through the checked
+// reads (length and SHA-256), in the transfer syntax it is stored in;
+// nothing is transcoded, so an instance its peer accepted no context for
+// fails alone and is listed in Failed SOP Instance UID List (0008,0058). A
+// retrieve none of whose instances went is answered A702. At most
+// qr.max-retrieves retrieves of one receiver run at once, one past it
+// answered A702. Each C-MOVE and C-GET is a job (Job.qr_move, Job.qr_get)
+// with its audit entry; each C-FIND is audited as a read.
+message QueryRetrieve {
+  // Answer C-FIND. At least one of find, move and get is true.
+  bool find = 1;
+
+  // Answer C-MOVE, to the destinations listed.
+  bool move = 2;
+
+  // Answer C-GET.
+  bool get = 3;
+
+  // Answer the Patient Root model. At least one of patient_root and
+  // study_root is true.
+  bool patient_root = 4;
+
+  // Answer the Study Root model.
+  bool study_root = 5;
+
+  // The callers admitted to query and retrieve; at most 256. Empty admits
+  // nobody. Each names an address range or a client certificate, with or
+  // without a calling AE title: an AE title alone is a label any program
+  // may send, and a rule of one alone is refused. A rule may name a
+  // certificate (certificate_sha256) only on a receiver whose tls names a
+  // client_ca_file.
+  repeated CallerRule callers = 6;
+
+  // The tenant's DIMSE senders a C-MOVE may send to, by name, at most 64,
+  // each once. A C-MOVE names its destination by AE title (PS3.4
+  // C.4.2.1.3): the listed sender whose called_ae_title it is receives it,
+  // sent as that sender sends (its calling AE title, TLS, timeouts, rate,
+  // and sender.destinations); any other title is answered A801. A name that
+  // is not one of the tenant's DIMSE senders, and two senders of one
+  // called AE title, are refused as a precondition failure, and a sender a
+  // block lists cannot be removed.
+  repeated string destinations = 7;
+
+  // Answer, and send, what the tenant archived as received. Without it a
+  // tenant that holds data archived as received, or has a receiver that
+  // archives as received, refuses the block as a precondition failure, and
+  // every answer leaves such data out: a DIMSE caller has no key that could
+  // be masked.
+  bool allow_identified = 8;
+
+  // Refuse Query/Retrieve to a caller on plain TCP. It needs the receiver's
+  // tls; a refused attempt is reported as QR_REFUSAL_TLS_REQUIRED.
+  bool require_tls = 9;
 }
 
 // StowReceiver takes the instances stored over HTTP into the tenant's
@@ -927,6 +1009,15 @@ message CallerRule {
   // "10.20.0.0/24", "192.0.2.7/32" or "2001:db8::/48"; the host bits must be
   // zero. Empty for any address.
   string address_range = 2;
+
+  // The SHA-256 of the DER of the client certificate the caller must
+  // present over TLS, in 64 lowercase hexadecimal digits, such as openssl
+  // x509 -noout -fingerprint -sha256 prints without its colons, in lowercase.
+  // It is compared with the leaf of the chain the receiver verified against
+  // its tls.client_ca_file; a certificate presented and not verified is
+  // never compared. Only a Query/Retrieve block's caller names one; a
+  // receiver's allowed_callers refuse it. Empty for none.
+  string certificate_sha256 = 3;
 }
 
 // ReceiverTls is where a DIMSE receiver's TLS certificate and private key
@@ -943,6 +1034,13 @@ message ReceiverTls {
 
   // The file of the certificate's private key, in PEM form. Required.
   string private_key_file = 2;
+
+  // The file of the CA certificates, in PEM form, a caller's client
+  // certificate is verified against (mutual TLS, PS3.15 B.9). With it the
+  // receiver asks each caller for a certificate and verifies one that is
+  // presented; a caller with none is still served what a rule naming no
+  // certificate admits, so a modality storing needs none. Empty for none.
+  string client_ca_file = 3;
 }
 
 // NamingRule is how a receiver makes the labels of a new subject, session

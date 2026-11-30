@@ -245,7 +245,13 @@ scan, keeps it whole, and serves it through an API with keys.
   instance's header as DICOM JSON (`MetadataService`), the files streamed and
   checked against their manifest (`DataService`), a plain HTTP download, and
   DICOMweb (QIDO-RS, WADO-RS, STOW-RS) under `/tenants/<name>/dicom-web`,
-  with CORS origins by setting.
+  with CORS origins by setting. A QIDO-RS key is read one way at every
+  level, as a C-FIND reads it (a person's name without regard to case or
+  accents and by any component group, a time range to the second, a value its
+  attribute cannot take refused with 400), and a search of studies matches
+  Patient's Name, Sex and Age, Study Description, Study Time, Accession
+  Number and Study ID through the search tables, on the columns a C-FIND's
+  keys use.
 - Senders (DIMSE C-STORE and DICOMweb STOW-RS) and send jobs, with
   destinations limited by setting (`SenderService`, `JobService`,
   `nopacs sender`, `nopacs job`). A sender sends only instances archived
@@ -261,7 +267,7 @@ scan, keeps it whole, and serves it through an API with keys.
 - Search: find subjects, sessions or scans by the header values their files
   hold, in the routing condition language over 27 indexed attributes kept in
   step with the catalog by every correction and rebuild, with `has` and `every`
-  across levels (`SearchService`, `nopacs search`, and series-level QIDO-RS). A
+  across levels (`SearchService`, `nopacs search`, series-level QIDO-RS, and study-level QIDO-RS for the patient's and the study's attributes). A
   query must be served by an index, `contains` needs three characters, and a
   query compiling past 64 KiB of SQL or 999 values is refused; counts stop at
   `search.facet-rows` and say "at least", and facets are refused above it; a
@@ -274,6 +280,43 @@ scan, keeps it whole, and serves it through an API with keys.
   describe every field a search can name: its kind, one line of what it holds
   and an example value, the catalog fields included. Checked against a
   pydicom reference filter and dicomweb-client.
+- Query/Retrieve answered by a DIMSE receiver for its tenant (PS3.4 Annex C):
+  C-FIND, C-MOVE and C-GET, each turned on in the receiver's Query/Retrieve
+  block, in the Patient Root and Study Root models, on the receiver's own AE
+  title and port (`DimseReceiver.query_retrieve`, `nopacs receiver set
+  --qr-find --qr-move --qr-get --qr-caller --qr-destination`). Closed apart
+  from storing: a caller is named by its address range or, over mutual TLS,
+  by its client certificate (`ReceiverTls.client_ca_file`,
+  `CallerRule.certificate_sha256`, `--tls-client-ca-file`,
+  `--qr-caller TITLE+sha256:DIGEST`), never by an AE title alone; a block may
+  require TLS (`--qr-require-tls`). Setting a block is refused to a masked
+  key, and one with allow_identified needs what a sender's allow_identified
+  needs; each change's audit entry names its callers and destinations
+  before and after. One caller is bounded by `qr.caller-associations` and
+  `qr.caller-finds-per-minute`. Every refused attempt is audited and
+  reported by the event `qr_refused`. Matching is hierarchical, each value
+  read as QIDO-RS reads it: names without regard to case, a space matching
+  `^`, `*` and `?` anywhere, lists, date and time ranges with fractions,
+  numbers by value; what desktop viewers send beside it is answered (keys
+  of an upper level from the parent, Modality at the STUDY level, a study's
+  images with a universal series, Patient ID in a Study Root retrieve
+  checked); relational shapes are refused C000, every refusal with an Error
+  Comment. Answers hold archived values and UIDs only, Patient ID as the
+  subject's label; `qr.max-matches` ends a C-FIND A700. A C-MOVE goes only
+  to a DIMSE sender the block lists, found by its called AE title (A801
+  otherwise), and connects as that sender; every instance is sent as
+  archived, read through the checked reads, in its stored syntax, never
+  transcoded, failures listed in (0008,0058). Each C-MOVE and C-GET is a job
+  (`Job.qr_move`, `Job.qr_get`) whose count of instances read and handed
+  over is ended with its audit entry, `qr.max-retrieves` of them at once
+  per receiver; each C-FIND is audited as a read; key tags are recorded,
+  never values. Data archived as received is answered only when the block
+  allows it. Checked with dcmtk's findscu, movescu and getscu (findscu over
+  mutual TLS too) and with pynetdicom against a pydicom reference filter,
+  and against the identifiers and negotiations of Horos, Weasis, 3D Slicer
+  and RadiAnt.
+- DICOMweb frames of the JPEG XL transfer syntaxes are answered as
+  `image/jxl` (PS3.18 Table 8.7.3-2).
 
 #### Keeping the archive whole
 
@@ -696,11 +739,46 @@ scan, keeps it whole, and serves it through an API with keys.
   who made it, and `s` steps to everything or refusals only; an entry is
   shown as panels (what happened, outcome, who, where, details) with keys to
   its key, its tenant, and the other entries of its request or key.
+  Every detail screen is drawn as grouped panels (two side by side on a wide
+  terminal) with state dots and their words, bars with their numbers, dates
+  and lengths of time in words, defaults said in words, and the screen's
+  keys grouped under the panels. The program adds a receiver of any type and
+  changes or removes one, choosing its storage and profile version from what
+  the tenant has; sends a subject, session, scan or the marked rows to a
+  sender and follows the job live; has a webhooks screen (make, test, pause
+  or resume, rotate, skip, delete); releases a held file to a chosen
+  storage, profile version or receiver, shows its header, tries a profile on
+  it or replaces with it; retries or discards a failed reception and shows
+  how a session arrived; makes keys with networks, a client certificate or a
+  mask, edits key rules and reinstates suspended keys; creates tenants,
+  adds, tests and removes storages, and checks and creates profile versions.
+  A node's receptions and jobs are filtered by the server, and live lists
+  stop polling while their event stream is open.
+  It also tries a profile on a receiver, adds DICOMweb senders and edits
+  senders, lets a purged delete's values arrive again, exports an audit log
+  to a private file and shows the audit public keys, backfills a search
+  attribute, starts import jobs with their files and units, feeds marked
+  catalog rows to send, download, transfer, hold and batch delete, checks
+  the seal page by page with a stop, and offers several-value choices for
+  forwarding, DICOMweb keys and webhook event types.
+  It shows a DICOM receiver's Query/Retrieve service and the callers it
+  refused, and edits the service (callers by address range or client
+  certificate, C-MOVE destinations among the tenant's DICOM senders, TLS
+  only). A batch that stops part way says what was done and is not armed
+  again; an audit export never replaces a file; a held file's header is
+  shown without values unless they are asked for (audited).
 - The API gives each instance's size (`InstanceMetadata.size_bytes`), each
   key's roles in the key list for an installation admin (`Key.grants`;
   `nopacs key list` shows them), and extends a key's expiry in place
   (`AccessService.ExtendKey`, admin, audited, bounded by `key.max-lifetime`;
   `nopacs key extend <id> (--by 30d | --until TIME)`).
+- Both clients wire every service of the contract, with a test that
+  compares them with `api/proto`; they stream the bulk export's rows (CSV or
+  JSON Lines) and fail unless the server's trailers prove it whole, download
+  one scan with each file checked against its announced SHA-256 and a
+  `sha256sum -c` manifest, verify webhook signatures (Standard Webhooks), and
+  name the error reasons as constants, checked against the server's table by
+  a test.
 - `nopacs health` asks the server's health service and nothing else, with no
   key and no client certificate, and prints `serving` or `not serving`; it
   exits 0 only when the server serves, which makes it the command for a

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -232,11 +233,18 @@ var destinationWhen = map[string]func(proto.Message) bool{
 	},
 	nopacsv1connect.ReceiverServiceAddReceiverProcedure: func(m proto.Message) bool {
 		r, _ := m.(*v1.AddReceiverRequest)
-		return forwards(r.GetReceiver())
+		return forwards(r.GetReceiver()) || r.GetReceiver().GetDimse().GetQueryRetrieve() != nil ||
+			r.GetReceiver().GetDimse().GetTls().GetClientCaFile() != ""
 	},
 	nopacsv1connect.ReceiverServiceSetReceiverProcedure: func(m proto.Message) bool {
 		r, _ := m.(*v1.SetReceiverRequest)
-		return forwards(r.GetReceiver())
+		// A Query/Retrieve block names who may read the archive and where a
+		// C-MOVE may send it: setting or changing one chooses a destination.
+		paths := r.GetUpdateMask().GetPaths()
+		return forwards(r.GetReceiver()) ||
+			(slices.Contains(paths, "dimse.query_retrieve") && r.GetReceiver().GetDimse().GetQueryRetrieve() != nil) ||
+			slices.Contains(paths, "dimse.tls.client_ca_file") ||
+			(slices.Contains(paths, "dimse.tls") && r.GetReceiver().GetDimse().GetTls().GetClientCaFile() != "")
 	},
 	nopacsv1connect.RouteServiceCreateRuleSetProcedure: func(m proto.Message) bool {
 		r, _ := m.(*v1.CreateRuleSetRequest)

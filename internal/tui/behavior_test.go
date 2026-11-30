@@ -53,7 +53,8 @@ func TestRevokeNeedsTheKeyIDTyped(t *testing.T) {
 		r.key("down", "enter", "r")
 		r.typeText("k00000000101")
 		r.key("enter")
-		r.expect("Key k00000000101", "Status:", "revoked")
+		r.expect("Key k00000000101")
+		r.expectRow("Status", "● revoked")
 	})
 }
 

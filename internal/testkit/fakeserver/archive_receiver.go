@@ -2,6 +2,7 @@ package fakeserver
 
 import (
 	"context"
+	"strconv"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -169,6 +170,9 @@ func (h receiverHandler) SetReceiver(_ context.Context, req *v1.SetReceiverReque
 		case "max_file_bytes":
 			next.MaxFileBytes = in.GetMaxFileBytes()
 		case "deidentification":
+			if err := s.checkTrial(req); err != nil {
+				return nil, err
+			}
 			next.Deidentification = in.GetDeidentification()
 		case "dimse.port":
 			next.GetDimse().Port = in.GetDimse().GetPort()
@@ -186,6 +190,11 @@ func (h receiverHandler) SetReceiver(_ context.Context, req *v1.SetReceiverReque
 			next.GetDimse().SopClasses = in.GetDimse().GetSopClasses()
 		case "dimse.transfer_syntaxes":
 			next.GetDimse().TransferSyntaxes = in.GetDimse().GetTransferSyntaxes()
+		case "dimse.query_retrieve":
+			next.GetDimse().QueryRetrieve = in.GetDimse().GetQueryRetrieve()
+			if err := s.checkQR(req.GetTenant(), next); err != nil {
+				return nil, err
+			}
 		case "stow.key_ids", "stow.max_request_bytes":
 			if next.GetStow() == nil {
 				return nil, fault.New(fault.Invalid, "update_mask: "+p+" names a field of another type")
@@ -236,8 +245,68 @@ func (s *Server) forwardable(tenant string, senders []string) error {
 	return nil
 }
 
-// TryReceiverProfile is not served by the fake server: it keeps no files to
-// try a version over.
-func (receiverHandler) TryReceiverProfile(context.Context, *v1.TryReceiverProfileRequest) (*v1.TryReceiverProfileResponse, error) {
-	return nil, errNotServed
+// RequireProfileTrial makes SetReceiver refuse a change of a receiver's
+// profile to a version that was not tried on it (TryReceiverProfile) or
+// whose trial held files, unless the change is forced with a reason, as the
+// server does.
+func (s *Server) RequireProfileTrial() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.arch.ensure()
+	s.arch.gated = true
+}
+
+// trialKey names a trial in the table: the receiver and the version.
+func trialKey(tenant, receiver, profile string, version int32) string {
+	return key(tenant, receiver) + "/" + profile + "@" + strconv.Itoa(int(version))
+}
+
+// TryReceiverProfile answers a trial over a receiver with three files of one
+// session, none held, and records it. A version that does not exist is not
+// found; version 0 is the latest.
+func (h receiverHandler) TryReceiverProfile(_ context.Context, req *v1.TryReceiverProfileRequest) (*v1.TryReceiverProfileResponse, error) {
+	s := h.s
+	err := s.begin(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := s.arch.receivers[key(req.GetTenant(), req.GetReceiver())]; !ok {
+		return nil, fault.New(fault.NotFound, "the tenant has no receiver with that name")
+	}
+	s.prof.ensure()
+	versions := s.prof.versions[key(req.GetTenant(), req.GetProfile())]
+	version := req.GetProfileVersion()
+	if version == 0 {
+		version = int32(len(versions)) //nolint:gosec // G115: a fake's few versions.
+	}
+	if version < 1 || int(version) > len(versions) {
+		return nil, fault.New(fault.NotFound, "the tenant has no such profile version")
+	}
+	s.arch.trials[trialKey(req.GetTenant(), req.GetReceiver(), req.GetProfile(), version)] = 0
+	return &v1.TryReceiverProfileResponse{
+		Profile: req.GetProfile(), ProfileVersion: version, Tried: timestamppb.New(s.now()),
+		Sessions: 1, Files: 3, Changed: 2, Unchanged: 1,
+		Elements: []*v1.ChangeElement{{Tag: "00100010", Action: "replace", Files: 2}, {Tag: "00100020", Action: "remove", Files: 2}},
+	}, nil
+}
+
+// checkTrial is the rule of SetReceiver the fake keeps of the server's: a
+// receiver's profile may only change to a version tried on it, unless forced.
+func (s *Server) checkTrial(req *v1.SetReceiverRequest) error {
+	p := req.GetReceiver().GetProfile()
+	if !s.arch.gated || p == nil {
+		return nil
+	}
+	switch {
+	case req.GetForce() && req.GetForceReason() == "":
+		return fault.New(fault.Invalid, "force_reason: is required with force")
+	case req.GetForce():
+		return nil
+	}
+	if held, ok := s.arch.trials[trialKey(req.GetTenant(), req.GetReceiver().GetName(), p.GetName(), p.GetVersion())]; !ok || held > 0 {
+		return fault.New(fault.Precondition, "profile "+p.GetName()+"@"+strconv.Itoa(int(p.GetVersion()))+
+			" was not tried over the receiver's last receptions; try it (receiver try-profile), or force the change with a reason")
+	}
+	return nil
 }

@@ -99,7 +99,21 @@ func (s receiverService) AddReceiver(ctx context.Context, req *v1.AddReceiverReq
 	if err := c.checkDeidentification(ctx, p, st, in); err != nil {
 		return nil, c.layerFail(d, st, access.Facts{}, err)
 	}
-	out, err := p.AddReceiver(ctx, in, c.now(), changeEntry(d, access.Facts{Details: receiverDetails(in, true)}), c.adminGuard(d))
+	guard := c.adminGuard(d)
+	details := receiverDetails(in, true)
+	if q := in.DIMSE.QueryRetrieve; q != nil {
+		// A block with allow_identified lets its callers read, and its
+		// destinations receive, what was archived as received: the choice a
+		// sender's allow_identified is.
+		if blockMarks(nil, q) {
+			if err := mayMark(d, messageBlockMarkNotAdmin); err != nil {
+				return nil, c.markRefused(d, req.GetTenant(), err)
+			}
+			guard = c.markGuard(d)
+		}
+		details = withQRDetails(details, nil, q)
+	}
+	out, err := p.AddReceiver(ctx, in, c.now(), changeEntry(d, access.Facts{Details: details}), guard)
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("receiver", err))
 	}
@@ -275,7 +289,18 @@ func (s receiverService) SetReceiver(ctx context.Context, req *v1.SetReceiverReq
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	out, err := p.SetReceiver(ctx, change, fields, c.now(), changeEntry(d, facts), c.adminGuard(d))
+	guard := c.adminGuard(d)
+	if slices.Contains(fields, tenant.FieldDIMSEQueryRetrieve) {
+		before, after := stored.DIMSE.QueryRetrieve, result.DIMSE.QueryRetrieve
+		if blockMarks(before, after) {
+			if err := mayMark(d, messageBlockMarkNotAdmin); err != nil {
+				return nil, c.markRefused(d, req.GetTenant(), err)
+			}
+			guard = c.markGuard(d)
+		}
+		facts.Details = withQRDetails(facts.Details, before, after)
+	}
+	out, err := p.SetReceiver(ctx, change, fields, c.now(), changeEntry(d, facts), guard)
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("receiver", err))
 	}

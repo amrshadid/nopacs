@@ -628,6 +628,13 @@ erDiagram
         text tally PK
         int count
     }
+    qr_jobs {
+        text job_id PK
+        text calling_ae
+        text address
+        text destination
+        text level
+    }
     scans
     work
     senders ||..o{ jobs : "sender"
@@ -636,6 +643,7 @@ erDiagram
     jobs ||..o{ job_owed : "job_id"
     jobs ||..o{ job_failures : "job_id"
     jobs ||..o{ job_tallies : "job_id"
+    jobs ||..o| qr_jobs : "job_id"
     scans ||..o{ job_scans : "scan_id"
     work ||..o| job_scans : "work_id"
 ```
@@ -647,7 +655,11 @@ once per reception and sender. Checks hold that a job is of kind `deid` exactly 
 `deid_mode`, and that its sent, warned and refused counts, and their bytes, never add up to
 more than its instances and bytes. `job_scans` is one scan of a job and the unit of work that
 carries it (`work_id` is unique). `job_failures` lists the instances that failed or warned, and
-`job_tallies` holds a de-identification job's counts per key.
+`job_tallies` holds a de-identification job's counts per key. A C-MOVE or C-GET a DIMSE
+receiver answered is a job of kind `qr_move` or `qr_get` with no unit of work, made running
+(the requestor waits on its association); `qr_jobs` holds its requestor's AE title and
+address, the sender a move went to and the level asked, and its failures are `job_failures`
+rows. A receiver's Query/Retrieve block is part of its `config` column, beside its callers.
 
 ### Webhooks
 

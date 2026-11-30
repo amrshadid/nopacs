@@ -62,7 +62,10 @@ func TestRuleSetVersionsAreListedViewedAndActivated(t *testing.T) {
 		openRuleSets(r)
 		r.expect("VERSION", "version lab-c", "version lab-a", "yes", "n makes a version from a JSON file")
 		r.key("enter")
-		r.expect("Rule set scanner1@2", "Running:", "no", "Archive rule 1:", "lab-c", "Modality", "to main")
+		r.expect("Rule set scanner1@2", "─ Version ")
+		r.expectWhole("─ Archive rules ", "lab-c", "Modality", "to main")
+		r.expectRow("Running", "no")
+		r.expectRow("Archive rule 1", "lab-c")
 		r.key("esc")
 
 		// Version 2 is under the cursor: activating asks for its number typed.
@@ -116,8 +119,12 @@ func TestExplainHidesValuesUnlessAskedAndSaysWhichSourceIsGiven(t *testing.T) {
 	// Values hidden by default.
 	r.key("tab", "tab", "ctrl+u")
 	r.key("enter", "enter", "enter", "enter")
-	r.expect("Explanation by scanner1@2", "Decision:", "archive rule lab-c to main", "Forward rules:", "to-pacs",
-		"archive lab-c:", "true, decided by PatientName = ? (tag 0010,0010, VR PN, present)", "Values:", "hidden")
+	r.expect("Explanation by scanner1@2", "─ Decision ")
+	r.expectWhole("─ Rules ", "true, decided by PatientName = ? (tag 0010,0010, VR PN, present)")
+	r.expectRow("Decision", "archive rule lab-c to main")
+	r.expectRow("Forward rules", "to-pacs")
+	r.expectRow("archive lab-c", "true, decided by")
+	r.expectRow("Values", "hidden")
 	r.refuse("Doe^Jane")
 	if got := r.fake.LastExplain(); got.GetShowValues() || got.GetInstance().GetScanLabel() != "scan-1" || got.GetVersion() != 2 {
 		t.Errorf("the explanation asked: %v", got)
@@ -197,7 +204,10 @@ func TestDryRunAndHitsShowWhatTheyCount(t *testing.T) {
 	r.key("ctrl+u")
 	r.typeText("100")
 	r.key("enter")
-	r.expect("Dry run of scanner1@2", "Result:", "1 the same, 1 changed, 0 unknown", "sub-a/ses-1:", "same; went by lab-a @1", "sub-b/ses-1:", "changed", "would go by lab-c")
+	r.expect("Dry run of scanner1@2", "─ Result ", "─ Sessions ", "would go by lab-c")
+	r.expectRow("Result", "1 the same, 1 changed, 0 unknown")
+	r.expectRow("sub-a/ses-1", "same; went by lab-a @1")
+	r.expectRow("sub-b/ses-1", "changed")
 	r.key("esc", "h")
 	r.expect("Route hits of scanner1@2", "lab-a", "12", "(default)", "4")
 }

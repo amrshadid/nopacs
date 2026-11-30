@@ -189,8 +189,8 @@ func checkKeys(q dicomweb.Query) *dicomweb.Error {
 			ok = ok || t == k.Tag
 		}
 		// At the series level every attribute the search tables index is
-		// matched by them.
-		ok = ok || (q.Level == dicomweb.Series && indexedKey(k))
+		// matched by them; at the study level, the patient's and the study's.
+		ok = ok || (q.Level == dicomweb.Series && indexedKey(k)) || (q.Level == dicomweb.Study && studyIndexedKey(k.Tag))
 		if !ok {
 			names := make([]string, len(allowed))
 			for i, t := range allowed {
@@ -201,131 +201,6 @@ func checkKeys(q dicomweb.Query) *dicomweb.Error {
 		}
 	}
 	return nil
-}
-
-// dateBounds returns the study dates of a StudyDate key as the catalog's
-// range takes them, and false when the key names no date that exists, so
-// it matches nothing.
-func dateBounds(k dicomweb.Key) (string, string, bool) {
-	low, high := k.Value, k.Value
-	if k.Match == dicomweb.MatchRange {
-		low, high = k.Low, k.High
-	}
-	for _, d := range []string{low, high} {
-		if d != "" && !tenant.ValidStudyDate(d) {
-			return "", "", false
-		}
-	}
-	if low != "" && high != "" && high < low {
-		return "", "", false
-	}
-	return low, high, true
-}
-
-// searchStudies answers a search of studies: the sessions of one or more
-// Study Instance UIDs, of a subject, in a range of study dates, with a
-// scan of a modality, or all of them newest first.
-func (x *webRequest) searchStudies(ctx context.Context, q dicomweb.Query, ls *lines) (searchAnswer, error) {
-	studyKey, byStudy := q.Key(dicomweb.TagStudyInstanceUID)
-	patient, byPatient := q.Key(dicomweb.TagPatientID)
-	date, byDate := q.Key(dicomweb.TagStudyDate)
-	modality, byModality := q.Key(dicomweb.TagModalitiesInStudy)
-	var it iterator[tenant.CatalogSession]
-	switch {
-	case byStudy:
-		var rows []tenant.CatalogSession
-		for _, u := range uidsOf(studyKey) {
-			s, err := x.session(ctx, u)
-			if fault.KindOf(err) == fault.NotFound {
-				continue
-			}
-			if err != nil {
-				return searchAnswer{}, err
-			}
-			rows = append(rows, s)
-		}
-		it = &rowsOf[tenant.CatalogSession]{rows: rows}
-	case byPatient && patient.Match == dicomweb.MatchSingle:
-		if tenant.ValidateLabel("subject", patient.Value) != nil {
-			it = none[tenant.CatalogSession]{}
-			break
-		}
-		f := tenant.SessionFilter{SubjectLabel: patient.Value, Order: tenant.OrderLabel}
-		if byDate {
-			low, high, ok := dateBounds(date)
-			if !ok {
-				return searchAnswer{}, nil
-			}
-			f = tenant.SessionFilter{SubjectLabel: patient.Value, StudyDateStart: low, StudyDateEnd: high, Order: tenant.OrderStudyDate}
-		}
-		it = x.sessions(f, pageSize(q))
-	case byDate:
-		low, high, ok := dateBounds(date)
-		if !ok {
-			return searchAnswer{}, nil
-		}
-		it = x.sessions(tenant.SessionFilter{StudyDateStart: low, StudyDateEnd: high, Order: tenant.OrderStudyDate}, pageSize(q))
-	case byModality && modality.Match == dicomweb.MatchSingle:
-		if tenant.ValidateModality(modality.Value) != nil {
-			return searchAnswer{}, nil
-		}
-		it = x.sessions(tenant.SessionFilter{Modality: modality.Value}, pageSize(q))
-	default:
-		it = x.sessions(tenant.SessionFilter{}, pageSize(q))
-	}
-	keep := func(s tenant.CatalogSession) (bool, error) {
-		if x.d.Masked() && s.AsReceived {
-			// A study that holds an instance archived as received is left out of
-			// a masked key's search: its values are the sender's, whichever
-			// instance the answer is filled from. The list is already cut in the
-			// query (tenant.OriginalsOmitted); this holds for any path that is not.
-			return false, nil
-		}
-		for _, k := range q.Keys {
-			var vs []string
-			switch k.Tag {
-			case dicomweb.TagStudyInstanceUID:
-				vs = []string{s.StudyUID}
-			case dicomweb.TagPatientID:
-				vs = []string{s.SubjectLabel}
-			case dicomweb.TagStudyDate:
-				vs = []string{s.StudyDate}
-			case dicomweb.TagModalitiesInStudy:
-				vs = s.Modalities
-			}
-			if !k.Matches(vs...) {
-				return false, nil
-			}
-		}
-		return true, nil
-	}
-	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit)
-	if err != nil {
-		return searchAnswer{}, err
-	}
-	want := q.Returned()
-	return searchAnswer{n: len(rows), more: more, each: func(ctx context.Context, yield func(*dicomweb.Result) error) error {
-		for _, s := range rows {
-			r := dicomweb.NewResult()
-			x.studyAttributes(r, s, want)
-			if err := x.fillStudy(ctx, r, s, want, ls); err != nil {
-				return err
-			}
-			if err := yield(r); err != nil {
-				return err
-			}
-		}
-		return nil
-	}}, nil
-}
-
-// sessions iterates a list of sessions.
-func (x *webRequest) sessions(f tenant.SessionFilter, size int) iterator[tenant.CatalogSession] {
-	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogSession, string, error) {
-		f.Originals = omittedFor(x.d)
-		got, err := x.p.ListSessions(ctx, f, page)
-		return got.Items, got.Next, err
-	}, size)
 }
 
 // searchScans iterates a list of scans a search answers whole: a masked key
@@ -436,10 +311,11 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 	// The keys the search tables index are matched by them, in order of the
 	// scans' ids, so no row is read to be set aside; every other request is
 	// served from the catalog's lists.
-	ss, perr := seriesSearchOf(q, x.r.URL.RawQuery)
+	conds, perr := keyConditions(q)
 	if perr != nil {
 		return searchAnswer{}, perr
 	}
+	ss := seriesSearchOf(q, conds)
 	viaSearch := ss.used && (ss.extended || !x.c.seams.seriesFromCatalog)
 	fromCatalog := func() (iterator[tenant.CatalogScan], error) {
 		switch {
@@ -519,34 +395,10 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 				return false, nil
 			}
 		}
-		for _, k := range q.Keys {
-			if viaSearch && indexedKey(k) {
-				// Matched by the search tables, which every row of the
-				// search is of.
-				continue
-			}
-			var vs []string
-			switch k.Tag {
-			case dicomweb.TagStudyInstanceUID:
-				// Matched by the study's session, which every row of a
-				// study's search is in.
-				continue
-			case dicomweb.TagSeriesInstanceUID:
-				vs = []string{s.SeriesUID}
-			case dicomweb.TagModality:
-				vs = []string{s.Values.Modality}
-			case dicomweb.TagSeriesDescription:
-				vs = []string{s.Values.SeriesDescription}
-			case dicomweb.TagSeriesNumber:
-				if s.Values.HasSeriesNumber {
-					vs = []string{strconv.Itoa(int(s.Values.SeriesNumber))}
-				}
-			}
-			if !k.Matches(vs...) {
-				return false, nil
-			}
-		}
-		return true, nil
+		// The keys the search tables matched, which every row of the search
+		// is of, and the study's, whose session every row of a study's
+		// search is in, are set aside.
+		return rowMatches(conds, func(k dicomweb.Key) bool { return skipStudy(k) || (viaSearch && indexedKey(k)) }, scanValues(s))
 	}
 	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit)
 	if err != nil && viaSearch {

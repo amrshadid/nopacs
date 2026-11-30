@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/download"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // subjectsPage asks for one page of a tenant's subjects, newest first.
@@ -159,14 +161,41 @@ func (s *dlState) get() download.Progress {
 	return s.p
 }
 
-// runDownload starts a download in a call the screen follows rather than
-// waits for: it may take hours, and leaving the screen stops it, keeping the
-// files that are whole. It has no deadline of its own.
-func runDownload(c *ctx, owner int, tenant string, ref []string, dir string, st *dlState, failed func(string)) tea.Cmd {
+// runDownload starts a download of one or more targets, one after the other
+// into the same directory, in a call the screen follows rather than waits for:
+// it may take hours, and leaving the screen stops it, keeping the files that
+// are whole. It has no deadline of its own. The counts of the targets done
+// stay in the progress, so it reads as one download; a target that stops it
+// is named, and the targets after it are not started.
+func runDownload(c *ctx, owner int, tenant string, refs [][]string, dir string, st *dlState, failed func(string)) tea.Cmd {
 	cl := c.client
 	return c.follow(owner, func(ctx context.Context) tea.Msg {
-		res, err := download.Run(ctx, download.Options{Client: cl, Tenant: tenant, Ref: ref, Dir: dir, OnProgress: st.set, OnFailure: failed})
-		return downloadDoneMsg{res: res, err: err}
+		var total download.Result
+		for i, ref := range refs {
+			done := total
+			res, err := download.Run(ctx, download.Options{Client: cl, Tenant: tenant, Ref: ref, Dir: dir, OnFailure: failed, OnProgress: func(p download.Progress) {
+				p.Files += done.Files
+				p.Skipped += done.Skipped
+				p.Bytes += done.Bytes
+				st.set(p)
+			}})
+			if res != nil {
+				total.Files += res.Files
+				total.Skipped += res.Skipped
+				total.Resumed += res.Resumed
+				total.Bytes += res.Bytes
+				total.Total += res.Total
+				total.Failures = append(total.Failures, res.Failures...)
+				total.Elapsed += res.Elapsed
+			}
+			if err != nil {
+				if len(refs) > 1 {
+					err = fault.New(fault.KindOf(err), "target "+strconv.Itoa(i+1)+" of "+strconv.Itoa(len(refs))+" ("+strings.Join(ref, "/")+") stopped it: "+fault.Message(err))
+				}
+				return downloadDoneMsg{res: &total, err: err}
+			}
+		}
+		return downloadDoneMsg{res: &total}
 	})
 }
 

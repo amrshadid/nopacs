@@ -45,6 +45,7 @@ func runEvents(t *testing.T, open OpenEvents) {
 		{"EventFilterAdvances", testEventFilterAdvances},
 		{"EventAppendOnce", testEventAppendOnce},
 		{"FramesEventRoundTrips", testFramesEventRoundTrips},
+		{"QRRefusedRoundTrips", testQRRefusedRoundTrips},
 		{"EventCursors", testEventCursors},
 		{"EventsExpire", testEventsExpire},
 		{"PruneUnderReader", testPruneUnderReader},

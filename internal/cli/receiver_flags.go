@@ -30,6 +30,7 @@ type receiverFlags struct {
 	noCallers        bool
 	tlsCertificate   string
 	tlsPrivateKey    string
+	tlsClientCA      string
 	noTLS            bool
 	sopClasses       []string
 	transferSyntaxes []string
@@ -49,6 +50,8 @@ type receiverFlags struct {
 	asReceived       bool
 	// imp are an import receiver's flags (receiver_import.go).
 	imp importFlags
+	// qr are a DIMSE receiver's Query/Retrieve flags (receiver_qr.go).
+	qr qrFlags
 }
 
 // add registers the flags on a command. The flags that only make sense when
@@ -60,6 +63,7 @@ func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 		fl.StringVar(&f.typ, "type", "dimse", "the receiver's type: dimse, a DICOM listener on a port; stow, the tenant's STOW-RS service for the keys it lists; or import, which takes the files its import jobs read from a directory")
 	}
 	f.imp.add(cmd)
+	f.qr.add(cmd, forSet)
 	fl.StringArrayVar(&f.allowKeys, "allow-key", nil, "stow: take requests made with the key of this id, which must also hold writer or more on the tenant; repeat for more keys")
 	fl.StringVar(&f.maxRequestSize, "max-request-size", "", "stow: the largest request it reads, a size such as 16GiB, from 1KiB to 1TiB (default 16GiB)")
 	fl.StringVar(&f.storage, "storage", "", "the name of the tenant's storage that what arrives is archived to")
@@ -73,6 +77,7 @@ func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.BoolVar(&f.anyCaller, "any-caller", false, "admit every caller that reaches the port; a receiver is open to everyone only when this says so")
 	fl.StringVar(&f.tlsCertificate, "tls-certificate-file", "", "the name of the certificate chain file, PEM, in the tenant's TLS directory on the server")
 	fl.StringVar(&f.tlsPrivateKey, "tls-private-key-file", "", "the name of the private key file, PEM, in the tenant's TLS directory on the server; it is a file name, not the key")
+	fl.StringVar(&f.tlsClientCA, "tls-client-ca-file", "", "the name of the file of CA certificates, PEM, in the tenant's TLS directory, that callers' client certificates are verified against (mutual TLS); --tls-client-ca-file \"\" on set stops asking for them")
 	fl.StringArrayVar(&f.sopClasses, "sop-class", nil, "accept this SOP Class UID; repeat for more (default: every storage class the server knows)")
 	fl.StringArrayVar(&f.transferSyntaxes, "transfer-syntax", nil, "accept this Transfer Syntax UID; repeat for more (default: every transfer syntax the server knows)")
 	fl.StringVar(&f.namingSubject, "naming-subject", "", "the template of a new subject's label, such as sub-{#SubjectIdentity} (the Patient ID with its issuer, the default) or sub-{#PatientID}")
@@ -96,6 +101,7 @@ func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 		fl.BoolVar(&f.defaultNaming, "default-naming", false, "return to the default naming rule, which carries no value the sender gave")
 		cmd.MarkFlagsMutuallyExclusive("tls-certificate-file", "no-tls")
 		cmd.MarkFlagsMutuallyExclusive("tls-private-key-file", "no-tls")
+		cmd.MarkFlagsMutuallyExclusive("tls-client-ca-file", "no-tls")
 		for _, n := range []string{"naming-subject", "naming-session", "naming-scan", "naming-attribute", "naming-expression"} {
 			cmd.MarkFlagsMutuallyExclusive("default-naming", n)
 		}
@@ -248,16 +254,28 @@ func (f *receiverFlags) receiver(cmd *cobra.Command, name string) (*v1.Receiver,
 	case fl.Changed("tls-certificate-file") != fl.Changed("tls-private-key-file"):
 		return nil, nil, fault.New(fault.Invalid, "--tls-certificate-file and --tls-private-key-file go together: give both")
 	case fl.Changed("tls-certificate-file"):
-		dimse.Tls = &v1.ReceiverTls{CertificateFile: f.tlsCertificate, PrivateKeyFile: f.tlsPrivateKey}
+		dimse.Tls = &v1.ReceiverTls{CertificateFile: f.tlsCertificate, PrivateKeyFile: f.tlsPrivateKey, ClientCaFile: f.tlsClientCA}
 		paths = append(paths, "dimse.tls")
 	case f.noTLS:
 		paths = append(paths, "dimse.tls")
+	case fl.Changed("tls-client-ca-file"):
+		// The client CA alone, on a receiver whose TLS is set.
+		dimse.Tls = &v1.ReceiverTls{ClientCaFile: f.tlsClientCA}
+		paths = append(paths, "dimse.tls.client_ca_file")
 	}
 	if touch("sop-class", "dimse.sop_classes") {
 		dimse.SopClasses = nonEmpty(f.sopClasses)
 	}
 	if touch("transfer-syntax", "dimse.transfer_syntaxes") {
 		dimse.TransferSyntaxes = nonEmpty(f.transferSyntaxes)
+	}
+	q, given, err := f.qr.block(cmd)
+	if err != nil {
+		return nil, nil, err
+	}
+	if given {
+		dimse.QueryRetrieve = q
+		paths = append(paths, "dimse.query_retrieve")
 	}
 	named := fl.Changed("naming-subject") || fl.Changed("naming-session") || fl.Changed("naming-scan") || fl.Changed("naming-attribute")
 	switch {
@@ -303,7 +321,8 @@ func (f *receiverFlags) receiver(cmd *cobra.Command, name string) (*v1.Receiver,
 // dimseFlags are the flags of a DIMSE receiver's own fields.
 var dimseFlags = []string{
 	"port", "bind-address", "aet", "allow-aet", "allow-from", "allow-aet-from", "any-caller", "no-callers",
-	"tls-certificate-file", "tls-private-key-file", "no-tls", "sop-class", "transfer-syntax",
+	"tls-certificate-file", "tls-private-key-file", "tls-client-ca-file", "no-tls", "sop-class", "transfer-syntax",
+	"qr-find", "qr-move", "qr-get", "qr-patient-root", "qr-study-root", "qr-caller", "qr-destination", "qr-allow-identified", "qr-require-tls", "no-qr",
 }
 
 // isStow reports whether the flags describe a stow receiver: its --type on

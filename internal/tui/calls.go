@@ -170,17 +170,11 @@ func getKey(c *ctx, owner int, id string) tea.Cmd {
 	})
 }
 
-// createKey makes a key. expire is how long it lasts; zero means it never
-// expires, and a caller that wants the server's default does not use this form.
-func createKey(c *ctx, owner int, holder string, expire time.Duration) tea.Cmd {
+// createKey makes the key a request describes: its holder, its expiry (none
+// for the server's default), its networks, client certificate and mask.
+func createKey(c *ctx, owner int, req *v1.CreateKeyRequest) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		req := &v1.CreateKeyRequest{Holder: holder}
-		if expire == 0 {
-			req.Expiry = &v1.CreateKeyRequest_NeverExpire{NeverExpire: true}
-		} else {
-			req.Expiry = &v1.CreateKeyRequest_ExpireAfter{ExpireAfter: durationpb.New(expire)}
-		}
 		res, err := client.Call(ctx, cl, "key create", func(ctx context.Context) (*v1.CreateKeyResponse, error) {
 			return cl.Access.CreateKey(ctx, req)
 		})

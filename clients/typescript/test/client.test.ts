@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
@@ -24,7 +24,11 @@ import { file_nopacs_v1_receiver } from "../src/gen/nopacs/v1/receiver_pb.js";
 import { file_nopacs_v1_reception } from "../src/gen/nopacs/v1/reception_pb.js";
 import { file_nopacs_v1_replica } from "../src/gen/nopacs/v1/replica_pb.js";
 import { file_nopacs_v1_retention } from "../src/gen/nopacs/v1/retention_pb.js";
+import { file_nopacs_v1_route } from "../src/gen/nopacs/v1/route_pb.js";
+import { file_nopacs_v1_search } from "../src/gen/nopacs/v1/search_pb.js";
 import { file_nopacs_v1_sender } from "../src/gen/nopacs/v1/sender_pb.js";
+import { file_nopacs_v1_transfer } from "../src/gen/nopacs/v1/transfer_pb.js";
+import { file_nopacs_v1_webhook } from "../src/gen/nopacs/v1/webhook_pb.js";
 import { file_nopacs_v1_settings, SettingSource } from "../src/gen/nopacs/v1/settings_pb.js";
 import { file_nopacs_v1_storage } from "../src/gen/nopacs/v1/storage_pb.js";
 import { DatabaseType, file_nopacs_v1_tenant, TenantState } from "../src/gen/nopacs/v1/tenant_pb.js";
@@ -49,10 +53,14 @@ const SERVICE_ATTRIBUTES: Record<string, string> = {
   ReceptionService: "receptions",
   ReplicaService: "replicas",
   RetentionService: "retention",
+  RouteService: "routes",
+  SearchService: "search",
   SenderService: "senders",
   SettingsService: "settings",
   StorageService: "storages",
   TenantService: "tenants",
+  TransferService: "transfers",
+  WebhookService: "webhooks",
 };
 
 const FILES = [
@@ -60,8 +68,9 @@ const FILES = [
   file_nopacs_v1_catalog, file_nopacs_v1_correction, file_nopacs_v1_data, file_nopacs_v1_deid,
   file_nopacs_v1_job, file_nopacs_v1_metadata, file_nopacs_v1_monitor, file_nopacs_v1_profile,
   file_nopacs_v1_quarantine, file_nopacs_v1_receiver, file_nopacs_v1_reception, file_nopacs_v1_replica,
-  file_nopacs_v1_retention, file_nopacs_v1_sender,
-  file_nopacs_v1_settings, file_nopacs_v1_storage, file_nopacs_v1_tenant,
+  file_nopacs_v1_retention, file_nopacs_v1_route, file_nopacs_v1_search, file_nopacs_v1_sender,
+  file_nopacs_v1_settings, file_nopacs_v1_storage, file_nopacs_v1_tenant, file_nopacs_v1_transfer,
+  file_nopacs_v1_webhook,
 ];
 const SERVICES = FILES.flatMap((f) => f.services);
 
@@ -92,7 +101,16 @@ async function failure(fn: () => Promise<unknown>): Promise<NopacsError> {
 
 describe("the contract's services", () => {
   it("has a client for every service the contract defines, and no other", () => {
-    expect(SERVICES.map((s) => s.name).sort()).toEqual(Object.keys(SERVICE_ATTRIBUTES).sort());
+    // The services are read from the contract's own files, not from the
+    // generated code this client imports, so a service the generator
+    // produced and the client never wired fails here.
+    const dir = join(inject("repo"), "api", "proto", "nopacs", "v1");
+    const declared = readdirSync(dir)
+      .filter((n) => n.endsWith(".proto"))
+      .flatMap((n) => [...readFileSync(join(dir, n), "utf8").matchAll(/^service\s+(\w+)\s*\{/gm)].map((m) => m[1]!));
+    expect(declared.length).toBeGreaterThan(0);
+    expect(declared.sort()).toEqual(Object.keys(SERVICE_ATTRIBUTES).sort());
+    expect(SERVICES.map((s) => s.name).sort()).toEqual(declared);
     for (const attribute of Object.values(SERVICE_ATTRIBUTES)) {
       expect(admin).toHaveProperty(attribute);
     }

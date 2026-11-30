@@ -86,15 +86,15 @@ func newAuditListOf(c *ctx, f auditFilter) (screen, tea.Cmd) {
 	l.paneRows = 6
 	l.pane = auditPane
 	l.onMsg = auditListMsg
-	l.actions = auditActions(f.view)
+	l.actions = auditActions(c, f.scope, f.view)
 	nl, cmd := l.start(c)
 	return nl, cmd
 }
 
 // auditActions are the keys of an audit list; the view key says which view it
 // shows next.
-func auditActions(v auditView) []action {
-	return []action{
+func auditActions(c *ctx, scope *v1.Scope, v auditView) []action {
+	acts := []action{
 		{key: "s", help: "show " + v.next().name(), do: func(c *ctx, self screen, _ any) tea.Cmd {
 			cur, _ := self.(listScreen)
 			id := cur.id
@@ -109,7 +109,18 @@ func auditActions(v auditView) []action {
 			s, cmd := newSealVerify(c, cur.params.(auditFilter).scope)
 			return push(s, cmd)
 		}},
+		{key: "p", help: "public keys", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+			s, cmd := newAuditKeys(c)
+			return push(s, cmd)
+		}},
 	}
+	// The export is the admin's of the log: the entries name who did what.
+	if scopeAdmin(c, scope) && !c.acc.maskedKey() {
+		acts = append(acts, action{key: "x", help: "export to a file", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+			return push(newAuditExportForm(c, scope), nil)
+		}})
+	}
+	return acts
 }
 
 // auditListMsg handles what only an audit list knows: a read's answer, which
@@ -134,7 +145,7 @@ func auditListMsg(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool)
 		return nl, cmd, true
 	case auditViewMsg:
 		f.view = f.view.next()
-		l.actions = auditActions(f.view)
+		l.actions = auditActions(c, f.scope, f.view)
 		return auditRestart(c, l, f)
 	case filterSetMsg:
 		f.outcome, f.keyID = msg.outcome, msg.keyID
@@ -238,7 +249,7 @@ func auditPane(c *ctx, l listScreen, sel *row) []string {
 				{"On", strings.Join(on, ", ")},
 				{"Who", auditWho(e, f.names)},
 			})
-			lines = append(lines, labeledLines(c, ps, c.w, false)...)
+			lines = append(lines, labeledLines(c, ps, c.w)...)
 		}
 	}
 	return lines[:min(len(lines), room)]

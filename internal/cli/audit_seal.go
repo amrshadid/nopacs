@@ -1,25 +1,18 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"encoding/hex"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 
 	"github.com/spf13/cobra"
-	"google.golang.org/protobuf/encoding/protojson"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
-	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/cli/auditexport"
+	"github.com/amrshadid/nopacs/internal/cli/newfile"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
@@ -312,41 +305,8 @@ make one.`,
 	return cmd
 }
 
-// exportSummary is what "audit export" says of a file it wrote.
-type exportSummary struct {
-	File           string `json:"file"`
-	InstallationID string `json:"installationId"`
-	Log            string `json:"log"`
-	Tenant         string `json:"tenant"`
-	FromSeq        int64  `json:"fromSeq"`
-	ToSeq          int64  `json:"toSeq"`
-	Entries        int64  `json:"entries"`
-	Checkpoints    int64  `json:"checkpoints"`
-	Pruned         int64  `json:"prunedCheckpoints"`
-	LastDigest     string `json:"lastDigest"`
-}
-
-// lineOptions writes each message of an export: the contract's JSON names,
-// fields at their default left out, which the format allows.
-var lineOptions = protojson.MarshalOptions{}
-
-// exportLine returns one message of an export as one line of JSON.
-func exportLine(m *v1.ExportAuditResponse) ([]byte, error) {
-	raw, err := lineOptions.Marshal(m)
-	if err != nil {
-		return nil, err
-	}
-	// protojson varies its white space from build to build; compacting
-	// makes every line the same, and one line.
-	var out bytes.Buffer
-	if err := json.Compact(&out, raw); err != nil {
-		return nil, err
-	}
-	out.WriteByte('\n')
-	return out.Bytes(), nil
-}
-
-// newAuditExport builds "audit export".
+// newAuditExport builds "audit export"; the file and its lines are written
+// by auditexport, which the interactive program writes through too.
 func (a *app) newAuditExport() *cobra.Command {
 	var tenant, out string
 	var from, to int64
@@ -390,53 +350,27 @@ Export before setting audit.retention: what retention prunes is gone.`,
 			if cmd.Flags().Changed("to") {
 				req.ToSeq = &to
 			}
-			w := a.env.Stdout
-			var file *os.File
-			var part string
 			if !toStdout {
-				if err := absent(out, "export"); err != nil {
+				// Before the server is reached: a file that is there is
+				// refused at once, not after the client is made.
+				if err := newfile.Absent(out, "export"); err != nil {
 					return err
 				}
-				if file, err = createPart(out, "export"); err != nil {
-					return err
-				}
-				part = file.Name()
-				// Only what this command created is removed: the
-				// temporary, whose name no other file had.
-				defer func() {
-					if file != nil {
-						_ = file.Close()
-					}
-					if part != "" {
-						_ = os.Remove(part)
-					}
-				}()
-				w = file
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
 				return err
 			}
 			defer closeClient()
-			sum, err := a.exportTo(ctx, c, req, w)
+			if toStdout {
+				_, err := auditexport.Stream(ctx, c, req, a.env.Stdout)
+				return err
+			}
+			sum, err := auditexport.ToFile(ctx, c, req, out)
 			if err != nil {
 				return err
 			}
-			if toStdout {
-				return nil
-			}
-			if err := file.Sync(); err != nil {
-				return fault.Wrap(fault.Internal, err, "writing the export: "+err.Error())
-			}
-			if err := file.Close(); err != nil {
-				return fault.Wrap(fault.Internal, err, "writing the export: "+err.Error())
-			}
-			file = nil
-			if err := publish(part, out, "export"); err != nil {
-				return err
-			}
-			part = ""
-			sum.File, sum.Tenant = out, tenant
+			sum.Tenant = tenant
 			if a.opts.json {
 				return a.write(func(w io.Writer) error { return output.JSONValue(w, sum) })
 			}
@@ -460,126 +394,4 @@ Export before setting audit.retention: what retention prunes is gone.`,
 	cmd.Flags().StringVar(&out, "out", "", "write the export to this file, never replacing one (default: standard output)")
 	_ = cmd.MarkFlagFilename("out")
 	return cmd
-}
-
-// absent returns a Precondition error when something is at path, a symbolic
-// link included, and an Internal one when whether something is there cannot
-// be told: what is written (what: "export", "backup") never replaces a
-// file, nor guesses that none is there.
-func absent(path, what string) error {
-	_, err := os.Lstat(path)
-	switch {
-	case err == nil:
-		return fault.New(fault.Precondition, fmt.Sprintf("%s exists; writing the %s never replaces a file, so name another or remove it", output.Clean(path), what))
-	case errors.Is(err, fs.ErrNotExist):
-		return nil
-	}
-	return fault.Wrap(fault.Internal, err, "writing the "+what+": "+err.Error())
-}
-
-// createPart creates the temporary an export or a backup (what) is written
-// to, beside out so it can be published by a link or a rename: a new file of
-// a name no other file has (os.CreateTemp opens it with O_EXCL, so a
-// symbolic link or a file put at a name it picks is never written through or
-// truncated), read and written by its owner alone (audit entries name who
-// did what).
-func createPart(out, what string) (*os.File, error) {
-	dir, base := filepath.Split(out)
-	if dir == "" {
-		dir = "."
-	}
-	f, err := os.CreateTemp(dir, "."+base+".*.part")
-	if err != nil {
-		return nil, fault.Wrap(fault.Internal, err, "writing the "+what+": "+err.Error())
-	}
-	if err := f.Chmod(0o600); err != nil {
-		_ = f.Close()
-		_ = os.Remove(f.Name())
-		return nil, fault.Wrap(fault.Internal, err, "writing the "+what+": "+err.Error())
-	}
-	return f, nil
-}
-
-// publish gives the written temporary part of an export or a backup (what)
-// the name out, never replacing what is there: a hard link fails when out
-// exists, at the moment it is made, so a file that appeared while it was
-// written is refused, not replaced, and the temporary is removed after.
-// Where a link cannot be made (Windows, or a file system without hard
-// links) it renames after checking out is absent, which leaves a moment
-// between the check and the rename in which a file made at out is replaced.
-func publish(part, out, what string) error {
-	appeared := func() error {
-		_ = os.Remove(part)
-		return fault.New(fault.Precondition, fmt.Sprintf("%s appeared while the %s was written; the %s is not kept", output.Clean(out), what, what))
-	}
-	if runtime.GOOS != "windows" {
-		err := os.Link(part, out)
-		if err == nil {
-			_ = os.Remove(part)
-			return nil
-		}
-		if errors.Is(err, fs.ErrExist) {
-			return appeared()
-		}
-	}
-	if err := absent(out, what); err != nil {
-		if fault.KindOf(err) == fault.Precondition {
-			return appeared()
-		}
-		_ = os.Remove(part)
-		return err
-	}
-	if err := os.Rename(part, out); err != nil {
-		_ = os.Remove(part)
-		return fault.Wrap(fault.Internal, err, "writing the "+what+": "+err.Error())
-	}
-	return nil
-}
-
-// exportTo streams an export to w, a line a message, and returns what it
-// carried. The stream has no deadline of its own, as a download has none: a
-// long log takes as long as it takes, and an interrupt ends it. A stream
-// that ends before its last message is an error, so a cut export is never
-// taken for a whole one.
-func (a *app) exportTo(ctx context.Context, c *client.Client, req *v1.ExportAuditRequest, w io.Writer) (exportSummary, error) {
-	var sum exportSummary
-	st, err := c.AuditSeal.ExportAudit(ctx, req)
-	if err != nil {
-		return sum, c.StreamError(ctx, "audit export", err)
-	}
-	defer func() { _ = st.Close() }()
-	header := false
-	for {
-		m, err := st.Receive()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return sum, c.StreamError(ctx, "audit export", err)
-		}
-		switch k := m.GetKind().(type) {
-		case *v1.ExportAuditResponse_Header:
-			header = true
-			sum.InstallationID, sum.Log, sum.FromSeq = k.Header.GetInstallationId(), k.Header.GetLog(), k.Header.GetFromSeq()
-		case *v1.ExportAuditResponse_Entry:
-			sum.Entries++
-		case *v1.ExportAuditResponse_Checkpoint:
-			sum.Checkpoints++
-			if k.Checkpoint.GetPruned() {
-				sum.Pruned++
-			}
-			sum.ToSeq, sum.LastDigest = k.Checkpoint.GetToSeq(), hex.EncodeToString(k.Checkpoint.GetDigest())
-		}
-		line, err := exportLine(m)
-		if err != nil {
-			return sum, fault.Wrap(fault.Internal, err, "writing the export: "+err.Error())
-		}
-		if _, err := w.Write(line); err != nil {
-			return sum, fault.Wrap(fault.Internal, err, "writing the export: "+err.Error())
-		}
-	}
-	if !header {
-		return sum, fault.New(fault.Internal, "audit export: the server ended the export without its header")
-	}
-	return sum, nil
 }

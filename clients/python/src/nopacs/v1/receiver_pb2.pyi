@@ -145,7 +145,7 @@ class ProfileVersionRef(_message.Message):
     def __init__(self, name: _Optional[str] = ..., version: _Optional[int] = ...) -> None: ...
 
 class DimseReceiver(_message.Message):
-    __slots__ = ("port", "bind_address", "ae_title", "allowed_callers", "any_caller", "tls", "sop_classes", "transfer_syntaxes")
+    __slots__ = ("port", "bind_address", "ae_title", "allowed_callers", "any_caller", "tls", "sop_classes", "transfer_syntaxes", "query_retrieve")
     PORT_FIELD_NUMBER: _ClassVar[int]
     BIND_ADDRESS_FIELD_NUMBER: _ClassVar[int]
     AE_TITLE_FIELD_NUMBER: _ClassVar[int]
@@ -154,6 +154,7 @@ class DimseReceiver(_message.Message):
     TLS_FIELD_NUMBER: _ClassVar[int]
     SOP_CLASSES_FIELD_NUMBER: _ClassVar[int]
     TRANSFER_SYNTAXES_FIELD_NUMBER: _ClassVar[int]
+    QUERY_RETRIEVE_FIELD_NUMBER: _ClassVar[int]
     port: int
     bind_address: str
     ae_title: str
@@ -162,7 +163,30 @@ class DimseReceiver(_message.Message):
     tls: ReceiverTls
     sop_classes: _containers.RepeatedScalarFieldContainer[str]
     transfer_syntaxes: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, port: _Optional[int] = ..., bind_address: _Optional[str] = ..., ae_title: _Optional[str] = ..., allowed_callers: _Optional[_Union[AllowedCallers, _Mapping]] = ..., any_caller: _Optional[bool] = ..., tls: _Optional[_Union[ReceiverTls, _Mapping]] = ..., sop_classes: _Optional[_Iterable[str]] = ..., transfer_syntaxes: _Optional[_Iterable[str]] = ...) -> None: ...
+    query_retrieve: QueryRetrieve
+    def __init__(self, port: _Optional[int] = ..., bind_address: _Optional[str] = ..., ae_title: _Optional[str] = ..., allowed_callers: _Optional[_Union[AllowedCallers, _Mapping]] = ..., any_caller: _Optional[bool] = ..., tls: _Optional[_Union[ReceiverTls, _Mapping]] = ..., sop_classes: _Optional[_Iterable[str]] = ..., transfer_syntaxes: _Optional[_Iterable[str]] = ..., query_retrieve: _Optional[_Union[QueryRetrieve, _Mapping]] = ...) -> None: ...
+
+class QueryRetrieve(_message.Message):
+    __slots__ = ("find", "move", "get", "patient_root", "study_root", "callers", "destinations", "allow_identified", "require_tls")
+    FIND_FIELD_NUMBER: _ClassVar[int]
+    MOVE_FIELD_NUMBER: _ClassVar[int]
+    GET_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_ROOT_FIELD_NUMBER: _ClassVar[int]
+    STUDY_ROOT_FIELD_NUMBER: _ClassVar[int]
+    CALLERS_FIELD_NUMBER: _ClassVar[int]
+    DESTINATIONS_FIELD_NUMBER: _ClassVar[int]
+    ALLOW_IDENTIFIED_FIELD_NUMBER: _ClassVar[int]
+    REQUIRE_TLS_FIELD_NUMBER: _ClassVar[int]
+    find: bool
+    move: bool
+    get: bool
+    patient_root: bool
+    study_root: bool
+    callers: _containers.RepeatedCompositeFieldContainer[CallerRule]
+    destinations: _containers.RepeatedScalarFieldContainer[str]
+    allow_identified: bool
+    require_tls: bool
+    def __init__(self, find: _Optional[bool] = ..., move: _Optional[bool] = ..., get: _Optional[bool] = ..., patient_root: _Optional[bool] = ..., study_root: _Optional[bool] = ..., callers: _Optional[_Iterable[_Union[CallerRule, _Mapping]]] = ..., destinations: _Optional[_Iterable[str]] = ..., allow_identified: _Optional[bool] = ..., require_tls: _Optional[bool] = ...) -> None: ...
 
 class StowReceiver(_message.Message):
     __slots__ = ("key_ids", "max_request_bytes")
@@ -201,20 +225,24 @@ class AllowedCallers(_message.Message):
     def __init__(self, rules: _Optional[_Iterable[_Union[CallerRule, _Mapping]]] = ...) -> None: ...
 
 class CallerRule(_message.Message):
-    __slots__ = ("calling_ae_title", "address_range")
+    __slots__ = ("calling_ae_title", "address_range", "certificate_sha256")
     CALLING_AE_TITLE_FIELD_NUMBER: _ClassVar[int]
     ADDRESS_RANGE_FIELD_NUMBER: _ClassVar[int]
+    CERTIFICATE_SHA256_FIELD_NUMBER: _ClassVar[int]
     calling_ae_title: str
     address_range: str
-    def __init__(self, calling_ae_title: _Optional[str] = ..., address_range: _Optional[str] = ...) -> None: ...
+    certificate_sha256: str
+    def __init__(self, calling_ae_title: _Optional[str] = ..., address_range: _Optional[str] = ..., certificate_sha256: _Optional[str] = ...) -> None: ...
 
 class ReceiverTls(_message.Message):
-    __slots__ = ("certificate_file", "private_key_file")
+    __slots__ = ("certificate_file", "private_key_file", "client_ca_file")
     CERTIFICATE_FILE_FIELD_NUMBER: _ClassVar[int]
     PRIVATE_KEY_FILE_FIELD_NUMBER: _ClassVar[int]
+    CLIENT_CA_FILE_FIELD_NUMBER: _ClassVar[int]
     certificate_file: str
     private_key_file: str
-    def __init__(self, certificate_file: _Optional[str] = ..., private_key_file: _Optional[str] = ...) -> None: ...
+    client_ca_file: str
+    def __init__(self, certificate_file: _Optional[str] = ..., private_key_file: _Optional[str] = ..., client_ca_file: _Optional[str] = ...) -> None: ...
 
 class NamingRule(_message.Message):
     __slots__ = ("subject", "session", "scan", "pattern")

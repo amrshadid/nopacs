@@ -176,6 +176,12 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 		{"ADDRESS", 10, 40}, {"HEALTH", 6, 40}, {"ACTIVITY", 8, 24}},
 		"no node yet: press a to add a receiver (who may send in) or a sender (where it sends out)")
 	l.live = true
+	// Each refresh reads every page of receivers and senders, so the list
+	// follows only the events that change a node's health, and its timer
+	// slows while that stream is open (what else changes, such as the last
+	// activity or a node added, is read by it).
+	l.watch = tenant
+	l.watchTypes = []v1.EventType{v1.EventType_EVENT_TYPE_RECEIVER_HEALTH, v1.EventType_EVENT_TYPE_SENDER_HEALTH}
 	l.crumbText = "nodes"
 	l.cmd = "nopacs receiver list " + clean(tenant) + "   (senders: nopacs sender list " + clean(tenant) + ")"
 	l.paneRows, l.pane = 8, nodePane
@@ -184,7 +190,7 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		n, _ := r.ref.(nodeRef)
 		if n.receiver != nil {
-			return push(newReceiverDetail(c, tenant, n.receiver), nil)
+			return push(newReceiverDetail(c, tenant, n.receiver))
 		}
 		return push(newSenderDetail(c, tenant, n.sender), nil)
 	}
@@ -208,26 +214,37 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 		}},
 		{key: "w", help: "receptions/jobs", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			n, _ := ref.(nodeRef)
-			var s screen
-			var cmd tea.Cmd
+			// The server answers this node's rows alone, however many others
+			// the tenant has.
 			if n.receiver != nil {
-				s, cmd = newReceptionList(c, tenant)
-			} else {
-				s, cmd = newJobList(c, tenant)
+				s, cmd := newReceptionListOf(c, tenant, n.name())
+				return push(s, cmd)
 			}
-			// The list opens already narrowed to this node's name.
-			switch v := s.(type) {
-			case listScreen:
-				v.filter = n.name()
-				s = v
-			case jobListScreen:
-				v.filter = n.name()
-				s = v
-			}
+			s, cmd := newJobListOf(c, tenant, n.name())
 			return push(s, cmd)
 		}},
 		{key: "a", help: "add a node", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, _ any) tea.Cmd {
 			return push(newAddNode(c, tenant), nil)
+		}},
+		{key: "c", help: "change", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			n, _ := ref.(nodeRef)
+			if n.sender != nil {
+				if c.acc.maskedKey() {
+					return say("a masked key may not change a sender: where data is sent is chosen by a person")
+				}
+				return push(newEditSenderForm(c, tenant, n.sender), nil)
+			}
+			return newEditReceiverFlow(c, tenant, n.receiver)
+		}},
+		{key: "d", help: "remove", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			n, _ := ref.(nodeRef)
+			if n.sender != nil {
+				if c.acc.maskedKey() {
+					return say("a masked key may not change a sender: where data is sent is chosen by a person")
+				}
+				return push(newRemoveSender(c, tenant, n.name()), nil)
+			}
+			return push(newRemoveReceiver(c, tenant, n.name(), 1), nil)
 		}},
 	}
 	l.actions = allowed(c, tenant, l.actions)
@@ -308,91 +325,58 @@ func setNodeEnabled(c *ctx, owner int, tenant string, n nodeRef, on bool) tea.Cm
 	})
 }
 
-// directions are the two kinds of node a person adds, in words of what they do.
-var directions = []string{"a receiver: it receives from a DICOM peer", "a sender: it sends to a DICOM peer"}
+// directions are the kinds of node a person adds, in words of what they do;
+// the last is the sender.
+var directions = []string{
+	"a receiver: it receives from a DICOM peer",
+	"a DICOMweb receiver: STOW-RS with a key",
+	"an import: files from a folder",
+	"a DICOMweb sender: it sends by STOW-RS",
+	"a sender: it sends to a DICOM peer",
+}
 
 // directionsFor is the kinds of node the caller may add: a masked key may add
 // a receiver and not a sender, which chooses where data goes.
 func directionsFor(c *ctx) []string {
 	if c.acc.maskedKey() {
-		return directions[:1]
+		return directions[:3]
 	}
 	return directions
 }
 
-// newAddNode is the first step of adding a node: which direction, and its name.
-// The next step asks for what that direction needs.
+// newAddNode is the first step of adding a node: which kind, and its name.
+// The next step reads the tenant's storages and profile versions and asks for
+// what that kind needs.
 func newAddNode(c *ctx, tenant string) screen {
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Add a DICOM node to " + clean(tenant),
 		intro: []string{
-			"A receiver lets a scanner or a PACS send studies in; it listens on a port under an AE title and admits only the callers you list.",
+			"A receiver lets a scanner or a PACS send studies in: a DICOM listener on a port, a DICOMweb (STOW-RS) endpoint for a key, or an import from a folder. It admits only the callers you list.",
 			"A sender is a peer this tenant sends studies to. Either is added switched off: press e on it to switch it on.",
 		},
-		fields: []formField{{label: "It is", choices: directionsFor(c)}, {label: "Name", hint: "1 to 57 letters, digits and hyphens, such as scanner-1"}},
+		fields: []formField{{label: "It is", choices: directionsFor(c)}, {label: "Name", hint: "1 to 63 lowercase letters, digits and hyphens, such as scanner-1"}},
 		verb:   "next",
+		cmd:    "nopacs receiver add " + clean(tenant) + " NAME   (senders: nopacs sender add " + clean(tenant) + " NAME)",
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		name := f.value(1)
 		if name == "" {
 			return nil, fault.New(fault.Invalid, "give the node a name")
 		}
-		var next screen
-		if f.fields[0].sel == 0 {
-			next = newAddReceiver(c, tenant, name)
-		} else {
-			next = newAddSender(c, tenant, name)
+		switch f.fields[0].sel {
+		case len(directions) - 1:
+			next := newAddSender(c, tenant, name)
+			return func() tea.Msg { return replaceMsg{s: next} }, nil
+		case len(directions) - 2:
+			next := newAddStowSender(c, tenant, name)
+			return func() tea.Msg { return replaceMsg{s: next} }, nil
 		}
-		return func() tea.Msg { return replaceMsg{s: next} }, nil
+		// The form of the receiver opens over the nodes list once its
+		// choices are read; this step is left first.
+		return backThen(1, "", newAddReceiverFlow(c, tenant, name, receiverKind(f.fields[0].sel))), nil
 	}
 	return f
-}
-
-// newAddReceiver asks for what a DICOM receiver needs: its AE title, its port,
-// the storage it writes to, and who may call it. Nobody may call it unless a
-// caller is listed.
-func newAddReceiver(c *ctx, tenant, name string) screen {
-	f := formScreen{
-		base:    base{c.newID()},
-		heading: "Add receiver " + clean(name),
-		intro: []string{
-			"Scanners send to this AE title on this port. List who may call: calling AE titles, separated by commas. Leave it empty and nobody may send yet.",
-		},
-		fields: []formField{{label: "AE title", hint: "up to 16 characters, such as NOPACS"}, {label: "Port", hint: "empty: the server picks one the tenant may use"},
-			{label: "Storage", hint: "the name of one of the tenant's storages"}, {label: "Callers", hint: "calling AE titles, such as SCANNER1,SCANNER2"}},
-		verb:    "add",
-		refusal: true,
-	}
-	f.cmd = "nopacs receiver add " + clean(tenant) + " " + clean(name) + " --storage S --aet T --port N --allow-aet T"
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		// An empty port is the server's to choose: the lowest the tenant may use.
-		var port int32
-		if f.value(1) != "" {
-			var err error
-			if port, err = parsePort(f.value(1)); err != nil {
-				return nil, err
-			}
-		}
-		if f.value(0) == "" || f.value(2) == "" {
-			return nil, fault.New(fault.Invalid, "the AE title and the storage are required")
-		}
-		dm := &v1.DimseReceiver{Port: port, AeTitle: f.value(0), Callers: &v1.DimseReceiver_AllowedCallers{AllowedCallers: callerRules(f.value(3))}}
-		rc := &v1.Receiver{Name: name, Storage: f.value(2), Type: &v1.Receiver_Dimse{Dimse: dm}}
-		return addNode(c, f.id, tenant, nodeRef{receiver: rc}), nil
-	}
-	return f
-}
-
-// callerRules makes a rule for each calling AE title in a comma list.
-func callerRules(list string) *v1.AllowedCallers {
-	out := &v1.AllowedCallers{}
-	for _, t := range strings.Split(list, ",") {
-		if t = strings.TrimSpace(t); t != "" {
-			out.Rules = append(out.Rules, &v1.CallerRule{CallingAeTitle: t})
-		}
-	}
-	return out
 }
 
 // parsePort reads a port number, from 1 to 65535.
@@ -443,7 +427,7 @@ func addNode(c *ctx, owner int, tenant string, n nodeRef) tea.Cmd {
 			if err != nil {
 				return failMsg{err}
 			}
-			return actionDoneMsg{note: "receiver " + clean(n.name()) + " added, switched off; press e on it to switch it on"}
+			return actionDoneMsg{note: "receiver " + clean(n.name()) + " added, switched off; press e on it to switch it on", seek: n.name()}
 		}
 		_, err := client.Call(ctx, cl, "sender add", func(ctx context.Context) (*v1.AddSenderResponse, error) {
 			return cl.Senders.AddSender(ctx, &v1.AddSenderRequest{Tenant: tenant, Sender: n.sender})
@@ -451,6 +435,6 @@ func addNode(c *ctx, owner int, tenant string, n nodeRef) tea.Cmd {
 		if err != nil {
 			return failMsg{err}
 		}
-		return actionDoneMsg{note: "sender " + clean(n.name()) + " added, switched off; press e on it to switch it on"}
+		return actionDoneMsg{note: "sender " + clean(n.name()) + " added, switched off; press e on it to switch it on", seek: n.name()}
 	})
 }

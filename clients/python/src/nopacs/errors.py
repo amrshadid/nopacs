@@ -2,6 +2,7 @@
 
 import base64
 import datetime
+import json
 from typing import Dict, Iterable, Optional, Tuple
 
 import grpc
@@ -79,6 +80,36 @@ class Error(Exception):
                     status_bin = value if isinstance(value, bytes) else _b64(value)
         reason, metadata, retry = details_of(status_bin)
         return cls(code, details or "", request_id, reason, metadata, retry)
+
+    @classmethod
+    def from_http_response(cls, status: int, request_id: str, body: bytes) -> "Error":
+        """Make an Error from the answer of a plain HTTP route that failed.
+
+        The server answers a refused request of a route such as the export
+        with the Connect protocol's JSON error, `{"code", "message",
+        "details"}`, whose details carry the same google.rpc.ErrorInfo and
+        google.rpc.RetryInfo a call does. A body that is not that (a proxy's
+        page) becomes UNKNOWN with the HTTP status in its message, and the
+        body is never repeated in it.
+        """
+        code, message, reason, metadata, retry = grpc.StatusCode.UNKNOWN, f"HTTP status {status}", "", {}, None
+        try:
+            answer = json.loads(body)
+            name = str(answer["code"]).upper()
+            # Connect spells the first code "canceled", grpc "CANCELLED".
+            code = grpc.StatusCode[{"CANCELED": "CANCELLED"}.get(name, name)]
+            message = str(answer.get("message", ""))
+            for detail in answer.get("details", []):
+                value = _b64(detail["value"])
+                if detail["type"] == "google.rpc.ErrorInfo" and not reason:
+                    r, domain, md = _error_info(value)
+                    if domain == DOMAIN:
+                        reason, metadata = r, md
+                elif detail["type"] == "google.rpc.RetryInfo" and retry is None:
+                    retry = _retry_info(value)
+        except (ValueError, KeyError, TypeError, AttributeError, UnicodeDecodeError):
+            pass
+        return cls(code, message, request_id, reason, metadata, retry)
 
 
 def details_of(status: bytes) -> Tuple[str, Dict[str, str], Optional[datetime.timedelta]]:

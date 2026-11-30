@@ -57,8 +57,10 @@ type Runner interface {
 // primary (receive.Config.Pause), and the switcher is made, ending the
 // switches a stopped server left, before the pipeline starts; a commit
 // wakes the tenant's replicator as well as its event streams.
+//
+// Each DIMSE receiver answers its Query/Retrieve block through qrw.
 func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantName string), stowReceivers *stow.Directory, memory check.Memory,
-	locks *tenantScanLocks, pipes *runningPipelines, cleanups *place.Cleanups, work *tenantWork) (*supervise.Supervisor, error) {
+	locks *tenantScanLocks, pipes *runningPipelines, cleanups *place.Cleanups, work *tenantWork, qrw qrWiring) (*supervise.Supervisor, error) {
 	incomingRoot := filepath.Join(d.DataDir, IncomingDirName)
 	if err := os.MkdirAll(incomingRoot, 0o700); err != nil {
 		return nil, fault.Wrap(fault.Unavailable, err, "the incoming area cannot be made in the data directory")
@@ -88,6 +90,10 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 			return values.OnTenant(src).StartLimit(ctx)
 		},
 		StartPipeline: func(ctx context.Context, name string, st tenant.Pipeline, g supervise.Gates) (supervise.Pipeline, error) {
+			// Retrieves left running by receivers removed or disabled since
+			// are failed with their audit entries: no listener of theirs
+			// starts again to do it.
+			qrw.failOrphaned(ctx, name, st)
 			// The tenant's keyed hash for its naming rules: without it a
 			// default rule names nothing, so the pipeline does not start
 			// and the supervisor shows the receivers down until it can.
@@ -168,6 +174,7 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 				TLSDir:  server.TLSDir(d.DataDir, spec.Tenant),
 				Refusal: dimse.Refusal(spec.Refusal), Report: dimse.Report(spec.Report),
 				Logger: log.With("tenant", spec.Tenant),
+				QR:     qrw.config(spec.Tenant), Tenant: spec.Tenant, Senders: qrw.outbounds,
 			})
 		},
 		IncomingUsage: func(ctx context.Context) (blob.Usage, error) {

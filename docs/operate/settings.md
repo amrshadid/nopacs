@@ -65,7 +65,20 @@ instance metadata, credentials included, there. The unspecified (`0.0.0.0`, `::`
 multicast and broadcast addresses, and the cloud metadata addresses
 `169.254.169.254` and `fd00:ec2::254`, are never a destination, whatever a line says.
 A value that would take away a destination a sender uses is refused, as is unsetting
-it.
+it. A C-MOVE a receiver answers goes only to a sender its Query/Retrieve block lists,
+through that sender's connection, so the same lines bound it.
+
+### Query/Retrieve
+
+`qr.max-matches` (10,000) bounds the matches a C-FIND sends, and the instances a C-MOVE
+or C-GET plans; a tenant's admin may set the tenant's own. `qr.max-retrieves` (4) bounds
+the C-MOVE and C-GET operations one receiver runs at once; the installation's admin sets
+it, for every tenant or for one, since each holds the server's reads and, for a move, an
+association of its own. `qr.caller-associations` (8) and `qr.caller-finds-per-minute` (600)
+bound one caller, by its address: the Query/Retrieve associations it holds open on a
+receiver, and the C-FINDs it makes of one a minute; past them it is answered out of
+resources, audited and reported by the event `qr_refused`. The installation's admin sets
+them too. All are read at each request. See [Query/Retrieve](../use/query-retrieve.md).
 
 ## Reads, de-identification and memory
 

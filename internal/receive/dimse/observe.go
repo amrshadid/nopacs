@@ -52,6 +52,16 @@ func (l *Listener) observe(events *network.EventManager) {
 	events.On(network.EVTTLSHandshakeFailed, func(e *network.Event) {
 		l.cfg.Report(tenant.FailureTLSFailed, eventCaller(e))
 	})
+	// A Query/Retrieve caller's connection ending ends its association's
+	// count and the certificate kept for it (conns.go).
+	events.On(network.EVTConnClose, func(e *network.Event) {
+		l.untrack(e.RemoteAddr)
+	})
+	// An association aborted, by either side, ends the Query/Retrieve
+	// operations running on it at once (bindOp).
+	events.On(network.EVTAssocAborted, func(e *network.Event) {
+		l.cancelOps(e.RemoteAddr)
+	})
 }
 
 // eventCaller returns who called, from an event of the association: the AE

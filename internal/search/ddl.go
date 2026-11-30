@@ -188,7 +188,7 @@ func DDL(d Dialect) string {
 	w("-- catalog holds it under now, so a move or a merge changes no row of the search table.")
 	w("-- Both joins are on a primary key and a search that names neither column does not")
 	w("-- make them.")
-	w("CREATE VIEW %s AS SELECT ss.scan_id, s.session_id AS session_id, se.subject_id AS subject_id,", ScanView)
+	w("CREATE VIEW %s AS SELECT ss.scan_id, s.session_id AS session_id, se.subject_id AS subject_id, s.series_uid AS series_uid,", ScanView)
 	w("    %s", strings.Join(cols, ", "))
 	w("    FROM %s AS ss LEFT JOIN scans AS s ON s.id = ss.scan_id LEFT JOIN sessions AS se ON se.id = s.session_id;", ScanTable)
 	w("")

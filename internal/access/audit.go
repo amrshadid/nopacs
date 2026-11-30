@@ -184,6 +184,23 @@ func (a *Access) RecordTo(sink Sink, d Decision, outcome master.Outcome, reason 
 	a.enqueueRecord(sink, e)
 }
 
+// RecordEntryTo is RecordTo for a read that no key made and no check
+// decided, such as a C-FIND a DIMSE receiver answered for a caller that
+// holds no key (it was admitted by the receiver's own list): its entry,
+// made whole by the caller, goes to sink, the tenant's log, in batches, or
+// to the master's when the tenant's does not answer. It never blocks and
+// never fails; an entry it cannot queue, or one not valid, is dropped and
+// counted (AuditStats). A change never uses it: its entry is written in
+// its transaction.
+func (a *Access) RecordEntryTo(sink Sink, e master.AuditEntry) {
+	e = Facts{Object: e.Object, TenantName: e.TenantName, Details: e.Details}.apply(e)
+	if sink == nil || !reflect.TypeOf(sink).Comparable() {
+		a.enqueueRecord(a.store, e)
+		return
+	}
+	a.enqueueRecord(sink, e)
+}
+
 // FlushAudit waits until the audit writer has written, or given up, every
 // entry handed to it before the call, or until ctx is done. A server calls
 // it before a backup of the master; a test calls it to read what a refusal

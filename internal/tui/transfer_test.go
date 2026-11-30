@@ -38,8 +38,12 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	if r.calls("CreateTransfer") != creates+1 {
 		t.Fatalf("CreateTransfer was called %d times for the preview", r.calls("CreateTransfer")-creates)
 	}
-	r.expect("Transfer sub-a to t001", "Transfers:", "sub-a/ses-1 as a copy to t001", "Instances:", "3", "Through the receiver:", "xfer",
-		"The receiver de-identifies:", "no: archived as received", "Instances it would refuse:", "0")
+	r.expect("Transfer sub-a to t001", "─ Transfer ", "─ Size ", "─ Receiver ")
+	r.expectRow("Transfers", "sub-a/ses-1 as a copy to t001")
+	r.expectRow("Instances", "3")
+	r.expectRow("Through the receiver", "xfer")
+	r.expectRow("The receiver de-identifies", "no: archived as received")
+	r.expectRow("Instances it would refuse", "0")
 
 	r.key("c")
 	r.expect("This copies 3 instances into t001")
@@ -52,7 +56,14 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	if r.calls("CreateTransfer") != creates+2 {
 		t.Fatalf("the copy was not started")
 	}
-	r.expect("Transfer job_1", "Transfers:", "sub-a/ses-1 as a copy to t001 through xfer", "Step:", "listing", "Confirmed in the target:", "Failed:", "r refresh")
+	r.expect("Transfer job_1", "─ Progress ", "─ Transfer ", "r refresh")
+	r.expectRow("What", "sub-a/ses-1")
+	r.expectRow("As a", "copy")
+	r.expectRow("To tenant", "t001")
+	r.expectRow("Through", "xfer")
+	r.expectRow("Step", "○ listing")
+	r.expectWhole("0 of 0 instances found in the target")
+	r.expectRow("Failed", "0")
 
 	// The list shows it, and a second transfer of the same subject is refused with
 	// the server's reason on the form.
@@ -66,7 +77,8 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	// Opening a row shows its steps.
 	r.key("esc", "esc")
 	r.key("enter")
-	r.expect("Transfer job_1", "Not yet copied:")
+	r.expect("Transfer job_1")
+	r.expectRow("Waiting", "0 not yet copied")
 }
 
 // TestTransferMoveNeedsTheTenantNameTyped guards a move: it deletes the source, so
@@ -92,7 +104,10 @@ func TestTransferMoveNeedsTheTenantNameTyped(t *testing.T) {
 	}
 	r.typeText("t000")
 	r.key("enter")
-	r.expect("Transfer job_1", "as a move to t001", "Delete of the source:")
+	r.expect("Transfer job_1")
+	r.expectRow("As a", "move")
+	r.expectRow("To tenant", "t001")
+	r.expectRow("Source", "deleted once every instance is confirmed")
 }
 
 // TestTransferRefusedToAMaskedKeyShowsItsReason guards a masked key's transfer:

@@ -6,7 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
-	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -23,7 +22,10 @@ func newFindingList(c *ctx, tenant string) (screen, tea.Cmd) {
 	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		f, _ := r.ref.(*v1.ScrubFinding)
-		d := detailScreen{base: base{c.newID()}, heading: "Finding " + clean(f.GetId()), ref: f, pairs: findingPairs}
+		d := detailScreen{base: base{c.newID()}, heading: "Finding " + clean(f.GetId()), ref: f, topic: topicFindings, panels: func(c *ctx, ref any) []panelSpec {
+			f, _ := ref.(*v1.ScrubFinding)
+			return findingPanels(c, f)
+		}}
 		return push(d, nil)
 	}
 	if c.acc.onTenant(tenant, v1.Role_ROLE_OPERATOR) {
@@ -34,27 +36,6 @@ func newFindingList(c *ctx, tenant string) (screen, tea.Cmd) {
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
-}
-
-// findingPairs are the lines of one scrub finding.
-func findingPairs(c *ctx, ref any) []pair {
-	f, _ := ref.(*v1.ScrubFinding)
-	ps := []pair{
-		{"Id", f.GetId()}, {"Kind", output.FindingKind(f.GetKind())}, {"Storage", f.GetStorage()},
-		{"Scan", f.GetSubjectLabel() + "/" + f.GetSessionLabel() + "/" + f.GetScanLabel()}, {"Instance", output.Dash(f.GetInstanceId())},
-		{"Revision", strconv.Itoa(int(f.GetRevision()))}, {"Found", output.Time(f.GetFindTime(), c.loc)},
-		{"Found by job", output.Dash(f.GetJob())}, {"Cleared", output.Time(f.GetClearTime(), c.loc)},
-	}
-	if f.ExpectedSize != nil {
-		ps = append(ps, pair{"Expected size", itoa(f.GetExpectedSize())})
-	}
-	if f.FoundSize != nil {
-		ps = append(ps, pair{"Found size", itoa(f.GetFoundSize())})
-	}
-	if f.GetRepairJob() != "" {
-		ps = append(ps, pair{"Repair job", f.GetRepairJob()})
-	}
-	return ps
 }
 
 // newScrubForm asks which storage to scrub; a scrub only reads.
@@ -111,7 +92,7 @@ func newRebuildForm(c *ctx, tenant string) screen {
 // newProfileList makes the list of a tenant's de-identification profiles.
 func newProfileList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l := newList(c, topicProfiles, "Profiles of "+clean(tenant), []column{{"NAME", 8, 40}, {"LATEST", 6, 8}, {"CREATED", 8, 19}},
-		"no profile yet; \"nopacs profile create\" makes one")
+		"no profile yet; an admin presses n to make one from a document file")
 	l.crumbText = "profiles"
 	l.cmd = "nopacs profile list " + clean(tenant) + "   (try one: nopacs profile try " + clean(tenant) + " --profile NAME FILE)"
 	l.paneRows, l.pane = 8, func(c *ctx, l listScreen, sel *row) []string {
@@ -128,9 +109,13 @@ func newProfileList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return profilesPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		p, _ := r.ref.(*v1.ProfileSummary)
-		d := detailScreen{base: base{c.newID()}, heading: "Profile " + clean(p.GetName()), ref: p, pairs: func(c *ctx, ref any) []pair {
+		d := detailScreen{base: base{c.newID()}, heading: "Profile " + clean(p.GetName()), ref: p, topic: topicProfiles, panels: func(c *ctx, ref any) []panelSpec {
 			p, _ := ref.(*v1.ProfileSummary)
-			return []pair{{"Name", p.GetName()}, {"Latest version", strconv.Itoa(int(p.GetLatestVersion()))}, {"Created", output.Time(p.GetLatestCreateTime(), c.loc)}}
+			return []panelSpec{
+				rowsPanel(c, "Profile", []pair{{"Latest", "version " + strconv.Itoa(int(p.GetLatestVersion()))}, {"Made", whenText(c, p.GetLatestCreateTime())}}),
+				rowsPanel(c, "Use", []pair{{"Versions", "a receiver uses the version its rules name; a new version changes nothing until a rule names it"},
+					{"Try", "on the list, t tries a version on a file, x explains each element and d compares two versions"}}),
+			}
 		}}
 		return push(d, nil)
 	}
@@ -149,14 +134,16 @@ func newRouteList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd { return routesPage(c, l.id, l.gen, tenant, receiver) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		rt, _ := r.ref.(*v1.ArchiveRule)
-		d := detailScreen{base: base{c.newID()}, heading: "Route " + clean(rt.GetName()), ref: rt, pairs: func(c *ctx, ref any) []pair {
+		d := detailScreen{base: base{c.newID()}, heading: "Route " + clean(rt.GetName()), ref: rt, topic: topicRoutes, panels: func(c *ctx, ref any) []panelSpec {
 			rt, _ := ref.(*v1.ArchiveRule)
-			ps := []pair{{"Name", rt.GetName()}, {"Storage", output.Dash(rt.GetStorage())}}
+			profile := "the receiver's own"
 			if p := rt.GetProfile(); p != nil {
-				ps = append(ps, pair{"Profile", p.GetName() + "@" + strconv.Itoa(int(p.GetVersion()))})
+				profile = p.GetName() + "@" + strconv.Itoa(int(p.GetVersion()))
 			}
-			ps = append(ps, pair{"When", output.Dash(rt.GetWhen())})
-			return ps
+			return []panelSpec{
+				rowsPanel(c, "When", []pair{{"When", orWords(rt.GetWhen(), "every study")}}),
+				rowsPanel(c, "Then", []pair{{"Storage", orWords(rt.GetStorage(), "the receiver's own")}, {"Profile", profile}}),
+			}
 		}}
 		return push(d, nil)
 	}
@@ -164,26 +151,70 @@ func newRouteList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 	return nl, cmd
 }
 
-// newSealVerify verifies a scope's audit log and shows what the verification
-// found, an intact log or the problems.
+// newSealVerify verifies a scope's audit log page by page and shows what the
+// verification found, an intact log or the problems. While it runs the screen
+// says how far it has come, and esc stops it between pages: a log of millions
+// of entries takes minutes, and a stopped verification says it is no verdict
+// on the whole log.
 func newSealVerify(c *ctx, scope *v1.Scope) (screen, tea.Cmd) {
-	d := detailScreen{base: base{c.newID()}, heading: "Audit seal of " + scopeName(scope), ref: &v1.VerifyAuditResponse{}, loading: true, pairs: sealLines}
+	d := detailScreen{base: base{c.newID()}, heading: "Audit seal of " + scopeName(scope), ref: &v1.VerifyAuditResponse{Intact: true}, loading: true, panels: sealPanels}
 	d.crumbText = "audit seal"
 	d.cmd = "nopacs audit verify" + auditScopeFlag(scope) + "     (checks that the audit log was not changed)"
-	d.refetch = func(c *ctx, id int, _ any) tea.Cmd { return verifySeal(c, id, scope) }
-	s := sealScreen{detailScreen: d}
-	return s, verifySeal(c, s.id, scope)
+	s := sealScreen{detailScreen: d, scope: scope, running: true}
+	return s, verifySealPage(c, s.id, scope, 0)
 }
 
-// sealScreen is a verification: the detail screen with the answer of the
-// verifying call.
-type sealScreen struct{ detailScreen }
+// sealScreen is a verification: the detail screen with the pages of the
+// verifying call folded in as they come.
+type sealScreen struct {
+	detailScreen
+	scope *v1.Scope
+	// running says a page is in flight; pages counts those that came; stopped
+	// says the person stopped it before its end; failed is why a page could
+	// not be checked. A verdict is drawn only when none of the three holds:
+	// the totals of the pages that came before a stop or a failure say nothing
+	// about the entries after them.
+	running, stopped bool
+	pages            int
+	failed           error
+}
 
-// update takes the verification's answer; the rest is the detail screen's.
+// update folds in a page and asks for the next; the rest is the detail
+// screen's. A stop (esc cancels the page in flight) ends it where it is, and a
+// reload (ctrl+r, or v once it has ended) starts it again from the first entry.
 func (s sealScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
-	if m, ok := msg.(sealVerifiedMsg); ok {
-		s.ref, s.loading = m.res, false
+	switch m := msg.(type) {
+	case sealPageMsg:
+		total, _ := s.ref.(*v1.VerifyAuditResponse)
+		next, err := addSealPage(total, m.res, m.from)
+		s.pages++
+		switch {
+		case err != nil:
+			// The screen says it itself: an error made here is no call's answer,
+			// so nothing else would show it.
+			s.running, s.loading, s.failed = false, false, err
+			return s, nil
+		case next == 0:
+			s.running, s.loading = false, false
+			return s, nil
+		}
+		return s, verifySealPage(c, s.id, s.scope, next)
+	case canceledMsg:
+		if s.running {
+			s.running, s.loading, s.stopped = false, false, true
+		}
 		return s, nil
+	case failMsg:
+		if s.running {
+			s.running, s.loading, s.failed = false, false, m.err
+		}
+		return s, nil
+	case reloadMsg:
+		return s.restart(c)
+	case tea.KeyPressMsg:
+		if k := m.String(); k == "ctrl+r" || (k == "v" && !s.running) {
+			return s.restart(c)
+		}
 	}
 	next, cmd := s.detailScreen.update(c, msg)
 	if d, ok := next.(detailScreen); ok {
@@ -191,4 +222,50 @@ func (s sealScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return s, cmd
 	}
 	return next, cmd
+}
+
+// restart verifies the log again from its first entry, unless a page is still
+// in flight.
+func (s sealScreen) restart(c *ctx) (screen, tea.Cmd) {
+	if s.running {
+		return s, nil
+	}
+	s.ref, s.running, s.loading, s.stopped, s.failed, s.pages = &v1.VerifyAuditResponse{Intact: true}, true, true, false, nil, 0
+	return s, verifySealPage(c, s.id, s.scope, 0)
+}
+
+// view draws the verification: its progress while it runs, after a stop or
+// after a failure, the verdict only when every page came.
+func (s sealScreen) view(c *ctx) []string {
+	if !s.running && !s.stopped && s.failed == nil {
+		return s.detailScreen.view(c)
+	}
+	total, _ := s.ref.(*v1.VerifyAuditResponse)
+	state, note := "verifying", "esc stops it; what is checked so far is counted below"
+	switch {
+	case s.failed != nil:
+		state, note = "failed: "+clean(s.failed.Error()), "this is no verdict on the whole log: ctrl+r or v starts it again from the first entry"
+	case s.stopped:
+		state, note = "stopped", "this is no verdict on the whole log: ctrl+r or v starts it again from the first entry"
+	}
+	problems := "none so far"
+	if n := len(total.GetProblems()); n > 0 {
+		problems = itoa(int64(n)) + " so far; the verdict lists them when it ends"
+	}
+	panel := rowsPanel(c, "Verification", []pair{
+		{"State", state},
+		{"Checked", num(total.GetEntriesChecked()) + " entries, " + num(total.GetCheckpointsChecked()) + " checkpoints, in " + num(int64(s.pages)) + " page(s)"},
+		{"Problems", problems},
+		{"Note", note},
+	})
+	return panelBodyOf(c, []panelSpec{panel}, nil)
+}
+
+// keys adds the stop to the screen's keys while it runs, and the way to verify
+// again once it has ended.
+func (s sealScreen) keys() []keyHelp {
+	if s.running {
+		return []keyHelp{{"esc", "stop"}}
+	}
+	return append([]keyHelp{{"v", "verify again"}}, s.detailScreen.keys()...)
 }

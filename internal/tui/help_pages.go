@@ -3,7 +3,7 @@ package tui
 // helpPages is the help of every topic. The text sits here, beside the topics,
 // and not in each screen, so a person who changes a feature finds its help in
 // one place. Each page is short enough to read in a minute.
-var helpPages = mergePages(pagesGeneral(), pagesData(), pagesCare())
+var helpPages = mergePages(pagesGeneral(), pagesData(), pagesCare(), pagesFlows())
 
 // mergePages joins the pages of several files into one table.
 func mergePages(parts ...map[topic]helpPage) map[topic]helpPage {
@@ -61,6 +61,7 @@ func pagesGeneral() map[topic]helpPage {
 			},
 			keys: []keyHelp{
 				{"enter", "its own screen; changes nothing"},
+				{"n", "a form: the name and where its database is (SQLite, or Postgres whose address this program reads from a variable or a file and never shows); the new tenant is selected after"},
 				{"d", "unregisters the tenant after you type its name; nothing is deleted from disk"},
 			},
 			cmds: []keyHelp{
@@ -82,6 +83,7 @@ func pagesGeneral() map[topic]helpPage {
 				{"r", "the receivers: who may send in"},
 				{"n", "the senders: where it sends out"},
 				{"h", "files held, to release or reject"},
+				{"W", "webhooks: where the tenant's events are delivered, and how delivery stands"},
 				{"s", "settings, in areas, with each value's source"},
 				{"g", "who may do what on this tenant (admin)"},
 				{"a", "this tenant's audit log (admin)"},
@@ -109,7 +111,9 @@ func pagesGeneral() map[topic]helpPage {
 				"Status says active, revoked or expired. Renew makes a new key and ends the old one; revoke ends one now.",
 			},
 			keys: []keyHelp{
-				{"n", "asks for its holder and lifetime, then shows the secret once"},
+				{"n", "asks for its holder, its lifetime (the server's default unless you choose), whether it is masked, the networks it may come from and a client certificate, then shows the secret once"},
+				{"l", "the networks a key's requests may come from and the client certificate they must come with; empty lifts the rule"},
+				{"u", "the local operator only: lets a key a restore suspended work again, this one or every one; asks you to type reinstate"},
 				{"w", "makes a new key with the same holder and roles, shown once; the old key keeps working for the overlap you pick, then stops; asks first"},
 				{"x", "moves the key's end later, in place: its secret, roles and rules stay, so its holder does nothing; asks how long"},
 				{"r", "the key stops working at once; asks first"},
@@ -121,6 +125,8 @@ func pagesGeneral() map[topic]helpPage {
 				cmd("nopacs key revoke <id>", "end a key now"),
 				cmd("nopacs key rotate <id> [--overlap 24h]", "renew: make a replacement, keep the old one for the overlap"),
 				cmd("nopacs key extend <id> --by 30d", "move the key's end later, in place"),
+				cmd("nopacs key set <id> --network CIDR --client-cert-sha256 HEX", "change where a key may come from"),
+				cmd("nopacs key reinstate (--all | <id>...)", "let suspended keys work again (local operator)"),
 			},
 			more: "docs/concepts/security.md",
 		},
@@ -184,7 +190,9 @@ func pagesGeneral() map[topic]helpPage {
 			keys: []keyHelp{
 				{"s", "on the list: shows the next view, changes and refusals, then everything, then refusals only; reads the log again, changes nothing"},
 				{"f", "on the list: narrows the entries by outcome and key; changes only what is shown"},
-				{"v", "on the list: reads the whole log and says whether the seal is intact; changes nothing"},
+				{"v", "on the list: reads the log page by page and says whether the seal is intact; shows how far it has come, and esc stops it between pages, with no verdict on a partial check; changes nothing"},
+				{"x", "on the list: writes the sealed entries and checkpoints to a file you name, as JSON lines, readable by you alone; a file already there is kept unless you type replace (an admin of the log)"},
+				{"p", "on the list: the public keys that check the signatures, each with its PEM"},
 				{"enter", "on the list: opens the entry, drawn as panels: what happened, who, where, the outcome with its reason, and every detail"},
 				{"o", "on an entry: opens the key that made the request (an admin of the installation)"},
 				{"t", "on an entry: opens the tenant it was about"},

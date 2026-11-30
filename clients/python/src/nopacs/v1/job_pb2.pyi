@@ -278,6 +278,20 @@ class DeleteBatchJob(_message.Message):
     targets: int
     def __init__(self, reason: _Optional[str] = ..., targets: _Optional[int] = ...) -> None: ...
 
+class QueryRetrieveJob(_message.Message):
+    __slots__ = ("receiver", "calling_ae_title", "address", "destination", "level")
+    RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    CALLING_AE_TITLE_FIELD_NUMBER: _ClassVar[int]
+    ADDRESS_FIELD_NUMBER: _ClassVar[int]
+    DESTINATION_FIELD_NUMBER: _ClassVar[int]
+    LEVEL_FIELD_NUMBER: _ClassVar[int]
+    receiver: str
+    calling_ae_title: str
+    address: str
+    destination: str
+    level: str
+    def __init__(self, receiver: _Optional[str] = ..., calling_ae_title: _Optional[str] = ..., address: _Optional[str] = ..., destination: _Optional[str] = ..., level: _Optional[str] = ...) -> None: ...
+
 class SearchBackfillJob(_message.Message):
     __slots__ = ("fields", "scans_skipped")
     FIELDS_FIELD_NUMBER: _ClassVar[int]
@@ -379,7 +393,7 @@ class JobTally(_message.Message):
     def __init__(self, key: _Optional[str] = ..., count: _Optional[int] = ...) -> None: ...
 
 class Job(_message.Message):
-    __slots__ = ("id", "send", "deid", "scrub", "rebuild", "import_job", "replicate", "repair", "dispose", "delete_batch", "search_backfill", "deid_coverage", "state", "counts", "reason", "created_by_key_id", "create_time", "start_time", "state_time", "end_time", "retry_of", "retry_job", "failures_not_listed", "tallies", "paused")
+    __slots__ = ("id", "send", "deid", "scrub", "rebuild", "import_job", "replicate", "repair", "dispose", "delete_batch", "search_backfill", "deid_coverage", "qr_move", "qr_get", "state", "counts", "reason", "created_by_key_id", "create_time", "start_time", "state_time", "end_time", "retry_of", "retry_job", "failures_not_listed", "tallies", "paused")
     ID_FIELD_NUMBER: _ClassVar[int]
     SEND_FIELD_NUMBER: _ClassVar[int]
     DEID_FIELD_NUMBER: _ClassVar[int]
@@ -392,6 +406,8 @@ class Job(_message.Message):
     DELETE_BATCH_FIELD_NUMBER: _ClassVar[int]
     SEARCH_BACKFILL_FIELD_NUMBER: _ClassVar[int]
     DEID_COVERAGE_FIELD_NUMBER: _ClassVar[int]
+    QR_MOVE_FIELD_NUMBER: _ClassVar[int]
+    QR_GET_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
     COUNTS_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
@@ -417,6 +433,8 @@ class Job(_message.Message):
     delete_batch: DeleteBatchJob
     search_backfill: SearchBackfillJob
     deid_coverage: DeidCoverageJob
+    qr_move: QueryRetrieveJob
+    qr_get: QueryRetrieveJob
     state: JobState
     counts: JobCounts
     reason: str
@@ -430,7 +448,7 @@ class Job(_message.Message):
     failures_not_listed: int
     tallies: _containers.RepeatedCompositeFieldContainer[JobTally]
     paused: bool
-    def __init__(self, id: _Optional[str] = ..., send: _Optional[_Union[SendJob, _Mapping]] = ..., deid: _Optional[_Union[DeidJob, _Mapping]] = ..., scrub: _Optional[_Union[ScrubJob, _Mapping]] = ..., rebuild: _Optional[_Union[RebuildJob, _Mapping]] = ..., import_job: _Optional[_Union[ImportJob, _Mapping]] = ..., replicate: _Optional[_Union[ReplicateJob, _Mapping]] = ..., repair: _Optional[_Union[RepairJob, _Mapping]] = ..., dispose: _Optional[_Union[DisposeJob, _Mapping]] = ..., delete_batch: _Optional[_Union[DeleteBatchJob, _Mapping]] = ..., search_backfill: _Optional[_Union[SearchBackfillJob, _Mapping]] = ..., deid_coverage: _Optional[_Union[DeidCoverageJob, _Mapping]] = ..., state: _Optional[_Union[JobState, str]] = ..., counts: _Optional[_Union[JobCounts, _Mapping]] = ..., reason: _Optional[str] = ..., created_by_key_id: _Optional[str] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., state_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., retry_of: _Optional[str] = ..., retry_job: _Optional[str] = ..., failures_not_listed: _Optional[int] = ..., tallies: _Optional[_Iterable[_Union[JobTally, _Mapping]]] = ..., paused: _Optional[bool] = ...) -> None: ...
+    def __init__(self, id: _Optional[str] = ..., send: _Optional[_Union[SendJob, _Mapping]] = ..., deid: _Optional[_Union[DeidJob, _Mapping]] = ..., scrub: _Optional[_Union[ScrubJob, _Mapping]] = ..., rebuild: _Optional[_Union[RebuildJob, _Mapping]] = ..., import_job: _Optional[_Union[ImportJob, _Mapping]] = ..., replicate: _Optional[_Union[ReplicateJob, _Mapping]] = ..., repair: _Optional[_Union[RepairJob, _Mapping]] = ..., dispose: _Optional[_Union[DisposeJob, _Mapping]] = ..., delete_batch: _Optional[_Union[DeleteBatchJob, _Mapping]] = ..., search_backfill: _Optional[_Union[SearchBackfillJob, _Mapping]] = ..., deid_coverage: _Optional[_Union[DeidCoverageJob, _Mapping]] = ..., qr_move: _Optional[_Union[QueryRetrieveJob, _Mapping]] = ..., qr_get: _Optional[_Union[QueryRetrieveJob, _Mapping]] = ..., state: _Optional[_Union[JobState, str]] = ..., counts: _Optional[_Union[JobCounts, _Mapping]] = ..., reason: _Optional[str] = ..., created_by_key_id: _Optional[str] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., state_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., retry_of: _Optional[str] = ..., retry_job: _Optional[str] = ..., failures_not_listed: _Optional[int] = ..., tallies: _Optional[_Iterable[_Union[JobTally, _Mapping]]] = ..., paused: _Optional[bool] = ...) -> None: ...
 
 class JobFailure(_message.Message):
     __slots__ = ("instance_id", "subject_label", "session_label", "scan_label", "code", "peer_status", "sop_class_uid", "transfer_syntax_uid", "detail", "time", "peer_status_http", "revision")

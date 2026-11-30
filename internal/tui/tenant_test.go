@@ -70,19 +70,19 @@ func TestTenantListsAndAFileReleasedOrRejected(t *testing.T) {
 	r.key("esc", "h")
 	r.expect("Quarantine of t000", "q1", "q2", "not dicom")
 
-	// Release q1: no reason refused before anything is sent.
+	// Release q1: the reason is optional, as the contract has it; enter
+	// moves through the fields and sends on the last.
 	r.key("enter")
 	r.expect("Quarantined file q1", "r release", "d reject")
 	r.key("r")
 	r.expect("Release q1")
 	releases := r.calls("ReleaseQuarantinedFile")
-	r.key("enter")
-	r.expect("say why the file is released")
-	if r.calls("ReleaseQuarantinedFile") != releases {
-		t.Fatal("a release with no reason was sent")
-	}
 	r.typeText("read again after the fix")
 	r.key("enter")
+	if r.calls("ReleaseQuarantinedFile") != releases {
+		t.Fatal("enter on the first field sent the release")
+	}
+	r.key("shift+tab", "shift+tab", "enter")
 	if r.calls("ReleaseQuarantinedFile") != releases+1 {
 		t.Fatal("the release was not sent")
 	}

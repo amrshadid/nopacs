@@ -18,6 +18,12 @@ type secretScreen struct {
 	base
 	key    *v1.Key
 	secret secret
+	// noun, heading and facts describe a secret that is not a key's, such as a
+	// webhook's signing secret: what it is called, the screen's title, and
+	// the lines shown above it. Empty for a key.
+	noun, heading string
+	facts         []pair
+	topic         topic
 	// asking is true after the first press of a leaving key: the screen has
 	// asked whether to leave and waits for the answer.
 	asking bool
@@ -31,6 +37,20 @@ func (secretScreen) guarded() bool { return true }
 // newSecretScreen makes the screen for a key just made.
 func newSecretScreen(c *ctx, k *v1.Key, s secret) secretScreen {
 	return secretScreen{base: base{c.newID()}, key: k, secret: s}
+}
+
+// newOtherSecretScreen makes the screen for a secret that is not a key's: a
+// webhook's, which the server keeps sealed and shows once.
+func newOtherSecretScreen(c *ctx, heading, noun string, facts []pair, s secret, t topic) secretScreen {
+	return secretScreen{base: base{c.newID()}, secret: s, noun: noun, heading: heading, facts: facts, topic: t}
+}
+
+// what is what the secret is called in the screen's sentences.
+func (s secretScreen) what() string {
+	if s.noun != "" {
+		return s.noun
+	}
+	return "key"
 }
 
 // update applies a message. The leaving keys ask once; y leaves.
@@ -50,7 +70,7 @@ func (s secretScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		if s.thenQuit {
 			return s, tea.Quit
 		}
-		return s, back(true, "the key was shown once and is gone from this screen")
+		return s, back(true, "the "+s.what()+" was shown once and is gone from this screen")
 	}
 	switch name {
 	case "enter", "esc":
@@ -67,30 +87,45 @@ func (s secretScreen) view(c *ctx) []string {
 	var lines []string
 	add := func(t string) { lines = append(lines, trunc(t, c.w)) }
 	add("")
-	add("  Holder   " + clean(s.key.GetHolder()))
-	add("  Key id   " + clean(s.key.GetId()))
-	expires := "never"
-	if s.key.GetExpireTime() != nil {
-		expires = output.Time(s.key.GetExpireTime(), c.loc)
+	if s.key != nil {
+		add("  Holder   " + clean(s.key.GetHolder()))
+		add("  Key id   " + clean(s.key.GetId()))
+		expires := "never"
+		if s.key.GetExpireTime() != nil {
+			expires = output.Time(s.key.GetExpireTime(), c.loc)
+		}
+		add("  Expires  " + expires)
 	}
-	add("  Expires  " + expires)
+	labelW := 0
+	for _, p := range s.facts {
+		labelW = max(labelW, width(p.label))
+	}
+	for _, p := range s.facts {
+		add("  " + padRight(clean(p.label), labelW) + "  " + clean(p.value))
+	}
 	add("")
 	text := s.secret.reveal()
+	what := s.what()
 	if width(text)+4 > c.w {
-		// A key cut or wrapped would be copied wrong and never work, so it is
-		// not drawn at all when the terminal is too narrow to hold it.
-		add(c.st.bad("  The terminal is too narrow to show the key on one line."))
-		add("  Make it at least " + strconv.Itoa(width(text)+4) + " columns wide; the key is kept until you leave.")
+		// A secret cut or wrapped would be copied wrong and never work, so it
+		// is not drawn at all when the terminal is too narrow to hold it.
+		add(c.st.bad("  The terminal is too narrow to show the " + what + " on one line."))
+		add("  Make it at least " + strconv.Itoa(width(text)+4) + " columns wide; the " + what + " is kept until you leave.")
 	} else {
 		add("  " + c.st.bold(text))
 	}
 	add("")
-	add("  " + c.st.bad("This is the only time the key is shown. It will not be shown again."))
-	add("  The server keeps only a hash of it and cannot show it a second time.")
-	add("  Copy it now and store it in a file only its holder can read.")
+	add("  " + c.st.bad("This is the only time the "+what+" is shown. It will not be shown again."))
+	if s.key != nil {
+		add("  The server keeps only a hash of it and cannot show it a second time.")
+		add("  Copy it now and store it in a file only its holder can read.")
+	} else {
+		add("  The server keeps it sealed and never shows it again.")
+		add("  Give it to the platform now, which verifies each delivery with it.")
+	}
 	add("")
 	if s.asking {
-		add("  " + c.st.bad("Leave? The key will be gone for good.") + "  y leaves, any other key stays")
+		add("  " + c.st.bad("Leave? The "+what+" will be gone for good.") + "  y leaves, any other key stays")
 	} else {
 		add("  Press enter when it is stored.")
 	}
@@ -98,10 +133,20 @@ func (s secretScreen) view(c *ctx) []string {
 }
 
 // title is the heading.
-func (secretScreen) title(*ctx) string { return "New key" }
+func (s secretScreen) title(*ctx) string {
+	if s.heading != "" {
+		return s.heading
+	}
+	return "New key"
+}
 
-// helpTopic is the keys' help page.
-func (secretScreen) helpTopic() topic { return topicKeys }
+// helpTopic is the help page of what the secret is for.
+func (s secretScreen) helpTopic() topic {
+	if s.topic != "" {
+		return s.topic
+	}
+	return topicKeys
+}
 
 // editing is false: the screen takes no text.
 func (secretScreen) editing() bool { return false }
@@ -109,7 +154,7 @@ func (secretScreen) editing() bool { return false }
 // keys lists the keys of the screen.
 func (s secretScreen) keys() []keyHelp {
 	if s.asking {
-		return []keyHelp{{"y", "leave, the key is lost"}, {"any other", "stay"}}
+		return []keyHelp{{"y", "leave, the " + s.what() + " is lost"}, {"any other", "stay"}}
 	}
 	return []keyHelp{{"enter", "leave (asks once)"}}
 }

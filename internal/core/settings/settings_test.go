@@ -101,6 +101,10 @@ func TestBuiltin(t *testing.T) {
 		TransferWait:           {Ordinary, "24h", false},
 		WebhookDestinations:    {InstallationOnly, "", false},
 		WebhookAllowPlainHTTP:  {InstallationOnly, "false", false},
+		QRMaxMatches:           {Ordinary, "10000", false},
+		QRMaxRetrieves:         {SetByInstallation, "4", false},
+		QRCallerAssociations:   {SetByInstallation, "8", false},
+		QRCallerFindsPerMinute: {SetByInstallation, "600", false},
 	}
 	if got := tab.Names(); len(got) != len(want) {
 		t.Errorf("names %v, want the %d this test knows", got, len(want))

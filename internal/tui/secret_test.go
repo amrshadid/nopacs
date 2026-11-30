@@ -86,7 +86,8 @@ func makeKey(r *rig, holder string) {
 	r.t.Helper()
 	r.key("2", "n")
 	r.typeText(holder)
-	r.key("enter", "enter", "enter")
+	// From the holder back to the last field, where enter makes the key.
+	r.key("shift+tab", "enter")
 }
 
 // TestNewKeyIsShownOnOneScreenOnly guards the central secret rule over a
@@ -208,32 +209,32 @@ func TestSecretScreenQuitKeysAsk(t *testing.T) {
 }
 
 // TestNewKeyFormValidates guards the form before any call: an empty holder is
-// refused on the form, the default expiry is 90 days and says so, a date is
-// asked for only with the choice of a date and must be a day to come, and
-// "never" is accepted.
+// refused on the form, the default expiry is the server's own, a date is asked
+// for only with the choice of a date and must be a day to come, and "never" is
+// accepted.
 func TestNewKeyFormValidates(t *testing.T) {
 	r := newRig(t, 80, 24, nil)
 	r.key("2", "n")
-	r.expect("New key", "Holder", "Expires", "[90 days]", "90 days is the default", "$ nopacs key create")
-	r.key("enter", "enter", "enter")
+	r.expect("New key", "Holder", "Expires", "[the server's default]", "$ nopacs key create")
+	r.key("shift+tab", "enter")
 	r.expect("the holder is required")
 	if got := r.calls("CreateKey"); got != 0 {
 		t.Fatalf("CreateKey was called with no holder")
 	}
-	r.key("shift+tab", "shift+tab")
+	r.key("tab")
 	r.typeText("ci")
-	r.key("enter", "right", "right", "right", "right", "enter")
+	r.key("enter", "right", "right", "right", "right", "right", "enter")
 	r.typeText("soon")
-	r.key("enter")
+	r.key("tab", "tab", "tab", "enter")
 	r.expect("the date is not a date")
-	r.key("ctrl+u")
+	r.key("shift+tab", "shift+tab", "shift+tab", "ctrl+u")
 	r.typeText("2020-01-01")
-	r.key("enter")
+	r.key("tab", "tab", "tab", "enter")
 	r.expect("the date is in the past")
 	if got := r.calls("CreateKey"); got != 0 {
 		t.Fatalf("CreateKey was called with a bad date")
 	}
-	r.key("shift+tab", "left", "enter", "enter")
+	r.key("shift+tab", "shift+tab", "shift+tab", "shift+tab", "left", "tab", "tab", "tab", "tab", "enter")
 	r.expect(testSecret, "Expires  never")
 }
 
@@ -251,7 +252,9 @@ func TestKeyFlowShowsExpiryAndRenews(t *testing.T) {
 	r.key("2")
 	r.expect("2026-11-29 in 12 days", "2026-11-14 expired 3 days ago", "3 days ago", "never")
 	r.key("enter")
-	r.expect("Roles:", "reader on installation", "(in 12 days)", "(3 days ago)", "w renew")
+	r.expect("w renew")
+	r.expectRow("Roles", "reader on installation")
+	r.expectWhole("(in 12 days)", "(3 days ago)")
 	r.key("w")
 	r.expect("Renew key k00000000100", "same holder and the same roles", "shown once", "Overlap", "[1 day]", "$ nopacs key rotate k00000000100")
 	if r.calls("RotateKey") != 0 {

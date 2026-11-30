@@ -28,7 +28,7 @@ type switchPreviewScreen struct {
 // the answer; c goes on to the confirmation.
 func newSwitchPreview(c *ctx, tenant, primary, replica string) (screen, tea.Cmd) {
 	d := detailScreen{base: base{c.newID()}, heading: "Switch " + clean(primary) + " to " + clean(replica), ref: &v1.SwitchStorageResponse{}, loading: true}
-	d.pairs = switchPairs
+	d.panels = switchPanels
 	d.refetch = func(c *ctx, id int, _ any) tea.Cmd { return previewSwitch(c, id, tenant, primary, replica) }
 	d.actions = []action{{key: "c", help: "confirm", do: func(c *ctx, self screen, ref any) tea.Cmd {
 		p, _ := ref.(*v1.SwitchStorageResponse)

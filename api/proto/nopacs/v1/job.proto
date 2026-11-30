@@ -1124,6 +1124,40 @@ message DeleteBatchJob {
   int64 targets = 2;
 }
 
+// QueryRetrieveJob is a C-MOVE or C-GET a DIMSE receiver answered for the
+// tenant (PS3.4 C.4.2, C.4.3; DimseReceiver.query_retrieve). It runs while
+// its requestor waits, on the requestor's association, so it has no units
+// and is made running. Its counts are of instances: instances and bytes
+// what the retrieve planned; sent, those whose stored bytes were read
+// whole and handed over to the association, which is not the peer's
+// acceptance: a C-STORE the peer refused still counts here, and the peer's
+// own answer to each is the requestor's to read, in the C-MOVE or C-GET
+// responses and their Failed SOP Instance UID List; refused, those that could not
+// be read whole (listed with ListJobFailures); remaining, those never sent
+// (no context accepted for them, a destination that could not be reached,
+// a cancel). It ends done when every instance was sent, partial when some
+// were refused or not sent, failed when none was sent or its receiver
+// stopped, and canceled on its requestor's C-CANCEL. It is neither
+// canceled nor retried through the jobs: its requestor cancels it, and asks
+// for it again.
+message QueryRetrieveJob {
+  // The receiver that answered it.
+  string receiver = 1;
+
+  // The requestor's Calling AE Title (PS3.8 9.3.2).
+  string calling_ae_title = 2;
+
+  // The requestor's network address.
+  string address = 3;
+
+  // The sender a C-MOVE sent to; empty for a C-GET.
+  string destination = 4;
+
+  // The Query/Retrieve Level (0008,0052) of the request: PATIENT, STUDY,
+  // SERIES or IMAGE.
+  string level = 5;
+}
+
 // SearchBackfillJob is a job that fills the search tables' column of each
 // attribute added after scans were archived (SearchService.BackfillAttribute),
 // reading each scan's metadata file. Its counts are of scans: instances is the
@@ -1485,6 +1519,14 @@ message Job {
     // The tenant's coverage report built again from each scan's metadata
     // file.
     DeidCoverageJob deid_coverage = 26;
+
+    // A C-MOVE a DIMSE receiver answered for the tenant: archived
+    // instances sent to one of the tenant's DIMSE senders.
+    QueryRetrieveJob qr_move = 27;
+
+    // A C-GET a DIMSE receiver answered for the tenant: archived instances
+    // sent back to the requestor on its own association.
+    QueryRetrieveJob qr_get = 28;
   }
 
   // Where it is.

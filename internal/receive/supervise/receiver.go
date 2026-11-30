@@ -88,7 +88,15 @@ func (t *tenantRun) apply(rows []tenant.Receiver) {
 		if c, ok := run.listener.(Checker); ok {
 			if err := c.Check(now); err != nil {
 				run.stop(t.sup.ctx)
-				t.startFailed(run, err, now)
+				var restart interface{ Restart() bool }
+				if errors.As(err, &restart) && restart.Restart() {
+					// What changed under it applies when it starts again:
+					// at once, not after a failure's wait.
+					t.setHealth(r, Health{State: tenant.ReceiverStarting, Since: now})
+					run.nextTry, run.backoff = time.Time{}, 0
+				} else {
+					t.startFailed(run, err, now)
+				}
 			}
 		}
 		if run.listener == nil && !time.Now().Before(run.nextTry) {
@@ -239,8 +247,12 @@ func sameListener(a, b tenant.Receiver) bool {
 	if (da.TLS == nil) != (db.TLS == nil) || (da.TLS != nil && *da.TLS != *db.TLS) {
 		return false
 	}
+	// The Query/Retrieve block decides what the listener negotiates and who
+	// it answers, both fixed when it starts: a block changed, added or
+	// removed restarts it, so a caller taken off the block is refused at
+	// once.
 	return slices.Equal(da.Callers, db.Callers) && slices.Equal(da.SOPClasses, db.SOPClasses) &&
-		slices.Equal(da.TransferSyntaxes, db.TransferSyntaxes)
+		slices.Equal(da.TransferSyntaxes, db.TransferSyntaxes) && da.QueryRetrieve.Equal(db.QueryRetrieve)
 }
 
 // sameStore reports whether a and b are one open database. A store whose

@@ -176,11 +176,19 @@ var (
 func Registry() *query.Registry {
 	registryOnce.Do(func() {
 		cols := []query.Column{
-			{Field: "session.date", Level: query.LevelSession, Type: query.TypeDate, Exact: "study_date", Index: query.IndexExact},
-			{Field: "session.receiver", Level: query.LevelSession, Type: query.TypeText, Exact: "receiver", Index: query.IndexExact},
-			{Field: "calling_ae", Level: query.LevelSession, Type: query.TypeText, Exact: "calling_ae", Index: query.IndexExact},
-			{Field: "called_ae", Level: query.LevelSession, Type: query.TypeText, Exact: "called_ae", Index: query.IndexExact},
+			// The session's catalog columns keep an absent value as empty
+			// text (NOT NULL DEFAULT ''), never NULL.
+			{Field: "session.date", Level: query.LevelSession, Type: query.TypeDate, Exact: "study_date", Index: query.IndexExact, EmptyAbsent: true},
+			{Field: "session.receiver", Level: query.LevelSession, Type: query.TypeText, Exact: "receiver", Index: query.IndexExact, EmptyAbsent: true},
+			{Field: "calling_ae", Level: query.LevelSession, Type: query.TypeText, Exact: "calling_ae", Index: query.IndexExact, EmptyAbsent: true},
+			{Field: "called_ae", Level: query.LevelSession, Type: query.TypeText, Exact: "called_ae", Index: query.IndexExact, EmptyAbsent: true},
 			{Field: "subject.label", Level: query.LevelSubject, Type: query.TypeText, Exact: "label", Folded: "folded", Index: query.IndexFolded},
+			// The unique keys of a study and a series (PS3.4 C.6.2.1.2,
+			// C.6.1.1.4), each a column the catalog holds unique, so a
+			// Query/Retrieve identifier's UIDs are matched by the index of
+			// the catalog's own uniqueness.
+			{Field: "session.study_uid", Level: query.LevelSession, Type: query.TypeText, Exact: "study_uid", Index: query.IndexExact},
+			{Field: "scan.series_uid", Level: query.LevelScan, Type: query.TypeText, Exact: "series_uid", Index: query.IndexExact},
 		}
 		for _, a := range attributes {
 			cols = append(cols, query.Column{

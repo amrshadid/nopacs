@@ -88,6 +88,9 @@ type action struct {
 	// what writes into archived files, deletes in bulk or chooses where
 	// data goes.
 	plain bool
+	// group is the heading the key stands under on a detail screen drawn as
+	// panels, such as "Open" or "Change"; empty puts it under "Keys".
+	group string
 	do    func(c *ctx, self screen, ref any) tea.Cmd
 }
 
@@ -148,12 +151,19 @@ type listScreen struct {
 	// things happen, with the timer as the fallback. The stream is a call the
 	// screen does not wait for; leaving the screen stops it.
 	watch string
+	// watchTypes, when set, are the only event types the list follows: a
+	// list that reads many pages again on each event asks only for the
+	// events that change what it shows.
+	watchTypes []v1.EventType
 	// cursor is where the event stream follows from, and following says a
 	// stream is open.
 	evCursor  string
 	following bool
 	// pin says the page on its way is a refresh the list made by itself.
 	pin bool
+	// seek is a name the list selects when the rows next come: the row a
+	// change just made, found by any cell that holds it whole.
+	seek string
 	// ticking says the refresh timer is armed: its chain of ticks is one, kept
 	// going by each tick, so a list never has two.
 	ticking bool

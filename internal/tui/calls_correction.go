@@ -153,45 +153,6 @@ func purgeCorrection(c *ctx, owner int, tenant, id string) tea.Cmd {
 	})
 }
 
-// correctionLines are the labeled lines of a correction: its dispositions
-// per storage and the copies a detach abandoned, never worded more strongly
-// than the storages said.
-func correctionLines(c *ctx, ref any) []pair {
-	cr, _ := ref.(*v1.Correction)
-	n := cr.GetCounts()
-	ps := []pair{
-		{"Id", cr.GetId()}, {"Kind", correctionWord(cr.GetKind().String(), correctionKindPrefix)},
-		{"State", correctionWord(cr.GetState().String(), correctionStatePrefix)}, {"Target", targetWord(cr.GetTarget())},
-		{"Reason", cr.GetReason()}, {"Made by", output.Dash(cr.GetCreatedByKeyId())}, {"Made", output.Time(cr.GetCreateTime(), c.loc)},
-		{"Purge after", output.Time(cr.GetPurgeTime(), c.loc)},
-	}
-	if cr.GetIdentityRewriteRefused() != "" {
-		ps = append(ps, pair{"Identity rewrite", "refused: " + cr.GetIdentityRewriteRefused() + "; the move stands and the moved instances keep the identity they have"})
-	}
-	if cr.GetStateReason() != "" {
-		ps = append(ps, pair{"Why", cr.GetStateReason()})
-	}
-	ps = append(ps, pair{"Instances", itoa(n.GetInstances()) + ", " + output.Bytes(n.GetBytes())},
-		pair{"Objects removed", itoa(n.GetObjectsRemoved()) + " (" + output.Bytes(n.GetBytesRemoved()) + ")"})
-	for _, d := range cr.GetDispositions() {
-		label := "On " + d.GetStorage()
-		if d.GetReplicaOf() != "" {
-			label += " (replica of " + d.GetReplicaOf() + ")"
-		}
-		ps = append(ps, pair{label, output.PurgeClaim(d)})
-	}
-	if len(cr.GetCopiesAbandoned()) > 0 {
-		ps = append(ps, pair{"Copies abandoned", strings.Join(cr.GetCopiesAbandoned(), ", ") + ": detached before the purge reached them; their objects are unknown and may still hold the bytes"})
-	}
-	if cr.GetOverrideRetention() {
-		ps = append(ps, pair{"Retention overridden", cr.GetOverrideReason()})
-	}
-	if cr.GetOrigin() == v1.CorrectionOrigin_CORRECTION_ORIGIN_RETENTION {
-		ps = append(ps, pair{"Retention rule", cr.GetRetentionRule()})
-	}
-	return ps
-}
-
 // previewLines are the labeled lines of a delete's preview.
 func previewLines(c *ctx, ref any) []pair {
 	m, _ := ref.(deletePreviewMsg)

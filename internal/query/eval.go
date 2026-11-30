@@ -52,6 +52,13 @@ type Subject struct {
 	// the file kept does not hold the value received, so a leaf on it is
 	// Unknown. Nil when the file is the one received.
 	Removed func(Field) bool
+	// Values, when not nil, gives an attribute's values as text in place of
+	// Dataset, which is then not read: a row a search already holds as text
+	// (the catalog's values, a line of a scan's metadata file in DICOM JSON)
+	// is matched by the same comparisons as a file, so a QIDO-RS key means
+	// on such a row what it means in the search tables. It returns the
+	// attribute's values, empty when it has none.
+	Values func(Field) ([]string, error)
 	// Now is when the condition is evaluated: relative dates count back
 	// from its day, in its location.
 	Now time.Time
@@ -77,7 +84,7 @@ type Result struct {
 // values does, in any item of the sequences on its path (sequence matching
 // holds for an item that matches, PS3.4 C.2.2.2.6).
 func Eval(n Node, s Subject) (Result, error) {
-	if s.Dataset == nil {
+	if s.Dataset == nil && s.Values == nil {
 		return Result{}, errors.New("query: no data set to evaluate over")
 	}
 	e := &evaluator{s: s}
@@ -189,6 +196,20 @@ func (e *evaluator) read(f Field) ([]string, bool, error) {
 			return nil, false, nil
 		}
 		return []string{v}, true, nil
+	}
+	if e.s.Values != nil {
+		got, err := e.s.Values(f)
+		if err != nil {
+			return nil, false, err
+		}
+		var vals []string
+		for i, v := range got {
+			if v == "" || f.Indexed && i != f.Index {
+				continue
+			}
+			vals = append(vals, v)
+		}
+		return vals, len(vals) > 0, nil
 	}
 	r := reading{f: f, bigEndian: e.s.BigEndian}
 	if err := r.collect(e.s.Dataset, f.Path); err != nil {

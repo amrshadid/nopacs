@@ -77,6 +77,11 @@ type Column struct {
 	// of its groups, as routing matches it; a registry refuses a PN
 	// attribute without a values table.
 	Values string
+	// EmptyAbsent says the column keeps an absent value as empty text, not
+	// NULL (a catalog column NOT NULL DEFAULT ''): present, absent and a
+	// range then compare it with '' too, since an attribute with no value
+	// is absent and matches no range (PS3.4 C.2.2.2.5).
+	EmptyAbsent bool
 }
 
 // Table is the search table of one level.

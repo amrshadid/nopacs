@@ -33,3 +33,4 @@ not know and takes its cursor, so a type added in a later version breaks no clie
 | `SUBJECT_MERGED` | 22 | A subject was merged into another (CorrectionService.Merge), or the merge was undone. |
 | `SESSION_SETTLED` | 23 | A reception reached an end (done, quarantined or failed): what the arrival brought, once per arrival (SessionSettled). |
 | `WEBHOOK_HEALTH` | 24 | A webhook's state changed (WebhookService): paused, expired or disabled by its delivery or by a person, or active again (WebhookHealthChanged). |
+| `QR_REFUSED` | 25 | A DIMSE receiver refused Query/Retrieve attempts of a caller: one its block does not list, one on plain TCP where the block requires TLS, or one past a per-caller bound (QrRefused). At most one a minute for a caller's refusals of one kind. |

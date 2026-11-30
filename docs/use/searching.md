@@ -15,7 +15,8 @@ nopacs search lab1 'Manufacturer = "siemens"' --facet ManufacturerModelName
 ```
 
 The same search is `SearchService.Search` of the API, and a reader's grant on
-the tenant is all it needs. Series-level QIDO-RS searches the same index.
+the tenant is all it needs. Series-level QIDO-RS searches the same index, and
+study-level QIDO-RS does for the patient's and the study's attributes.
 
 ## What a search can name
 

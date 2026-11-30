@@ -366,6 +366,7 @@ type PipelineParts interface {
 	DeleteBatches
 	SearchBackfills
 	DeidCoverages
+	QueryRetrieveJobs
 	Transfers
 	TransferTargets
 	WebhookStore

@@ -23,7 +23,8 @@ func newCorrectionList(c *ctx, tenant string) (screen, tea.Cmd) {
 	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		cr, _ := r.ref.(*v1.Correction)
-		return push(newCorrectionDetail(c, cr), nil)
+		s, cmd := newCorrectionDetail(c, tenant, cr)
+		return push(s, cmd)
 	}
 	if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
 		l.actions = []action{
@@ -53,9 +54,34 @@ func newCorrectionList(c *ctx, tenant string) (screen, tea.Cmd) {
 	return nl, cmd
 }
 
-// newCorrectionDetail makes the screen of one correction.
-func newCorrectionDetail(c *ctx, cr *v1.Correction) screen {
-	return detailScreen{base: base{c.newID()}, heading: "Correction " + clean(cr.GetId()), ref: cr, pairs: correctionLines}
+// newCorrectionDetail makes the screen of one correction and reads it whole:
+// a list answers a correction without the values a delete holds arrivals by,
+// which this screen shows and lets an admin allow, one at a time.
+func newCorrectionDetail(c *ctx, tenant string, cr *v1.Correction) (screen, tea.Cmd) {
+	d := detailScreen{base: base{c.newID()}, heading: "Correction " + clean(cr.GetId()), ref: cr, topic: topicCorrections,
+		cmd: "nopacs correction show " + clean(tenant) + " " + clean(cr.GetId()),
+		panels: func(c *ctx, ref any) []panelSpec {
+			cr, _ := ref.(*v1.Correction)
+			return append(correctionPanels(c, cr), heldValuesPanel(c, cr))
+		}}
+	d.refetch = func(c *ctx, id int, ref any) tea.Cmd {
+		cr, _ := ref.(*v1.Correction)
+		return getCorrection(c, id, tenant, cr.GetId())
+	}
+	d.actions = allowed(c, tenant, []action{{key: "a", help: "allow arrivals", need: v1.Role_ROLE_ADMIN, group: "Change", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		cr, _ := ref.(*v1.Correction)
+		switch {
+		case cr.GetKind() != v1.CorrectionKind_CORRECTION_KIND_DELETE:
+			return say("only a delete holds arrivals: nothing to allow on this correction")
+		case cr.GetState() != v1.CorrectionState_CORRECTION_STATE_PURGED:
+			return say("a delete's arrivals are allowed once it is purged: until then data arriving at its labels would sit where the purge works")
+		case len(cr.GetHolds()) == 0:
+			return say("this delete holds no value: its arrivals are already allowed")
+		}
+		return push(newAllowArrivalsForm(c, tenant, cr), nil)
+	}}})
+	d.loading = true
+	return d, d.refetch(c, d.id, cr)
 }
 
 // parseTarget reads a path of labels a person typed: subject, subject/session
@@ -134,7 +160,7 @@ func newDeleteForm(c *ctx, tenant string) screen {
 // newDeletePreview shows what a delete would remove, with the key that goes
 // on to the confirmation.
 func newDeletePreview(c *ctx, m deletePreviewMsg, typed string) screen {
-	d := detailScreen{base: base{c.newID()}, heading: "Delete " + clean(targetWord(m.req.GetTarget())), ref: m, pairs: previewLines}
+	d := detailScreen{base: base{c.newID()}, heading: "Delete " + clean(targetWord(m.req.GetTarget())), ref: m, panels: deletePreviewPanels}
 	d.actions = []action{{key: "c", help: "confirm", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 		if m.prev.GetConfirm() == "" {
 			return nil

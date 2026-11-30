@@ -28,9 +28,9 @@ func markBoth(r *rig) {
 	r.key("enter", "enter", "c", "enter", "enter")
 	r.expect("Scans of sub-a/ses-1", "scan-1", "scan-2")
 	r.key("x")
-	r.expect("sub-a/ses-1/scan-1 marked for a batch delete (1 marked)")
+	r.expect("sub-a/ses-1/scan-1 marked (1 marked)")
 	r.key("down", "x")
-	r.expect("sub-a/ses-1/scan-2 marked for a batch delete (2 marked)")
+	r.expect("sub-a/ses-1/scan-2 marked (2 marked)")
 }
 
 // TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob guards the whole batch
@@ -55,8 +55,14 @@ func TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob(t *testing.T) {
 	if r.calls("DeleteBatch") != batches+1 {
 		t.Fatalf("DeleteBatch was called %d times for the preview", r.calls("DeleteBatch")-batches)
 	}
-	r.expect("Delete 2 targets of t000", "Targets:", "Held (skipped):", "Instances:", "2", "Confirm token:", "fake-batch.",
-		"sub-a/ses-1/scan-1:", "HELD by litigation", "sub-a/ses-1/scan-2:", "KEPT by a retention rule until", "replicas copy")
+	r.expect("Delete 2 targets of t000", "─ What it deletes ")
+	r.expectRow("Targets", "2")
+	r.expectRow("Held (skipped)", "0")
+	r.expectRow("Instances", "2")
+	r.expectRow("Confirm token", "fake-batch.")
+	r.expectWhole("─ Targets ", "HELD by litigation", "KEPT by a retention rule", "replicas copy")
+	r.expectRow("sub-a/ses-1/scan-1", "1 instances")
+	r.expectRow("sub-a/ses-1/scan-2", "1 instances")
 
 	r.key("c")
 	r.expect("deletes each target in turn")
@@ -70,7 +76,9 @@ func TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob(t *testing.T) {
 	if r.calls("DeleteBatch") != batches+2 {
 		t.Fatalf("the batch was not started")
 	}
-	r.expect("Job job_1", "Deletes:", "2 targets, one at a time", "Delete reason:", "consent withdrawn", "t targets", "p pause", "u resume")
+	r.expect("Job job_1", "t targets", "p pause", "u resume")
+	r.expectRow("Deletes", "2 targets, one at a time")
+	r.expectRow("Delete reason", "consent withdrawn")
 
 	// The targets, and what became of each.
 	r.key("t")
@@ -83,13 +91,15 @@ func TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob(t *testing.T) {
 
 	// Pause, resume and cancel.
 	r.key("p")
-	r.expect("Paused:", "yes (job resume goes on)", "job job_1 is paused")
+	r.expectRow("Paused", "yes (job resume goes on)")
+	r.expect("job job_1 is paused")
 	if r.calls("PauseJob") != 1 {
 		t.Fatalf("the pause was not sent")
 	}
 	r.key("u")
 	r.refuse("yes (job resume goes on)")
-	r.expect("Paused:", "no", "job job_1 is running again")
+	r.expectRow("Paused", "no")
+	r.expect("job job_1 is running again")
 	if r.calls("ResumeJob") != 1 {
 		t.Fatalf("the resume was not sent")
 	}
@@ -132,7 +142,8 @@ func TestBatchDeleteTakesATypedListOrAFilterAndNotBoth(t *testing.T) {
 	r.key("shift+tab", "ctrl+u")
 	r.typeText("modality=SR")
 	r.key("enter", "enter")
-	r.expect("Delete 1 targets of t000", "sub-a/ses-1/scan-2:")
+	r.expect("Delete 1 targets of t000")
+	r.expectRow("sub-a/ses-1/scan-2", "1 instances")
 	if r.calls("DeleteBatch") != batches+1 {
 		t.Fatalf("the filter's preview was not asked for")
 	}
@@ -175,7 +186,8 @@ func TestBatchJobKeysFollowTheRole(t *testing.T) {
 	}
 	open := func(r *rig) {
 		r.key("w", "enter")
-		r.expect("Job job_8", "Paused:", "yes (job resume goes on)")
+		r.expect("Job job_8")
+		r.expectRow("Paused", "yes (job resume goes on)")
 		helpOf(r, "Job job_8")
 	}
 	r := openKeyTenant(t, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_OPERATOR}}, setup)

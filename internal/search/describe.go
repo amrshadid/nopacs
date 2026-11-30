@@ -82,6 +82,8 @@ var catalogFields = []Description{
 	{Field: "calling_ae", Kind: KindText, Level: "session", Text: "The application entity title of the sender of the session's files.", Example: "MR_SCANNER_1"},
 	{Field: "called_ae", Kind: KindText, Level: "session", Text: "The application entity title the files were sent to.", Example: "NOPACS"},
 	{Field: "subject.label", Kind: KindText, Level: "subject", Text: "The subject's label in the archive.", Example: "SUBJ-0042"},
+	{Field: "session.study_uid", Kind: KindText, Level: "session", Text: "The Study Instance UID of the session's study, as archived.", Example: "1.2.826.0.1.3680043.8.498.1"},
+	{Field: "scan.series_uid", Kind: KindText, Level: "scan", Text: "The Series Instance UID of the scan's series, as archived.", Example: "1.2.826.0.1.3680043.8.498.2"},
 }
 
 // Descriptions returns what every field a search can name holds: the

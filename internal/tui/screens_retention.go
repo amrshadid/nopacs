@@ -22,7 +22,11 @@ func newRuleList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return rulesPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		rule, _ := r.ref.(*v1.RetentionRule)
-		d := detailScreen{base: base{c.newID()}, heading: "Rule " + clean(rule.GetName()), ref: rule, pairs: rulePairs}
+		d := detailScreen{base: base{c.newID()}, heading: "Rule " + clean(rule.GetName()), ref: rule, topic: topicRetention, panels: func(c *ctx, ref any) []panelSpec {
+			r, _ := ref.(*v1.RetentionRule)
+			return rulePanels(c, r)
+		}}
+		d.cmd = "nopacs retention rule show " + clean(tenant) + " " + clean(rule.GetName())
 		return push(d, nil)
 	}
 	l.actions = []action{
@@ -57,21 +61,6 @@ func newRuleList(c *ctx, tenant string) (screen, tea.Cmd) {
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
-}
-
-// rulePairs are the lines of a rule.
-func rulePairs(c *ctx, ref any) []pair {
-	r, _ := ref.(*v1.RetentionRule)
-	ps := []pair{
-		{"Name", r.GetName()}, {"Matches", output.RetentionSelector(r.GetSelector())},
-		{"Keep at least", output.RetentionPeriod(r.GetKeepAtLeast())}, {"Due after", output.RetentionPeriod(r.GetDisposeAfter())},
-		{"Action", output.RetentionAction(r.GetAction())}, {"Sessions due now", itoa(r.GetSessionsDue())},
-		{"Created", output.Time(r.GetCreateTime(), c.loc)}, {"Changed", output.Time(r.GetUpdateTime(), c.loc)},
-	}
-	if r.GetNoticeUntil() != nil {
-		ps = append(ps, pair{"Change held back until", output.Time(r.GetNoticeUntil(), c.loc)})
-	}
-	return ps
 }
 
 // periodField reads a period typed in a form: empty or "none" for none.
@@ -232,7 +221,7 @@ type disposePreviewScreen struct {
 // newDisposePreview shows a preview: the counts, the sessions listed and the
 // token; c goes on to the confirmation.
 func newDisposePreview(c *ctx, tenant string, m disposePreviewMsg) screen {
-	d := detailScreen{base: base{c.newID()}, heading: "Dispose under " + clean(m.rule), ref: m, pairs: disposePairs}
+	d := detailScreen{base: base{c.newID()}, heading: "Dispose under " + clean(m.rule), ref: m, panels: disposePreviewPanels}
 	d.actions = []action{{key: "c", help: "confirm", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 		p, _ := ref.(disposePreviewMsg)
 		if p.res.GetConfirm() == "" || len(p.res.GetSessions()) == 0 {
@@ -302,36 +291,14 @@ func newDisposeConfirm(c *ctx, tenant string, m disposePreviewMsg) screen {
 // for a clock jump, and the key that confirms the time.
 func newRetentionState(c *ctx, tenant string) (screen, tea.Cmd) {
 	d := detailScreen{base: base{c.newID()}, heading: "Retention of " + clean(tenant), ref: &v1.RetentionStatus{}, loading: true}
-	d.pairs = func(c *ctx, ref any) []pair {
+	d.panels = func(c *ctx, ref any) []panelSpec {
 		rs, _ := ref.(*v1.RetentionStatus)
-		state := "running: sessions become due as their rules say"
-		if rs.GetPaused() {
-			state = "paused: " + rs.GetPauseReason() + "; nothing becomes due until an admin confirms the time (c)"
-		}
-		step := "-"
-		if rs.GetClockStep() != nil {
-			step = output.Span(rs.GetClockStep().AsDuration())
-		}
-		due := itoa(rs.GetSessionsDue()) + " (" + itoa(rs.GetSessionsDueReview()) + " for review, " + itoa(rs.GetSessionsDueHeld()) + " held)"
-		if rs.GetSessionsDue() > 0 {
-			// How the sessions due divide, as bars with their counts: those a
-			// person reviews, those a hold keeps, and the rest.
-			rest := max(rs.GetSessionsDue()-rs.GetSessionsDueReview()-rs.GetSessionsDueHeld(), 0)
-			due = joinRows(append([]string{num(rs.GetSessionsDue()) + " in all"}, barRows([]barItem{
-				{"to dispose", rest}, {"for review", rs.GetSessionsDueReview()}, {"held", rs.GetSessionsDueHeld()}}, barCells)...))
-		}
-		return []pair{
-			{"State", state},
-			{"Rules", itoa(rs.GetRules())},
-			{"Sessions due", due},
-			{"Next due", output.Time(rs.GetNextDueTime(), c.loc)}, {"Last daily pass", output.Time(rs.GetLastPassTime(), c.loc)},
-			{"Clock step seen", step},
-			{"Active holds", itoa(rs.GetActiveHolds())}, {"Hold records owed", itoa(rs.GetHoldRecordsOwed())},
-		}
+		return retentionPanels(c, rs)
 	}
+	d.topic = topicRetention
 	d.refetch = func(c *ctx, id int, _ any) tea.Cmd { return getRetention(c, id, tenant) }
 	if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
-		d.actions = []action{{key: "c", help: "confirm clock", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+		d.actions = []action{{key: "c", help: "confirm clock", group: "Clock", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 			return push(newConfirmClock(c, tenant), nil)
 		}}}
 	}
@@ -464,7 +431,11 @@ func newHoldList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return holdsPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		h, _ := r.ref.(*v1.Hold)
-		d := detailScreen{base: base{c.newID()}, heading: "Hold " + clean(h.GetId()), ref: h, pairs: holdPairs}
+		d := detailScreen{base: base{c.newID()}, heading: "Hold " + clean(h.GetId()), ref: h, topic: topicHolds, panels: func(c *ctx, ref any) []panelSpec {
+			h, _ := ref.(*v1.Hold)
+			return holdPanels(c, h)
+		}}
+		d.cmd = "nopacs hold show " + clean(tenant) + " " + clean(h.GetId())
 		return push(d, nil)
 	}
 	if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
@@ -478,20 +449,6 @@ func newHoldList(c *ctx, tenant string) (screen, tea.Cmd) {
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
-}
-
-// holdPairs are the lines of a hold.
-func holdPairs(c *ctx, ref any) []pair {
-	h, _ := ref.(*v1.Hold)
-	ps := []pair{
-		{"Id", h.GetId()}, {"Covers", output.HoldTarget(h.GetTarget())}, {"State", output.HoldState(h.GetState())},
-		{"Reason", output.Dash(h.GetReason())}, {"Placed by", output.Dash(h.GetPlacedByKeyId())}, {"Placed", output.Time(h.GetPlaceTime(), c.loc)},
-	}
-	if h.GetState() == v1.HoldState_HOLD_STATE_RELEASED {
-		ps = append(ps, pair{"Released by", output.Dash(h.GetReleasedByKeyId())}, pair{"Released", output.Time(h.GetReleaseTime(), c.loc)},
-			pair{"Release reason", output.Dash(h.GetReleaseReason())})
-	}
-	return append(ps, pair{"Record on", output.Dash(strings.Join(h.GetStorages(), ", "))}, pair{"Record owed to", output.Dash(strings.Join(h.GetStoragesPending(), ", "))})
 }
 
 // newPlaceHold asks what to hold and why.
@@ -558,4 +515,78 @@ func newReleaseHold(c *ctx, tenant, id string) screen {
 		return releaseHold(c, f.id, tenant, id, f.value(1)), nil
 	}
 	return f
+}
+
+// holdAction is the key of a catalog list that places a hold on what the row
+// stands for, with the rows marked in the catalog; ref says the subject, then
+// the session and scan when they apply. It is the admin's, as placing a hold is.
+func holdAction(tenant string, ref func(any) []string) action {
+	return action{key: "H", help: "hold", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, r any) tea.Cmd {
+		return push(newHoldRowsForm(c, tenant, strings.Join(ref(r), "/")), nil)
+	}}
+}
+
+// newHoldRowsForm places a hold on a row and, when chosen, on each row marked
+// in the catalog, one hold each, with one reason: what a hold covers is a
+// subject, a session or a scan, so each has its own to be released on its own.
+func newHoldRowsForm(c *ctx, tenant, target string) screen {
+	fields := []formField{{label: "Reason", hint: "why, kept with each hold"}}
+	if others := othersMarked(c, tenant, target); others > 0 {
+		fields = append(fields, markedChoice(others, "one hold each"))
+	}
+	f := formScreen{
+		base:    base{c.newID()},
+		heading: "Hold " + clean(target),
+		intro: []string{
+			"A hold stops a delete, a purge and a retention disposal of what it covers, now and for what arrives under it later, until it is released.",
+		},
+		fields:  fields,
+		verb:    "place",
+		pop:     1,
+		refusal: true,
+		cmd:     "nopacs hold place " + clean(tenant) + " " + clean(target) + " --reason TEXT",
+		topic:   topicHolds,
+	}
+	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
+		if f.valueOf("Reason") == "" {
+			return nil, fault.New(fault.Invalid, "say why the hold is placed")
+		}
+		refs := []string{target}
+		if markedWanted(f) {
+			for _, m := range c.marked.marked(tenant) {
+				if m != target {
+					refs = append(refs, m)
+				}
+			}
+		}
+		targets := make([]*v1.HoldTarget, 0, len(refs))
+		for _, r := range refs {
+			t, err := holdTargetOf(r)
+			if err != nil {
+				return nil, err
+			}
+			targets = append(targets, t)
+		}
+		return placeHolds(c, f.id, tenant, refs, targets, f.valueOf("Reason")), nil
+	}
+	return f
+}
+
+// holdTargetOf reads subject, subject/session or subject/session/scan as what a
+// hold covers.
+func holdTargetOf(ref string) (*v1.HoldTarget, error) {
+	parts := strings.Split(ref, "/")
+	for _, p := range parts {
+		if p == "" || len(parts) > 3 {
+			return nil, fault.New(fault.Invalid, "type subject, subject/session or subject/session/scan")
+		}
+	}
+	t := &v1.HoldTarget{SubjectLabel: parts[0]}
+	if len(parts) > 1 {
+		t.SessionLabel = parts[1]
+	}
+	if len(parts) > 2 {
+		t.ScanLabel = parts[2]
+	}
+	return t, nil
 }

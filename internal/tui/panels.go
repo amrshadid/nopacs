@@ -22,23 +22,37 @@ const panelGap = 2
 type panelSpec struct {
 	title string
 	lines func(inner int) []string
+	// wide makes the panel take the whole width even when panels stand two
+	// side by side: it holds values that do not break, such as UIDs and
+	// checksums, which half the screen would cut.
+	wide bool
+	// need is the inner width the panel's longest unbreakable value asks
+	// for; where half the screen is narrower the panel takes the whole width
+	// rather than cut it.
+	need int
 }
 
+// fitsHalf says whether a panel can stand beside another in a half of inner
+// cells: it is not wide and its longest value fits.
+func (p panelSpec) fitsHalf(inner int) bool { return !p.wide && p.need <= inner }
+
 // labeledLines draws pairs as aligned rows within w cells: each label padded to
-// the widest, then its value, wrapped under itself when it is longer than the
-// room left. With colon set the label ends in a colon, as on a detail screen;
-// without it two spaces part label and value, as in a panel. A value of
-// several rows (joinRows) keeps its rows. The value of a state label gets its
-// dot and its color; the word is always there.
-func labeledLines(c *ctx, ps []pair, w int, colon bool) []string {
+// the widest, two spaces, then its value, wrapped under itself when it is
+// longer than the room left. The value of a state label gets its dot and its
+// color; the word is always there. A list of rows or bars belongs under the
+// rows, in its panel's own lines, not in a value.
+func labeledLines(c *ctx, ps []pair, w int) []string {
 	labelW := 0
 	for _, p := range ps {
 		labelW = max(labelW, width(clean(p.label)))
 	}
-	// Two cells part a label from its value: the colon and a space, or two
-	// spaces.
+	// Two spaces part a label from its value.
 	const sep = 2
 	valueW := max(w-labelW-sep, 10)
+	// Labels so long that their values would have only a sliver of the width
+	// (a storage named in a label, an element's path) stand each on its own
+	// line, the value under it, rather than squeezing every value thin.
+	stacked := labelW > 0 && w-labelW-sep < min(20, w*2/3)
 	var out []string
 	for _, p := range ps {
 		label := clean(p.label)
@@ -47,26 +61,48 @@ func labeledLines(c *ctx, ps []pair, w int, colon bool) []string {
 		if toned {
 			value = withDot(value)
 		}
-		wrapped := fold(strings.ReplaceAll(value, rowBreak, "\n"), valueW)
+		long := longestWord(value) > valueW && longestWord(value) <= w-sep
+		if stacked || long {
+			// A word too long for the room beside the label (a UID, a
+			// checksum), or a label too long to leave room, puts the value on
+			// the lines under the label, where it fits whole.
+			if label != "" {
+				out = append(out, c.st.bold(trunc(label, w)))
+			}
+			for _, v := range fold(value, max(w-sep, 1)) {
+				out = append(out, strings.TrimRight(strings.Repeat(" ", sep)+v, " "))
+			}
+			continue
+		}
+		wrapped := fold(value, valueW)
 		for i, v := range wrapped {
 			head := strings.Repeat(" ", labelW+sep)
 			if i == 0 {
-				shown := label
-				if colon {
-					shown += ":"
-				}
-				head = c.st.bold(shown) + strings.Repeat(" ", labelW+sep-width(shown))
+				head = c.st.bold(label) + strings.Repeat(" ", labelW+sep-width(label))
 				if toned {
 					v = c.st.state(v)
 				}
 			}
-			if label == "" {
+			if label == "" && labelW == 0 {
+				// Rows with no label at all are plain lines; a row without a
+				// label among labeled ones continues the list above it, under
+				// its values.
 				head = ""
 			}
 			out = append(out, strings.TrimRight(head+v, " "))
 		}
 	}
 	return out
+}
+
+// longestWord is how many cells the longest run of text without a space
+// takes.
+func longestWord(s string) int {
+	n := 0
+	for _, f := range strings.Fields(s) {
+		n = max(n, width(f))
+	}
+	return n
 }
 
 // fold breaks text into lines of at most n cells: each line of it that fits is
@@ -136,7 +172,8 @@ func hangLines(head, text string, inner int) []string {
 
 // panelGrid lays panels out within w cells: two to a row, of the same height,
 // when the terminal is at least twoColumnWidth wide, and one under the other,
-// each the whole width, when it is narrower.
+// each the whole width, when it is narrower. A wide panel always takes a row
+// of its own.
 func panelGrid(c *ctx, panels []panelSpec, w int) []string {
 	if w < twoColumnWidth {
 		var out []string
@@ -148,15 +185,18 @@ func panelGrid(c *ctx, panels []panelSpec, w int) []string {
 	left := (w - panelGap) / 2
 	right := w - panelGap - left
 	var out []string
-	for len(panels) >= 2 {
+	for len(panels) > 0 {
+		if len(panels) == 1 || !panels[0].fitsHalf(left-4) || !panels[1].fitsHalf(right-4) {
+			// A panel left over, or one too wide to share, takes the whole
+			// width rather than half of it.
+			out = append(out, panelLines(c, w, panels[0], 0)...)
+			panels = panels[1:]
+			continue
+		}
 		a, b := panels[0], panels[1]
 		rows := max(panelHeight(a, left), panelHeight(b, right))
 		out = append(out, sideBySide(panelLines(c, left, a, rows), panelLines(c, right, b, rows), left)...)
 		panels = panels[2:]
-	}
-	if len(panels) == 1 {
-		// A panel left over takes the whole width rather than half of it.
-		out = append(out, panelLines(c, w, panels[0], 0)...)
 	}
 	return out
 }
@@ -281,7 +321,7 @@ func sideBySideGap(left, right []string, lw, gap int) []string {
 // its widest line, when room holds it whole; with less room the rows alone,
 // without the border, so nothing the card would say is lost to its edges.
 func paneCard(c *ctx, room int, title string, ps []pair) []string {
-	rows := labeledLines(c, ps, max(c.w-4, 10), false)
+	rows := labeledLines(c, ps, max(c.w-4, 10))
 	if len(rows)+2 > room {
 		if len(rows) < room {
 			// The row's name still heads its lines when one more fits.
@@ -299,5 +339,5 @@ func paneCard(c *ctx, room int, title string, ps []pair) []string {
 // paneCardRows is how many lines paneCard takes for pairs when it has the room
 // for its border.
 func paneCardRows(c *ctx, ps []pair) int {
-	return len(labeledLines(c, ps, max(c.w-4, 10), false)) + 2
+	return len(labeledLines(c, ps, max(c.w-4, 10))) + 2
 }

@@ -43,18 +43,28 @@ func (l listScreen) followEventsFrom(c *ctx) (listScreen, tea.Cmd) {
 		return l, nil
 	}
 	l.following = true
-	return l, followEvents(c, l.id, l.watch, l.evCursor)
+	return l, followEvents(c, l.id, l.watch, l.evCursor, l.watchTypes...)
 }
 
 // tick is the command that sends a screen its timer message after the refresh
 // interval. It goes through ctx.after so a test can count the timers it arms
 // without waiting for one.
-func tick(c *ctx, to int) tea.Cmd {
+func tick(c *ctx, to int) tea.Cmd { return tickAfter(c, to, c.refresh) }
+
+// tickAfter is tick after d.
+func tickAfter(c *ctx, to int, d time.Duration) tea.Cmd {
 	if c.after != nil {
 		return c.after(to)
 	}
-	return tea.Tick(c.refresh, func(time.Time) tea.Msg { return tickMsg{to: to} })
+	return tea.Tick(d, func(time.Time) tea.Msg { return tickMsg{to: to} })
 }
+
+// filteredRefresh is how often a list whose event stream brings only some
+// event types reads its rows again while the stream is open.
+const filteredRefresh = 30 * time.Second
+
+// slowRefresh is that interval, never shorter than the program's own.
+func slowRefresh(c *ctx) time.Duration { return max(c.refresh, filteredRefresh) }
 
 // reload fetches the first page again and puts it over the rows already shown,
 // keeping the cursor, so a change made on another screen appears without the
@@ -81,9 +91,29 @@ func (l listScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	case failMsg, canceledMsg:
 		l.loading, l.refreshing = false, false
 	case reloadMsg:
+		l.seek = msg.seek
 		return l.reload(c)
+	case actionDoneMsg:
+		// A change made from a key of this list itself, with no form: the
+		// rows are read again and the change is said at the bottom.
+		l.seek = msg.seek
+		nl, cmd := l.reload(c)
+		return nl, tea.Batch(cmd, say(msg.note))
 	case tickMsg:
-		cmd := tick(c, l.id)
+		every := c.refresh
+		if l.watch != "" && l.following {
+			if len(l.watchTypes) == 0 {
+				// The event stream is open and brings every change of the
+				// tenant: the timer stops, and comes back if the stream ends.
+				l.ticking = false
+				return l, nil
+			}
+			// A stream of some event types only misses what the others
+			// change (counts, a next attempt, a row someone added), so a
+			// slower timer keeps them from going stale.
+			every = slowRefresh(c)
+		}
+		cmd := tickAfter(c, l.id, every)
 		if c.topID != l.id || l.loading || c.paused {
 			return l, cmd
 		}
@@ -93,7 +123,7 @@ func (l listScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		// An event of the tenant: follow on from it, and fetch the rows again
 		// when this list is the one in front and not paused or busy.
 		l.evCursor = msg.cursor
-		follow := followEvents(c, l.id, l.watch, l.evCursor)
+		follow := followEvents(c, l.id, l.watch, l.evCursor, l.watchTypes...)
 		if c.topID != l.id || c.paused {
 			return l, follow
 		}
@@ -119,11 +149,17 @@ func (l listScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 			return l, nil
 		}
 		id := l.id
+		var fallback tea.Cmd
+		if l.live && !l.ticking {
+			// The timer is the fallback while the stream is down.
+			l.ticking = true
+			fallback = tick(c, id)
+		}
 		if c.after != nil {
 			// A test counts the waits it is given and never sleeps.
-			return l, c.after(id)
+			return l, tea.Batch(fallback, c.after(id))
 		}
-		return l, tea.Tick(followAgainAfter, func(time.Time) tea.Msg { return followMsg{to: id} })
+		return l, tea.Batch(fallback, tea.Tick(followAgainAfter, func(time.Time) tea.Msg { return followMsg{to: id} }))
 	case followMsg:
 		return l.followEventsFrom(c)
 	case tea.PasteMsg:
@@ -165,8 +201,8 @@ func (l listScreen) page(c *ctx, p pageMsg) (screen, tea.Cmd) {
 		l.rows, l.next = p.rows, ""
 	case l.refreshing && len(l.rows) > pageSize:
 		// More than the first page is loaded: the first page is replaced and
-		// the pages after it, and the token to the one after them, are kept.
-		l.rows = append(append([]row{}, p.rows...), l.rows[pageSize:]...)
+		// the rows after it, and the token to the page after them, are kept.
+		l.rows = mergeFirstPage(p.rows, l.rows)
 	case l.refreshing:
 		l.rows, l.next = p.rows, p.next
 	default:
@@ -185,9 +221,48 @@ func (l listScreen) page(c *ctx, p pageMsg) (screen, tea.Cmd) {
 			}
 		}
 	}
+	if l.seek != "" {
+		l = l.seekRow()
+	}
 	l.cursor = max(min(l.cursor, len(l.visible())-1), 0)
 	l.top = l.window(c)
 	return l.followEventsFrom(c)
+}
+
+// seekRow puts the cursor on the first row a cell of which is the name sought,
+// and forgets the name either way: a row made on another screen is selected
+// once, when the list comes back to it.
+func (l listScreen) seekRow() listScreen {
+	want := clean(l.seek)
+	l.seek = ""
+	for i, idx := range l.visible() {
+		for _, cell := range l.rows[idx].cells {
+			if cell == want {
+				l.cursor = i
+				return l
+			}
+		}
+	}
+	return l
+}
+
+// mergeFirstPage puts a fresh first page over the rows loaded: the loaded rows
+// go on from the one after the fresh page's last row, so a row that came in
+// above pushes none out of sight and a row that went away leaves no row twice.
+// When the page's last row is not among those loaded, they go on from the
+// second page as they were.
+func mergeFirstPage(page, old []row) []row {
+	from := min(pageSize, len(old))
+	if len(page) > 0 {
+		last := rowKey(page[len(page)-1])
+		for i, r := range old {
+			if rowKey(r) == last {
+				from = i + 1
+				break
+			}
+		}
+	}
+	return append(append(make([]row, 0, len(page)+len(old)-from), page...), old[from:]...)
 }
 
 // rowKey identifies a row across refreshes: its first two cells, which name it

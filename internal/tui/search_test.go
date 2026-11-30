@@ -68,7 +68,7 @@ func TestSearchListsAttributesAsksFirstAndPagesTheRows(t *testing.T) {
 		r.expect("105 rows match")
 
 		r.key("v")
-		r.expect("Values of Modality", "MR", "80 rows", "CT", "25 rows")
+		r.expect("Values of Modality", "─ Values ", "MR ██████████ 80", "CT ███░░░░░░░ 25")
 		r.key("esc")
 
 		// Change the search to sessions: the form holds what was typed.

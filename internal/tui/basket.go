@@ -1,6 +1,9 @@
 package tui
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // basket holds the catalog rows a person marked, one tenant's at a time, for a
 // batch delete to take as its targets. It is only ever used from the program's
@@ -36,3 +39,29 @@ func (b *basket) marked(tenant string) []string {
 
 // clear forgets the marks.
 func (b *basket) clear() { b.tenant, b.refs = "", nil }
+
+// lblMarkedToo is the label of the choice that takes the rows marked in the
+// catalog along with the one a key was pressed on.
+const lblMarkedToo = "Marked too"
+
+// othersMarked is how many rows are marked for a tenant besides target.
+func othersMarked(c *ctx, tenant, target string) int {
+	n := 0
+	for _, m := range c.marked.marked(tenant) {
+		if m != target {
+			n++
+		}
+	}
+	return n
+}
+
+// markedChoice is the choice of a form that takes the marked rows along: no,
+// or yes with how many more there are and what is done with each.
+func markedChoice(others int, each string) formField {
+	return formField{label: lblMarkedToo, choices: []string{"no", "yes: " + plural(others, "marked row") + " more, " + each}}
+}
+
+// markedWanted says the person chose to take the marked rows along.
+func markedWanted(f formScreen) bool {
+	return strings.HasPrefix(f.valueOf(lblMarkedToo), "yes")
+}

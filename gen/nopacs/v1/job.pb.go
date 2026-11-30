@@ -1564,6 +1564,104 @@ func (x *DeleteBatchJob) GetTargets() int64 {
 	return 0
 }
 
+// QueryRetrieveJob is a C-MOVE or C-GET a DIMSE receiver answered for the
+// tenant (PS3.4 C.4.2, C.4.3; DimseReceiver.query_retrieve). It runs while
+// its requestor waits, on the requestor's association, so it has no units
+// and is made running. Its counts are of instances: instances and bytes
+// what the retrieve planned; sent, those whose stored bytes were read
+// whole and handed over to the association, which is not the peer's
+// acceptance: a C-STORE the peer refused still counts here, and the peer's
+// own answer to each is the requestor's to read, in the C-MOVE or C-GET
+// responses and their Failed SOP Instance UID List; refused, those that could not
+// be read whole (listed with ListJobFailures); remaining, those never sent
+// (no context accepted for them, a destination that could not be reached,
+// a cancel). It ends done when every instance was sent, partial when some
+// were refused or not sent, failed when none was sent or its receiver
+// stopped, and canceled on its requestor's C-CANCEL. It is neither
+// canceled nor retried through the jobs: its requestor cancels it, and asks
+// for it again.
+type QueryRetrieveJob struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The receiver that answered it.
+	Receiver string `protobuf:"bytes,1,opt,name=receiver,proto3" json:"receiver,omitempty"`
+	// The requestor's Calling AE Title (PS3.8 9.3.2).
+	CallingAeTitle string `protobuf:"bytes,2,opt,name=calling_ae_title,json=callingAeTitle,proto3" json:"calling_ae_title,omitempty"`
+	// The requestor's network address.
+	Address string `protobuf:"bytes,3,opt,name=address,proto3" json:"address,omitempty"`
+	// The sender a C-MOVE sent to; empty for a C-GET.
+	Destination string `protobuf:"bytes,4,opt,name=destination,proto3" json:"destination,omitempty"`
+	// The Query/Retrieve Level (0008,0052) of the request: PATIENT, STUDY,
+	// SERIES or IMAGE.
+	Level         string `protobuf:"bytes,5,opt,name=level,proto3" json:"level,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueryRetrieveJob) Reset() {
+	*x = QueryRetrieveJob{}
+	mi := &file_nopacs_v1_job_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryRetrieveJob) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryRetrieveJob) ProtoMessage() {}
+
+func (x *QueryRetrieveJob) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_job_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueryRetrieveJob.ProtoReflect.Descriptor instead.
+func (*QueryRetrieveJob) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *QueryRetrieveJob) GetReceiver() string {
+	if x != nil {
+		return x.Receiver
+	}
+	return ""
+}
+
+func (x *QueryRetrieveJob) GetCallingAeTitle() string {
+	if x != nil {
+		return x.CallingAeTitle
+	}
+	return ""
+}
+
+func (x *QueryRetrieveJob) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *QueryRetrieveJob) GetDestination() string {
+	if x != nil {
+		return x.Destination
+	}
+	return ""
+}
+
+func (x *QueryRetrieveJob) GetLevel() string {
+	if x != nil {
+		return x.Level
+	}
+	return ""
+}
+
 // SearchBackfillJob is a job that fills the search tables' column of each
 // attribute added after scans were archived (SearchService.BackfillAttribute),
 // reading each scan's metadata file. Its counts are of scans: instances is the
@@ -1585,7 +1683,7 @@ type SearchBackfillJob struct {
 
 func (x *SearchBackfillJob) Reset() {
 	*x = SearchBackfillJob{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[9]
+	mi := &file_nopacs_v1_job_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1597,7 +1695,7 @@ func (x *SearchBackfillJob) String() string {
 func (*SearchBackfillJob) ProtoMessage() {}
 
 func (x *SearchBackfillJob) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[9]
+	mi := &file_nopacs_v1_job_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1610,7 +1708,7 @@ func (x *SearchBackfillJob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchBackfillJob.ProtoReflect.Descriptor instead.
 func (*SearchBackfillJob) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{9}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SearchBackfillJob) GetFields() []string {
@@ -1648,7 +1746,7 @@ type DeidCoverageJob struct {
 
 func (x *DeidCoverageJob) Reset() {
 	*x = DeidCoverageJob{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[10]
+	mi := &file_nopacs_v1_job_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1660,7 +1758,7 @@ func (x *DeidCoverageJob) String() string {
 func (*DeidCoverageJob) ProtoMessage() {}
 
 func (x *DeidCoverageJob) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[10]
+	mi := &file_nopacs_v1_job_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1673,7 +1771,7 @@ func (x *DeidCoverageJob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeidCoverageJob.ProtoReflect.Descriptor instead.
 func (*DeidCoverageJob) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{10}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DeidCoverageJob) GetScansSkipped() int64 {
@@ -1766,7 +1864,7 @@ type ImportJob struct {
 
 func (x *ImportJob) Reset() {
 	*x = ImportJob{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[11]
+	mi := &file_nopacs_v1_job_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1778,7 +1876,7 @@ func (x *ImportJob) String() string {
 func (*ImportJob) ProtoMessage() {}
 
 func (x *ImportJob) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[11]
+	mi := &file_nopacs_v1_job_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1791,7 +1889,7 @@ func (x *ImportJob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportJob.ProtoReflect.Descriptor instead.
 func (*ImportJob) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{11}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ImportJob) GetReceiver() string {
@@ -1877,7 +1975,7 @@ type ImportSkipCount struct {
 
 func (x *ImportSkipCount) Reset() {
 	*x = ImportSkipCount{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[12]
+	mi := &file_nopacs_v1_job_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1889,7 +1987,7 @@ func (x *ImportSkipCount) String() string {
 func (*ImportSkipCount) ProtoMessage() {}
 
 func (x *ImportSkipCount) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[12]
+	mi := &file_nopacs_v1_job_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1902,7 +2000,7 @@ func (x *ImportSkipCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportSkipCount.ProtoReflect.Descriptor instead.
 func (*ImportSkipCount) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{12}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ImportSkipCount) GetCode() ImportSkipCode {
@@ -1933,7 +2031,7 @@ type ImportQuarantineCount struct {
 
 func (x *ImportQuarantineCount) Reset() {
 	*x = ImportQuarantineCount{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[13]
+	mi := &file_nopacs_v1_job_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1945,7 +2043,7 @@ func (x *ImportQuarantineCount) String() string {
 func (*ImportQuarantineCount) ProtoMessage() {}
 
 func (x *ImportQuarantineCount) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[13]
+	mi := &file_nopacs_v1_job_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1958,7 +2056,7 @@ func (x *ImportQuarantineCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportQuarantineCount.ProtoReflect.Descriptor instead.
 func (*ImportQuarantineCount) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{13}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ImportQuarantineCount) GetReason() QuarantineReason {
@@ -2044,7 +2142,7 @@ type ImportCounts struct {
 
 func (x *ImportCounts) Reset() {
 	*x = ImportCounts{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[14]
+	mi := &file_nopacs_v1_job_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2056,7 +2154,7 @@ func (x *ImportCounts) String() string {
 func (*ImportCounts) ProtoMessage() {}
 
 func (x *ImportCounts) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[14]
+	mi := &file_nopacs_v1_job_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2069,7 +2167,7 @@ func (x *ImportCounts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCounts.ProtoReflect.Descriptor instead.
 func (*ImportCounts) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{14}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ImportCounts) GetFound() int64 {
@@ -2207,7 +2305,7 @@ type JobTally struct {
 
 func (x *JobTally) Reset() {
 	*x = JobTally{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[15]
+	mi := &file_nopacs_v1_job_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2219,7 +2317,7 @@ func (x *JobTally) String() string {
 func (*JobTally) ProtoMessage() {}
 
 func (x *JobTally) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[15]
+	mi := &file_nopacs_v1_job_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2232,7 +2330,7 @@ func (x *JobTally) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobTally.ProtoReflect.Descriptor instead.
 func (*JobTally) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{15}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *JobTally) GetKey() string {
@@ -2272,6 +2370,8 @@ type Job struct {
 	//	*Job_DeleteBatch
 	//	*Job_SearchBackfill
 	//	*Job_DeidCoverage
+	//	*Job_QrMove
+	//	*Job_QrGet
 	Kind isJob_Kind `protobuf_oneof:"kind"`
 	// Where it is.
 	State JobState `protobuf:"varint,3,opt,name=state,proto3,enum=nopacs.v1.JobState" json:"state,omitempty"`
@@ -2326,7 +2426,7 @@ type Job struct {
 
 func (x *Job) Reset() {
 	*x = Job{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[16]
+	mi := &file_nopacs_v1_job_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2338,7 +2438,7 @@ func (x *Job) String() string {
 func (*Job) ProtoMessage() {}
 
 func (x *Job) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[16]
+	mi := &file_nopacs_v1_job_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2351,7 +2451,7 @@ func (x *Job) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Job.ProtoReflect.Descriptor instead.
 func (*Job) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{16}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Job) GetId() string {
@@ -2462,6 +2562,24 @@ func (x *Job) GetDeidCoverage() *DeidCoverageJob {
 	if x != nil {
 		if x, ok := x.Kind.(*Job_DeidCoverage); ok {
 			return x.DeidCoverage
+		}
+	}
+	return nil
+}
+
+func (x *Job) GetQrMove() *QueryRetrieveJob {
+	if x != nil {
+		if x, ok := x.Kind.(*Job_QrMove); ok {
+			return x.QrMove
+		}
+	}
+	return nil
+}
+
+func (x *Job) GetQrGet() *QueryRetrieveJob {
+	if x != nil {
+		if x, ok := x.Kind.(*Job_QrGet); ok {
+			return x.QrGet
 		}
 	}
 	return nil
@@ -2621,6 +2739,18 @@ type Job_DeidCoverage struct {
 	DeidCoverage *DeidCoverageJob `protobuf:"bytes,26,opt,name=deid_coverage,json=deidCoverage,proto3,oneof"`
 }
 
+type Job_QrMove struct {
+	// A C-MOVE a DIMSE receiver answered for the tenant: archived
+	// instances sent to one of the tenant's DIMSE senders.
+	QrMove *QueryRetrieveJob `protobuf:"bytes,27,opt,name=qr_move,json=qrMove,proto3,oneof"`
+}
+
+type Job_QrGet struct {
+	// A C-GET a DIMSE receiver answered for the tenant: archived instances
+	// sent back to the requestor on its own association.
+	QrGet *QueryRetrieveJob `protobuf:"bytes,28,opt,name=qr_get,json=qrGet,proto3,oneof"`
+}
+
 func (*Job_Send) isJob_Kind() {}
 
 func (*Job_Deid) isJob_Kind() {}
@@ -2642,6 +2772,10 @@ func (*Job_DeleteBatch) isJob_Kind() {}
 func (*Job_SearchBackfill) isJob_Kind() {}
 
 func (*Job_DeidCoverage) isJob_Kind() {}
+
+func (*Job_QrMove) isJob_Kind() {}
+
+func (*Job_QrGet) isJob_Kind() {}
 
 // JobFailure is one instance of a job that was refused, or sent with a
 // warning.
@@ -2689,7 +2823,7 @@ type JobFailure struct {
 
 func (x *JobFailure) Reset() {
 	*x = JobFailure{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[17]
+	mi := &file_nopacs_v1_job_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2701,7 +2835,7 @@ func (x *JobFailure) String() string {
 func (*JobFailure) ProtoMessage() {}
 
 func (x *JobFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[17]
+	mi := &file_nopacs_v1_job_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2714,7 +2848,7 @@ func (x *JobFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobFailure.ProtoReflect.Descriptor instead.
 func (*JobFailure) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{17}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *JobFailure) GetInstanceId() string {
@@ -2822,7 +2956,7 @@ type CreateJobRequest struct {
 
 func (x *CreateJobRequest) Reset() {
 	*x = CreateJobRequest{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[18]
+	mi := &file_nopacs_v1_job_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2834,7 +2968,7 @@ func (x *CreateJobRequest) String() string {
 func (*CreateJobRequest) ProtoMessage() {}
 
 func (x *CreateJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[18]
+	mi := &file_nopacs_v1_job_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2847,7 +2981,7 @@ func (x *CreateJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateJobRequest.ProtoReflect.Descriptor instead.
 func (*CreateJobRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{18}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CreateJobRequest) GetTenant() string {
@@ -2964,7 +3098,7 @@ type CreateJobResponse struct {
 
 func (x *CreateJobResponse) Reset() {
 	*x = CreateJobResponse{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[19]
+	mi := &file_nopacs_v1_job_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2976,7 +3110,7 @@ func (x *CreateJobResponse) String() string {
 func (*CreateJobResponse) ProtoMessage() {}
 
 func (x *CreateJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[19]
+	mi := &file_nopacs_v1_job_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2989,7 +3123,7 @@ func (x *CreateJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateJobResponse.ProtoReflect.Descriptor instead.
 func (*CreateJobResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{19}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CreateJobResponse) GetJob() *Job {
@@ -3012,7 +3146,7 @@ type GetJobRequest struct {
 
 func (x *GetJobRequest) Reset() {
 	*x = GetJobRequest{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[20]
+	mi := &file_nopacs_v1_job_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3024,7 +3158,7 @@ func (x *GetJobRequest) String() string {
 func (*GetJobRequest) ProtoMessage() {}
 
 func (x *GetJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[20]
+	mi := &file_nopacs_v1_job_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3037,7 +3171,7 @@ func (x *GetJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetJobRequest.ProtoReflect.Descriptor instead.
 func (*GetJobRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{20}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetJobRequest) GetTenant() string {
@@ -3065,7 +3199,7 @@ type GetJobResponse struct {
 
 func (x *GetJobResponse) Reset() {
 	*x = GetJobResponse{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[21]
+	mi := &file_nopacs_v1_job_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3077,7 +3211,7 @@ func (x *GetJobResponse) String() string {
 func (*GetJobResponse) ProtoMessage() {}
 
 func (x *GetJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[21]
+	mi := &file_nopacs_v1_job_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3090,7 +3224,7 @@ func (x *GetJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetJobResponse.ProtoReflect.Descriptor instead.
 func (*GetJobResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{21}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetJobResponse) GetJob() *Job {
@@ -3132,7 +3266,7 @@ type ListJobsRequest struct {
 
 func (x *ListJobsRequest) Reset() {
 	*x = ListJobsRequest{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[22]
+	mi := &file_nopacs_v1_job_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3144,7 +3278,7 @@ func (x *ListJobsRequest) String() string {
 func (*ListJobsRequest) ProtoMessage() {}
 
 func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[22]
+	mi := &file_nopacs_v1_job_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3157,7 +3291,7 @@ func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobsRequest.ProtoReflect.Descriptor instead.
 func (*ListJobsRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{22}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListJobsRequest) GetTenant() string {
@@ -3229,7 +3363,7 @@ type ListJobsResponse struct {
 
 func (x *ListJobsResponse) Reset() {
 	*x = ListJobsResponse{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[23]
+	mi := &file_nopacs_v1_job_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3241,7 +3375,7 @@ func (x *ListJobsResponse) String() string {
 func (*ListJobsResponse) ProtoMessage() {}
 
 func (x *ListJobsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[23]
+	mi := &file_nopacs_v1_job_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3254,7 +3388,7 @@ func (x *ListJobsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobsResponse.ProtoReflect.Descriptor instead.
 func (*ListJobsResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{23}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListJobsResponse) GetJobs() []*Job {
@@ -3284,7 +3418,7 @@ type CancelJobRequest struct {
 
 func (x *CancelJobRequest) Reset() {
 	*x = CancelJobRequest{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[24]
+	mi := &file_nopacs_v1_job_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3296,7 +3430,7 @@ func (x *CancelJobRequest) String() string {
 func (*CancelJobRequest) ProtoMessage() {}
 
 func (x *CancelJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[24]
+	mi := &file_nopacs_v1_job_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3309,7 +3443,7 @@ func (x *CancelJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelJobRequest.ProtoReflect.Descriptor instead.
 func (*CancelJobRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{24}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *CancelJobRequest) GetTenant() string {
@@ -3337,7 +3471,7 @@ type CancelJobResponse struct {
 
 func (x *CancelJobResponse) Reset() {
 	*x = CancelJobResponse{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[25]
+	mi := &file_nopacs_v1_job_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3349,7 +3483,7 @@ func (x *CancelJobResponse) String() string {
 func (*CancelJobResponse) ProtoMessage() {}
 
 func (x *CancelJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[25]
+	mi := &file_nopacs_v1_job_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3362,7 +3496,7 @@ func (x *CancelJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelJobResponse.ProtoReflect.Descriptor instead.
 func (*CancelJobResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{25}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *CancelJobResponse) GetJob() *Job {
@@ -3385,7 +3519,7 @@ type PauseJobRequest struct {
 
 func (x *PauseJobRequest) Reset() {
 	*x = PauseJobRequest{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[26]
+	mi := &file_nopacs_v1_job_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3397,7 +3531,7 @@ func (x *PauseJobRequest) String() string {
 func (*PauseJobRequest) ProtoMessage() {}
 
 func (x *PauseJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[26]
+	mi := &file_nopacs_v1_job_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3410,7 +3544,7 @@ func (x *PauseJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseJobRequest.ProtoReflect.Descriptor instead.
 func (*PauseJobRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{26}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *PauseJobRequest) GetTenant() string {
@@ -3438,7 +3572,7 @@ type PauseJobResponse struct {
 
 func (x *PauseJobResponse) Reset() {
 	*x = PauseJobResponse{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[27]
+	mi := &file_nopacs_v1_job_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3450,7 +3584,7 @@ func (x *PauseJobResponse) String() string {
 func (*PauseJobResponse) ProtoMessage() {}
 
 func (x *PauseJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[27]
+	mi := &file_nopacs_v1_job_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3463,7 +3597,7 @@ func (x *PauseJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseJobResponse.ProtoReflect.Descriptor instead.
 func (*PauseJobResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{27}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PauseJobResponse) GetJob() *Job {
@@ -3486,7 +3620,7 @@ type ResumeJobRequest struct {
 
 func (x *ResumeJobRequest) Reset() {
 	*x = ResumeJobRequest{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[28]
+	mi := &file_nopacs_v1_job_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3498,7 +3632,7 @@ func (x *ResumeJobRequest) String() string {
 func (*ResumeJobRequest) ProtoMessage() {}
 
 func (x *ResumeJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[28]
+	mi := &file_nopacs_v1_job_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3511,7 +3645,7 @@ func (x *ResumeJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeJobRequest.ProtoReflect.Descriptor instead.
 func (*ResumeJobRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{28}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ResumeJobRequest) GetTenant() string {
@@ -3539,7 +3673,7 @@ type ResumeJobResponse struct {
 
 func (x *ResumeJobResponse) Reset() {
 	*x = ResumeJobResponse{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[29]
+	mi := &file_nopacs_v1_job_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3551,7 +3685,7 @@ func (x *ResumeJobResponse) String() string {
 func (*ResumeJobResponse) ProtoMessage() {}
 
 func (x *ResumeJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[29]
+	mi := &file_nopacs_v1_job_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3564,7 +3698,7 @@ func (x *ResumeJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeJobResponse.ProtoReflect.Descriptor instead.
 func (*ResumeJobResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{29}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ResumeJobResponse) GetJob() *Job {
@@ -3587,7 +3721,7 @@ type RetryJobRequest struct {
 
 func (x *RetryJobRequest) Reset() {
 	*x = RetryJobRequest{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[30]
+	mi := &file_nopacs_v1_job_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3599,7 +3733,7 @@ func (x *RetryJobRequest) String() string {
 func (*RetryJobRequest) ProtoMessage() {}
 
 func (x *RetryJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[30]
+	mi := &file_nopacs_v1_job_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3612,7 +3746,7 @@ func (x *RetryJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryJobRequest.ProtoReflect.Descriptor instead.
 func (*RetryJobRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{30}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *RetryJobRequest) GetTenant() string {
@@ -3642,7 +3776,7 @@ type RetryJobResponse struct {
 
 func (x *RetryJobResponse) Reset() {
 	*x = RetryJobResponse{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[31]
+	mi := &file_nopacs_v1_job_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3654,7 +3788,7 @@ func (x *RetryJobResponse) String() string {
 func (*RetryJobResponse) ProtoMessage() {}
 
 func (x *RetryJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[31]
+	mi := &file_nopacs_v1_job_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3667,7 +3801,7 @@ func (x *RetryJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryJobResponse.ProtoReflect.Descriptor instead.
 func (*RetryJobResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{31}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *RetryJobResponse) GetJob() *Job {
@@ -3707,7 +3841,7 @@ type ListJobFailuresRequest struct {
 
 func (x *ListJobFailuresRequest) Reset() {
 	*x = ListJobFailuresRequest{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[32]
+	mi := &file_nopacs_v1_job_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3719,7 +3853,7 @@ func (x *ListJobFailuresRequest) String() string {
 func (*ListJobFailuresRequest) ProtoMessage() {}
 
 func (x *ListJobFailuresRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[32]
+	mi := &file_nopacs_v1_job_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3732,7 +3866,7 @@ func (x *ListJobFailuresRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobFailuresRequest.ProtoReflect.Descriptor instead.
 func (*ListJobFailuresRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{32}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListJobFailuresRequest) GetTenant() string {
@@ -3783,7 +3917,7 @@ type ListJobFailuresResponse struct {
 
 func (x *ListJobFailuresResponse) Reset() {
 	*x = ListJobFailuresResponse{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[33]
+	mi := &file_nopacs_v1_job_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3795,7 +3929,7 @@ func (x *ListJobFailuresResponse) String() string {
 func (*ListJobFailuresResponse) ProtoMessage() {}
 
 func (x *ListJobFailuresResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[33]
+	mi := &file_nopacs_v1_job_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3808,7 +3942,7 @@ func (x *ListJobFailuresResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobFailuresResponse.ProtoReflect.Descriptor instead.
 func (*ListJobFailuresResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{33}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ListJobFailuresResponse) GetFailures() []*JobFailure {
@@ -3868,7 +4002,7 @@ type ImportFile struct {
 
 func (x *ImportFile) Reset() {
 	*x = ImportFile{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[34]
+	mi := &file_nopacs_v1_job_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3880,7 +4014,7 @@ func (x *ImportFile) String() string {
 func (*ImportFile) ProtoMessage() {}
 
 func (x *ImportFile) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[34]
+	mi := &file_nopacs_v1_job_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3893,7 +4027,7 @@ func (x *ImportFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportFile.ProtoReflect.Descriptor instead.
 func (*ImportFile) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{34}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ImportFile) GetPath() string {
@@ -3994,7 +4128,7 @@ type ImportUnit struct {
 
 func (x *ImportUnit) Reset() {
 	*x = ImportUnit{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[35]
+	mi := &file_nopacs_v1_job_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4006,7 +4140,7 @@ func (x *ImportUnit) String() string {
 func (*ImportUnit) ProtoMessage() {}
 
 func (x *ImportUnit) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[35]
+	mi := &file_nopacs_v1_job_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4019,7 +4153,7 @@ func (x *ImportUnit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportUnit.ProtoReflect.Descriptor instead.
 func (*ImportUnit) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{35}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ImportUnit) GetId() string {
@@ -4098,7 +4232,7 @@ type ListImportFilesRequest struct {
 
 func (x *ListImportFilesRequest) Reset() {
 	*x = ListImportFilesRequest{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[36]
+	mi := &file_nopacs_v1_job_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4110,7 +4244,7 @@ func (x *ListImportFilesRequest) String() string {
 func (*ListImportFilesRequest) ProtoMessage() {}
 
 func (x *ListImportFilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[36]
+	mi := &file_nopacs_v1_job_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4123,7 +4257,7 @@ func (x *ListImportFilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListImportFilesRequest.ProtoReflect.Descriptor instead.
 func (*ListImportFilesRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{36}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ListImportFilesRequest) GetTenant() string {
@@ -4181,7 +4315,7 @@ type ListImportFilesResponse struct {
 
 func (x *ListImportFilesResponse) Reset() {
 	*x = ListImportFilesResponse{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[37]
+	mi := &file_nopacs_v1_job_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4193,7 +4327,7 @@ func (x *ListImportFilesResponse) String() string {
 func (*ListImportFilesResponse) ProtoMessage() {}
 
 func (x *ListImportFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[37]
+	mi := &file_nopacs_v1_job_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4206,7 +4340,7 @@ func (x *ListImportFilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListImportFilesResponse.ProtoReflect.Descriptor instead.
 func (*ListImportFilesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{37}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListImportFilesResponse) GetFiles() []*ImportFile {
@@ -4247,7 +4381,7 @@ type ListImportUnitsRequest struct {
 
 func (x *ListImportUnitsRequest) Reset() {
 	*x = ListImportUnitsRequest{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[38]
+	mi := &file_nopacs_v1_job_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4259,7 +4393,7 @@ func (x *ListImportUnitsRequest) String() string {
 func (*ListImportUnitsRequest) ProtoMessage() {}
 
 func (x *ListImportUnitsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[38]
+	mi := &file_nopacs_v1_job_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4272,7 +4406,7 @@ func (x *ListImportUnitsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListImportUnitsRequest.ProtoReflect.Descriptor instead.
 func (*ListImportUnitsRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{38}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ListImportUnitsRequest) GetTenant() string {
@@ -4323,7 +4457,7 @@ type ListImportUnitsResponse struct {
 
 func (x *ListImportUnitsResponse) Reset() {
 	*x = ListImportUnitsResponse{}
-	mi := &file_nopacs_v1_job_proto_msgTypes[39]
+	mi := &file_nopacs_v1_job_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4335,7 +4469,7 @@ func (x *ListImportUnitsResponse) String() string {
 func (*ListImportUnitsResponse) ProtoMessage() {}
 
 func (x *ListImportUnitsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_job_proto_msgTypes[39]
+	mi := &file_nopacs_v1_job_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4348,7 +4482,7 @@ func (x *ListImportUnitsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListImportUnitsResponse.ProtoReflect.Descriptor instead.
 func (*ListImportUnitsResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{39}
+	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListImportUnitsResponse) GetUnits() []*ImportUnit {
@@ -4431,7 +4565,13 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\tscheduled\x18\x04 \x01(\bR\tscheduled\"B\n" +
 	"\x0eDeleteBatchJob\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x18\n" +
-	"\atargets\x18\x02 \x01(\x03R\atargets\"P\n" +
+	"\atargets\x18\x02 \x01(\x03R\atargets\"\xaa\x01\n" +
+	"\x10QueryRetrieveJob\x12\x1a\n" +
+	"\breceiver\x18\x01 \x01(\tR\breceiver\x12(\n" +
+	"\x10calling_ae_title\x18\x02 \x01(\tR\x0ecallingAeTitle\x12\x18\n" +
+	"\aaddress\x18\x03 \x01(\tR\aaddress\x12 \n" +
+	"\vdestination\x18\x04 \x01(\tR\vdestination\x12\x14\n" +
+	"\x05level\x18\x05 \x01(\tR\x05level\"P\n" +
 	"\x11SearchBackfillJob\x12\x16\n" +
 	"\x06fields\x18\x01 \x03(\tR\x06fields\x12#\n" +
 	"\rscans_skipped\x18\x02 \x01(\x03R\fscansSkipped\"\x8c\x01\n" +
@@ -4478,7 +4618,8 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\tdiscarded\x18\x12 \x01(\x03R\tdiscardedJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x13\x10\x14R\x10listed_not_foundR\x10found_not_listedR\x0edigest_differsR\x14catalogs_not_checked\"2\n" +
 	"\bJobTally\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x03R\x05count\"\xa5\t\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05count\"\x93\n" +
+	"\n" +
 	"\x03Job\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12(\n" +
 	"\x04send\x18\x02 \x01(\v2\x12.nopacs.v1.SendJobH\x00R\x04send\x12(\n" +
@@ -4492,7 +4633,9 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\adispose\x18\x15 \x01(\v2\x15.nopacs.v1.DisposeJobH\x00R\adispose\x12>\n" +
 	"\fdelete_batch\x18\x16 \x01(\v2\x19.nopacs.v1.DeleteBatchJobH\x00R\vdeleteBatch\x12G\n" +
 	"\x0fsearch_backfill\x18\x19 \x01(\v2\x1c.nopacs.v1.SearchBackfillJobH\x00R\x0esearchBackfill\x12A\n" +
-	"\rdeid_coverage\x18\x1a \x01(\v2\x1a.nopacs.v1.DeidCoverageJobH\x00R\fdeidCoverage\x12)\n" +
+	"\rdeid_coverage\x18\x1a \x01(\v2\x1a.nopacs.v1.DeidCoverageJobH\x00R\fdeidCoverage\x126\n" +
+	"\aqr_move\x18\x1b \x01(\v2\x1b.nopacs.v1.QueryRetrieveJobH\x00R\x06qrMove\x124\n" +
+	"\x06qr_get\x18\x1c \x01(\v2\x1b.nopacs.v1.QueryRetrieveJobH\x00R\x05qrGet\x12)\n" +
 	"\x05state\x18\x03 \x01(\x0e2\x13.nopacs.v1.JobStateR\x05state\x12,\n" +
 	"\x06counts\x18\x04 \x01(\v2\x14.nopacs.v1.JobCountsR\x06counts\x12\x16\n" +
 	"\x06reason\x18\x05 \x01(\tR\x06reason\x12)\n" +
@@ -4731,7 +4874,7 @@ func file_nopacs_v1_job_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_job_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_nopacs_v1_job_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
+var file_nopacs_v1_job_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_nopacs_v1_job_proto_goTypes = []any{
 	(JobState)(0),                   // 0: nopacs.v1.JobState
 	(DeidJobMode)(0),                // 1: nopacs.v1.DeidJobMode
@@ -4750,123 +4893,126 @@ var file_nopacs_v1_job_proto_goTypes = []any{
 	(*RepairJob)(nil),               // 14: nopacs.v1.RepairJob
 	(*DisposeJob)(nil),              // 15: nopacs.v1.DisposeJob
 	(*DeleteBatchJob)(nil),          // 16: nopacs.v1.DeleteBatchJob
-	(*SearchBackfillJob)(nil),       // 17: nopacs.v1.SearchBackfillJob
-	(*DeidCoverageJob)(nil),         // 18: nopacs.v1.DeidCoverageJob
-	(*ImportJob)(nil),               // 19: nopacs.v1.ImportJob
-	(*ImportSkipCount)(nil),         // 20: nopacs.v1.ImportSkipCount
-	(*ImportQuarantineCount)(nil),   // 21: nopacs.v1.ImportQuarantineCount
-	(*ImportCounts)(nil),            // 22: nopacs.v1.ImportCounts
-	(*JobTally)(nil),                // 23: nopacs.v1.JobTally
-	(*Job)(nil),                     // 24: nopacs.v1.Job
-	(*JobFailure)(nil),              // 25: nopacs.v1.JobFailure
-	(*CreateJobRequest)(nil),        // 26: nopacs.v1.CreateJobRequest
-	(*CreateJobResponse)(nil),       // 27: nopacs.v1.CreateJobResponse
-	(*GetJobRequest)(nil),           // 28: nopacs.v1.GetJobRequest
-	(*GetJobResponse)(nil),          // 29: nopacs.v1.GetJobResponse
-	(*ListJobsRequest)(nil),         // 30: nopacs.v1.ListJobsRequest
-	(*ListJobsResponse)(nil),        // 31: nopacs.v1.ListJobsResponse
-	(*CancelJobRequest)(nil),        // 32: nopacs.v1.CancelJobRequest
-	(*CancelJobResponse)(nil),       // 33: nopacs.v1.CancelJobResponse
-	(*PauseJobRequest)(nil),         // 34: nopacs.v1.PauseJobRequest
-	(*PauseJobResponse)(nil),        // 35: nopacs.v1.PauseJobResponse
-	(*ResumeJobRequest)(nil),        // 36: nopacs.v1.ResumeJobRequest
-	(*ResumeJobResponse)(nil),       // 37: nopacs.v1.ResumeJobResponse
-	(*RetryJobRequest)(nil),         // 38: nopacs.v1.RetryJobRequest
-	(*RetryJobResponse)(nil),        // 39: nopacs.v1.RetryJobResponse
-	(*ListJobFailuresRequest)(nil),  // 40: nopacs.v1.ListJobFailuresRequest
-	(*ListJobFailuresResponse)(nil), // 41: nopacs.v1.ListJobFailuresResponse
-	(*ImportFile)(nil),              // 42: nopacs.v1.ImportFile
-	(*ImportUnit)(nil),              // 43: nopacs.v1.ImportUnit
-	(*ListImportFilesRequest)(nil),  // 44: nopacs.v1.ListImportFilesRequest
-	(*ListImportFilesResponse)(nil), // 45: nopacs.v1.ListImportFilesResponse
-	(*ListImportUnitsRequest)(nil),  // 46: nopacs.v1.ListImportUnitsRequest
-	(*ListImportUnitsResponse)(nil), // 47: nopacs.v1.ListImportUnitsResponse
-	(*timestamppb.Timestamp)(nil),   // 48: google.protobuf.Timestamp
-	(QuarantineReason)(0),           // 49: nopacs.v1.QuarantineReason
+	(*QueryRetrieveJob)(nil),        // 17: nopacs.v1.QueryRetrieveJob
+	(*SearchBackfillJob)(nil),       // 18: nopacs.v1.SearchBackfillJob
+	(*DeidCoverageJob)(nil),         // 19: nopacs.v1.DeidCoverageJob
+	(*ImportJob)(nil),               // 20: nopacs.v1.ImportJob
+	(*ImportSkipCount)(nil),         // 21: nopacs.v1.ImportSkipCount
+	(*ImportQuarantineCount)(nil),   // 22: nopacs.v1.ImportQuarantineCount
+	(*ImportCounts)(nil),            // 23: nopacs.v1.ImportCounts
+	(*JobTally)(nil),                // 24: nopacs.v1.JobTally
+	(*Job)(nil),                     // 25: nopacs.v1.Job
+	(*JobFailure)(nil),              // 26: nopacs.v1.JobFailure
+	(*CreateJobRequest)(nil),        // 27: nopacs.v1.CreateJobRequest
+	(*CreateJobResponse)(nil),       // 28: nopacs.v1.CreateJobResponse
+	(*GetJobRequest)(nil),           // 29: nopacs.v1.GetJobRequest
+	(*GetJobResponse)(nil),          // 30: nopacs.v1.GetJobResponse
+	(*ListJobsRequest)(nil),         // 31: nopacs.v1.ListJobsRequest
+	(*ListJobsResponse)(nil),        // 32: nopacs.v1.ListJobsResponse
+	(*CancelJobRequest)(nil),        // 33: nopacs.v1.CancelJobRequest
+	(*CancelJobResponse)(nil),       // 34: nopacs.v1.CancelJobResponse
+	(*PauseJobRequest)(nil),         // 35: nopacs.v1.PauseJobRequest
+	(*PauseJobResponse)(nil),        // 36: nopacs.v1.PauseJobResponse
+	(*ResumeJobRequest)(nil),        // 37: nopacs.v1.ResumeJobRequest
+	(*ResumeJobResponse)(nil),       // 38: nopacs.v1.ResumeJobResponse
+	(*RetryJobRequest)(nil),         // 39: nopacs.v1.RetryJobRequest
+	(*RetryJobResponse)(nil),        // 40: nopacs.v1.RetryJobResponse
+	(*ListJobFailuresRequest)(nil),  // 41: nopacs.v1.ListJobFailuresRequest
+	(*ListJobFailuresResponse)(nil), // 42: nopacs.v1.ListJobFailuresResponse
+	(*ImportFile)(nil),              // 43: nopacs.v1.ImportFile
+	(*ImportUnit)(nil),              // 44: nopacs.v1.ImportUnit
+	(*ListImportFilesRequest)(nil),  // 45: nopacs.v1.ListImportFilesRequest
+	(*ListImportFilesResponse)(nil), // 46: nopacs.v1.ListImportFilesResponse
+	(*ListImportUnitsRequest)(nil),  // 47: nopacs.v1.ListImportUnitsRequest
+	(*ListImportUnitsResponse)(nil), // 48: nopacs.v1.ListImportUnitsResponse
+	(*timestamppb.Timestamp)(nil),   // 49: google.protobuf.Timestamp
+	(QuarantineReason)(0),           // 50: nopacs.v1.QuarantineReason
 }
 var file_nopacs_v1_job_proto_depIdxs = []int32{
 	1,  // 0: nopacs.v1.DeidJob.mode:type_name -> nopacs.v1.DeidJobMode
 	2,  // 1: nopacs.v1.RebuildJob.mode:type_name -> nopacs.v1.RebuildJobMode
 	3,  // 2: nopacs.v1.ReplicateJob.mode:type_name -> nopacs.v1.ReplicateJobMode
-	22, // 3: nopacs.v1.ImportJob.counts:type_name -> nopacs.v1.ImportCounts
-	48, // 4: nopacs.v1.ImportJob.retention_start:type_name -> google.protobuf.Timestamp
+	23, // 3: nopacs.v1.ImportJob.counts:type_name -> nopacs.v1.ImportCounts
+	49, // 4: nopacs.v1.ImportJob.retention_start:type_name -> google.protobuf.Timestamp
 	4,  // 5: nopacs.v1.ImportSkipCount.code:type_name -> nopacs.v1.ImportSkipCode
-	49, // 6: nopacs.v1.ImportQuarantineCount.reason:type_name -> nopacs.v1.QuarantineReason
-	20, // 7: nopacs.v1.ImportCounts.skipped:type_name -> nopacs.v1.ImportSkipCount
-	21, // 8: nopacs.v1.ImportCounts.quarantined:type_name -> nopacs.v1.ImportQuarantineCount
+	50, // 6: nopacs.v1.ImportQuarantineCount.reason:type_name -> nopacs.v1.QuarantineReason
+	21, // 7: nopacs.v1.ImportCounts.skipped:type_name -> nopacs.v1.ImportSkipCount
+	22, // 8: nopacs.v1.ImportCounts.quarantined:type_name -> nopacs.v1.ImportQuarantineCount
 	9,  // 9: nopacs.v1.Job.send:type_name -> nopacs.v1.SendJob
 	10, // 10: nopacs.v1.Job.deid:type_name -> nopacs.v1.DeidJob
 	11, // 11: nopacs.v1.Job.scrub:type_name -> nopacs.v1.ScrubJob
 	12, // 12: nopacs.v1.Job.rebuild:type_name -> nopacs.v1.RebuildJob
-	19, // 13: nopacs.v1.Job.import_job:type_name -> nopacs.v1.ImportJob
+	20, // 13: nopacs.v1.Job.import_job:type_name -> nopacs.v1.ImportJob
 	13, // 14: nopacs.v1.Job.replicate:type_name -> nopacs.v1.ReplicateJob
 	14, // 15: nopacs.v1.Job.repair:type_name -> nopacs.v1.RepairJob
 	15, // 16: nopacs.v1.Job.dispose:type_name -> nopacs.v1.DisposeJob
 	16, // 17: nopacs.v1.Job.delete_batch:type_name -> nopacs.v1.DeleteBatchJob
-	17, // 18: nopacs.v1.Job.search_backfill:type_name -> nopacs.v1.SearchBackfillJob
-	18, // 19: nopacs.v1.Job.deid_coverage:type_name -> nopacs.v1.DeidCoverageJob
-	0,  // 20: nopacs.v1.Job.state:type_name -> nopacs.v1.JobState
-	8,  // 21: nopacs.v1.Job.counts:type_name -> nopacs.v1.JobCounts
-	48, // 22: nopacs.v1.Job.create_time:type_name -> google.protobuf.Timestamp
-	48, // 23: nopacs.v1.Job.start_time:type_name -> google.protobuf.Timestamp
-	48, // 24: nopacs.v1.Job.state_time:type_name -> google.protobuf.Timestamp
-	48, // 25: nopacs.v1.Job.end_time:type_name -> google.protobuf.Timestamp
-	23, // 26: nopacs.v1.Job.tallies:type_name -> nopacs.v1.JobTally
-	5,  // 27: nopacs.v1.JobFailure.code:type_name -> nopacs.v1.JobFailureCode
-	48, // 28: nopacs.v1.JobFailure.time:type_name -> google.protobuf.Timestamp
-	9,  // 29: nopacs.v1.CreateJobRequest.send:type_name -> nopacs.v1.SendJob
-	10, // 30: nopacs.v1.CreateJobRequest.deid:type_name -> nopacs.v1.DeidJob
-	11, // 31: nopacs.v1.CreateJobRequest.scrub:type_name -> nopacs.v1.ScrubJob
-	12, // 32: nopacs.v1.CreateJobRequest.rebuild:type_name -> nopacs.v1.RebuildJob
-	19, // 33: nopacs.v1.CreateJobRequest.import_job:type_name -> nopacs.v1.ImportJob
-	24, // 34: nopacs.v1.CreateJobResponse.job:type_name -> nopacs.v1.Job
-	24, // 35: nopacs.v1.GetJobResponse.job:type_name -> nopacs.v1.Job
-	0,  // 36: nopacs.v1.ListJobsRequest.states:type_name -> nopacs.v1.JobState
-	48, // 37: nopacs.v1.ListJobsRequest.start_time:type_name -> google.protobuf.Timestamp
-	48, // 38: nopacs.v1.ListJobsRequest.end_time:type_name -> google.protobuf.Timestamp
-	24, // 39: nopacs.v1.ListJobsResponse.jobs:type_name -> nopacs.v1.Job
-	24, // 40: nopacs.v1.CancelJobResponse.job:type_name -> nopacs.v1.Job
-	24, // 41: nopacs.v1.PauseJobResponse.job:type_name -> nopacs.v1.Job
-	24, // 42: nopacs.v1.ResumeJobResponse.job:type_name -> nopacs.v1.Job
-	24, // 43: nopacs.v1.RetryJobResponse.job:type_name -> nopacs.v1.Job
-	24, // 44: nopacs.v1.RetryJobResponse.retry:type_name -> nopacs.v1.Job
-	25, // 45: nopacs.v1.ListJobFailuresResponse.failures:type_name -> nopacs.v1.JobFailure
-	6,  // 46: nopacs.v1.ImportFile.kind:type_name -> nopacs.v1.ImportFileKind
-	4,  // 47: nopacs.v1.ImportFile.skip_code:type_name -> nopacs.v1.ImportSkipCode
-	49, // 48: nopacs.v1.ImportFile.quarantine_reason:type_name -> nopacs.v1.QuarantineReason
-	48, // 49: nopacs.v1.ImportFile.time:type_name -> google.protobuf.Timestamp
-	7,  // 50: nopacs.v1.ImportUnit.state:type_name -> nopacs.v1.ImportUnitState
-	22, // 51: nopacs.v1.ImportUnit.counts:type_name -> nopacs.v1.ImportCounts
-	48, // 52: nopacs.v1.ImportUnit.walk_end_time:type_name -> google.protobuf.Timestamp
-	6,  // 53: nopacs.v1.ListImportFilesRequest.kinds:type_name -> nopacs.v1.ImportFileKind
-	42, // 54: nopacs.v1.ListImportFilesResponse.files:type_name -> nopacs.v1.ImportFile
-	7,  // 55: nopacs.v1.ListImportUnitsRequest.states:type_name -> nopacs.v1.ImportUnitState
-	43, // 56: nopacs.v1.ListImportUnitsResponse.units:type_name -> nopacs.v1.ImportUnit
-	26, // 57: nopacs.v1.JobService.CreateJob:input_type -> nopacs.v1.CreateJobRequest
-	28, // 58: nopacs.v1.JobService.GetJob:input_type -> nopacs.v1.GetJobRequest
-	30, // 59: nopacs.v1.JobService.ListJobs:input_type -> nopacs.v1.ListJobsRequest
-	32, // 60: nopacs.v1.JobService.CancelJob:input_type -> nopacs.v1.CancelJobRequest
-	34, // 61: nopacs.v1.JobService.PauseJob:input_type -> nopacs.v1.PauseJobRequest
-	36, // 62: nopacs.v1.JobService.ResumeJob:input_type -> nopacs.v1.ResumeJobRequest
-	38, // 63: nopacs.v1.JobService.RetryJob:input_type -> nopacs.v1.RetryJobRequest
-	40, // 64: nopacs.v1.JobService.ListJobFailures:input_type -> nopacs.v1.ListJobFailuresRequest
-	44, // 65: nopacs.v1.JobService.ListImportFiles:input_type -> nopacs.v1.ListImportFilesRequest
-	46, // 66: nopacs.v1.JobService.ListImportUnits:input_type -> nopacs.v1.ListImportUnitsRequest
-	27, // 67: nopacs.v1.JobService.CreateJob:output_type -> nopacs.v1.CreateJobResponse
-	29, // 68: nopacs.v1.JobService.GetJob:output_type -> nopacs.v1.GetJobResponse
-	31, // 69: nopacs.v1.JobService.ListJobs:output_type -> nopacs.v1.ListJobsResponse
-	33, // 70: nopacs.v1.JobService.CancelJob:output_type -> nopacs.v1.CancelJobResponse
-	35, // 71: nopacs.v1.JobService.PauseJob:output_type -> nopacs.v1.PauseJobResponse
-	37, // 72: nopacs.v1.JobService.ResumeJob:output_type -> nopacs.v1.ResumeJobResponse
-	39, // 73: nopacs.v1.JobService.RetryJob:output_type -> nopacs.v1.RetryJobResponse
-	41, // 74: nopacs.v1.JobService.ListJobFailures:output_type -> nopacs.v1.ListJobFailuresResponse
-	45, // 75: nopacs.v1.JobService.ListImportFiles:output_type -> nopacs.v1.ListImportFilesResponse
-	47, // 76: nopacs.v1.JobService.ListImportUnits:output_type -> nopacs.v1.ListImportUnitsResponse
-	67, // [67:77] is the sub-list for method output_type
-	57, // [57:67] is the sub-list for method input_type
-	57, // [57:57] is the sub-list for extension type_name
-	57, // [57:57] is the sub-list for extension extendee
-	0,  // [0:57] is the sub-list for field type_name
+	18, // 18: nopacs.v1.Job.search_backfill:type_name -> nopacs.v1.SearchBackfillJob
+	19, // 19: nopacs.v1.Job.deid_coverage:type_name -> nopacs.v1.DeidCoverageJob
+	17, // 20: nopacs.v1.Job.qr_move:type_name -> nopacs.v1.QueryRetrieveJob
+	17, // 21: nopacs.v1.Job.qr_get:type_name -> nopacs.v1.QueryRetrieveJob
+	0,  // 22: nopacs.v1.Job.state:type_name -> nopacs.v1.JobState
+	8,  // 23: nopacs.v1.Job.counts:type_name -> nopacs.v1.JobCounts
+	49, // 24: nopacs.v1.Job.create_time:type_name -> google.protobuf.Timestamp
+	49, // 25: nopacs.v1.Job.start_time:type_name -> google.protobuf.Timestamp
+	49, // 26: nopacs.v1.Job.state_time:type_name -> google.protobuf.Timestamp
+	49, // 27: nopacs.v1.Job.end_time:type_name -> google.protobuf.Timestamp
+	24, // 28: nopacs.v1.Job.tallies:type_name -> nopacs.v1.JobTally
+	5,  // 29: nopacs.v1.JobFailure.code:type_name -> nopacs.v1.JobFailureCode
+	49, // 30: nopacs.v1.JobFailure.time:type_name -> google.protobuf.Timestamp
+	9,  // 31: nopacs.v1.CreateJobRequest.send:type_name -> nopacs.v1.SendJob
+	10, // 32: nopacs.v1.CreateJobRequest.deid:type_name -> nopacs.v1.DeidJob
+	11, // 33: nopacs.v1.CreateJobRequest.scrub:type_name -> nopacs.v1.ScrubJob
+	12, // 34: nopacs.v1.CreateJobRequest.rebuild:type_name -> nopacs.v1.RebuildJob
+	20, // 35: nopacs.v1.CreateJobRequest.import_job:type_name -> nopacs.v1.ImportJob
+	25, // 36: nopacs.v1.CreateJobResponse.job:type_name -> nopacs.v1.Job
+	25, // 37: nopacs.v1.GetJobResponse.job:type_name -> nopacs.v1.Job
+	0,  // 38: nopacs.v1.ListJobsRequest.states:type_name -> nopacs.v1.JobState
+	49, // 39: nopacs.v1.ListJobsRequest.start_time:type_name -> google.protobuf.Timestamp
+	49, // 40: nopacs.v1.ListJobsRequest.end_time:type_name -> google.protobuf.Timestamp
+	25, // 41: nopacs.v1.ListJobsResponse.jobs:type_name -> nopacs.v1.Job
+	25, // 42: nopacs.v1.CancelJobResponse.job:type_name -> nopacs.v1.Job
+	25, // 43: nopacs.v1.PauseJobResponse.job:type_name -> nopacs.v1.Job
+	25, // 44: nopacs.v1.ResumeJobResponse.job:type_name -> nopacs.v1.Job
+	25, // 45: nopacs.v1.RetryJobResponse.job:type_name -> nopacs.v1.Job
+	25, // 46: nopacs.v1.RetryJobResponse.retry:type_name -> nopacs.v1.Job
+	26, // 47: nopacs.v1.ListJobFailuresResponse.failures:type_name -> nopacs.v1.JobFailure
+	6,  // 48: nopacs.v1.ImportFile.kind:type_name -> nopacs.v1.ImportFileKind
+	4,  // 49: nopacs.v1.ImportFile.skip_code:type_name -> nopacs.v1.ImportSkipCode
+	50, // 50: nopacs.v1.ImportFile.quarantine_reason:type_name -> nopacs.v1.QuarantineReason
+	49, // 51: nopacs.v1.ImportFile.time:type_name -> google.protobuf.Timestamp
+	7,  // 52: nopacs.v1.ImportUnit.state:type_name -> nopacs.v1.ImportUnitState
+	23, // 53: nopacs.v1.ImportUnit.counts:type_name -> nopacs.v1.ImportCounts
+	49, // 54: nopacs.v1.ImportUnit.walk_end_time:type_name -> google.protobuf.Timestamp
+	6,  // 55: nopacs.v1.ListImportFilesRequest.kinds:type_name -> nopacs.v1.ImportFileKind
+	43, // 56: nopacs.v1.ListImportFilesResponse.files:type_name -> nopacs.v1.ImportFile
+	7,  // 57: nopacs.v1.ListImportUnitsRequest.states:type_name -> nopacs.v1.ImportUnitState
+	44, // 58: nopacs.v1.ListImportUnitsResponse.units:type_name -> nopacs.v1.ImportUnit
+	27, // 59: nopacs.v1.JobService.CreateJob:input_type -> nopacs.v1.CreateJobRequest
+	29, // 60: nopacs.v1.JobService.GetJob:input_type -> nopacs.v1.GetJobRequest
+	31, // 61: nopacs.v1.JobService.ListJobs:input_type -> nopacs.v1.ListJobsRequest
+	33, // 62: nopacs.v1.JobService.CancelJob:input_type -> nopacs.v1.CancelJobRequest
+	35, // 63: nopacs.v1.JobService.PauseJob:input_type -> nopacs.v1.PauseJobRequest
+	37, // 64: nopacs.v1.JobService.ResumeJob:input_type -> nopacs.v1.ResumeJobRequest
+	39, // 65: nopacs.v1.JobService.RetryJob:input_type -> nopacs.v1.RetryJobRequest
+	41, // 66: nopacs.v1.JobService.ListJobFailures:input_type -> nopacs.v1.ListJobFailuresRequest
+	45, // 67: nopacs.v1.JobService.ListImportFiles:input_type -> nopacs.v1.ListImportFilesRequest
+	47, // 68: nopacs.v1.JobService.ListImportUnits:input_type -> nopacs.v1.ListImportUnitsRequest
+	28, // 69: nopacs.v1.JobService.CreateJob:output_type -> nopacs.v1.CreateJobResponse
+	30, // 70: nopacs.v1.JobService.GetJob:output_type -> nopacs.v1.GetJobResponse
+	32, // 71: nopacs.v1.JobService.ListJobs:output_type -> nopacs.v1.ListJobsResponse
+	34, // 72: nopacs.v1.JobService.CancelJob:output_type -> nopacs.v1.CancelJobResponse
+	36, // 73: nopacs.v1.JobService.PauseJob:output_type -> nopacs.v1.PauseJobResponse
+	38, // 74: nopacs.v1.JobService.ResumeJob:output_type -> nopacs.v1.ResumeJobResponse
+	40, // 75: nopacs.v1.JobService.RetryJob:output_type -> nopacs.v1.RetryJobResponse
+	42, // 76: nopacs.v1.JobService.ListJobFailures:output_type -> nopacs.v1.ListJobFailuresResponse
+	46, // 77: nopacs.v1.JobService.ListImportFiles:output_type -> nopacs.v1.ListImportFilesResponse
+	48, // 78: nopacs.v1.JobService.ListImportUnits:output_type -> nopacs.v1.ListImportUnitsResponse
+	69, // [69:79] is the sub-list for method output_type
+	59, // [59:69] is the sub-list for method input_type
+	59, // [59:59] is the sub-list for extension type_name
+	59, // [59:59] is the sub-list for extension extendee
+	0,  // [0:59] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_job_proto_init() }
@@ -4875,7 +5021,7 @@ func file_nopacs_v1_job_proto_init() {
 		return
 	}
 	file_nopacs_v1_quarantine_proto_init()
-	file_nopacs_v1_job_proto_msgTypes[16].OneofWrappers = []any{
+	file_nopacs_v1_job_proto_msgTypes[17].OneofWrappers = []any{
 		(*Job_Send)(nil),
 		(*Job_Deid)(nil),
 		(*Job_Scrub)(nil),
@@ -4887,8 +5033,10 @@ func file_nopacs_v1_job_proto_init() {
 		(*Job_DeleteBatch)(nil),
 		(*Job_SearchBackfill)(nil),
 		(*Job_DeidCoverage)(nil),
+		(*Job_QrMove)(nil),
+		(*Job_QrGet)(nil),
 	}
-	file_nopacs_v1_job_proto_msgTypes[18].OneofWrappers = []any{
+	file_nopacs_v1_job_proto_msgTypes[19].OneofWrappers = []any{
 		(*CreateJobRequest_Send)(nil),
 		(*CreateJobRequest_Deid)(nil),
 		(*CreateJobRequest_Scrub)(nil),
@@ -4901,7 +5049,7 @@ func file_nopacs_v1_job_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_job_proto_rawDesc), len(file_nopacs_v1_job_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   40,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

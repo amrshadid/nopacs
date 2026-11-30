@@ -36,7 +36,13 @@ func TestRecallShowsWhatItWouldAskForAndNeedsTheTargetTyped(t *testing.T) {
 	if r.calls("Recall") != recalls+2 {
 		t.Fatalf("Recall was called %d times for the previews", r.calls("Recall")-recalls)
 	}
-	r.expect("Recall sub-1/ses-1", "Storages:", "cold", "Objects:", "3 (3000)", "Online already:", "0", "Being recalled:", "1", "To ask for:", "2 (", "at the store's charge", "Confirm token:", "r1.sub-1/ses-1/")
+	r.expect("Recall sub-1/ses-1", "─ Recall ", "─ Objects ", "at the store's charge")
+	r.expectRow("Storages", "cold")
+	r.expectRow("Objects", "3 (3000)")
+	r.expectRow("Online already", "0")
+	r.expectRow("Being recalled", "1")
+	r.expectRow("To ask for", "2 (")
+	r.expectRow("Confirm token", "r1.sub-1/ses-1/")
 
 	r.key("c")
 	r.expect("asks the store to recall 2 objects, at its charge")

@@ -13,6 +13,7 @@ import (
 // one that is sent to.
 func addPeers(f *fakeserver.Server) {
 	addLab(f)
+	addProfile(f, "lab1", "research")
 	f.AddSender("lab1", &v1.Sender{Name: "pacs1", Enabled: true, Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{
 		Host: "pacs.example.org", Port: 104, CalledAeTitle: "PACS", CallingAeTitle: "NOPACS"}}})
 	f.SetSenderHealth("lab1", "pacs1", &v1.SenderHealth{State: v1.SenderState_SENDER_STATE_UP, LastSuccessTime: timestamp(-3)})
@@ -64,12 +65,14 @@ func TestAddANodeWalksThroughTheDirection(t *testing.T) {
 	r.expect("Add a DICOM node to lab1", "a receiver: it receives from a DICOM peer")
 	r.fill("", "ct-2")
 	r.key("enter")
-	r.expect("Add receiver ct-2", "AE title", "Callers")
-	r.fill("CT2", "11200", "main", "CT2")
+	r.expect("Add DICOM receiver ct-2", "AE title", "Callers", "[main]")
+	// Storage and de-identification are choices; the profile is the only one.
+	r.key("tab", "tab")
+	r.fill("CT2", "11200", "", "CT2")
 	r.key("enter")
 	r.expect("DICOM nodes of lab1  [3 rows]", "ct-2", "receiver ct-2 added, switched off")
 	r.key("a")
-	r.key("right")
+	r.key("left")
 	r.key("tab")
 	r.typeText("pacs2")
 	r.key("enter")
@@ -113,7 +116,7 @@ func TestNodeKeysFollowTheRoleAndTheMaskOfTheCaller(t *testing.T) {
 	r = openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, addPeers)
 	helpOf(r, "DICOM nodes of lab1")
 	r.expect(keys...)
-	r.key("esc", "a")
+	r.key("esc", "a", "left")
 	r.expect("a sender: it sends to a DICOM peer")
 
 	r = openNodes(t, []keyGrant{{role: v1.Role_ROLE_ADMIN}}, maskedKeySetup(addPeers))

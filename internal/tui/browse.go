@@ -141,10 +141,11 @@ func newSubjectList(c *ctx, tenant string) (screen, tea.Cmd) {
 		return push(ns, cmd)
 	}
 	subject := func(r any) []string { s, _ := r.(*v1.Subject); return []string{s.GetLabel()} }
-	l.actions = append([]action{downloadAction(tenant, subject), sortAction()}, changeActions(c, tenant, subject,
+	l.actions = append([]action{downloadAction(tenant, subject), markAction(tenant, subject), sortAction()}, changeActions(c, tenant, subject,
 		action{key: "g", help: "merge", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 			return push(newMergeForm(c, tenant, subject(r)[0]), nil)
 		}}, transferAction(tenant, subject))...)
+	l.actions = append(l.actions, sendActions(c, tenant, subject)...)
 	nl, cmd := l.start(c)
 	return nl, cmd
 }
@@ -183,10 +184,16 @@ func newSessionList(c *ctx, tenant, subject string) (screen, tea.Cmd) {
 		return push(ns, cmd)
 	}
 	session := func(r any) []string { s, _ := r.(*v1.Session); return []string{subject, s.GetLabel()} }
-	l.actions = append([]action{downloadAction(tenant, session), sortAction()}, changeActions(c, tenant, session,
+	l.actions = append([]action{downloadAction(tenant, session), markAction(tenant, session), sortAction()}, changeActions(c, tenant, session,
 		action{key: "o", help: "move", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 			return push(newMoveForm(c, tenant, strings.Join(session(r), "/")), nil)
 		}}, transferAction(tenant, session))...)
+	l.actions = append(l.actions, sendActions(c, tenant, session)...)
+	l.actions = append(l.actions, action{key: "i", help: "how it arrived", needsRow: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
+		s, _ := r.(*v1.Session)
+		ns, cmd := newSessionIngest(c, tenant, subject, s.GetLabel())
+		return push(ns, cmd)
+	}})
 	nl, cmd := l.start(c)
 	return nl, cmd
 }
@@ -227,7 +234,9 @@ func newScanList(c *ctx, tenant, subject, session string) (screen, tea.Cmd) {
 			return push(newScanDetail(c, tenant, s), nil)
 		}},
 		downloadAction(tenant, scan),
+		markAction(tenant, scan),
 	}, changeActions(c, tenant, scan)...)
+	l.actions = append(l.actions, sendActions(c, tenant, scan)...)
 	nl, cmd := l.start(c)
 	return nl, cmd
 }

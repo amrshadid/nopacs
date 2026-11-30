@@ -90,6 +90,17 @@ func (v *jobViews) message(ctx context.Context, j tenant.Job) *v1.Job {
 		}
 		return m
 	}
+	if j.Kind.IsQR() {
+		m := jobMessage(j, "")
+		if qj, err := v.p.QRJob(ctx, j.ID); err == nil {
+			if j.Kind == tenant.JobQRMove {
+				m.Kind = &v1.Job_QrMove{QrMove: qrJobMessage(qj)}
+			} else {
+				m.Kind = &v1.Job_QrGet{QrGet: qrJobMessage(qj)}
+			}
+		}
+		return m
+	}
 	if j.Kind == tenant.JobReplicate {
 		return jobMessage(j, replicaHeld(ctx, v.p, j))
 	}

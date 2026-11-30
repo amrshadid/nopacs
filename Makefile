@@ -351,6 +351,20 @@ check-search-dicomweb:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-search-dicomweb: no interpreter $(PYTHON)" >&2; exit 1; }
 	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_SEARCH_DICOMWEB_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -run '^TestSearchWithDicomwebClient$$' ./internal/servecmd
 
+# Query/Retrieve against tools that are not NoPACs: a real server process whose
+# tenant is sent public corpus files (PYDICOM_CORPUS) and synthetic ones made
+# from them, unchanged, then queried by dcmtk's findscu and by pynetdicom in both
+# models and compared with a reference filter over the same files; a study moved
+# by movescu and every study got by pynetdicom must come back byte for byte;
+# refusals, a cancel, the jobs and the audit are checked (PYTHON needs pynetdicom
+# and pydicom; DCMTK=dir names dcmtk's programs).
+.PHONY: check-qr
+check-qr:
+	@test -n "$(PYTHON)" || { echo "check-qr: PYTHON is empty; name an interpreter that has pynetdicom and pydicom" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-qr: no interpreter $(PYTHON)" >&2; exit 1; }
+	@test -n "$(PYDICOM_CORPUS)" || { echo "check-qr: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_QR_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestQueryRetrieveWithDcmtk$$' ./internal/servecmd
+
 # The de-identification engine against pydicom: every file the engine
 # de-identifies from the corpus is read by pydicom and searched for each value
 # the test profile removes.

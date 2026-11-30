@@ -224,6 +224,9 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver) error {
 		tls := "none (plain TCP)"
 		if t := d.GetTls(); t != nil {
 			tls = "certificate " + t.GetCertificateFile() + ", private key " + t.GetPrivateKeyFile()
+			if t.GetClientCaFile() != "" {
+				tls += ", client certificates verified against " + t.GetClientCaFile()
+			}
 		}
 		pairs = append(pairs,
 			output.Pair{Label: "Port", Value: strconv.Itoa(int(d.GetPort()))},
@@ -233,6 +236,7 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver) error {
 			output.Pair{Label: "TLS", Value: tls},
 			output.Pair{Label: "SOP classes", Value: countText(d.GetSopClasses())},
 			output.Pair{Label: "Transfer syntaxes", Value: countText(d.GetTransferSyntaxes())})
+		pairs = append(pairs, qrDetails(d.GetQueryRetrieve())...)
 	}
 	if s := r.GetStow(); s != nil {
 		keys := "no key"

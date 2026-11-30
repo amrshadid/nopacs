@@ -48,6 +48,50 @@ type dimseConfig struct {
 	// Namespace is the namespace of the subject identity of a file that
 	// names no issuer; absent for the tenant's default.
 	Namespace string `json:"namespace,omitempty"`
+	// QueryRetrieve is a DIMSE receiver's Query/Retrieve block; absent
+	// for none, so every row written before the block existed reads and
+	// writes back as before.
+	QueryRetrieve *qrConfig `json:"query_retrieve,omitempty"`
+}
+
+// qrConfig is a DIMSE receiver's Query/Retrieve block
+// (tenant.QueryRetrieve).
+type qrConfig struct {
+	Find            bool               `json:"find,omitempty"`
+	Move            bool               `json:"move,omitempty"`
+	Get             bool               `json:"get,omitempty"`
+	PatientRoot     bool               `json:"patient_root,omitempty"`
+	StudyRoot       bool               `json:"study_root,omitempty"`
+	Callers         []callerRuleConfig `json:"callers,omitempty"`
+	Destinations    []string           `json:"destinations,omitempty"`
+	RequireTLS      bool               `json:"require_tls,omitempty"`
+	AllowIdentified bool               `json:"allow_identified,omitempty"`
+}
+
+// qrConfigOf returns q as the config column keeps it; nil for none.
+func qrConfigOf(q *tenant.QueryRetrieve) *qrConfig {
+	if q == nil {
+		return nil
+	}
+	c := &qrConfig{Find: q.Find, Move: q.Move, Get: q.Get, PatientRoot: q.PatientRoot, StudyRoot: q.StudyRoot,
+		Destinations: slices.Clone(q.Destinations), RequireTLS: q.RequireTLS, AllowIdentified: q.AllowIdentified}
+	for _, cr := range q.Callers {
+		c.Callers = append(c.Callers, callerRuleConfig(cr))
+	}
+	return c
+}
+
+// queryRetrieveOf returns the block c keeps; nil for none.
+func queryRetrieveOf(c *qrConfig) *tenant.QueryRetrieve {
+	if c == nil {
+		return nil
+	}
+	q := &tenant.QueryRetrieve{Find: c.Find, Move: c.Move, Get: c.Get, PatientRoot: c.PatientRoot, StudyRoot: c.StudyRoot,
+		Destinations: slices.Clone(c.Destinations), RequireTLS: c.RequireTLS, AllowIdentified: c.AllowIdentified}
+	for _, cr := range c.Callers {
+		q.Callers = append(q.Callers, tenant.CallerRule(cr))
+	}
+	return q
 }
 
 // importConfig is an import receiver's configuration: its root, layout and
@@ -313,14 +357,16 @@ func ReadProfileRef(text string) (tenant.ProfileRef, error) {
 
 // callerRuleConfig is one caller a DIMSE receiver accepts.
 type callerRuleConfig struct {
-	CallingAETitle string `json:"calling_ae_title"`
-	AddressRange   string `json:"address_range"`
+	CallingAETitle    string `json:"calling_ae_title"`
+	AddressRange      string `json:"address_range"`
+	CertificateSHA256 string `json:"certificate_sha256,omitempty"`
 }
 
 // tlsConfig is where a DIMSE receiver's certificate and key are.
 type tlsConfig struct {
 	CertificateFile string `json:"certificate_file"`
 	PrivateKeyFile  string `json:"private_key_file"`
+	ClientCAFile    string `json:"client_ca_file,omitempty"`
 }
 
 // namingConfig is a receiver's naming rule as its naming column holds it.
@@ -339,7 +385,7 @@ func ReceiverConfigText(r tenant.Receiver) (config, namingText string, err error
 		SOPClasses: r.DIMSE.SOPClasses, TransferSyntaxes: r.DIMSE.TransferSyntaxes,
 		STOWKeys: r.STOW.Keys, MaxRequestBytes: r.STOW.MaxRequestBytes, ForwardTo: r.ForwardTo,
 		DeidProfile: r.Profile.Name, DeidVersion: r.Profile.Version,
-		RuleSet: ruleSetConfigOf(r.Routing), Namespace: r.Namespace}
+		RuleSet: ruleSetConfigOf(r.Routing), Namespace: r.Namespace, QueryRetrieve: qrConfigOf(r.DIMSE.QueryRetrieve)}
 	for _, cr := range r.DIMSE.Callers {
 		c.Callers = append(c.Callers, callerRuleConfig(cr))
 	}
@@ -388,6 +434,7 @@ func ReadReceiverConfig(r *tenant.Receiver, config, namingText string) error {
 		t := tenant.ReceiverTLS(*c.TLS)
 		r.DIMSE.TLS = &t
 	}
+	r.DIMSE.QueryRetrieve = queryRetrieveOf(c.QueryRetrieve)
 	r.Import = tenant.ImportReceiver{}
 	if c.Import != nil {
 		r.Import = importReceiverOf(c.Import)

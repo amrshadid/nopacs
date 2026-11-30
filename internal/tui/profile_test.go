@@ -113,7 +113,7 @@ func TestProfileTrialShowsWhatChangedAndWhatIsRefused(t *testing.T) {
 		r.key("esc", "t", "tab")
 		r.typeText(file)
 		r.key("tab", "tab", "tab", "tab", "right", "enter")
-		r.expect("before ORIGINAL-ID-77", "CODE0001")
+		r.expectWhole("before", "ORIGINAL-ID-77", "CODE0001")
 		if !r.fake.TrialRequests()[len(r.fake.TrialRequests())-1].GetShowValues() {
 			t.Fatalf("the values were not asked for")
 		}
@@ -154,7 +154,11 @@ func TestProfileExplainAndDiffShowTheirAnswers(t *testing.T) {
 	r.key("down", "ctrl+u")
 	r.typeText("research@2")
 	r.key("enter")
-	r.expect("Comparison of research@1 and research@2", "From:", "research@1", "To:", "research@2", "Same effect:", "Largest date shift:", "100 -> 30 days")
+	r.expect("Comparison of research@1 and research@2", "─ Versions ")
+	r.expectRow("From", "research@1")
+	r.expectRow("To", "research@2")
+	r.expectRow("Same effect", "")
+	r.expectRow("Largest date shift", "100 -> 30 days")
 }
 
 // TestProfileTrialKeysFollowTheRole guards the keys of the profile list: a reader

@@ -142,6 +142,10 @@ type DIMSEReceiver struct {
 	// TransferSyntaxes are the Transfer Syntax UIDs it accepts, empty for
 	// the server's default set.
 	TransferSyntaxes []string
+	// QueryRetrieve is the Query/Retrieve service it answers for the
+	// tenant (receiver_qr.go), nil for none: without it no Query/Retrieve
+	// context is negotiated, as before the service existed.
+	QueryRetrieve *QueryRetrieve
 }
 
 // STOWReceiver is the configuration of a receiver that takes instances
@@ -201,13 +205,20 @@ func validateKeyID(id string) error {
 	return nil
 }
 
-// CallerRule admits callers by calling AE title, address range, or both.
+// CallerRule admits callers by calling AE title, address range, or both,
+// and, for a Query/Retrieve block only, by client certificate.
 type CallerRule struct {
 	// CallingAETitle is the AE title a caller must give, empty for any.
 	CallingAETitle string
 	// AddressRange is a range in CIDR form with its host bits zero, empty
 	// for any address.
 	AddressRange string
+	// CertificateSHA256 is the SHA-256 of the DER of the certificate the
+	// caller must present over TLS, the leaf of a chain the receiver
+	// verified against its client CA file, in lowercase hexadecimal; empty
+	// for none. Only a Query/Retrieve block's rule names one: an AE title
+	// is a label any program may send, a certificate is proof.
+	CertificateSHA256 string
 }
 
 // Admits reports whether the receiver admits a caller that gives the
@@ -241,12 +252,19 @@ func (d DIMSEReceiver) Admits(aeTitle string, addr netip.Addr) bool {
 }
 
 // ReceiverTLS names the files of a receiver's certificate and key in the
-// tenant's TLS directory.
+// tenant's TLS directory, and of the CAs its callers' certificates are
+// verified against.
 type ReceiverTLS struct {
 	// CertificateFile is the certificate chain's file name.
 	CertificateFile string
 	// PrivateKeyFile is the private key's file name.
 	PrivateKeyFile string
+	// ClientCAFile is the file of the CA certificates a caller's
+	// certificate is verified against (mutual TLS, PS3.15 B.9), empty for
+	// none: a caller then presents none that counts. A caller without a
+	// certificate is still served what a rule without one admits (a
+	// modality storing), so storing callers need not have one.
+	ClientCAFile string
 }
 
 // ReceiverField names one field of a receiver a partial change sets, as the
@@ -270,6 +288,7 @@ const (
 	FieldDIMSETLS         ReceiverField = "dimse.tls"
 	FieldDIMSETLSCert     ReceiverField = "dimse.tls.certificate_file"
 	FieldDIMSETLSKey      ReceiverField = "dimse.tls.private_key_file"
+	FieldDIMSETLSClientCA ReceiverField = "dimse.tls.client_ca_file"
 	FieldDIMSESOPClasses  ReceiverField = "dimse.sop_classes"
 	FieldDIMSESyntaxes    ReceiverField = "dimse.transfer_syntaxes"
 	FieldSTOWKeys         ReceiverField = "stow.key_ids"
@@ -282,7 +301,7 @@ const (
 
 // maxReceiverFieldCount is how many fields a receiver has that a change
 // can name (FieldImporter among them).
-const maxReceiverFieldCount = 22
+const maxReceiverFieldCount = 24
 
 // NamespaceChanges reports whether a change from stored to next moves the
 // receiver to another namespace. A store refuses such a change, with
@@ -422,7 +441,7 @@ func (r Receiver) Validate() error {
 // keeps it.
 func (d DIMSEReceiver) isZero() bool {
 	return d.Port == 0 && d.BindAddress == "" && d.AETitle == "" && !d.AnyCaller && len(d.Callers) == 0 &&
-		d.TLS == nil && len(d.SOPClasses) == 0 && len(d.TransferSyntaxes) == 0
+		d.TLS == nil && len(d.SOPClasses) == 0 && len(d.TransferSyntaxes) == 0 && d.QueryRetrieve == nil
 }
 
 func (d DIMSEReceiver) validate() error {
@@ -446,30 +465,26 @@ func (d DIMSEReceiver) validate() error {
 	if d.AnyCaller && len(d.Callers) > 0 {
 		return invalid("a receiver admits any caller or the callers it lists, not both")
 	}
-	if len(d.Callers) > MaxCallerRules {
-		return invalid("a receiver lists at most 256 caller rules")
-	}
-	for _, c := range d.Callers {
-		if c.CallingAETitle == "" && c.AddressRange == "" {
-			return invalid("a caller rule names an AE title, an address range, or both")
-		}
-		if c.CallingAETitle != "" {
-			if err := ValidateAETitle(c.CallingAETitle); err != nil {
-				return err
-			}
-		}
-		if c.AddressRange != "" {
-			p, err := netip.ParsePrefix(c.AddressRange)
-			if err != nil || len(c.AddressRange) > MaxAddressRange || p.Masked() != p {
-				return invalid("an address range is in CIDR form with its host bits zero")
-			}
-		}
+	if err := validateCallerRules(d.Callers, false); err != nil {
+		return err
 	}
 	if d.TLS != nil {
-		for _, f := range []string{d.TLS.CertificateFile, d.TLS.PrivateKeyFile} {
+		files := []string{d.TLS.CertificateFile, d.TLS.PrivateKeyFile}
+		if d.TLS.ClientCAFile != "" {
+			files = append(files, d.TLS.ClientCAFile)
+		}
+		for _, f := range files {
 			if f == "" || len(f) > MaxTLSFileLength || f[0] == '.' || !allBytes(f, pathByte) {
 				return invalid("a TLS file's name is 1 to 255 of A-Z, a-z, 0-9, ., _ and -, not starting with a dot")
 			}
+		}
+	}
+	if q := d.QueryRetrieve; q != nil {
+		if err := q.validate(); err != nil {
+			return err
+		}
+		if err := q.validateOn(d.TLS); err != nil {
+			return err
 		}
 	}
 	if len(d.SOPClasses) > MaxSOPClasses {
@@ -540,6 +555,7 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 	out.DIMSE.Callers = slices.Clone(stored.DIMSE.Callers)
 	out.DIMSE.SOPClasses = slices.Clone(stored.DIMSE.SOPClasses)
 	out.DIMSE.TransferSyntaxes = slices.Clone(stored.DIMSE.TransferSyntaxes)
+	out.DIMSE.QueryRetrieve = stored.DIMSE.QueryRetrieve.Clone()
 	out.STOW.Keys = slices.Clone(stored.STOW.Keys)
 	out.ForwardTo = slices.Clone(stored.ForwardTo)
 	out.Routing = stored.Routing.Clone()
@@ -613,10 +629,18 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 				key = change.DIMSE.TLS.PrivateKeyFile
 			}
 			tlsPart().PrivateKeyFile = key
+		case FieldDIMSETLSClientCA:
+			ca := ""
+			if change.DIMSE.TLS != nil {
+				ca = change.DIMSE.TLS.ClientCAFile
+			}
+			tlsPart().ClientCAFile = ca
 		case FieldDIMSESOPClasses:
 			out.DIMSE.SOPClasses = slices.Clone(change.DIMSE.SOPClasses)
 		case FieldDIMSESyntaxes:
 			out.DIMSE.TransferSyntaxes = slices.Clone(change.DIMSE.TransferSyntaxes)
+		case FieldDIMSEQueryRetrieve:
+			out.DIMSE.QueryRetrieve = change.DIMSE.QueryRetrieve.Clone()
 		case FieldSTOWKeys:
 			out.STOW.Keys = slices.Clone(change.STOW.Keys)
 		case FieldSTOWMaxRequest:

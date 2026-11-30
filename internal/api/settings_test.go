@@ -262,7 +262,8 @@ func testListSettings(t *testing.T) {
 					"api.cors-origins=@/BUILT_IN,audit.retention=0@/BUILT_IN,audit.seal-interval=10m@/BUILT_IN,backup.max-duration=6h@/BUILT_IN,correction.batch-max=10000@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-sessions=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,delete.grace=7d@/BUILT_IN,events.retention=90d@/BUILT_IN," +
 					"import.allowed-roots=@/BUILT_IN,import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN,import.server-max-units=8@/BUILT_IN," +
 					"incoming.limit=0@/BUILT_IN,job.failures-kept=10000@/BUILT_IN,key.default-lifetime=90d@/BUILT_IN," +
-					"key.expiry-warning=7d@/BUILT_IN,key.max-lifetime=3650d@/BUILT_IN,quarantine.warn-age=30d@/BUILT_IN,quarantine.warn-bytes=0@/BUILT_IN," +
+					"key.expiry-warning=7d@/BUILT_IN,key.max-lifetime=3650d@/BUILT_IN,qr.caller-associations=8@/BUILT_IN,qr.caller-finds-per-minute=600@/BUILT_IN,qr.max-matches=10000@/BUILT_IN,qr.max-retrieves=4@/BUILT_IN," +
+					"quarantine.warn-age=30d@/BUILT_IN,quarantine.warn-bytes=0@/BUILT_IN," +
 					"quota.bytes=@/BUILT_IN,quota.instances=@/BUILT_IN,quota.warn=90%@/BUILT_IN," +
 					"read.per-caller=16@/BUILT_IN,read.per-server=256@/BUILT_IN,recall.wait=48h@/BUILT_IN,receiver.allow-as-received=false@/BUILT_IN," +
 					"receiver.bind-addresses=@/BUILT_IN,receiver.header-limit=256MiB@/BUILT_IN,receiver.ports=@/BUILT_IN,receiver.start-limit=15m@/BUILT_IN," +

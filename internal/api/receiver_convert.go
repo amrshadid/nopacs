@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"strconv"
 	"strings"
 	"time"
@@ -9,10 +11,12 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/trial"
@@ -26,9 +30,9 @@ var receiverMask = maskRules{
 		string(tenant.FieldQuietPeriod), string(tenant.FieldMaxOpenTime), string(tenant.FieldMaxFileBytes),
 		string(tenant.FieldDIMSEPort), string(tenant.FieldDIMSEBindAddress), string(tenant.FieldDIMSEAETitle),
 		string(tenant.FieldDIMSECallers), string(tenant.FieldDIMSEAnyCaller), string(tenant.FieldDIMSETLS),
-		string(tenant.FieldDIMSETLSCert), string(tenant.FieldDIMSETLSKey), string(tenant.FieldDIMSESOPClasses),
+		string(tenant.FieldDIMSETLSCert), string(tenant.FieldDIMSETLSKey), string(tenant.FieldDIMSETLSClientCA), string(tenant.FieldDIMSESOPClasses),
 		string(tenant.FieldDIMSESyntaxes), string(tenant.FieldSTOWKeys), string(tenant.FieldSTOWMaxRequest),
-		string(tenant.FieldForwardTo), string(tenant.FieldDeidentification),
+		string(tenant.FieldForwardTo), string(tenant.FieldDeidentification), string(tenant.FieldDIMSEQueryRetrieve),
 	}, importMaskFields...),
 	refused: map[string]string{
 		"dimse":            "names a type's whole message: name its fields one by one",
@@ -85,11 +89,29 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 				return r, false, false, invalid(field+".dimse.allowed_callers.rules", "holds at most 256 rules")
 			}
 			for _, cr := range rules {
-				r.DIMSE.Callers = append(r.DIMSE.Callers, tenant.CallerRule{CallingAETitle: trimAE(cr.GetCallingAeTitle()), AddressRange: cr.GetAddressRange()})
+				r.DIMSE.Callers = append(r.DIMSE.Callers, tenant.CallerRule{CallingAETitle: trimAE(cr.GetCallingAeTitle()), AddressRange: cr.GetAddressRange(),
+					CertificateSHA256: cr.GetCertificateSha256()})
 			}
 		}
 		if t := dm.GetTls(); t != nil {
-			r.DIMSE.TLS = &tenant.ReceiverTLS{CertificateFile: t.GetCertificateFile(), PrivateKeyFile: t.GetPrivateKeyFile()}
+			r.DIMSE.TLS = &tenant.ReceiverTLS{CertificateFile: t.GetCertificateFile(), PrivateKeyFile: t.GetPrivateKeyFile(),
+				ClientCAFile: t.GetClientCaFile()}
+		}
+		if qm := dm.GetQueryRetrieve(); qm != nil {
+			if len(qm.GetCallers()) > tenant.MaxCallerRules {
+				return r, false, false, invalid(field+".dimse.query_retrieve.callers", "holds at most 256 rules")
+			}
+			if len(qm.GetDestinations()) > tenant.MaxQRDestinations {
+				return r, false, false, invalid(field+".dimse.query_retrieve.destinations", "names at most 64 senders")
+			}
+			q := &tenant.QueryRetrieve{Find: qm.GetFind(), Move: qm.GetMove(), Get: qm.GetGet(), PatientRoot: qm.GetPatientRoot(),
+				StudyRoot: qm.GetStudyRoot(), Destinations: qm.GetDestinations(), AllowIdentified: qm.GetAllowIdentified(),
+				RequireTLS: qm.GetRequireTls()}
+			for _, cr := range qm.GetCallers() {
+				q.Callers = append(q.Callers, tenant.CallerRule{CallingAETitle: trimAE(cr.GetCallingAeTitle()), AddressRange: cr.GetAddressRange(),
+					CertificateSHA256: cr.GetCertificateSha256()})
+			}
+			r.DIMSE.QueryRetrieve = q
 		}
 	}
 	if sm := m.GetStow(); sm != nil {
@@ -315,12 +337,23 @@ func receiverMessage(r tenant.Receiver, h Health) *v1.Receiver {
 		} else {
 			rules := make([]*v1.CallerRule, 0, len(r.DIMSE.Callers))
 			for _, cr := range r.DIMSE.Callers {
-				rules = append(rules, &v1.CallerRule{CallingAeTitle: cr.CallingAETitle, AddressRange: cr.AddressRange})
+				rules = append(rules, &v1.CallerRule{CallingAeTitle: cr.CallingAETitle, AddressRange: cr.AddressRange,
+					CertificateSha256: cr.CertificateSHA256})
 			}
 			d.Callers = &v1.DimseReceiver_AllowedCallers{AllowedCallers: &v1.AllowedCallers{Rules: rules}}
 		}
 		if r.DIMSE.TLS != nil {
-			d.Tls = &v1.ReceiverTls{CertificateFile: r.DIMSE.TLS.CertificateFile, PrivateKeyFile: r.DIMSE.TLS.PrivateKeyFile}
+			d.Tls = &v1.ReceiverTls{CertificateFile: r.DIMSE.TLS.CertificateFile, PrivateKeyFile: r.DIMSE.TLS.PrivateKeyFile,
+				ClientCaFile: r.DIMSE.TLS.ClientCAFile}
+		}
+		if q := r.DIMSE.QueryRetrieve; q != nil {
+			qm := &v1.QueryRetrieve{Find: q.Find, Move: q.Move, Get: q.Get, PatientRoot: q.PatientRoot, StudyRoot: q.StudyRoot,
+				Destinations: q.Destinations, AllowIdentified: q.AllowIdentified, RequireTls: q.RequireTLS}
+			for _, cr := range q.Callers {
+				qm.Callers = append(qm.Callers, &v1.CallerRule{CallingAeTitle: cr.CallingAETitle, AddressRange: cr.AddressRange,
+					CertificateSha256: cr.CertificateSHA256})
+			}
+			d.QueryRetrieve = qm
 		}
 		m.Type = &v1.Receiver_Dimse{Dimse: d}
 	}
@@ -386,4 +419,112 @@ func requestReceiverDetails(m *v1.Receiver) map[string]string {
 		detailType: typ, detailPort: strconv.Itoa(int(m.GetDimse().GetPort())),
 		detailAETitle: clip(m.GetDimse().GetAeTitle(), 64), detailStorage: clip(m.GetStorage(), 64),
 	}
+}
+
+// The audit details of a change of a receiver's Query/Retrieve block.
+const (
+	detailQRCallersBefore      = "qr_callers_before"
+	detailQRCallersAfter       = "qr_callers_after"
+	detailQRDestinationsBefore = "qr_destinations_before"
+	detailQRDestinationsAfter  = "qr_destinations_after"
+)
+
+// withQRDetails returns details with the callers and destinations of a
+// receiver's Query/Retrieve block before and after a change, so the log
+// says who could read the archive, and where it could be sent, on each side
+// of it; a copy, never details itself. A caller is written TITLE@CIDR with
+// "+sha256:" and its certificate's digest when it names one; "none" is no
+// block. A list longer than one detail's value is recorded by its count
+// and the SHA-256 of the whole list (its items joined by ","), which proves
+// it, and split over numbered details (key_1, key_2, ...) as far as a
+// request's bound of details allows: every caller is named, or the digest
+// stands for those that are not.
+func withQRDetails(details map[string]string, before, after *tenant.QueryRetrieve) map[string]string {
+	out := make(map[string]string, access.MaxRequestDetails)
+	for k, v := range details {
+		out[k] = v
+	}
+	callers := func(q *tenant.QueryRetrieve) []string {
+		if q == nil {
+			return nil
+		}
+		items := make([]string, len(q.Callers))
+		for i, c := range q.Callers {
+			items[i] = c.CallingAETitle + "@" + c.AddressRange
+			if c.CertificateSHA256 != "" {
+				items[i] += "+sha256:" + c.CertificateSHA256
+			}
+		}
+		return items
+	}
+	destinations := func(q *tenant.QueryRetrieve) []string {
+		if q == nil {
+			return nil
+		}
+		return q.Destinations
+	}
+	lists := []struct {
+		key   string
+		none  bool
+		items []string
+	}{
+		{detailQRCallersBefore, before == nil, callers(before)}, {detailQRCallersAfter, after == nil, callers(after)},
+		{detailQRDestinationsBefore, before == nil, destinations(before)}, {detailQRDestinationsAfter, after == nil, destinations(after)},
+	}
+	type chunked struct {
+		key    string
+		chunks []string
+	}
+	var long []chunked
+	for _, l := range lists {
+		joined := strings.Join(l.items, ",")
+		switch {
+		case l.none:
+			out[l.key] = "none"
+		case len(joined) <= master.MaxAuditDetailValueLength:
+			out[l.key] = joined
+		default:
+			sum := sha256.Sum256([]byte(joined))
+			out[l.key+"_count"] = strconv.Itoa(len(l.items))
+			out[l.key+"_sha256"] = hex.EncodeToString(sum[:])
+			long = append(long, chunked{key: l.key, chunks: chunkList(l.items, master.MaxAuditDetailValueLength)})
+		}
+	}
+	// The pieces of the long lists, in turn, while the entry has room.
+	for i := 0; len(out) < access.MaxRequestDetails; i++ {
+		added := false
+		for _, l := range long {
+			if i < len(l.chunks) && len(out) < access.MaxRequestDetails {
+				out[l.key+"_"+strconv.Itoa(i+1)] = l.chunks[i]
+				added = true
+			}
+		}
+		if !added {
+			break
+		}
+	}
+	return out
+}
+
+// chunkList joins items by "," into pieces of at most n bytes, an item
+// never split; one longer than n is cut to n.
+func chunkList(items []string, n int) []string {
+	var out []string
+	cur := ""
+	for _, it := range items {
+		it = clip(it, n)
+		switch {
+		case cur == "":
+			cur = it
+		case len(cur)+1+len(it) <= n:
+			cur += "," + it
+		default:
+			out = append(out, cur)
+			cur = it
+		}
+	}
+	if cur != "" {
+		out = append(out, cur)
+	}
+	return out
 }

@@ -408,6 +408,9 @@ func checkReceiver(ctx context.Context, tx pgx.Tx, r tenant.Receiver) error {
 	if err := checkForwardTo(ctx, tx, r.Routing.Senders()); err != nil {
 		return fault.Wrap(fault.KindOf(err), err, "receiver.routing: "+fault.Message(err))
 	}
+	if err := sqlkit.CheckQueryRetrieve(ctx, sendingTx{tx: tx}, sendingDialect, r); err != nil {
+		return err
+	}
 	rows, err := tx.Query(ctx, receiversOnPortSQL, r.DIMSE.Port, r.Name)
 	others, err := collect(rows, err, scanReceiver)
 	if err != nil {

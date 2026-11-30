@@ -32,6 +32,15 @@ func profileActions(c *ctx, tenant string) []action {
 			return push(newRerunForm(c, tenant, profileName(ref)), nil)
 		}})
 	}
+	if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
+		as = append(as, action{key: "n", help: "new version", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			name := ""
+			if p, ok := ref.(*v1.ProfileSummary); ok {
+				name = p.GetName()
+			}
+			return push(newProfileVersionForm(c, tenant, name), nil)
+		}})
+	}
 	return as
 }
 
@@ -86,7 +95,7 @@ func newTryForm(c *ctx, tenant, name string) screen {
 		if !ok {
 			return nil, nil, false
 		}
-		d := detailScreen{base: base{c.newID()}, heading: "Trial of " + clean(f.value(0)), ref: m, pairs: trialLines}
+		d := detailScreen{base: base{c.newID()}, heading: "Trial of " + clean(f.value(0)), ref: m, panels: trialPanels}
 		return d, nil, true
 	}
 	return f
@@ -124,7 +133,7 @@ func newExplainProfileForm(c *ctx, tenant, name string) screen {
 		if !ok {
 			return nil, nil, false
 		}
-		d := detailScreen{base: base{c.newID()}, heading: "Explanation of " + clean(f.value(0)), ref: m, pairs: profileExplainLines}
+		d := detailScreen{base: base{c.newID()}, heading: "Explanation of " + clean(f.value(0)), ref: m, panels: profileExplainPanels}
 		return d, nil, true
 	}
 	return f
@@ -166,7 +175,7 @@ func newDiffForm(c *ctx, tenant, name string) screen {
 			return nil, nil, false
 		}
 		heading := "Comparison of " + clean(f.value(0)) + " and " + clean(f.value(1))
-		d := detailScreen{base: base{c.newID()}, heading: heading, ref: m, pairs: profileDiffLines}
+		d := detailScreen{base: base{c.newID()}, heading: heading, ref: m, panels: profileDiffPanels}
 		return d, nil, true
 	}
 	return f

@@ -359,6 +359,11 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 			State:    v1.WebhookState(word("WEBHOOK_STATE_", string(p.State), v1.WebhookState_value)),
 			Reason:   v1.WebhookReason(word("WEBHOOK_REASON_", string(p.Reason), v1.WebhookReason_value)),
 			LastCode: int32(p.LastCode), ConsecutiveFailures: p.ConsecutiveFailures}} //nolint:gosec // G115: an HTTP status is below 1000.
+	case *tenant.QRRefused:
+		m.Payload = &v1.Event_QrRefused{QrRefused: &v1.QrRefused{Receiver: p.Receiver, Count: p.Count,
+			Caller:    &v1.Caller{CallingAeTitle: p.Caller.CallingAETitle, CalledAeTitle: p.Caller.CalledAETitle, Address: p.Caller.Address},
+			Operation: v1.QrOperation(word("QR_OPERATION_", string(p.Operation), v1.QrOperation_value)),
+			Refusal:   v1.QrRefusal(word("QR_REFUSAL_", string(p.Refusal), v1.QrRefusal_value))}}
 	}
 	return m
 }

@@ -22,7 +22,16 @@
 //     called-AE-title-not-recognized.
 //   - Only the receiver's SOP classes and transfer syntaxes are negotiated,
 //     with Verification and Implicit VR Little Endian always (PS3.5 10.1).
-//     No query, retrieve, storage commitment or N-service is answered.
+//     No storage commitment or N-service is answered.
+//   - Query and retrieve (PS3.4 Annex C) only when the receiver's
+//     Query/Retrieve block turns them on, and only for the callers the
+//     block lists: each caller negotiates the classes it may use (a caller
+//     admitted to store, no Query/Retrieve class; a caller the block lists,
+//     its classes and, for C-GET, the storage classes it gets back on), and
+//     a C-STORE from a caller admitted only to query is refused. What
+//     matches and what is sent is package qr's; a C-MOVE's association is
+//     made as the tenant's sender it names, never to an address a caller
+//     gives.
 //   - A C-STORE is answered success (0000H) only once its file is whole and
 //     synced in the incoming area, which receive.Sink.Accept promises. Every
 //     other answer is a failure the sender keeps its copy for: out of

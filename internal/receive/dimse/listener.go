@@ -16,6 +16,7 @@ import (
 	"github.com/amrshadid/go-dicom/network"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/qr"
 	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -77,6 +78,25 @@ type Config struct {
 	// Logger receives the listener's lines: the receiver's name and fixed
 	// phrases only. Nil discards them.
 	Logger *slog.Logger
+	// QR is what the receiver's Query/Retrieve service is made from (its
+	// Stopping is the listener's own); nil answers no query or retrieve,
+	// whatever the receiver's block says.
+	QR *qr.Config
+	// Tenant names the receiver's tenant, whose senders a C-MOVE sends to.
+	Tenant string
+	// Senders returns what makes a C-MOVE's association to one of the
+	// tenant's DIMSE senders, as that sender connects; nil, or a nil
+	// answer, refuses every move destination.
+	Senders func() Outbounds
+}
+
+// Outbounds makes the association of a C-MOVE as one of a tenant's DIMSE
+// senders connects (send.Supervisor is one): its AE titles, its TLS, its
+// timeouts, its rate, and only to an address sender.destinations allows.
+type Outbounds interface {
+	// Outbound returns how an association to the peer of row, a sender of
+	// the tenant named tenantName, is made.
+	Outbound(tenantName string, row tenant.Sender) (*network.OutboundTarget, error)
 }
 
 // Listener is one receiver's DICOM listener. Make it with New, start it
@@ -93,11 +113,23 @@ type Listener struct {
 	// leaf is the certificate the listener serves, nil without TLS; Check
 	// reads its validity.
 	leaf *x509.Certificate
+	// caSum is the SHA-256 of the client CA file the listener verifies
+	// callers against, as it read it at its start; empty for none. Check
+	// compares the file with it.
+	caSum string
 	// mu guards stopping and stores, so Stop's wait cannot pass a store
 	// that has just begun.
 	mu       sync.Mutex
 	stopping bool
 	stores   sync.WaitGroup
+
+	// qr answers the receiver's Query/Retrieve block, nil when the
+	// listener is given none; plans holds its retrieves planned and not
+	// yet sent.
+	qr    *qr.Service
+	plans plans
+	// conns are the open connections of Query/Retrieve callers (conns.go).
+	conns conns
 
 	seams seams
 }
@@ -113,6 +145,8 @@ type seams struct {
 	// anyPort listens on a port the system picks instead of the
 	// receiver's, so tests in parallel never contend for one.
 	anyPort bool
+	// stall, when not zero, is the stall bound in place of stallBound.
+	stall time.Duration
 }
 
 // discard is the logger the library's server is given. What its network
@@ -152,10 +186,23 @@ func New(cfg Config) (*Listener, error) {
 	}
 	var b [4]byte
 	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24 and later).
-	return &Listener{
+	l := &Listener{
 		cfg: cfg, log: log.With("receiver", r.Name), tag: hex.EncodeToString(b[:]),
 		seams: seams{now: time.Now},
-	}, nil
+	}
+	if cfg.QR != nil {
+		qc := *cfg.QR
+		qc.Stopping = l.isStopping
+		if qc.Logger == nil {
+			qc.Logger = l.log
+		}
+		svc, err := qr.New(qc)
+		if err != nil {
+			return nil, err
+		}
+		l.qr = svc
+	}
+	return l, nil
 }
 
 // Start listens on the receiver's port and serves associations until Stop.
@@ -171,9 +218,20 @@ func (l *Listener) Start(ctx context.Context) error {
 		}
 		tlsCfg = &network.TLSConfig{Config: c}
 		l.leaf = leaf
+		if r.DIMSE.TLS.ClientCAFile != "" {
+			if l.caSum, err = fileSum(l.cfg.TLSDir, r.DIMSE.TLS.ClientCAFile); err != nil {
+				return &DownError{Reason: tenant.DownTLS, Detail: tenant.PhraseClientCAUnreadable, Err: err}
+			}
+		}
 	}
 	events := network.NewEventManager()
 	l.observe(events)
+	if l.qr != nil {
+		// A retrieve still running in the database cannot be: this listener
+		// runs none yet, so one a stop cut short is ended failed now.
+		l.qr.FailStale(ctx, r.Name)
+	}
+	abstract, transfer := listenSyntaxes(r.DIMSE)
 	scfg := network.SCPConfig{
 		AETitle:     r.DIMSE.AETitle,
 		Port:        r.DIMSE.Port,
@@ -197,11 +255,14 @@ func (l *Listener) Start(ctx context.Context) error {
 		Events:            events,
 		// Set before the server listens, so no association is ever
 		// negotiated with the library's defaults, which include query and
-		// retrieve.
-		AbstractSyntaxes: abstractSyntaxes(r.DIMSE.SOPClasses),
-		TransferSyntaxes: transferSyntaxes(r.DIMSE.TransferSyntaxes),
-		Logger:           discard,
-		TLS:              tlsCfg,
+		// retrieve: those are the receiver's only when its block turns them
+		// on, and only for the callers the block lists (narrow).
+		AbstractSyntaxes:       abstract,
+		TransferSyntaxes:       transfer,
+		NarrowAbstractSyntaxes: l.narrow,
+		ResolveOutbound:        l.resolveOutbound,
+		Logger:                 discard,
+		TLS:                    tlsCfg,
 	}
 	if l.seams.anyPort {
 		scfg.Port = 0
@@ -227,12 +288,36 @@ func (l *Listener) Start(ctx context.Context) error {
 // periodically, stops the listener and shows the receiver down. A caller
 // would refuse that certificate anyway; showing it down says why. Nil
 // without TLS.
+//
+// A client CA file changed since the start (a CA added, or one removed to
+// revoke the callers it signed) is a restart, not a failure (restartError):
+// the CAs a caller is verified against are read once, when the listener
+// starts, and a removed CA must stop admitting its callers at once.
 func (l *Listener) Check(now time.Time) error {
 	if l.leaf == nil {
 		return nil
 	}
+	if l.caSum != "" {
+		sum, err := fileSum(l.cfg.TLSDir, l.cfg.Receiver.DIMSE.TLS.ClientCAFile)
+		if err != nil || sum != l.caSum {
+			return errRestart
+		}
+	}
 	return validAt(l.leaf, now)
 }
+
+// restartError is a listener that must start again to apply what changed
+// under it; its Restart method says so to the supervisor.
+type restartError struct{}
+
+// Error says why.
+func (restartError) Error() string { return "the receiver's client CA file changed" }
+
+// Restart reports that the listener is to start again at once.
+func (restartError) Restart() bool { return true }
+
+// errRestart is the restartError Check returns.
+var errRestart error = restartError{}
 
 // Addr returns the address the listener listens on, "" before Start.
 func (l *Listener) Addr() string {

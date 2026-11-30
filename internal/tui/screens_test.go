@@ -147,7 +147,10 @@ func TestKeyListAndDetail(t *testing.T) {
 			r.expect("LAST USED", "never")
 		}
 		r.key("enter")
-		r.expect("Key k00000000100", "Holder:", "holder 0", "Status:", "active", "Expires:", "g grants", "r revoke")
+		r.expect("Key k00000000100", "g grants", "r revoke")
+		r.expectRow("Holder", "holder 0")
+		r.expectRow("Status", "● active")
+		r.expectRow("Expires", "")
 	})
 }
 

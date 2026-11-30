@@ -32,6 +32,7 @@ func pagesCare() map[topic]helpPage {
 			},
 			keys: []keyHelp{
 				{"p", "place a hold: asks what it covers and why"},
+				{"H", "in the catalog: holds the row, and the marked rows too if you choose, one hold each"},
 				{"r", "release the selected hold: asks for a reason; disposal may then proceed for what is due"},
 			},
 			cmds: []keyHelp{
@@ -96,7 +97,7 @@ func pagesCare() map[topic]helpPage {
 				"A transfer copies or moves a subject or session from this tenant to another, keeping the archive whole on both sides. The preview says what would move; nothing happens until you confirm.",
 			},
 			keys: []keyHelp{
-				{"n", "start a transfer: asks what and to which tenant, shows a preview, then asks you to confirm"},
+				{"n", "start a transfer: asks what and to which tenant, shows a preview, then asks you to confirm; rows marked in the catalog go too if you choose, one transfer each, with one preview and one confirmation"},
 				{"r", "read the transfer's state again"},
 				{"w", "open the job that does the work"},
 			},
@@ -120,6 +121,8 @@ func pagesCare() map[topic]helpPage {
 				{"g", "merges a subject into another; previews and asks"},
 				{"u", "undo the selected correction while its originals are kept; asks first"},
 				{"p", "purge the originals: cannot be undone; asks you to type the id"},
+				{"enter", "open the correction; a delete shows the values it still holds arrivals by"},
+				{"a", "on a purged delete: lets one held value arrive again (a subject label, a study, series or instance); you choose the value, type the id and give a reason"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs correction list <tenant>", "the corrections"),
@@ -139,9 +142,12 @@ func pagesCare() map[topic]helpPage {
 				{"x", "explain on a file: says why each element was kept or changed"},
 				{"d", "diff two versions of the profile"},
 				{"u", "re-run on archived data: changes the archive; asks first"},
+				{"n", "a new version from a document file: check it first (every problem by its rule, nothing stored), then create it; t on the result tries it"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs profile list <tenant>", "the profiles"),
+				cmd("nopacs profile validate <tenant> --document FILE", "check a document; stores nothing"),
+				cmd("nopacs profile create <tenant> <name> --document FILE", "store it as the next version"),
 				cmd("nopacs profile try <tenant> --profile NAME FILE", "see what a profile does to a file"),
 				cmd("nopacs profile explain <tenant> --profile NAME FILE", "the reason for each change"),
 			},

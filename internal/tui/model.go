@@ -264,7 +264,7 @@ func (m model) leave(b backMsg) (tea.Model, tea.Cmd) {
 		m.note = b.note
 	}
 	if b.reload {
-		m, cmd := m.deliver(m.top().sid(), reloadMsg{})
+		m, cmd := m.deliver(m.top().sid(), reloadMsg{seek: b.seek})
 		return m, tea.Batch(cmd, b.then)
 	}
 	return m, b.then

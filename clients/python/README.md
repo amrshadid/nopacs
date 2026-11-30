@@ -48,10 +48,41 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   for none. A server stream (`monitor.Watch`) has no deadline unless you pass
   `timeout=` to that call.
 - One attribute per service: `access`, `audit`, `audit_seal`, `backups`,
-  `catalog`, `corrections`, `data`, `jobs`,
-  `metadata`, `monitor`, `profiles`, `quarantine`, `receivers`, `receptions`,
-  `replicas`, `retention`, `senders`, `settings`, `storages`, `tenants`. Each method takes the request message and returns the
-  response message; a server-streaming method returns an iterator of messages.
+  `catalog`, `corrections`, `data`, `deid`, `jobs`, `metadata`, `monitor`,
+  `profiles`, `quarantine`, `receivers`, `receptions`, `replicas`, `retention`,
+  `routes`, `search`, `senders`, `settings`, `storages`, `tenants`,
+  `transfers`, `webhooks`. Each method takes the request message and returns
+  the response message; a server-streaming method returns an iterator of
+  messages. A test compares these with every `service` in `api/proto`, so a
+  service the contract gains cannot be left out.
+- `client.export(tenant, query, level=, fields=, format=, spreadsheet_safe=)`
+  streams the rows of a search from the bulk route `GET /tenants/<tenant>/export`
+  ([exporting](../../docs/use/export.md)) as dicts: CSV cells are strings, JSON
+  Lines rows are parsed. The iterator checks the server's proof that the export
+  is whole (the `Nopacs-Rows` and `Nopacs-Complete` trailers, and the JSON Lines
+  end line) after the last row and raises `nopacs.Error` with `DATA_LOSS` when
+  it is not there, so a server that stopped mid-answer is never read as a short
+  result. A refused request (a condition that does not parse, no grant) raises
+  before the first row, with the same `code` and `reason` a call has. The route
+  is plain HTTP on the server's port, so the address must be `host:port`, and
+  with TLS the operating system's certificate store is used (or
+  `root_certificates` when given), not `grpcio`'s bundled roots.
+- `client.download_scan(tenant, subject, session, scan, directory)` writes one
+  scan's files with each one's length and SHA-256 checked as it arrives against
+  what the server announced, deletes one that differs and raises
+  `nopacs.Error` (`DATA_LOSS`), and writes `manifest-sha256.txt` in the format
+  `sha256sum -c` reads. Whole sessions and subjects, resuming and a BagIt bag
+  are what `nopacs download` does.
+- `nopacs.verify_webhook(secret, headers, body)` checks a webhook delivery's
+  [signature](../../docs/use/webhooks.md#verifying-a-delivery) (Standard
+  Webhooks: HMAC-SHA256 over `id.timestamp.body` keyed with the secret's base64
+  bytes) and its timestamp (five minutes either way unless `tolerance=` says
+  otherwise); it returns when the delivery is good and raises
+  `nopacs.WebhookVerificationError` when it is not. Pass the body exactly as
+  received. It uses the standard library only.
+- `nopacs.Reason` holds the words of `Error.reason` the server names
+  (`Reason.HELD`, `Reason.NOT_ONLINE`, ...); a test fails when the server's
+  table has one it lacks.
 - `client.pages(call, request, field)` yields the items of a list call across
   all its pages, following `next_page_token` until it is empty. A server that
   answers the token it was just sent makes it raise `RuntimeError` instead of
@@ -73,7 +104,8 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   when there was no answer), `metadata`, the case's facts as a dict (such as
   `{"hold": "..."}`), and `retry_delay`, a `datetime.timedelta` from its
   `google.rpc.RetryInfo`, or `None` when waiting alone does not help. They are
-  decoded from the `grpc-status-details-bin` trailer with no package beyond
+  decoded from the `grpc-status-details-bin` trailer (or, for the export
+  route, from the JSON error's details) with no package beyond
   `grpcio` and `protobuf`. A reason the client does not know is one added
   later: treat it as its code alone. The reasons are listed in
   `docs/reference/errors.md` and explained in `docs/api/errors.md`.

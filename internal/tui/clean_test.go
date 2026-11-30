@@ -24,15 +24,15 @@ func hasControl(s string) bool {
 // whatever screen built it.
 func TestDetailDrawsNoControlCharacterFromLabelsOrValues(t *testing.T) {
 	c := &ctx{base: context.Background(), pending: map[int]*pendingCall{}, w: 80, h: 24}
-	d := detailScreen{pairs: func(*ctx, any) []pair {
-		return []pair{{hostile, hostile}, {"Receiver " + hostile, "ok"}, {"plain", hostile}}
+	d := detailScreen{panels: func(c *ctx, _ any) []panelSpec {
+		return []panelSpec{rowsPanel(c, "T", []pair{{hostile, hostile}, {"Receiver " + hostile, "ok"}, {"plain", hostile}})}
 	}}
 	for _, l := range d.view(c) {
 		if hasControl(l) {
 			t.Errorf("a control character reached the drawn line %q", l)
 		}
 	}
-	if got := strings.Join(d.view(c), "\n"); !strings.Contains(got, "plain:") {
+	if got := strings.Join(d.view(c), "\n"); !strings.Contains(got, "plain") {
 		t.Errorf("the labels are not drawn at all:\n%s", got)
 	}
 }

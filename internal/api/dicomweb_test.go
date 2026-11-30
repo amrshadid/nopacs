@@ -234,8 +234,9 @@ func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 	if a := w.get(t, "studies?StudyInstanceUID=1.2.3.999"); a.status != http.StatusNoContent {
 		t.Errorf("no match: %d", a.status)
 	}
-	if a := w.get(t, "studies?AccessionNumber=A1"); a.status != http.StatusBadRequest || !strings.Contains(string(a.body), "AccessionNumber") {
-		t.Errorf("a key not served: %d %q", a.status, a.body)
+	if a := w.get(t, "studies?SeriesDescription=A1"); a.status != http.StatusBadRequest || !strings.Contains(string(a.body), "SeriesDescription") ||
+		!strings.Contains(string(a.body), "AccessionNumber") {
+		t.Errorf("a key not served: %d %q, want 400 naming it and the keys served", a.status, a.body)
 	}
 	if a := w.get(t, "studies?fuzzymatching=true"); !strings.Contains(a.header.Get("Warning"), "fuzzymatching") {
 		t.Errorf("fuzzy matching: Warning %q", a.header.Get("Warning"))

@@ -109,17 +109,17 @@ type moveResult struct {
 	rewrite bool
 }
 
-// moveResultLines are the lines of a correction a move or a merge made, with
+// moveResultPanels are the panels of a correction a move or a merge made, with
 // the state of its identity rewrite: a refusal is the server's, for good; one
 // asked and not refused is made in the background or still owed.
-func moveResultLines(c *ctx, ref any) []pair {
+func moveResultPanels(c *ctx, ref any) []panelSpec {
 	r, _ := ref.(moveResult)
-	ps := correctionLines(c, r.cor)
+	var more []pair
 	if r.rewrite && r.cor.GetIdentityRewriteRefused() == "" {
-		ps = append(ps, pair{"Identity rewrite", "asked: made in the background once the move is published, as an edit that is a correction of its own; a refusal shows here when this correction is opened again"})
+		more = append(more, pair{"Identity rewrite", "asked: made in the background once the move is published, as an edit that is a correction of its own; a refusal shows here when this correction is opened again"})
 	}
 	if !r.rewrite {
-		ps = append(ps, pair{"Identity rewrite", "not asked: the moved instances keep the identity they have"})
+		more = append(more, pair{"Identity rewrite", "not asked: the moved instances keep the identity they have"})
 	}
-	return ps
+	return correctionPanels(c, r.cor, more...)
 }

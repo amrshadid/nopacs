@@ -49,6 +49,7 @@ const (
 	PhraseCertificateKeyMismatch = "certificate and key do not match"
 	PhraseCertificateUnreadable  = "certificate file cannot be read"
 	PhraseKeyUnreadable          = "key file cannot be read"
+	PhraseClientCAUnreadable     = "client CA file cannot be read"
 	PhraseIncomingFull           = "the incoming area is nearly full"
 	PhraseStorageFull            = "the storage is nearly full"
 	PhraseTenantNotReady         = "the tenant's database does not answer"
@@ -70,7 +71,7 @@ var healthPhrases = map[ReceiverDownReason][]string{
 	DownPermissionDenied:    {PhrasePermissionDenied},
 	DownAddressNotAvailable: {PhraseAddressNotAvailable},
 	DownTLS: {PhraseCertificateExpired, PhraseCertificateNotYet, PhraseCertificateKeyMismatch,
-		PhraseCertificateUnreadable, PhraseKeyUnreadable},
+		PhraseCertificateUnreadable, PhraseKeyUnreadable, PhraseClientCAUnreadable},
 	DownNearlyFull:     {PhraseIncomingFull, PhraseStorageFull},
 	DownTenantNotReady: {PhraseTenantNotReady, PhraseTenantUpgrading, PhraseTenantRebuilding},
 	DownStopping:       {PhraseStopping},

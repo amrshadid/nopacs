@@ -75,10 +75,11 @@ func TestFooterFitsTheWidth(t *testing.T) {
 			t.Errorf("80 columns: the most useful key comes first, want c catalog: %q", foot)
 		}
 	}
-	// A short list fits whole with the help and quit keys.
+	// A list whose keys almost fit keeps every one of its own and drops only
+	// quit, which "? more" then lists.
 	r := newRig(t, 80, 24, nil)
 	r.key("enter")
-	r.expect("up/down move  enter open tenant  / filter  d remove  esc back  ? help  q quit")
+	r.expect("up/down move  enter open tenant  / filter  n new  d remove  esc back  ? more")
 	r.refuse("pgup")
 }
 

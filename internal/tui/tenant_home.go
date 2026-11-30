@@ -27,7 +27,7 @@ type tenantScreen struct {
 
 // keyOrder is the order the keys of a tenant's screen are offered in, most used
 // first, so the footer shows the ones that matter when it cannot show all.
-const keyOrder = "cNtehromnwsgabyilxfpuzvd"
+const keyOrder = "cNtehromnwWsgabyilxfpuzvd"
 
 // keyGroups say what each key of a tenant's screen is for, in the words of the
 // task: the screen lists the keys the caller may use, a group at a time.
@@ -37,7 +37,7 @@ var keyGroups = []struct {
 }{
 	{"Explore", "cNm"},
 	{"Data in", "rehoq"},
-	{"Data out", "nwy"},
+	{"Data out", "nwyW"},
 	{"Care", "tbilxfu"},
 	{"De-identify", "pz"},
 	{"Admin", "gsavd"},
@@ -176,17 +176,7 @@ func (s tenantScreen) dashboard(c *ctx, ref any) []string {
 		nodesPanel(c, s.status, s.nodes, s.nodesLoaded, s.has),
 		waitingPanel(c, s.status, quota, s.has),
 	}, c.w)...)
-	keys := keyColumns(c, s.keyGroupsShown(), c.w)
-	if len(lines)+1+len(keys) > c.bodyHeight() {
-		// On a short terminal the groups go one to a line, which takes half the
-		// height of columns, so the keys stay on the screen without scrolling.
-		keys = keyRows(c, s.keyGroupsShown(), c.w)
-	}
-	if len(lines)+1+len(keys) <= c.bodyHeight() {
-		// A blank line sets the keys off from the panels when there is room.
-		lines = append(lines, "")
-	}
-	return append(lines, keys...)
+	return withKeys(c, lines, s.keyGroupsShown())
 }
 
 // keyGroupsShown are the keys the caller may use, a group at a time, so a

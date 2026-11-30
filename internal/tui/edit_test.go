@@ -38,8 +38,12 @@ func TestEditShowsItsPreviewWithValuesHiddenAndThenTheCorrection(t *testing.T) {
 	if r.calls("Edit") != edits+1 {
 		t.Fatalf("Edit was called %d times for the preview", r.calls("Edit")-edits)
 	}
-	r.expect("Edit sub-1/ses-1/scan-1", "Instances:", "Values:", "hidden", "sub-1/ses-1/scan-1 1.2.3.4:", "revision 1",
-		`SeriesDescription:`, `present -> "T1 axial"`, "Confirm token:", "fake.sub-1/ses-1/scan-1/")
+	r.expect("Edit sub-1/ses-1/scan-1", "─ Edit ")
+	r.expectRow("Instances", "1")
+	r.expectRow("Values", "hidden")
+	r.expectRow("sub-1/ses-1/scan-1 1.2.3.4", "revision 1")
+	r.expectRow("SeriesDescription", `present -> "T1 axial"`)
+	r.expectRow("Confirm token", "fake.sub-1/ses-1/scan-1/")
 	r.refuse(`"old"`)
 
 	r.key("c")
@@ -54,7 +58,11 @@ func TestEditShowsItsPreviewWithValuesHiddenAndThenTheCorrection(t *testing.T) {
 	if r.calls("Edit") != edits+2 {
 		t.Fatalf("the edit was not sent")
 	}
-	r.expect("Correction 01jd", "Kind:", "edit", "State:", "committed", "Target:", "sub-1/ses-1/scan-1", "Reason:", "series named wrongly", "edit 01jd")
+	r.expect("Correction 01jd", "edit 01jd")
+	r.expectRow("Kind", "edit")
+	r.expectRow("State", "○ committed")
+	r.expectRow("Target", "sub-1/ses-1/scan-1")
+	r.expectRow("Reason", "series named wrongly")
 	if cs := r.fake.Corrections("t000"); len(cs) != 3 || cs[2].GetKind() != v1.CorrectionKind_CORRECTION_KIND_EDIT {
 		t.Errorf("the corrections: %v", cs)
 	}
@@ -95,7 +103,8 @@ func TestEditRefusalAtTheConfirmationShowsItsMessage(t *testing.T) {
 	r := editRig(t)
 	r.fill("sub-1", "", "", "StationName", "station named by the site")
 	r.key("enter", "enter")
-	r.expect("sub-1", "Confirm token:")
+	r.expect("sub-1")
+	r.expectRow("Confirm token", "")
 	r.key("c")
 	r.fake.FailWithReason(nopacsv1connect.CorrectionServiceEditProcedure, fault.Precondition, "the tenant's profile removes this attribute", "FAILED_PRECONDITION", 0)
 	r.typeText("sub-1")

@@ -501,7 +501,7 @@ var installationSet = map[string]bool{"receiver.ports": true, "incoming.limit": 
 	"import.allowed-roots": true, "import.max-units": true,
 	"retention.shorten-notice": true, "retention.max-per-pass": true,
 	"correction.batch-max": true, "quota.bytes": true, "quota.instances": true,
-	"receiver.start-limit": true}
+	"receiver.start-limit": true, "qr.max-retrieves": true, "qr.caller-associations": true, "qr.caller-finds-per-minute": true}
 
 // settingChange is the requirement of a change of the setting named name
 // on scope.

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"strconv"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -45,6 +44,7 @@ func tenantActions(c *ctx, name string) []action {
 		{key: "m", help: "search", need: v1.Role_ROLE_READER, do: open(newSearchAttributes)},
 		{key: "u", help: "coverage", need: v1.Role_ROLE_OPERATOR, do: open(newCoverage)},
 		{key: "z", help: "pixel templates", need: v1.Role_ROLE_OPERATOR, do: open(newTemplateList)},
+		{key: "W", help: "webhooks", need: v1.Role_ROLE_READER, do: open(newWebhookList)},
 		{key: "v", help: "audit seal", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, _ any) tea.Cmd {
 			s, cmd := newSealVerify(c, tenantScope(name))
 			return push(s, cmd)
@@ -251,15 +251,21 @@ func newStorageList(c *ctx, tenant string) (screen, tea.Cmd) {
 			return nil
 		}
 		sr, _ := sel.ref.(storageRef)
-		return paneCard(c, l.paneRoom(c), sr.storage.GetName(), storagePairs(c, sr, false))
+		return paneCard(c, l.paneRoom(c), sr.storage.GetName(), storagePairs(sr))
 	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		sr, _ := r.ref.(storageRef)
-		d := detailScreen{base: base{c.newID()}, heading: "Storage " + clean(sr.storage.GetName()), ref: sr, pairs: func(c *ctx, ref any) []pair {
+		d := detailScreen{base: base{c.newID()}, heading: "Storage " + clean(sr.storage.GetName()), ref: sr, panels: func(c *ctx, ref any) []panelSpec {
 			sr, _ := ref.(storageRef)
-			return storagePairs(c, sr, true)
+			return storagePanels(c, sr)
 		}}
+		d.topic = topicStorages
+		d.cmd = "nopacs storage show " + clean(tenant) + " " + clean(sr.storage.GetName())
 		return push(d, nil)
+	}
+	l.actions = storageActions(c, tenant)
+	if len(l.actions) > 0 {
+		l.empty = "no storage yet: press a to add a directory or an S3 bucket"
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
@@ -272,10 +278,9 @@ type storageRef struct {
 	use     *v1.StorageStatus
 }
 
-// storagePairs are the lines of a storage: where it is, its space as a bar
-// with the numbers, and with whole set its tier, what it copies, its
-// encryption and when it was made.
-func storagePairs(c *ctx, sr storageRef, whole bool) []pair {
+// storagePairs are the lines of a storage under the storages list: where it
+// is, its space as a bar with the numbers, its capacity and tier.
+func storagePairs(sr storageRef) []pair {
 	st := sr.storage
 	capacity := "no limit"
 	if st.GetCapacityBytes() > 0 {
@@ -285,19 +290,8 @@ func storagePairs(c *ctx, sr storageRef, whole bool) []pair {
 	if sr.use != nil {
 		space = storageUse(sr.use)
 	}
-	ps := []pair{{"Type", output.StorageType(st)}, {"Location", output.StorageWhere(st)}, {"Space", space}, {"Capacity", capacity},
-		{"Tier", output.StorageTier(st.GetTier())}, {"Replica of", output.Dash(st.GetReplicaOf())}}
-	if !whole {
-		return ps
-	}
-	ps = append([]pair{{"Name", st.GetName()}}, ps...)
-	if sr.use != nil {
-		ps = append(ps, pair{"Encrypted", output.Encryption(sr.use.GetEncryptionAtRest(), sr.use.GetEncryptionAlgorithm())})
-		if cv := sr.use.GetCoverage(); cv != nil {
-			ps = append(ps, pair{"Scrubbed", output.Coverage(cv)})
-		}
-	}
-	return append(ps, pair{"Created", output.Time(st.GetCreateTime(), c.loc)})
+	return present([]pair{{"Type", output.StorageType(st)}, {"Location", output.StorageWhere(st)}, {"Space", space}, {"Capacity", capacity},
+		{"Tier", output.StorageTier(st.GetTier())}, {"Replica of", st.GetReplicaOf()}})
 }
 
 // newReceiverList makes the list of a tenant's receivers, with their
@@ -312,7 +306,7 @@ func newReceiverList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return receiversPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		rc, _ := r.ref.(*v1.Receiver)
-		return push(newReceiverDetail(c, tenant, rc), nil)
+		return push(newReceiverDetail(c, tenant, rc))
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
@@ -320,75 +314,88 @@ func newReceiverList(c *ctx, tenant string) (screen, tea.Cmd) {
 
 // newReceiverDetail makes the screen of one receiver: its settings, who may
 // send to it and its health, with keys to its routes and the versions of its
-// rule set.
-func newReceiverDetail(c *ctx, tenant string, rc *v1.Receiver) screen {
-	d := detailScreen{base: base{c.newID()}, heading: "Receiver " + clean(rc.GetName()), ref: rc, pairs: func(c *ctx, ref any) []pair {
+// rule set. A DICOM receiver's screen also follows the tenant's
+// Query/Retrieve refusals from now on and counts this receiver's by caller.
+func newReceiverDetail(c *ctx, tenant string, rc *v1.Receiver) (screen, tea.Cmd) {
+	seen := &qrRefusals{}
+	d := detailScreen{base: base{c.newID()}, heading: "Receiver " + clean(rc.GetName()), ref: rc, panels: func(c *ctx, ref any) []panelSpec {
 		rc, _ := ref.(*v1.Receiver)
-		if im := rc.GetImporter(); im != nil {
-			// An import receiver holds no listener: its root and layout.
-			return []pair{{"Name", rc.GetName()}, {"Type", "import"}, {"Enabled", yesNoWord(rc.GetEnabled())},
-				{"Health", output.ReceiverHealth(rc.GetHealth())}, {"Root", im.GetRoot()},
-				{"Layout", strings.ToLower(strings.TrimPrefix(im.GetLayout().String(), "IMPORT_LAYOUT_"))}, {"Storage", rc.GetStorage()}}
-		}
-		if st := rc.GetStow(); st != nil {
-			keys := "no key: none is listed"
-			if n := len(st.GetKeyIds()); n > 0 {
-				keys = itoa(int64(n)) + " key(s)"
-			}
-			return []pair{{"Name", rc.GetName()}, {"Type", "stow"}, {"Enabled", yesNoWord(rc.GetEnabled())},
-				{"Health", output.ReceiverHealth(rc.GetHealth())}, {"Takes", keys}, {"Storage", rc.GetStorage()}}
-		}
-		dm := rc.GetDimse()
-		callers := "nobody: no caller is listed"
-		if dm.GetAnyCaller() {
-			callers = "any caller"
-		} else if n := len(dm.GetAllowedCallers().GetRules()); n > 0 {
-			callers = itoa(int64(n)) + " rule(s)"
-		}
-		return []pair{{"Name", rc.GetName()}, {"Enabled", yesNoWord(rc.GetEnabled())}, {"Health", output.ReceiverHealth(rc.GetHealth())},
-			{"Port", itoa(int64(dm.GetPort()))}, {"AE title", dm.GetAeTitle()}, {"Admits", callers}, {"Storage", rc.GetStorage()}}
+		return receiverPanels(c, rc, seen)
 	}}
 	d.topic = topicReceivers
 	d.cmd = "nopacs receiver show " + clean(tenant) + " " + clean(rc.GetName())
-	d.actions = []action{{key: "u", help: "routes", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+	d.refetch = func(c *ctx, id int, ref any) tea.Cmd {
+		rc, _ := ref.(*v1.Receiver)
+		return getReceiver(c, id, tenant, rc.GetName())
+	}
+	d.actions = []action{{key: "u", help: "routes", group: "Routing", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 		rc, _ := ref.(*v1.Receiver)
 		s, cmd := newRouteList(c, tenant, rc.GetName())
 		return push(s, cmd)
-	}}, {key: "v", help: "versions", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+	}}, {key: "v", help: "versions", group: "Routing", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 		rc, _ := ref.(*v1.Receiver)
 		s, cmd := newRuleSetList(c, tenant, rc.GetName())
 		return push(s, cmd)
+	}}, {key: "c", help: "change", group: "Change", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		rc, _ := ref.(*v1.Receiver)
+		return newEditReceiverFlow(c, tenant, rc)
+	}}, {key: "I", help: "import files", group: "Routing", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		rc, _ := ref.(*v1.Receiver)
+		if rc.GetImporter() == nil {
+			return say("only an import receiver reads a folder: this one receives from a caller")
+		}
+		return newImportFlow(c, tenant, rc.GetName())
+	}}, {key: "T", help: "try a profile", group: "Change", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		rc, _ := ref.(*v1.Receiver)
+		return newReceiverTrialFlow(c, tenant, rc)
+	}}, {key: "e", help: "on/off", group: "Change", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		rc, _ := ref.(*v1.Receiver)
+		return push(newToggleNode(c, tenant, nodeRef{receiver: rc}), nil)
+	}}, {key: "d", help: "remove", group: "Change", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		rc, _ := ref.(*v1.Receiver)
+		return push(newRemoveReceiver(c, tenant, rc.GetName(), 2), nil)
 	}}}
-	return d
+	d.actions = allowed(c, tenant, d.actions)
+	if rc.GetDimse() == nil {
+		return d, nil
+	}
+	s := receiverScreen{detailScreen: d, tenant: tenant, name: rc.GetName(), seen: seen, following: true}
+	return s, followQRRefusals(c, s.id, tenant, "")
 }
 
 // newReceptionList makes the list of a tenant's receptions, newest first.
 func newReceptionList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, topicReceptions, "Receptions of "+clean(tenant), []column{{"ID", 8, 26}, {"RECEIVER", 8, 40}, {"STEP", 8, 12},
+	return newReceptionListOf(c, tenant, "")
+}
+
+// newReceptionListOf makes the list of a tenant's receptions, newest first,
+// of one receiver when one is named: the server filters them, so a node with
+// few receptions among many shows all of its own, not only those on the first
+// pages.
+func newReceptionListOf(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
+	heading, empty := "Receptions of "+clean(tenant), "no reception yet"
+	if receiver != "" {
+		heading, empty = "Receptions of "+clean(tenant)+" by "+clean(receiver), "receiver "+clean(receiver)+" has no reception yet"
+	}
+	l := newList(c, topicReceptions, heading, []column{{"ID", 8, 26}, {"RECEIVER", 8, 40}, {"STEP", 8, 12},
 		{"RECEIVED", 8, 8}, {"ARCHIVED", 8, 8}, {"QUARANTINED", 11, 11}, {"STARTED", 8, 19}},
-		"no reception yet")
+		empty)
 	l.live = true
 	l.watch = tenant
 	l.crumbText = "receptions"
 	l.cmd = "nopacs reception list " + clean(tenant)
+	if receiver != "" {
+		l.cmd += " --receiver " + clean(receiver)
+	}
 	l.paneRows, l.pane = 7, receptionPane
-	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return receptionsPage(c, l.id, l.gen, token, tenant) }
+	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
+		return receptionsPage(c, l.id, l.gen, token, tenant, receiver)
+	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		rc, _ := r.ref.(*v1.Reception)
-		d := detailScreen{base: base{c.newID()}, heading: "Reception " + clean(rc.GetId()), ref: rc, pairs: func(c *ctx, ref any) []pair {
-			rc, _ := ref.(*v1.Reception)
-			n := rc.GetCounts()
-			ps := []pair{{"Id", rc.GetId()}, {"Receiver", rc.GetReceiver()}, {"Step", output.ReceptionStep(rc.GetStep())},
-				{"Files", receptionFiles(n)},
-				{"Subject", output.Dash(rc.GetSubjectLabel())}, {"Session", output.Dash(rc.GetSessionLabel())},
-				{"Started", output.Time(rc.GetStartTime(), c.loc)}}
-			if rc.GetFailure() != "" {
-				ps = append(ps, pair{"Failure", rc.GetFailure()})
-			}
-			return ps
-		}}
-		return push(d, nil)
+		return push(newReceptionDetail(c, tenant, rc), nil)
 	}
+	l.actions = allowed(c, tenant, receptionActions(tenant, true))
 	nl, cmd := l.start(c)
 	return nl, cmd
 }
@@ -422,50 +429,23 @@ func newQuarantineDetail(c *ctx, tenant string, f *v1.QuarantinedFile) screen {
 	d := detailScreen{base: base{c.newID()}, heading: "Quarantined file " + clean(f.GetId()), ref: f}
 	d.crumbText = f.GetId()
 	d.cmd = "nopacs quarantine show " + clean(tenant) + " " + clean(f.GetId())
-	d.pairs = func(c *ctx, ref any) []pair {
+	d.topic = topicQuarantine
+	d.panels = func(c *ctx, ref any) []panelSpec {
 		f, _ := ref.(*v1.QuarantinedFile)
-		release, reject := decisionLines(f)
-		return []pair{{"Id", f.GetId()}, {"Reason", output.QuarantineReason(f.GetReason())}, {"Why", quarantineWhy(f.GetReason())},
-			{"State", output.QuarantineState(f.GetState())},
-			{"Receiver", f.GetReceiver()}, {"Reception", output.Dash(f.GetReception())}, {"Size", output.Bytes(f.GetSizeBytes())},
-			{"Bytes kept", strconv.FormatBool(f.GetContentKept())}, {"Quarantined", output.Time(f.GetQuarantineTime(), c.loc)},
-			{"Release", strings.TrimPrefix(release, "r: ")}, {"Reject", strings.TrimPrefix(reject, "d: ")}}
+		return quarantinePanels(c, f)
 	}
 	d.actions = []action{
-		{key: "r", help: "release", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "r", help: "release", group: "Decide", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			f, _ := ref.(*v1.QuarantinedFile)
-			return push(newReleaseFile(c, tenant, f.GetId()), nil)
+			return newReleaseFlow(c, tenant, f)
 		}},
-		{key: "d", help: "reject", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "d", help: "reject", group: "Decide", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			f, _ := ref.(*v1.QuarantinedFile)
 			return push(newRejectFile(c, tenant, f.GetId()), nil)
 		}},
 	}
+	d.actions = allowed(c, tenant, append(d.actions, heldFileActions(tenant)...))
 	return d
-}
-
-// newReleaseFile asks why a file is released, and releases it as it is: it
-// is received again into its receiver and checked as it first was.
-func newReleaseFile(c *ctx, tenant, id string) screen {
-	f := formScreen{
-		base:    base{c.newID()},
-		heading: "Release " + clean(id),
-		intro: []string{
-			"The file is received again by its receiver and checked as it was the first time.",
-			"The reason is kept with its record.",
-		},
-		fields: []formField{{label: "Reason", hint: "why it is released"}},
-		verb:   "release",
-		pop:    2,
-	}
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		reason := f.value(0)
-		if reason == "" {
-			return nil, fault.New(fault.Invalid, "say why the file is released")
-		}
-		return releaseFile(c, f.id, tenant, id, reason), nil
-	}
-	return f
 }
 
 // newRejectFile asks for the reason and for the file's id typed again, then

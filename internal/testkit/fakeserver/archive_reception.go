@@ -2,6 +2,7 @@ package fakeserver
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"sort"
 	"strings"
@@ -234,15 +235,72 @@ func (h quarantineHandler) GetQuarantinedFile(_ context.Context, req *v1.GetQuar
 	if err != nil {
 		return nil, err
 	}
+	if req.GetShowValues() && !req.GetIncludeHeader() {
+		return nil, fault.New(fault.Invalid, "show_values: is set only with include_header")
+	}
+	if req.GetIncludeHeader() {
+		// A held header is the sender's original, values or not.
+		if err := s.refuseMasked(messageMaskedOriginals); err != nil {
+			return nil, err
+		}
+	}
 	f, err := s.arch.findFile(req.GetTenant(), req.GetId())
 	if err != nil {
 		return nil, err
 	}
 	out := &v1.GetQuarantinedFileResponse{File: f}
 	if req.GetIncludeHeader() && f.GetContentKept() {
-		out.HeaderJson = s.arch.headers[key(req.GetTenant(), req.GetId())]
+		text := s.arch.headers[key(req.GetTenant(), req.GetId())]
+		if text != "" && !req.GetShowValues() {
+			stripped, err := headerVRsOnly(text)
+			if err != nil {
+				// The real server leaves out a header it cannot give.
+				return out, nil
+			}
+			text = stripped
+		}
+		out.HeaderJson = text
 	}
 	return out, nil
+}
+
+// headerVRsOnly is a DICOM JSON header (PS3.18 F.2) with each attribute's
+// value left out and its VR kept, sequences kept with their items stripped
+// the same way: what the real server answers when values are not asked for.
+func headerVRsOnly(text string) (string, error) {
+	var ds map[string]map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(text), &ds); err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(stripValues(ds))
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+// stripValues is headerVRsOnly for one data set.
+func stripValues(ds map[string]map[string]json.RawMessage) map[string]any {
+	out := make(map[string]any, len(ds))
+	for tag, attr := range ds {
+		a := map[string]any{}
+		var vr string
+		if raw, ok := attr["vr"]; ok && json.Unmarshal(raw, &vr) == nil {
+			a["vr"] = vr
+		}
+		if raw, ok := attr["Value"]; ok && vr == "SQ" {
+			var items []map[string]map[string]json.RawMessage
+			if json.Unmarshal(raw, &items) == nil {
+				stripped := make([]any, len(items))
+				for i, it := range items {
+					stripped[i] = stripValues(it)
+				}
+				a["Value"] = stripped
+			}
+		}
+		out[tag] = a
+	}
+	return out
 }
 
 // ReleaseQuarantinedFile releases a held file into a reception of the

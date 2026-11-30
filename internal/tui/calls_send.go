@@ -103,11 +103,11 @@ func jobRow(j *v1.Job, when string) row {
 }
 
 // jobsPage asks for one page of a tenant's jobs, newest first.
-func jobsPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
+func jobsPage(c *ctx, owner, gen int, token, tenant, sender string) tea.Cmd {
 	cl, loc := c.client, c.loc
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "job list", func(ctx context.Context) (*v1.ListJobsResponse, error) {
-			return cl.Jobs.ListJobs(ctx, &v1.ListJobsRequest{Tenant: tenant, PageSize: pageSize, PageToken: token})
+			return cl.Jobs.ListJobs(ctx, &v1.ListJobsRequest{Tenant: tenant, Sender: sender, PageSize: pageSize, PageToken: token})
 		})
 		return answer(res, err, func(r *v1.ListJobsResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetJobs()))

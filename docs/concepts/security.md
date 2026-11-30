@@ -155,7 +155,13 @@ how a caller that keeps failing is slowed and then blocked
 (`access.failure-limit`, `access.failure-window`, `access.block-time`); see
 [the settings](../reference/settings.md). A receiver is closed by default too: it
 admits only the callers it lists, and "open to all" is something a person writes
-(`--any-caller`).
+(`--any-caller`). Reading through a receiver (C-FIND, C-MOVE, C-GET) is closed apart
+from storing: only the callers its Query/Retrieve block lists may, whatever it admits
+to store, and never with "any caller". Such a caller holds no key, so nothing it
+reads can be masked: what was archived as received is answered only when the block
+says `allow_identified`, and a C-MOVE goes only to a sender the block lists. Every
+query and retrieve is audited, with its key tags and never their values
+([Query/Retrieve](../use/query-retrieve.md)).
 
 ## Audit and sealing
 

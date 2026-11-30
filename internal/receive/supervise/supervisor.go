@@ -75,7 +75,10 @@ type Listener interface {
 // it at every reconciliation, at least every SpaceInterval; an error that
 // gives a down reason (a method Down, as a start error) stops the listener
 // and shows the receiver down with it, and the listener is started again
-// after the start backoff, which reads its files again.
+// after the start backoff, which reads its files again. An error with a
+// method Restart that reports true asks for a start again at once, with no
+// down health: what changed under the listener (its client CA file)
+// applies when it starts.
 type Checker interface {
 	// Check returns nil while the listener may go on serving at now.
 	Check(now time.Time) error

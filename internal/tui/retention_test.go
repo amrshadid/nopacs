@@ -103,7 +103,10 @@ func TestDisposeShowsItsPreviewAndNeedsTheRuleNameTyped(t *testing.T) {
 		}
 		r.typeText("retention period over")
 		r.key("enter")
-		r.expect("Dispose under seven-years", "Sessions:", "1 listed", "1 held and skipped", "Confirm token:", "dp.seven-years.1", "sub-1/ses-1")
+		r.expect("Dispose under seven-years", "─ Disposal ")
+		r.expectWhole("1 listed", "1 held and", "dp.seven-years.1", "sub-1/ses-1")
+		r.expectRow("Sessions", "1 listed")
+		r.expectRow("Confirm token", "dp.seven-years.1")
 		r.refuse("sub-2")
 		if got := r.calls("Dispose"); got != 1 {
 			t.Fatalf("Dispose was called %d times for the preview, want 1", got)
@@ -150,8 +153,10 @@ func TestDueListAndRetentionClock(t *testing.T) {
 	r.key("u")
 	r.expect("Sessions due in t000 under seven-years", "sub-1/ses-1", "sub-2/ses-1", "held", "50.0 MiB")
 	r.key("esc", "t")
-	r.expect("Retention of t000", "State:", "paused: clock jumped", "Clock step seen:", "3d", "Active holds:",
-		"Sessions due:", "2 in all", "to dispose ██████████ 1", "held       ██████████ 1")
+	r.expect("Retention of t000", "─ Clock ", "─ Due ", "2 session(s) due", "to dispose ██████████ 1", "held       ██████████ 1")
+	r.expectRow("State", "○ paused: clock jumped")
+	r.expectRow("Clock step", "3 days")
+	r.expectRow("Active", "1")
 	r.key("c")
 	r.expect("Confirm the time for t000", "type it with its offset")
 	clocks := r.calls("ConfirmClock")
@@ -167,7 +172,8 @@ func TestDueListAndRetentionClock(t *testing.T) {
 	if r.calls("ConfirmClock") != clocks+1 {
 		t.Fatalf("the confirmation was not sent")
 	}
-	r.expect("Retention of t000", "time confirmed; retention resumes", "State:", "running")
+	r.expect("Retention of t000", "time confirmed; retention resumes")
+	r.expectRow("State", "● running")
 }
 
 // TestRetentionClocksShowEveryTenantAndConfirmForAllPaused guards the
@@ -236,7 +242,8 @@ func TestRetentionStateOfATenantIsTheTenantsOwn(t *testing.T) {
 		f.SetRetentionStatus("t000", &v1.RetentionStatus{Rules: 3})
 	})
 	r.key("enter", "enter", "i", "t")
-	r.expect("Retention of t000", "Rules:", "3")
+	r.expect("Retention of t000")
+	r.expectRow("Rules", "3")
 	r = newRig(t, 120, 30, retentionSetup)
 	r.key("enter", "enter", "i", "t")
 	r.expect("the server answered no retention state for tenant t000")
@@ -256,7 +263,10 @@ func TestHoldsPlaceReleaseAndNotServed(t *testing.T) {
 		r.key("enter", "enter", "l")
 		r.expect("Holds of t000", "hold_a", "sub-1", "active", "litigation 114")
 		r.key("enter")
-		r.expect("Hold hold_a", "Covers:", "sub-1", "Reason:", "litigation 114", "Record on:", "main")
+		r.expect("Hold hold_a")
+		r.expectRow("Covers", "sub-1")
+		r.expectRow("Reason", "litigation 114")
+		r.expectWhole("─ Record on the storages ", "main")
 		r.key("esc")
 
 		// Not served yet: one plain line.

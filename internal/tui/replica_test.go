@@ -170,8 +170,11 @@ func TestSwitchFlow(t *testing.T) {
 		})
 		openReplicas(r)
 		r.key("s")
-		r.expect("Switch main to copy", "Ready:", "no: something stands in its way", "Blocked by:", "replica not in step: 12 scans",
-			"Confirm token:", "sw.main.copy.0", "Writes pause for:", "scanner1")
+		r.expect("Switch main to copy", "─ Ready ")
+		r.expectWhole("─ What it does ", "replica not in step: 12", "scanner1")
+		r.expectRow("Ready", "no: something stands in")
+		r.expectRow("Blocked by", "replica not in step")
+		r.expectWhole("Confirm token", "sw.main.copy.0", "Writes pause for")
 
 		r.key("c")
 		r.expect("Type to confirm", "sw.main.", "or: main")
@@ -214,7 +217,7 @@ func TestSwitchConfirmsByTheTokensFirstCharacters(t *testing.T) {
 	r := newRig(t, 120, 30, replicaSetup)
 	openReplicas(r)
 	r.key("s")
-	r.expect("Ready:", "yes")
+	r.expectRow("Ready", "yes")
 	r.key("c")
 	switches := r.calls("SwitchStorage")
 	r.typeText("sw.main.")

@@ -1,10 +1,21 @@
 package dimse
 
 import (
+	"context"
+	"crypto/tls"
+	"net"
+	"net/netip"
 	"time"
 
+	"github.com/amrshadid/go-dicom/network"
+
+	"github.com/amrshadid/nopacs/internal/qr"
 	"github.com/amrshadid/nopacs/internal/receive"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
+
+// SetStall sets the stall bound of l's Query/Retrieve operations.
+func SetStall(l *Listener, d time.Duration) { l.seams.stall = d }
 
 // SetAnyPort makes l listen on a port the system picks, so tests never
 // contend for one.
@@ -18,3 +29,57 @@ func SetBeforeAccept(l *Listener, f func()) { l.seams.beforeAccept = f }
 
 // StatusOf exposes the mapping of an outcome to a C-STORE status.
 func StatusOf(out receive.Outcome, werr error) uint16 { return statusOf(out, werr) }
+
+// Narrow exposes the SOP classes a caller of l may negotiate.
+func Narrow(l *Listener, req *network.AssociationRequest) []string {
+	return l.narrow(context.Background(), req)
+}
+
+// Admit exposes l's decision of an association.
+func Admit(l *Listener, req *network.AssociationRequest) *network.AssociationRejection {
+	return l.admit(context.Background(), req)
+}
+
+// StoreAllowed exposes whether a C-STORE on an association of l is kept.
+func StoreAllowed(l *Listener, info *network.AssociationInfo, req *network.CStoreRequest, syntax string) (uint16, bool) {
+	return l.storeAllowed(info, req, syntax)
+}
+
+// ListenSyntaxes exposes the abstract and transfer syntaxes a receiver's
+// listener supports.
+func ListenSyntaxes(d tenant.DIMSEReceiver) ([]string, []string) { return listenSyntaxes(d) }
+
+// PlanMove keeps rv as the plan of the C-MOVE req, made on the association
+// info and naming dest, as PlanCMove keeps one.
+func PlanMove(l *Listener, req any, rv *qr.Retrieval, info *network.AssociationInfo, dest string) {
+	l.plans.putMove(req, rv, time.Now(), info, dest)
+}
+
+// Planned reports whether l keeps a plan of req.
+func Planned(l *Listener, req any) bool {
+	l.plans.mu.Lock()
+	defer l.plans.mu.Unlock()
+	_, ok := l.plans.m[req]
+	return ok
+}
+
+// ResolveOutbound exposes l's resolver of a C-MOVE's destination.
+func ResolveOutbound(l *Listener, req network.OutboundRequest) (*network.OutboundTarget, error) {
+	return l.resolveOutbound(context.Background(), req)
+}
+
+// LoadTLS exposes the reading of a receiver's TLS files.
+func LoadTLS(dir string, files tenant.ReceiverTLS, now time.Time) (*tls.Config, error) {
+	c, _, err := loadTLS(dir, files, now)
+	return c, err
+}
+
+// Track exposes the keeping of a Query/Retrieve caller's connection, and
+// Untrack its end.
+func Track(l *Listener, remote net.Addr, addr netip.Addr, cert string) { l.track(remote, addr, cert) }
+
+// Untrack forgets the connection from remote.
+func Untrack(l *Listener, remote string) { l.untrack(remote) }
+
+// CallerOn exposes the Query/Retrieve caller of an association.
+func CallerOn(l *Listener, info *network.AssociationInfo) qr.Caller { return l.callerOn(info) }

@@ -191,7 +191,15 @@ func APIServices(d Deps) (Built, error) {
 	}
 	work.wakeFeed = feeds.Wake
 	tenantJobs.Store(work)
-	sup, err := newReception(d, reg, feeds.Wake, pokeSenders, stowReceivers, deidMemory, scanLocks, pipes, cleanups, work)
+	// The senders, the receivers' retrieves and the API read archived bytes
+	// under one count of reads open, so one bound covers them all.
+	reads := &checkedread.Slots{Limits: readLimits(settingvalue.Reader{Master: d.Master}, time.Now)}
+	// The reads a replica served because a primary could not, for the
+	// metrics, counted by the API, the senders and the deid jobs alike, and
+	// warned of in the server's log at most once a minute a primary storage.
+	readCounts := &checkedread.Counts{Log: d.Log}
+	sup, err := newReception(d, reg, feeds.Wake, pokeSenders, stowReceivers, deidMemory, scanLocks, pipes, cleanups, work,
+		qrWiring{d: d, reg: reg, reads: reads, counts: readCounts, senders: &sending})
 	if err != nil {
 		_ = feeds.Close()
 		closeRegistry(reg)
@@ -206,13 +214,6 @@ func APIServices(d Deps) (Built, error) {
 		return Built{}, err
 	}
 	work.setEngines(engines)
-	// The senders, which read archived bytes under the same count of reads
-	// open as the API, so one bound covers both.
-	reads := &checkedread.Slots{Limits: readLimits(settingvalue.Reader{Master: d.Master}, time.Now)}
-	// The reads a replica served because a primary could not, for the
-	// metrics, counted by the API, the senders and the deid jobs alike, and
-	// warned of in the server's log at most once a minute a primary storage.
-	readCounts := &checkedread.Counts{Log: d.Log}
 	// The transfers copy into other tenants through their running pipelines,
 	// reading under the same bound on reads open.
 	work.setTransferDeps(pipes, reads, readCounts)

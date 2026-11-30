@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/amrshadid/go-dicom/dataelem"
@@ -92,6 +93,10 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 	if (byStudy && studyKey.Match != dicomweb.MatchSingle) || (bySeries && seriesKey.Match != dicomweb.MatchSingle) {
 		return searchAnswer{}, &dicomweb.Error{Status: http.StatusBadRequest, Message: "a search of instances names at most one study and one series"}
 	}
+	conds, perr := keyConditions(q)
+	if perr != nil {
+		return searchAnswer{}, perr
+	}
 	var it iterator[instanceRow]
 	switch {
 	case bySeries:
@@ -155,32 +160,27 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 		return line, nil
 	}
 	keep := func(row instanceRow) (bool, error) {
-		var line *sidecar.Instance
-		for _, k := range q.Keys {
-			var vs []string
-			switch k.Tag {
-			case dicomweb.TagStudyInstanceUID:
-				// The study's scans are the only ones read.
-				continue
+		// A key other than the UIDs is matched on the instance's line of its
+		// scan's metadata file, read at the first such key.
+		var members map[string]json.RawMessage
+		return rowMatches(conds, skipStudy, func(t tag.Tag) ([]string, error) {
+			switch t {
 			case dicomweb.TagSeriesInstanceUID:
-				vs = []string{row.scan.SeriesUID}
+				return []string{row.scan.SeriesUID}, nil
 			case dicomweb.TagSOPInstanceUID:
-				vs = []string{row.held.SOPInstanceUID}
-			default:
-				if line == nil {
-					in, err := lineOf(row)
-					if err != nil {
-						return false, err
-					}
-					line = &in
+				return []string{row.held.SOPInstanceUID}, nil
+			}
+			if members == nil {
+				line, err := lineOf(row)
+				if err != nil {
+					return nil, err
 				}
-				vs = dicomweb.ElementValues(datasetMembers(line.Dataset)[k.Tag.Hex()])
+				if members = datasetMembers(line.Dataset); members == nil {
+					members = map[string]json.RawMessage{}
+				}
 			}
-			if !k.Matches(vs...) {
-				return false, nil
-			}
-		}
-		return true, nil
+			return dicomweb.ElementValues(members[t.Hex()]), nil
+		})
 	}
 	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit)
 	if err != nil {

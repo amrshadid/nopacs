@@ -29,7 +29,11 @@ func TestMoveShowsItsPreviewAndTheStateOfItsIdentityRewrite(t *testing.T) {
 	if r.calls("Move") != moves+1 {
 		t.Fatalf("Move was called %d times for the preview", r.calls("Move")-moves)
 	}
-	r.expect("Move sub-3/ses-9 under sub-4", "Moves:", "sub-3/ses-9", "Under:", "sub-4", "Rewrite identity:", "yes: once the move is published", "Confirm token:", "fake.sub-3/ses-9/")
+	r.expect("Move sub-3/ses-9 under sub-4", "─ Move ", "─ Then ")
+	r.expectRow("Moves", "sub-3/ses-9")
+	r.expectRow("Under", "sub-4")
+	r.expectRow("Rewrite identity", "yes: once the move is")
+	r.expectRow("Confirm token", "fake.sub-3/ses-9/")
 
 	r.key("c")
 	r.expect("files 1 instances under sub-4")
@@ -43,7 +47,9 @@ func TestMoveShowsItsPreviewAndTheStateOfItsIdentityRewrite(t *testing.T) {
 	if r.calls("Move") != moves+2 {
 		t.Fatalf("the move was not sent")
 	}
-	r.expect("Correction 01jd", "Kind:", "move", "Identity rewrite:", "asked: made in the background", "move 01jd")
+	r.expect("Correction 01jd", "move 01jd")
+	r.expectRow("Kind", "move")
+	r.expectRow("Identity rewrite", "asked: made in the")
 	if cs := r.fake.Corrections("t000"); len(cs) != 3 || cs[2].GetToLabel() != "sub-4" {
 		t.Errorf("the corrections: %v", cs)
 	}
@@ -56,11 +62,11 @@ func TestMoveWithoutARewriteSaysSo(t *testing.T) {
 	r.key("enter", "enter", "x", "o")
 	r.fill("sub-3/ses-9", "sub-4", "study filed under the wrong patient")
 	r.key("enter", "enter")
-	r.expect("Rewrite identity:", "no")
+	r.expectRow("Rewrite identity", "no")
 	r.key("c")
 	r.typeText("sub-3/ses-9")
 	r.key("enter")
-	r.expect("Identity rewrite:", "not asked: the moved instances keep the identity they have")
+	r.expectRow("Identity rewrite", "not asked: the moved instances")
 }
 
 // TestAMoveWhoseRewriteWasRefusedShowsTheRefusal guards a correction whose
@@ -76,7 +82,9 @@ func TestAMoveWhoseRewriteWasRefusedShowsTheRefusal(t *testing.T) {
 	r.key("enter", "enter", "x")
 	r.expect("cor_7", "move")
 	r.key("enter")
-	r.expect("Correction cor_7", "Identity rewrite:", "refused: the destination's files hold no Patient ID", "the move stands")
+	r.expect("Correction cor_7", "the move stands")
+	r.expectRow("Identity rewrite", "refused: the destination's")
+	r.expectWhole("no Patient ID")
 }
 
 // TestMergeNeedsTheSubjectTypedAndAMaskedKeyIsRefused guards a merge: the form's
@@ -89,7 +97,8 @@ func TestMergeNeedsTheSubjectTypedAndAMaskedKeyIsRefused(t *testing.T) {
 	merges := r.calls("Merge")
 	r.fill("sub-3", "sub-4", "one patient under two ids")
 	r.key("enter", "enter")
-	r.expect("Merge sub-3 under sub-4", "Moves:", "sub-3")
+	r.expect("Merge sub-3 under sub-4")
+	r.expectRow("Moves", "sub-3")
 	r.key("c")
 	r.expect("Merge sub-3 into sub-4")
 	r.typeText("sub-4")

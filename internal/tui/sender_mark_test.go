@@ -15,7 +15,8 @@ import (
 func TestSenderShowsAndSetsTheAllowIdentifiedMark(t *testing.T) {
 	r := newRig(t, 120, 40, sendTenant)
 	r.key("enter", "enter", "n", "enter")
-	r.expect("Sender pacs", "Allow identified:", "no: sends only instances archived de-identified", "i allow identified")
+	r.expect("Sender pacs", "i allow identified")
+	r.expectRow("Allow identified", "no: sends only instances")
 	sets := r.calls("SetSender")
 	r.key("i")
 	r.expect("Allow identified on sender pacs", "data that still identifies a person")
@@ -31,7 +32,8 @@ func TestSenderShowsAndSetsTheAllowIdentifiedMark(t *testing.T) {
 	if r.calls("SetSender") != sets+1 {
 		t.Fatalf("the mark was not set")
 	}
-	r.expect("Sender pacs", "Allow identified:", "yes: also sends instances archived as received", "sender pacs may now send instances that are not de-identified")
+	r.expect("Sender pacs", "sender pacs may now send instances that are not de-identified")
+	r.expectRow("Allow identified", "yes: also sends instances archived")
 
 	// Clearing it is the same form, starting on the mark it holds.
 	r.key("i")
@@ -39,7 +41,8 @@ func TestSenderShowsAndSetsTheAllowIdentifiedMark(t *testing.T) {
 	r.key("tab")
 	r.expect("[yes]")
 	r.key("left", "enter")
-	r.expect("Allow identified:", "no: sends only instances archived de-identified", "sends only instances archived de-identified")
+	r.expectRow("Allow identified", "no: sends only instances")
+	r.expect("sends only instances archived de-identified")
 }
 
 // TestAllowIdentifiedIsOfferedOnlyToAnInstallationAdmin guards who may set it: an
@@ -53,7 +56,8 @@ func TestAllowIdentifiedIsOfferedOnlyToAnInstallationAdmin(t *testing.T) {
 		}
 		r := openKeyTenant(t, grants, setup)
 		r.key("n", "enter")
-		r.expect("Sender pacs", "Allow identified:")
+		r.expect("Sender pacs")
+		r.expectWhole("Allow identified")
 		helpOf(r, "Sender pacs")
 		return r
 	}

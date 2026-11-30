@@ -12,6 +12,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/cli/newfile"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/secret"
@@ -52,11 +53,11 @@ Needs the admin role on the installation.`,
 				return fault.New(fault.Invalid, "--out and --key-out name the same file")
 			}
 			for _, p := range []string{out, keyOut} {
-				if err := absent(p, "export"); err != nil {
+				if err := newfile.Absent(p, "export"); err != nil {
 					return err
 				}
 			}
-			file, err := createPart(out, "export")
+			file, err := newfile.CreatePart(out, "export")
 			if err != nil {
 				return err
 			}
@@ -93,7 +94,7 @@ Needs the admin role on the installation.`,
 				return fault.Wrap(fault.KindOf(err), err, "the tenant "+output.Clean(args[0])+" is moved, and its transfer key could not be written: "+
 					fault.Message(err)+"; take it back with nopacs tenant reclaim and export it again")
 			}
-			if err := publish(part, out, "export"); err != nil {
+			if err := newfile.Publish(part, out, "export"); err != nil {
 				return err
 			}
 			part = ""

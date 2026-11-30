@@ -87,18 +87,9 @@ func newTemplateList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return templatesPage(c, l.id, l.gen, token, tenant) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		t, _ := r.ref.(*v1.PixelTemplate)
-		class := t.GetSopClass()
-		if class == "" {
-			class = "any"
-		}
-		d := detailScreen{base: base{c.newID()}, heading: "Pixel template of " + clean(t.GetModel()), ref: t, pairs: func(c *ctx, ref any) []pair {
+		d := detailScreen{base: base{c.newID()}, heading: "Pixel template of " + clean(t.GetModel()), ref: t, topic: topicTemplates, panels: func(c *ctx, ref any) []panelSpec {
 			t, _ := ref.(*v1.PixelTemplate)
-			ps := []pair{{"Manufacturer", t.GetManufacturer()}, {"Model", t.GetModel()}, {"Rows", itoa(int64(t.GetRows()))},
-				{"Columns", itoa(int64(t.GetColumns()))}, {"SOP class", class}}
-			for i, r := range t.GetRectangles() {
-				ps = append(ps, pair{"Rectangle " + itoa(int64(i+1)), rectsText([]*v1.PixelRectangle{r})})
-			}
-			return ps
+			return templatePanels(c, t)
 		}}
 		return push(d, nil)
 	}

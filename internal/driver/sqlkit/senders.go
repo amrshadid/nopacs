@@ -310,6 +310,12 @@ func (k Sending) SetSender(ctx context.Context, s tenant.Sender, fields []tenant
 			return err
 		}
 		next.Updated = now
+		if next.DIMSE.CalledAETitle != stored.DIMSE.CalledAETitle {
+			// A C-MOVE finds its destination by this title alone.
+			if err := checkMovesAfterSenderChange(ctx, tx, next); err != nil {
+				return err
+			}
+		}
 		args, err := k.D.senderArgs(next)
 		if err != nil {
 			return err
@@ -378,6 +384,12 @@ func (k Sending) RemoveSender(ctx context.Context, name string, cancelJobs bool,
 				return err
 			}
 			return tenant.Precondition("the receiver " + receiver + " forwards to this sender")
+		}
+		if receiver, err := receiverMovingTo(ctx, tx, name); err != nil || receiver != "" {
+			if err != nil {
+				return err
+			}
+			return tenant.Precondition("the receiver " + receiver + " lists this sender as a C-MOVE destination of its query_retrieve block; remove it from the block first")
 		}
 		var ids []string
 		if err := tx.Query(ctx, k.D.SenderJobsInProgressSQL(), []any{name}, func(r Row) error {

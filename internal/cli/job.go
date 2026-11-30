@@ -79,6 +79,17 @@ func (a *app) jobDetails(j *v1.Job) []output.Pair {
 	if dc := j.GetDeidCoverage(); dc != nil {
 		pairs = append(pairs, deidCoverageDetails(dc)...)
 	}
+	for _, q := range []*v1.QueryRetrieveJob{j.GetQrMove(), j.GetQrGet()} {
+		if q == nil {
+			continue
+		}
+		pairs = append(pairs, output.Pair{Label: "Answered by", Value: "receiver " + q.GetReceiver()},
+			output.Pair{Label: "Requestor", Value: output.Dash(q.GetCallingAeTitle()) + " at " + output.Dash(q.GetAddress())},
+			output.Pair{Label: "Level", Value: output.Dash(q.GetLevel())})
+		if q.GetDestination() != "" {
+			pairs = append(pairs, output.Pair{Label: "Destination", Value: "sender " + q.GetDestination()})
+		}
+	}
 	pairs = append(pairs, output.ReplicationJobPairs(j)...)
 	sentLabel, refusedLabel := countLabels(j)
 	if j.GetReason() != "" {

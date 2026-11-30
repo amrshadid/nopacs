@@ -167,6 +167,10 @@ func eventSummary(e *v1.Event) string {
 			line += " (the first)"
 		}
 		return line
+	case *v1.Event_QrRefused:
+		q := p.QrRefused
+		return fmt.Sprintf("receiver %s refused %s from %s@%s: %s (%d)", q.GetReceiver(), word(q.GetOperation().String(), "QR_OPERATION_"),
+			q.GetCaller().GetCallingAeTitle(), q.GetCaller().GetAddress(), word(q.GetRefusal().String(), "QR_REFUSAL_"), q.GetCount())
 	case *v1.Event_WebhookHealth:
 		h := p.WebhookHealth
 		line := "webhook " + h.GetWebhook() + " is " + word(h.GetState().String(), "WEBHOOK_STATE_")

@@ -1,10 +1,12 @@
 """The client against a real server: what it sends, what it returns, how it fails."""
 
+import re
+
 import grpc
 import pytest
 
 import nopacs
-from conftest import free_port
+from conftest import REPO, free_port
 from nopacs.v1 import access_pb2, monitor_pb2, receiver_pb2, scope_pb2, settings_pb2, storage_pb2, tenant_pb2
 
 # The names of the contract's services and the client attribute for each.
@@ -26,27 +28,30 @@ SERVICE_ATTRIBUTES = {
     "ReceptionService": "receptions",
     "ReplicaService": "replicas",
     "RetentionService": "retention",
+    "RouteService": "routes",
+    "SearchService": "search",
     "SenderService": "senders",
     "SettingsService": "settings",
     "StorageService": "storages",
     "TenantService": "tenants",
+    "TransferService": "transfers",
+    "WebhookService": "webhooks",
 }
+
+
+def proto_services():
+    """The names of the services api/proto/nopacs/v1 declares, read from the contract's files."""
+    names = set()
+    for path in (REPO / "api" / "proto" / "nopacs" / "v1").glob("*.proto"):
+        names |= set(re.findall(r"^service\s+(\w+)\s*\{", path.read_text(), re.MULTILINE))
+    return names
 
 
 def test_every_service_has_a_stub(client):
     """A service added to the contract and left out of Client fails here."""
-    from nopacs.v1 import (
-        access_pb2, audit_pb2, audit_seal_pb2, backup_pb2, catalog_pb2, correction_pb2, data_pb2,
-        deid_pb2, job_pb2, metadata_pb2, monitor_pb2, profile_pb2, quarantine_pb2, receiver_pb2,
-        reception_pb2, replica_pb2, retention_pb2, sender_pb2, settings_pb2, storage_pb2, tenant_pb2,
-    )
-    defined = set()
-    for module in (access_pb2, audit_pb2, audit_seal_pb2, backup_pb2, catalog_pb2, correction_pb2,
-                   data_pb2, deid_pb2, job_pb2, metadata_pb2, monitor_pb2, profile_pb2,
-                   quarantine_pb2, receiver_pb2, reception_pb2, replica_pb2, retention_pb2,
-                   sender_pb2, settings_pb2, storage_pb2, tenant_pb2):
-        defined |= set(module.DESCRIPTOR.services_by_name)
-    assert defined == set(SERVICE_ATTRIBUTES)
+    declared = proto_services()
+    assert declared, "no service found in api/proto: the pattern or the path is wrong"
+    assert declared == set(SERVICE_ATTRIBUTES)
     for attribute in SERVICE_ATTRIBUTES.values():
         assert hasattr(client, attribute)
 

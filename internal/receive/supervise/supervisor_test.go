@@ -560,6 +560,32 @@ func TestAnExpiredCertificateIsDownWithItsPhrase(t *testing.T) {
 	})
 }
 
+// TestARestartAskedByCheckIsAtOnce guards a listener whose Check asks to
+// be started again (its client CA file changed): it is stopped and a new
+// one started in the same round, without the receiver shown down or a
+// failure's wait.
+func TestARestartAskedByCheckIsAtOnce(t *testing.T) {
+	r := newRig(t)
+	r.add("ct", 11112, true)
+	r.start()
+	r.waitFor("ct up", r.isUp("ct"))
+	first := r.running("ct")[0]
+	first.restart.Store(true)
+	r.clock.advance(time.Minute)
+	r.waitFor("a new listener", func() bool {
+		ls := r.running("ct")
+		return len(ls) == 1 && ls[0] != first && r.isUp("ct")()
+	})
+	if !first.stopped.Load() {
+		t.Fatal("the listener that asked to be started again still runs")
+	}
+	for _, h := range r.healthEvents() {
+		if h.Receiver == "ct" && h.State == tenant.ReceiverDown {
+			t.Errorf("the receiver was shown down by a restart: %+v", h)
+		}
+	}
+}
+
 // TestViewHoldsWhatAStatusNeedsInMemory guards View: the receivers as last
 // read, ordered by name, each with its health; the space of the storage the
 // enabled receivers write to, as last measured, nearly full or not; and no

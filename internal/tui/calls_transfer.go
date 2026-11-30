@@ -128,24 +128,3 @@ func transferPreviewLines(c *ctx, ref any) []pair {
 		{"Through the receiver", p.GetReceiver()}, {"The receiver de-identifies", deid}, {"Instances it would refuse", refused},
 	}
 }
-
-// transferLines are the labeled lines of one transfer: where it goes, its job's
-// state, the step it has reached and how many instances are in each state.
-func transferLines(c *ctx, ref any) []pair {
-	t, _ := ref.(*v1.Transfer)
-	j, n, it := t.GetJob(), t.GetJob().GetCounts(), t.GetItems()
-	ps := []pair{
-		{"Id", j.GetId()},
-		{"Transfers", transferWhat(t) + " as a " + transferMode(t.GetMove()) + " to " + t.GetTargetTenant() + " through " + t.GetReceiver()},
-		{"State", output.JobState(j.GetState())}, {"Step", transferWord(t.GetStep())},
-		{"Instances", itoa(n.GetInstances()) + " listed, " + output.Bytes(n.GetBytes())},
-		{"Confirmed in the target", itoa(it.GetConfirmed())}, {"Copied, not yet found", itoa(it.GetCopied())},
-		{"Not yet copied", itoa(it.GetListed())}, {"Failed", itoa(it.GetFailed())},
-		{"Reason", output.Dash(t.GetReason())}, {"Ended because", output.Dash(j.GetReason())}, {"Made by", output.Dash(j.GetCreatedByKeyId())},
-		{"Made", output.Time(j.GetCreateTime(), c.loc)}, {"Ended", output.Time(j.GetEndTime(), c.loc)},
-	}
-	if t.GetMove() {
-		ps = append(ps, pair{"Delete of the source", output.Dash(t.GetDeleteCorrectionId())})
-	}
-	return ps
-}

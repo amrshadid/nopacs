@@ -12,10 +12,12 @@ import (
 )
 
 // errNotServed answers every service the receiver does not provide. Only
-// Verification and the receiver's Storage SOP classes are negotiated, so a
-// request for another service can only come on one of their contexts, and
-// is a request the receiver does not serve.
-var errNotServed = errors.New("the receiver serves only C-ECHO and C-STORE")
+// Verification, the receiver's Storage SOP classes and the Query/Retrieve
+// classes its block turns on are negotiated, so a request for another
+// service can only come on one of their contexts, and is a request the
+// receiver does not serve. C-FIND, C-MOVE and C-GET reach the streamed
+// handlers of qr.go, never the slice handlers below.
+var errNotServed = errors.New("the receiver does not serve this request")
 
 // errAnswered ends the writing of a file whose answer the Sink has already
 // given without reading it to its end: refused, or past the receiver's
@@ -79,6 +81,13 @@ func (h *handler) HandleCStoreStream(ctx context.Context, req *network.CStoreReq
 		// an event of its own.
 		return answer(network.StatusOutOfResources), nil
 	}
+	info := network.AssociationInfoFromContext(ctx)
+	if status, ok := l.storeAllowed(info, req, transferSyntax); !ok {
+		// A caller admitted only to query, or a class or syntax the listener
+		// takes only to send back by C-GET: refused before a byte is kept
+		// (PS3.4 B.2.3, Table B.2-1).
+		return answer(status), nil
+	}
 	pr, pw := io.Pipe()
 	// Closed on every way out, a panic included, so the writer is never
 	// left blocked on a reader that is gone.
@@ -97,7 +106,6 @@ func (h *handler) HandleCStoreStream(ctx context.Context, req *network.CStoreReq
 		}()
 		_, werr = network.WriteCStoreFile(ctx, pw, req, transferSyntax, data)
 	}()
-	info := network.AssociationInfoFromContext(ctx)
 	a := receive.Arrival{
 		Receiver: l.cfg.Receiver.Name, SOPClassUID: req.AffectedSOPClass, SOPInstanceUID: req.AffectedSOPInstance,
 		TransferSyntaxUID: transferSyntax, Body: pr,
@@ -152,17 +160,20 @@ func (h *handler) HandleCStore(_ context.Context, req *network.CStoreRequest) (*
 		AffectedSOPInstance: req.AffectedSOPInstance, Status: network.StatusUnableToProcess}, nil
 }
 
-// HandleCFind refuses: no query is served.
+// HandleCFind is never called: a C-FIND is answered as a stream
+// (StreamCFind). It refuses should the library call it.
 func (h *handler) HandleCFind(context.Context, *network.CFindRequest) ([]*network.CFindResponse, error) {
 	return nil, errNotServed
 }
 
-// HandleCMove refuses: no retrieve is served.
+// HandleCMove is never called: a C-MOVE is answered from stored bytes
+// (PlanCMove, SendCMove). It refuses should the library call it.
 func (h *handler) HandleCMove(context.Context, *network.CMoveRequest) (*network.CMoveResponse, error) {
 	return nil, errNotServed
 }
 
-// HandleCGet refuses: no retrieve is served.
+// HandleCGet is never called: a C-GET is answered from stored bytes
+// (PlanCGet, SendCGet). It refuses should the library call it.
 func (h *handler) HandleCGet(context.Context, *network.CGetRequest) (*network.CGetResponse, error) {
 	return nil, errNotServed
 }

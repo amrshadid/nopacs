@@ -14,6 +14,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/query"
 	"github.com/amrshadid/nopacs/internal/search"
+	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
@@ -34,6 +35,8 @@ func seriesOf(t *testing.T, a httpAnswer) []string {
 type seriesTenant struct {
 	f *placeFixture
 	s *dataServer
+	// p is lab1's store, which a C-FIND reads.
+	p tenant.Pipeline
 	// lowest is each series' file with the lowest SOP Instance UID, the one
 	// its search row is read from, by series; study is each series' study.
 	lowest, study map[string]string
@@ -58,7 +61,7 @@ func newSeriesTenant(t *testing.T) *seriesTenant {
 	}
 	slices.Sort(st.series)
 	st.f = newPlaceFixture(t)
-	receiveArchive(t, st.f, files)
+	st.p = receiveArchive(t, st.f, files).p
 	st.s = serveWeb(t, st.f.env)
 	return st
 }
@@ -94,32 +97,19 @@ func (st *seriesTenant) values(t *testing.T, a search.Attribute) []string {
 	for _, v := range seen {
 		switch a.Type {
 		case query.TypeText:
-			// A person's name is matched without regard to case by the search
-			// tables (query.FromQIDO) and exactly at the instance level;
-			// TestSeriesSearchMatchesNamesWithoutRegardToCase holds that.
-			if a.Keyword != "OperatorsName" && a.Keyword != "PatientName" {
-				out = append(out, strings.ToLower(v), strings.ToUpper(v))
-			}
+			// Another case finds a person's name (matched without regard to
+			// case at both levels, query.FromQIDO) and no other text.
+			out = append(out, strings.ToLower(v), strings.ToUpper(v))
 			if len([]rune(v)) >= 3 {
 				out = append(out, string([]rune(v)[:2])+"*")
 			}
 		case query.TypeDate:
 			out = append(out, v+"-", "-"+v, v+"-"+v)
-		case query.TypeTime:
-			// A bound with a fraction is read by the search tables as the
-			// whole second, and at the instance level as written: the
-			// ranges are tried with times to the second.
-			if len(v) == 6 {
-				out = append(out, v+"-", "-"+v, v+"-"+v)
-			}
-		case query.TypeDateTime:
-			// A bound written to less than the second ("202304") is the start
-			// of the period in the search tables, as routing reads it, and the
-			// whole period at the instance level (PS3.4 C.2.2.2.5): the
-			// ranges are tried with full date-times.
-			if whole, _, _ := strings.Cut(v, "."); len(whole) == 14 {
-				out = append(out, v+"-", "-"+v, v+"-"+v)
-			}
+		case query.TypeTime, query.TypeDateTime:
+			// A bound with a fraction, or written to less than the second, is
+			// read the same way at both levels (the start of what it names):
+			// the ranges are tried with the values as written.
+			out = append(out, v+"-", "-"+v, v+"-"+v)
 		}
 	}
 	out = append(out, "ZZZ-none")
@@ -250,11 +240,11 @@ func seriesSearchEqualsMetadataFiles(t *testing.T, st *seriesTenant) {
 	}
 }
 
-// seriesSearchNamesWithoutRegardToCase guards that the search
-// tables match a person's name at the series level without regard to case,
-// as PS3.4 C.2.2.2.1 permits and query.FromQIDO maps it, so a name in
-// capitals finds the series a name as written does, while the instance level
-// still matches the name as written.
+// seriesSearchNamesWithoutRegardToCase guards that a person's name is
+// matched without regard to case, as PS3.4 C.2.2.2.1 permits and
+// query.FromQIDO maps it, at the series level by the search tables and at
+// the instance level on the metadata files alike, so a name in capitals
+// finds what the name as written does at both.
 func seriesSearchNamesWithoutRegardToCase(t *testing.T, st *seriesTenant) {
 	reader := st.f.lab1Reader
 	asWritten := seriesOf(t, st.get(t, reader, "series?limit=1000&OperatorsName=Doe%5EJohn"))
@@ -263,9 +253,16 @@ func seriesSearchNamesWithoutRegardToCase(t *testing.T, st *seriesTenant) {
 		t.Errorf("a name as written finds %v, in capitals %v: want the same, not none", asWritten, capitals)
 	}
 	se := asWritten[0]
-	a := st.get(t, reader, "studies/"+st.study[se]+"/series/"+se+"/instances?OperatorsName=DOE%5EJOHN")
-	if a.status != http.StatusNoContent {
-		t.Errorf("the instance level answers %d to a name in capitals, want 204: it matches the name as written", a.status)
+	sops := func(name string) []string {
+		var out []string
+		for _, r := range results(t, st.get(t, reader, "studies/"+st.study[se]+"/series/"+se+"/instances?OperatorsName="+name)) {
+			out = append(out, value(r, "00080018"))
+		}
+		slices.Sort(out)
+		return out
+	}
+	if w, c := sops("Doe%5EJohn"), sops("DOE%5EJOHN"); len(w) == 0 || !slices.Equal(w, c) {
+		t.Errorf("the instance level finds %v by the name as written, %v in capitals: want the same, not none", w, c)
 	}
 }
 
