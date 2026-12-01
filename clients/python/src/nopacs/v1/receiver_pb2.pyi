@@ -145,7 +145,7 @@ class ProfileVersionRef(_message.Message):
     def __init__(self, name: _Optional[str] = ..., version: _Optional[int] = ...) -> None: ...
 
 class DimseReceiver(_message.Message):
-    __slots__ = ("port", "bind_address", "ae_title", "allowed_callers", "any_caller", "tls", "sop_classes", "transfer_syntaxes", "query_retrieve")
+    __slots__ = ("port", "bind_address", "ae_title", "allowed_callers", "any_caller", "tls", "sop_classes", "transfer_syntaxes", "query_retrieve", "commitment", "worklist")
     PORT_FIELD_NUMBER: _ClassVar[int]
     BIND_ADDRESS_FIELD_NUMBER: _ClassVar[int]
     AE_TITLE_FIELD_NUMBER: _ClassVar[int]
@@ -155,6 +155,8 @@ class DimseReceiver(_message.Message):
     SOP_CLASSES_FIELD_NUMBER: _ClassVar[int]
     TRANSFER_SYNTAXES_FIELD_NUMBER: _ClassVar[int]
     QUERY_RETRIEVE_FIELD_NUMBER: _ClassVar[int]
+    COMMITMENT_FIELD_NUMBER: _ClassVar[int]
+    WORKLIST_FIELD_NUMBER: _ClassVar[int]
     port: int
     bind_address: str
     ae_title: str
@@ -164,7 +166,43 @@ class DimseReceiver(_message.Message):
     sop_classes: _containers.RepeatedScalarFieldContainer[str]
     transfer_syntaxes: _containers.RepeatedScalarFieldContainer[str]
     query_retrieve: QueryRetrieve
-    def __init__(self, port: _Optional[int] = ..., bind_address: _Optional[str] = ..., ae_title: _Optional[str] = ..., allowed_callers: _Optional[_Union[AllowedCallers, _Mapping]] = ..., any_caller: _Optional[bool] = ..., tls: _Optional[_Union[ReceiverTls, _Mapping]] = ..., sop_classes: _Optional[_Iterable[str]] = ..., transfer_syntaxes: _Optional[_Iterable[str]] = ..., query_retrieve: _Optional[_Union[QueryRetrieve, _Mapping]] = ...) -> None: ...
+    commitment: StorageCommitment
+    worklist: ModalityWorklist
+    def __init__(self, port: _Optional[int] = ..., bind_address: _Optional[str] = ..., ae_title: _Optional[str] = ..., allowed_callers: _Optional[_Union[AllowedCallers, _Mapping]] = ..., any_caller: _Optional[bool] = ..., tls: _Optional[_Union[ReceiverTls, _Mapping]] = ..., sop_classes: _Optional[_Iterable[str]] = ..., transfer_syntaxes: _Optional[_Iterable[str]] = ..., query_retrieve: _Optional[_Union[QueryRetrieve, _Mapping]] = ..., commitment: _Optional[_Union[StorageCommitment, _Mapping]] = ..., worklist: _Optional[_Union[ModalityWorklist, _Mapping]] = ...) -> None: ...
+
+class ModalityWorklist(_message.Message):
+    __slots__ = ("find", "mpps", "callers", "require_tls")
+    FIND_FIELD_NUMBER: _ClassVar[int]
+    MPPS_FIELD_NUMBER: _ClassVar[int]
+    CALLERS_FIELD_NUMBER: _ClassVar[int]
+    REQUIRE_TLS_FIELD_NUMBER: _ClassVar[int]
+    find: bool
+    mpps: bool
+    callers: _containers.RepeatedCompositeFieldContainer[WorklistCaller]
+    require_tls: bool
+    def __init__(self, find: _Optional[bool] = ..., mpps: _Optional[bool] = ..., callers: _Optional[_Iterable[_Union[WorklistCaller, _Mapping]]] = ..., require_tls: _Optional[bool] = ...) -> None: ...
+
+class WorklistCaller(_message.Message):
+    __slots__ = ("rule", "stations")
+    RULE_FIELD_NUMBER: _ClassVar[int]
+    STATIONS_FIELD_NUMBER: _ClassVar[int]
+    rule: CallerRule
+    stations: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, rule: _Optional[_Union[CallerRule, _Mapping]] = ..., stations: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class StorageCommitment(_message.Message):
+    __slots__ = ("callers", "require_tls", "destinations", "wait", "protected")
+    CALLERS_FIELD_NUMBER: _ClassVar[int]
+    REQUIRE_TLS_FIELD_NUMBER: _ClassVar[int]
+    DESTINATIONS_FIELD_NUMBER: _ClassVar[int]
+    WAIT_FIELD_NUMBER: _ClassVar[int]
+    PROTECTED_FIELD_NUMBER: _ClassVar[int]
+    callers: _containers.RepeatedCompositeFieldContainer[CallerRule]
+    require_tls: bool
+    destinations: _containers.RepeatedScalarFieldContainer[str]
+    wait: _duration_pb2.Duration
+    protected: bool
+    def __init__(self, callers: _Optional[_Iterable[_Union[CallerRule, _Mapping]]] = ..., require_tls: _Optional[bool] = ..., destinations: _Optional[_Iterable[str]] = ..., wait: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., protected: _Optional[bool] = ...) -> None: ...
 
 class QueryRetrieve(_message.Message):
     __slots__ = ("find", "move", "get", "patient_root", "study_root", "callers", "destinations", "allow_identified", "require_tls")

@@ -206,8 +206,10 @@ type fakeStore struct {
 	events  []tenant.EventRecord
 	mu      sync.Mutex
 	started []tenant.QRJobStart
-	ended   []tenant.QRJobEnd
-	audits  []master.AuditEntry
+	// progress are the writes of retrieves' progress.
+	progress []tenant.QRJobProgress
+	ended    []tenant.QRJobEnd
+	audits   []master.AuditEntry
 	// scans is how many scans Search finds; searches counts its calls.
 	scans, searches int
 	// sessions is how many sessions a search of sessions finds, each with
@@ -332,8 +334,11 @@ func (f *fakeStore) sessionRows(q tenant.SearchQuery, from int) tenant.SearchRes
 	return out
 }
 
-func (f *fakeStore) RecordQRJob(context.Context, tenant.QRJobProgress) (tenant.Job, error) {
-	return tenant.Job{}, nil
+func (f *fakeStore) RecordQRJob(_ context.Context, p tenant.QRJobProgress) (tenant.Job, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.progress = append(f.progress, p)
+	return tenant.Job{ID: p.ID}, p.Validate()
 }
 
 func (f *fakeStore) EndQRJob(_ context.Context, e tenant.QRJobEnd, a master.AuditEntry) (tenant.Job, error) {
@@ -359,7 +364,7 @@ func (s fakeSettings) QRCallerFindsPerMinute(context.Context) (int, error) {
 }
 
 // runService returns a service over the fake store, whose retrieves wait a
-// millisecond for an instance to be opened.
+// millisecond for the library's outcome of their last instance.
 func runService(t *testing.T, st *fakeStore, retrieves int) *Service {
 	t.Helper()
 	n := 0
@@ -377,7 +382,7 @@ func runService(t *testing.T, st *fakeStore, retrieves int) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.seams.settleWait = time.Millisecond
+	s.seams.closeWait = time.Millisecond
 	return s
 }
 
@@ -396,8 +401,8 @@ func plannedRetrieval(s *Service, st *fakeStore, n int) *Retrieval {
 }
 
 // TestRunRecordsWhatWent guards a retrieve's job: made running with what
-// it plans, ended failed when the library opened none of its instances (a
-// destination it could not reach), canceled when its requestor canceled,
+// it plans, ended failed when the library reported none of its instances
+// sent, canceled when its requestor canceled,
 // each end written with the operation's audit entry; and a retrieve past
 // qr.max-retrieves refused A702 before its job is made.
 func TestRunRecordsWhatWent(t *testing.T) {
@@ -412,7 +417,7 @@ func TestRunRecordsWhatWent(t *testing.T) {
 		t.Fatalf("handed %d; started %+v", handed, st.started)
 	}
 	if e := st.ended[0]; e.State != tenant.JobFailed || e.Reason != tenant.JobReasonQRNotSent {
-		t.Errorf("a retrieve none of whose instances was opened ended %+v", e)
+		t.Errorf("a retrieve none of whose instances was reported sent ended %+v", e)
 	}
 	if a := st.audits[0]; a.Method != "dimse.CMove" || a.Outcome != master.OutcomeFailed || a.Details[detailSent] != "0" || a.Details[detailJob] == "" {
 		t.Errorf("its audit entry %+v", a)
@@ -583,7 +588,7 @@ func TestFindReadsNamesOnlyForARowTheOtherKeysMatch(t *testing.T) {
 // TestFailOrphanedFailsWhatNoListenerRuns guards the server's start: the
 // running retrieves of a receiver removed, disabled, or no longer
 // answering C-MOVE or C-GET are failed, each with an audit entry naming
-// the job, its caller and what it handed over, while those of a receiver
+// the job, its caller and what it sent, while those of a receiver
 // that still answers retrieves are left to its listener, which may be
 // running them.
 func TestFailOrphanedFailsWhatNoListenerRuns(t *testing.T) {
@@ -616,7 +621,7 @@ func TestFailOrphanedFailsWhatNoListenerRuns(t *testing.T) {
 		t.Fatalf("wrote %d entries, want 3", len(st.audits))
 	}
 	for _, a := range st.audits {
-		if a.Outcome != master.OutcomeFailed || a.Details[detailCallingAE] != "VIEWER" || a.Details["handed_over"] != "2" || a.Details[detailJob] == "" ||
+		if a.Outcome != master.OutcomeFailed || a.Details[detailCallingAE] != "VIEWER" || a.Details["sent"] != "2" || a.Details[detailJob] == "" ||
 			a.RemoteAddress != "192.0.2.7:4000" || a.Validate() != nil {
 			t.Errorf("entry %+v", a)
 		}
@@ -806,11 +811,13 @@ func refusedOf(t *testing.T, ev tenant.EventRecord) tenant.QRRefused {
 // TestPrepareMakesViewerIdentifiersFit guards what desktop viewers send
 // that hierarchical matching would refuse: Horos's SERIES query with study
 // keys, answered with those keys set aside; its IMAGE query of a whole
-// study; Modality at the STUDY level read as Modalities in Study; Slicer's
-// Patient ID in a Study Root retrieve, kept to be checked; a space in a
-// name matching "^" too; and what stays refused: a PATIENT query on Study
-// Root and a SERIES query without its study, C000 with an Error Comment,
-// and a wildcard unique key, A900.
+// study, with the series key empty or "*"; Slicer's series query with the
+// patient's keys; Modality at the STUDY level read as Modalities in Study;
+// Slicer's Patient ID in a Study Root retrieve, kept to be checked; a space
+// in a name matching "^" too; and what stays refused: a PATIENT query on
+// Study Root and a SERIES query without its study, C000 with the library's
+// Error Comment, a wildcard unique key, A900, and an upper key in a
+// retrieve, which stays strict, A900.
 func TestPrepareMakesViewerIdentifiersFit(t *testing.T) {
 	const study, series = "1.2.3", "1.2.3.4"
 	horos, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: study, tagSeriesInstanceUID: "",
@@ -818,9 +825,19 @@ func TestPrepareMakesViewerIdentifiersFit(t *testing.T) {
 	if err != nil || horos.level != matching.LevelSeries || len(horos.aside) != 1 || horos.aside[0].tag != 0x00080090 {
 		t.Errorf("Horos's series query: %+v, %v", horos, err)
 	}
-	if _, err := prepare(identifier(t, "IMAGE", map[uint32]string{tagStudyInstanceUID: study, tagSeriesInstanceUID: "", tagSOPInstanceUID: ""}),
-		matching.StudyRoot, matching.OperationFind); err != nil {
-		t.Errorf("an IMAGE query of a whole study: %v", err)
+	for _, universal := range []string{"", "*"} {
+		if _, err := prepare(identifier(t, "IMAGE", map[uint32]string{tagStudyInstanceUID: study, tagSeriesInstanceUID: universal, tagSOPInstanceUID: ""}),
+			matching.StudyRoot, matching.OperationFind); err != nil {
+			t.Errorf("an IMAGE query of a whole study, series %q: %v", universal, err)
+		}
+	}
+	slicer, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: study, tagSeriesInstanceUID: "",
+		tagPatientID: "S1", 0x00100010: ""}), matching.StudyRoot, matching.OperationFind)
+	if err != nil || len(slicer.aside) != 2 || slicer.aside[0].tag != 0x00100010 || slicer.aside[1].tag != tagPatientID || slicer.aside[1].text != "S1" {
+		t.Errorf("Slicer's series query with the patient's keys: %+v, %v", slicer.aside, err)
+	}
+	if _, has := slicer.ds.Get(tag.Tag(tagPatientID)); has {
+		t.Error("a parent key set aside is still matched at the series level")
 	}
 	mod, err := prepare(identifier(t, "STUDY", map[uint32]string{tagStudyInstanceUID: "", tagModality: "CT"}), matching.StudyRoot, matching.OperationFind)
 	if v, _ := textValue(mod.ds, tagModalitiesInStudy); err != nil || !mod.modality || v != "CT" {
@@ -846,19 +863,24 @@ func TestPrepareMakesViewerIdentifiersFit(t *testing.T) {
 		"an IMAGE query without a study": {"IMAGE", map[uint32]string{tagSOPInstanceUID: "1.2.3.4.5"}, StatusUnableToProcess},
 	} {
 		_, err := prepare(identifier(t, c.level, c.keys), matching.StudyRoot, matching.OperationFind)
-		var r *Refusal
 		var h *matching.HierarchyError
+		var rel *matching.RelationalQueryError
 		got := uint16(0)
 		comment := ""
 		switch {
-		case errors.As(err, &r):
-			got, comment = r.Status, r.Comment
+		case errors.As(err, &rel):
+			got, comment = rel.DIMSEStatus(), rel.Message
 		case errors.As(err, &h):
 			got, comment = h.DIMSEStatus(), h.Message
 		}
 		if got != c.status || comment == "" {
 			t.Errorf("%s: %v (%#x), want %#x with a comment", what, err, got, c.status)
 		}
+	}
+	var h *matching.HierarchyError
+	if _, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: study, tagSeriesInstanceUID: series, 0x00100010: ""}),
+		matching.StudyRoot, matching.OperationRetrieve); !errors.As(err, &h) {
+		t.Errorf("a retrieve with a key of an upper level: %v, want A900", err)
 	}
 }
 

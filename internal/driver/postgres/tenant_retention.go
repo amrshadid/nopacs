@@ -68,6 +68,11 @@ func (t *Tenant) RetentionClock(ctx context.Context) (tenant.RetentionClock, err
 	return t.sending().RetentionClock(ctx)
 }
 
+// NoteRetentionDue implements tenant.Retention.
+func (t *Tenant) NoteRetentionDue(ctx context.Context, now time.Time, limit int) (int, error) {
+	return t.sending().NoteRetentionDue(ctx, now, limit)
+}
+
 // QuarantineAging implements tenant.Retention.
 func (t *Tenant) QuarantineAging(ctx context.Context) (tenant.QuarantineAging, error) {
 	return t.sending().QuarantineAging(ctx)

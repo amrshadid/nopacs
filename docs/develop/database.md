@@ -101,6 +101,13 @@ erDiagram
         int to_seq
         blob digest
     }
+    request_repeats {
+        text caller PK
+        text method PK
+        text request_id PK
+        text result
+        int created
+    }
     api_keys ||--o{ grants : "key_id"
     tenants |o--o{ grants : "tenant_id"
     api_keys ||..o{ audit : "key_id, no foreign key"
@@ -114,11 +121,14 @@ key can hold for the installation too. `audit.seq` is the entry's place in the l
 chain; it is null until a pass seals the entry, and a unique index keeps each place once.
 `audit_checkpoints` holds the signed checkpoints of that chain, kept after retention removes
 the entries they cover (`pruned`), and `audit_anchors` holds the latest checkpoint of
-another log this one keeps.
+another log this one keeps. `request_repeats` holds the request ids callers gave their
+creates (`request_id`), claimed in the change's transaction with its entry and let go
+after a day; a tenant database has the same table. The audit index `audit_by_request`
+finds one request's entries.
 
 ## A tenant database
 
-A tenant database has 112 tables across the two drivers (111 in each; see
+A tenant database has 113 tables across the two drivers (112 in each; see
 [the differences](#where-sqlite-and-postgres-differ)). **No tenant table refers to another
 by a foreign key**: a reception and a quarantine record keep the name of a receiver that
 was removed, a job keeps the name of a sender that was removed, and every other reference
@@ -137,7 +147,7 @@ The tenant's tables are drawn in fifteen areas. Every table is in exactly one.
 | [Work and events](#work-and-events) | 5 |
 | [De-identification](#de-identification) | 8 |
 | [Send jobs](#send-jobs) | 6 |
-| [Webhooks](#webhooks) | 2 |
+| [Webhooks](#webhooks) | 3 |
 | [Imports and transfers](#imports-and-transfers) | 8 |
 | [Scrub and rebuild](#scrub-and-rebuild) | 5 |
 | [Replicas and repair](#replicas-and-repair) | 10 |
@@ -661,6 +671,138 @@ receiver answered is a job of kind `qr_move` or `qr_get` with no unit of work, m
 address, the sender a move went to and the level asked, and its failures are `job_failures`
 rows. A receiver's Query/Retrieve block is part of its `config` column, beside its callers.
 
+### Storage commitment
+
+```mermaid
+erDiagram
+    commitments {
+        text id PK
+        text receiver
+        text transaction_key "HMAC of the Transaction UID, cleared at the end"
+        text calling_ae
+        text address
+        text sender "'' answered on the association"
+        bool protected
+        text state "pending, reporting, reported, undelivered"
+        int instances
+        int committed
+        int failed
+        time requested_at
+        time deadline
+        time decided_at
+        time ended_at
+        int attempts
+        time next_attempt
+        text last_error
+        blob request "sealed; NULL once ended"
+    }
+    commitment_instances {
+        text commitment_id PK
+        int seq PK
+        text sop_instance_uid "as archived"
+        text state
+        int reason
+    }
+    receivers ||..o{ commitments : "receiver"
+    commitments ||..o{ commitment_instances : "commitment_id"
+```
+
+A storage commitment request a DIMSE receiver took (PS3.4 Annex J) is a row of
+`commitments`, decided from the catalog itself (`instances`, `instance_damage`,
+and for a protected one each replica's `replica_scans` row of the scan) and
+reported to its requestor. Its instances are kept by the UID the receiver
+archives them under, the keyed remapping of the UID as received at a receiver
+that de-identifies; the Transaction UID and the references as received are in
+`request`, sealed with the installation key under a context naming the tenant,
+receiver and commitment, set to NULL with its decisions removed in the
+transaction that ends it. A unique index over the open rows' `transaction_key`
+refuses a second request of the same Transaction UID without keeping the UID:
+the key is an HMAC under the tenant's UID key, cleared when the row ends.
+Removing the receiver or its block ends its open rows undelivered in the same
+transaction; an hourly sweep ends those whose receiver has no block or stays
+disabled a day past their deadline, and removes rows ended 30 days before. A
+receiver holds at most 100 rows not ended, naming at most 200,000 instances.
+A receiver's commitment block is part of its `config` column.
+
+### Worklist and MPPS
+
+```mermaid
+erDiagram
+    worklist_steps {
+        text id PK
+        text status "scheduled, in_progress, completed, discontinued, canceled"
+        text modality
+        text stations "JSON array"
+        text start_date "DA as given"
+        text start_time "TM as given"
+        text join_key "HMAC of the study UID as remapped"
+        text join_key_as_received "HMAC of the study UID as received"
+        blob sealed "the step's DICOM JSON, sealed"
+        time created
+        time updated
+        time arrived "NULL until its study settles"
+        time remove_at
+    }
+    worklist_step_stations {
+        text station PK
+        text step_id PK
+    }
+    mpps {
+        text id PK
+        text uid UK "as archived"
+        text receiver
+        text calling_ae
+        text address
+        text status "in_progress, completed, discontinued"
+        text modality
+        text reason_code
+        text step_id "'' for none found"
+        int instances
+        int series
+        time created
+        time updated
+        time ended_at
+        bool completed "session_completed written"
+        time remove_at
+        time next_check "when an owed check is due"
+    }
+    mpps_studies {
+        text mpps_id PK
+        text study_uid PK "as archived"
+    }
+    mpps_instances {
+        text mpps_id PK
+        text series_uid PK "as archived"
+        text sop_instance_uid PK "as archived; '' for a series alone"
+    }
+    worklist_steps ||--o{ worklist_step_stations : "step_id"
+    worklist_steps ||..o{ mpps : "step_id"
+    mpps ||--o{ mpps_studies : "mpps_id"
+    mpps ||--o{ mpps_instances : "mpps_id"
+```
+
+A scheduled procedure step of the tenant's worklist (PS3.4 Annex K) is a
+row of `worklist_steps`: its prefilter and lifecycle in the clear, and every
+value that names a patient or an order in `sealed`, its DICOM JSON sealed
+with the installation key under a context naming the tenant and the step.
+The two join keys are HMAC-SHA-256 under the tenant's UID key of its Study
+Instance UID as a receiver that de-identifies archives it and as received,
+so the tenant's work finds the step of an arrived study (`receptions`'
+`study_uid`) and an MPPS finds its step, while a copy of the database alone
+links neither. `worklist_step_stations` is what a caller's query is
+prefiltered by. A step and its stations are removed in one transaction at
+`remove_at`. An MPPS a receiver took (PS3.4 Annex F) is a row of `mpps`
+keeping no value of its data set: its UID, studies and instances are those
+the receiver archives under, its times the server's. A completed one owes
+its `session_completed` events until each instance of `mpps_instances` is in
+`instances` or `quarantine`: it is checked when `next_check` comes (each
+check that finds one missing moves it later, a reception of one of its
+studies settling makes it now, both in `mpps_owed`'s order), counted in a
+read and marked in a short write; it is removed at `remove_at` with its
+rows. The tenant's work finds a step's arrival from the receptions that
+settled since it last looked (`receptions_settled`, by `ended_at`). A
+receiver's worklist block is part of its `config` column.
+
 ### Webhooks
 
 ```mermaid
@@ -669,6 +811,10 @@ erDiagram
         text name PK
         text url
         text event_types "comma-separated, empty for all"
+        text format "event_json or fhir_imagingstudy"
+        text mode "notify or fhir_server"
+        blob credential "a FHIR server's token, sealed; null for none"
+        int allow_identified "values archived as received may leave"
         text state
         text paused_reason "empty exactly when active"
         text history "the feed's history of cursor"
@@ -686,8 +832,18 @@ erDiagram
         blob sealed
         int not_after "null for the newest"
     }
+    webhook_attempts {
+        int seq PK
+        text name "names webhooks.name"
+        int at
+        int code "0 for no answer"
+        text phrase
+        int latency_us
+        text event "the event's cursor"
+    }
     events
     webhooks ||..o{ webhook_secrets : "name"
+    webhooks ||..o{ webhook_attempts : "name"
     webhooks }o..o{ events : "reads after cursor"
 ```
 
@@ -697,6 +853,88 @@ the place the worker read, so two workers never both deliver one event as delive
 secrets are one row per version, each sealed under a context naming the tenant, the webhook
 and the version; a rotation gives the version before it a `not_after` (at most seven days
 away) and stops any older at once, so a delivery carries at most two signatures.
+`format` and `mode` say whether a delivery carries the event or an
+[ImagingStudy](../use/fhir.md) of its session, posted or put on a FHIR server; a FHIR
+server's bearer token is `credential`, sealed under a context naming the tenant and the
+webhook, and removed when the webhook leaves that mode.
+Its delivery log is one row per attempt, written by the delivery's own update,
+which deletes the rows past the newest 200 of that webhook in the same
+transaction; a row holds the server's fixed words, never a body, a header or the
+URL.
+
+### Nodes and retrieves
+
+```mermaid
+erDiagram
+    nodes {
+        text name PK
+        text type "dimse or dicomweb"
+        text config "JSON of the type's fields"
+        blob credential "sealed, never read back"
+        text receiver "names receivers.name"
+        int max_associations
+        int allow_identified
+    }
+    retrieve_jobs {
+        text job_id PK "names jobs.id"
+        text node "names nodes.name"
+        text receiver
+        text method "move, get or wado"
+        int verify
+        text reason
+        blob selection "sealed originals, null once ended"
+        int as_received
+    }
+    retrieve_studies {
+        text job_id PK
+        int unit PK
+        text state
+        text archived_study_uid "empty until something arrived"
+        text study_key "keyed digest of the original"
+        int expected "-1 for not said"
+        int node_completed
+        int node_failed
+        int received
+        int archived
+        int duplicate
+        int quarantined
+        int foreign_files
+        text subject_label
+        text session_label
+        int differs
+        text detail
+    }
+    retrieve_quarantine {
+        text job_id PK
+        int unit PK
+        text reason PK
+        int files
+    }
+    retrieve_missing {
+        text job_id PK
+        int unit PK
+        text archived_instance_uid PK
+    }
+    jobs ||..o| retrieve_jobs : "job_id"
+    nodes ||..o{ retrieve_jobs : "node"
+    retrieve_jobs ||..o{ retrieve_studies : "job_id"
+    retrieve_studies ||..o{ retrieve_quarantine : "job_id, unit"
+    retrieve_studies ||..o{ retrieve_missing : "job_id, unit"
+```
+
+A node is another archive the tenant queries and pulls studies in from; its credential, as a
+stow sender's, is sealed under a context naming the tenant and the node and selected only as
+whether it is set. A retrieve job's `selection` is the original Study Instance UIDs it asks
+the node for, sealed with the installation key under a context naming the tenant and the
+job, read only by the job's runner and set to NULL in the transaction that ends the job,
+whether it ends by itself or is canceled. Every other row names a study by its archived UID
+(the keyed remapping of the original when the receiver de-identifies) and a subject and
+session by label: what arrived is found in `receptions` by that UID, without a map of
+originals. Through a receiver that archives as received (`as_received`, allowed only to a
+node with `allow_identified`), that UID is the original, and the report withholds it from a
+masked key. `study_key` is a keyed digest of the original UID, under a key derived from the
+installation key, so a second retrieve of a study a retrieve not ended asks for is refused
+without the original kept in the clear. A receiver a node names is not removed.
 
 ### Imports and transfers
 
@@ -1181,6 +1419,7 @@ erDiagram
         int due_at
         text rule "names retention_rules.name"
         text action
+        text due_noted "the rule a retention_due event was written for"
     }
     retention_state {
         int trusted
@@ -1231,6 +1470,10 @@ erDiagram
         text scan_label
         text outcome
         text correction_id
+    }
+    send_job_pauses {
+        text job_id PK
+        int paused_at
     }
     sessions ||..o| retention_sessions : "study_uid"
     retention_rules ||..o{ retention_sessions : "rule"

@@ -18,7 +18,93 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/job.proto.
  */
 export const file_nopacs_v1_job: GenFile = /*@__PURE__*/
-  fileDesc("ChNub3BhY3MvdjEvam9iLnByb3RvEglub3BhY3MudjEipAIKCUpvYkNvdW50cxIRCglpbnN0YW5jZXMYASABKAMSDQoFYnl0ZXMYAiABKAMSFgoOaW5zdGFuY2VzX3NlbnQYAyABKAMSEgoKYnl0ZXNfc2VudBgEIAEoAxIYChBpbnN0YW5jZXNfd2FybmVkGAUgASgDEhQKDGJ5dGVzX3dhcm5lZBgGIAEoAxIZChFpbnN0YW5jZXNfcmVmdXNlZBgHIAEoAxIVCg1ieXRlc19yZWZ1c2VkGAggASgDEhsKE2luc3RhbmNlc19yZW1haW5pbmcYCSABKAMSFwoPYnl0ZXNfcmVtYWluaW5nGAogASgDEg0KBXNjYW5zGAsgASgDEhIKCnNjYW5zX2RvbmUYDCABKAMSDgoGbGlzdGVkGA0gASgIIoABCgdTZW5kSm9iEg4KBnNlbmRlchgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCRIRCglyZWNlcHRpb24YBSABKAkSEAoIcmVjZWl2ZXIYBiABKAkiqwEKB0RlaWRKb2ISJAoEbW9kZRgBIAEoDjIWLm5vcGFjcy52MS5EZWlkSm9iTW9kZRIPCgdwcm9maWxlGAIgASgJEhcKD3Byb2ZpbGVfdmVyc2lvbhgDIAEoBRIVCg1zdWJqZWN0X2xhYmVsGAQgASgJEhUKDXNlc3Npb25fbGFiZWwYBSABKAkSEgoKc2Nhbl9sYWJlbBgGIAEoCRIOCgZyZWFzb24YByABKAkiLgoIU2NydWJKb2ISDwoHc3RvcmFnZRgBIAEoCRIRCglzY2hlZHVsZWQYAiABKAgiYwoKUmVidWlsZEpvYhInCgRtb2RlGAEgASgOMhkubm9wYWNzLnYxLlJlYnVpbGRKb2JNb2RlEhYKDnNjcmF0Y2hfc2NoZW1hGAIgASgJEhQKDGZyb21fc3RvcmFnZRgDIAEoCSJuCgxSZXBsaWNhdGVKb2ISDwoHcmVwbGljYRgBIAEoCRIPCgdwcmltYXJ5GAIgASgJEikKBG1vZGUYAyABKA4yGy5ub3BhY3MudjEuUmVwbGljYXRlSm9iTW9kZRIRCglzY2hlZHVsZWQYBCABKAgiXAoJUmVwYWlySm9iEg8KB3N0b3JhZ2UYASABKAkSDAoEZnJvbRgCIAEoCRIQCghmaW5kaW5ncxgDIAMoCRILCgNhbGwYBCABKAgSEQoJYXV0b21hdGljGAUgASgIIk8KCkRpc3Bvc2VKb2ISDAoEcnVsZRgBIAEoCRIOCgZyZWFzb24YAiABKAkSEAoIc2Vzc2lvbnMYAyABKAMSEQoJc2NoZWR1bGVkGAQgASgIIjEKDkRlbGV0ZUJhdGNoSm9iEg4KBnJlYXNvbhgBIAEoCRIPCgd0YXJnZXRzGAIgASgDInMKEFF1ZXJ5UmV0cmlldmVKb2ISEAoIcmVjZWl2ZXIYASABKAkSGAoQY2FsbGluZ19hZV90aXRsZRgCIAEoCRIPCgdhZGRyZXNzGAMgASgJEhMKC2Rlc3RpbmF0aW9uGAQgASgJEg0KBWxldmVsGAUgASgJIjoKEVNlYXJjaEJhY2tmaWxsSm9iEg4KBmZpZWxkcxgBIAMoCRIVCg1zY2Fuc19za2lwcGVkGAIgASgDIlwKD0RlaWRDb3ZlcmFnZUpvYhIVCg1zY2Fuc19za2lwcGVkGAEgASgDEhYKDmluc3RhbmNlc19yZWFkGAIgASgDEhoKEmluc3RhbmNlc19yZWNvcmRlZBgDIAEoAyK0AgoJSW1wb3J0Sm9iEhAKCHJlY2VpdmVyGAEgASgJEhEKBHBhdGgYAiABKAlCA4ABARIVCghtYXBfZmlsZRgDIAEoCUIDgAEBEicKBmNvdW50cxgFIAEoCzIXLm5vcGFjcy52MS5JbXBvcnRDb3VudHMSFAoHbWFwX2NzdhgGIAEoDEIDgAEBEhcKD21hcF9rZXlfY29sdW1ucxgHIAMoCRIYChBtYXBfdmFsdWVfY29sdW1uGAggASgJEhUKDW1hcF9rZXlfcGFydHMYCSADKAkSEQoJbWFwX2dpdmVzGAogASgJEjMKD3JldGVudGlvbl9zdGFydBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBKBAgEEAVSFHN1YmplY3RfZnJvbV9oZWFkZXJzIkkKD0ltcG9ydFNraXBDb3VudBInCgRjb2RlGAEgASgOMhkubm9wYWNzLnYxLkltcG9ydFNraXBDb2RlEg0KBWNvdW50GAIgASgDIlMKFUltcG9ydFF1YXJhbnRpbmVDb3VudBIrCgZyZWFzb24YASABKA4yGy5ub3BhY3MudjEuUXVhcmFudGluZVJlYXNvbhINCgVjb3VudBgCIAEoAyLOAwoMSW1wb3J0Q291bnRzEg0KBWZvdW5kGAEgASgDEisKB3NraXBwZWQYAiADKAsyGi5ub3BhY3MudjEuSW1wb3J0U2tpcENvdW50EhEKCWhhbmRlZF9pbhgDIAEoAxIUCgxoYW5kZWRfYWdhaW4YBCABKAMSEAoIYXJjaGl2ZWQYBSABKAMSFAoMYWxyZWFkeV9oZWxkGAYgASgDEjUKC3F1YXJhbnRpbmVkGAcgAygLMiAubm9wYWNzLnYxLkltcG9ydFF1YXJhbnRpbmVDb3VudBIMCgRsb3N0GAggASgDEhIKCnByb2Nlc3NpbmcYCSABKAMSFwoPYnl0ZXNfaGFuZGVkX2luGAogASgDEhUKDWxhYmVsX2RpZmZlcnMYCyABKAMSDQoFdW5pdHMYDyABKAMSFAoMdW5pdHNfd2Fsa2VkGBAgASgDEg4KBmZhaWxlZBgRIAEoAxIRCglkaXNjYXJkZWQYEiABKANKBAgMEA1KBAgNEA5KBAgOEA9KBAgTEBRSEGxpc3RlZF9ub3RfZm91bmRSEGZvdW5kX25vdF9saXN0ZWRSDmRpZ2VzdF9kaWZmZXJzUhRjYXRhbG9nc19ub3RfY2hlY2tlZCImCghKb2JUYWxseRILCgNrZXkYASABKAkSDQoFY291bnQYAiABKAMiiQgKA0pvYhIKCgJpZBgBIAEoCRIiCgRzZW5kGAIgASgLMhIubm9wYWNzLnYxLlNlbmRKb2JIABIiCgRkZWlkGA4gASgLMhIubm9wYWNzLnYxLkRlaWRKb2JIABIkCgVzY3J1YhgQIAEoCzITLm5vcGFjcy52MS5TY3J1YkpvYkgAEigKB3JlYnVpbGQYESABKAsyFS5ub3BhY3MudjEuUmVidWlsZEpvYkgAEioKCmltcG9ydF9qb2IYEiABKAsyFC5ub3BhY3MudjEuSW1wb3J0Sm9iSAASLAoJcmVwbGljYXRlGBMgASgLMhcubm9wYWNzLnYxLlJlcGxpY2F0ZUpvYkgAEiYKBnJlcGFpchgUIAEoCzIULm5vcGFjcy52MS5SZXBhaXJKb2JIABIoCgdkaXNwb3NlGBUgASgLMhUubm9wYWNzLnYxLkRpc3Bvc2VKb2JIABIxCgxkZWxldGVfYmF0Y2gYFiABKAsyGS5ub3BhY3MudjEuRGVsZXRlQmF0Y2hKb2JIABI3Cg9zZWFyY2hfYmFja2ZpbGwYGSABKAsyHC5ub3BhY3MudjEuU2VhcmNoQmFja2ZpbGxKb2JIABIzCg1kZWlkX2NvdmVyYWdlGBogASgLMhoubm9wYWNzLnYxLkRlaWRDb3ZlcmFnZUpvYkgAEi4KB3FyX21vdmUYGyABKAsyGy5ub3BhY3MudjEuUXVlcnlSZXRyaWV2ZUpvYkgAEi0KBnFyX2dldBgcIAEoCzIbLm5vcGFjcy52MS5RdWVyeVJldHJpZXZlSm9iSAASIgoFc3RhdGUYAyABKA4yEy5ub3BhY3MudjEuSm9iU3RhdGUSJAoGY291bnRzGAQgASgLMhQubm9wYWNzLnYxLkpvYkNvdW50cxIOCgZyZWFzb24YBSABKAkSGQoRY3JlYXRlZF9ieV9rZXlfaWQYBiABKAkSLwoLY3JlYXRlX3RpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnN0YXJ0X3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnN0YXRlX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghyZXRyeV9vZhgLIAEoCRIRCglyZXRyeV9qb2IYDCABKAkSGwoTZmFpbHVyZXNfbm90X2xpc3RlZBgNIAEoAxIkCgd0YWxsaWVzGA8gAygLMhMubm9wYWNzLnYxLkpvYlRhbGx5Eg4KBnBhdXNlZBgXIAEoCEIGCgRraW5kIrsCCgpKb2JGYWlsdXJlEhMKC2luc3RhbmNlX2lkGAEgASgJEhUKDXN1YmplY3RfbGFiZWwYAiABKAkSFQoNc2Vzc2lvbl9sYWJlbBgDIAEoCRISCgpzY2FuX2xhYmVsGAQgASgJEicKBGNvZGUYBSABKA4yGS5ub3BhY3MudjEuSm9iRmFpbHVyZUNvZGUSEwoLcGVlcl9zdGF0dXMYBiABKAUSFQoNc29wX2NsYXNzX3VpZBgHIAEoCRIbChN0cmFuc2Zlcl9zeW50YXhfdWlkGAggASgJEg4KBmRldGFpbBgJIAEoCRIoCgR0aW1lGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIYChBwZWVyX3N0YXR1c19odHRwGAsgASgIEhAKCHJldmlzaW9uGAwgASgFIu4BChBDcmVhdGVKb2JSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIiCgRzZW5kGAIgASgLMhIubm9wYWNzLnYxLlNlbmRKb2JIABIiCgRkZWlkGAMgASgLMhIubm9wYWNzLnYxLkRlaWRKb2JIABIkCgVzY3J1YhgEIAEoCzITLm5vcGFjcy52MS5TY3J1YkpvYkgAEigKB3JlYnVpbGQYBSABKAsyFS5ub3BhY3MudjEuUmVidWlsZEpvYkgAEioKCmltcG9ydF9qb2IYBiABKAsyFC5ub3BhY3MudjEuSW1wb3J0Sm9iSABCBgoEa2luZCIwChFDcmVhdGVKb2JSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIisKDUdldEpvYlJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIi0KDkdldEpvYlJlc3BvbnNlEhsKA2pvYhgBIAEoCzIOLm5vcGFjcy52MS5Kb2Ii8AEKD0xpc3RKb2JzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSIwoGc3RhdGVzGAIgAygOMhMubm9wYWNzLnYxLkpvYlN0YXRlEhMKC2luX3Byb2dyZXNzGAMgASgIEg4KBnNlbmRlchgEIAEoCRIuCgpzdGFydF90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJcGFnZV9zaXplGAcgASgFEhIKCnBhZ2VfdG9rZW4YCCABKAkiSQoQTGlzdEpvYnNSZXNwb25zZRIcCgRqb2JzGAEgAygLMg4ubm9wYWNzLnYxLkpvYhIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiLgoQQ2FuY2VsSm9iUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkiMAoRQ2FuY2VsSm9iUmVzcG9uc2USGwoDam9iGAEgASgLMg4ubm9wYWNzLnYxLkpvYiItCg9QYXVzZUpvYlJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIi8KEFBhdXNlSm9iUmVzcG9uc2USGwoDam9iGAEgASgLMg4ubm9wYWNzLnYxLkpvYiIuChBSZXN1bWVKb2JSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSIwChFSZXN1bWVKb2JSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIi0KD1JldHJ5Sm9iUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkiTgoQUmV0cnlKb2JSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iEh0KBXJldHJ5GAIgASgLMg4ubm9wYWNzLnYxLkpvYiJ1ChZMaXN0Sm9iRmFpbHVyZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCRIYChBpbmNsdWRlX3dhcm5pbmdzGAMgASgIEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJIlsKF0xpc3RKb2JGYWlsdXJlc1Jlc3BvbnNlEicKCGZhaWx1cmVzGAEgAygLMhUubm9wYWNzLnYxLkpvYkZhaWx1cmUSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIrcCCgpJbXBvcnRGaWxlEhEKBHBhdGgYASABKAlCA4ABARInCgRraW5kGAIgASgOMhkubm9wYWNzLnYxLkltcG9ydEZpbGVLaW5kEiwKCXNraXBfY29kZRgDIAEoDjIZLm5vcGFjcy52MS5JbXBvcnRTa2lwQ29kZRIYChBxdWFyYW50aW5lZF9maWxlGAQgASgJEjYKEXF1YXJhbnRpbmVfcmVhc29uGAUgASgOMhsubm9wYWNzLnYxLlF1YXJhbnRpbmVSZWFzb24SDAoEdW5pdBgGIAEoCRISCgpzaXplX2J5dGVzGAcgASgDEg4KBmRldGFpbBgIIAEoCRIoCgR0aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglyZWNlcHRpb24YCiABKAki1gEKCkltcG9ydFVuaXQSCgoCaWQYASABKAkSEwoGZm9sZGVyGAIgASgJQgOAAQESKQoFc3RhdGUYAyABKA4yGi5ub3BhY3MudjEuSW1wb3J0VW5pdFN0YXRlEicKBmNvdW50cxgEIAEoCzIXLm5vcGFjcy52MS5JbXBvcnRDb3VudHMSDgoGcmVhc29uGAUgASgJEhAKCGF0dGVtcHRzGAYgASgFEjEKDXdhbGtfZW5kX3RpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpMBChZMaXN0SW1wb3J0RmlsZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCRIoCgVraW5kcxgDIAMoDjIZLm5vcGFjcy52MS5JbXBvcnRGaWxlS2luZBIMCgR1bml0GAQgASgJEhEKCXBhZ2Vfc2l6ZRgFIAEoBRISCgpwYWdlX3Rva2VuGAYgASgJIlgKF0xpc3RJbXBvcnRGaWxlc1Jlc3BvbnNlEiQKBWZpbGVzGAEgAygLMhUubm9wYWNzLnYxLkltcG9ydEZpbGUSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIocBChZMaXN0SW1wb3J0VW5pdHNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCRIqCgZzdGF0ZXMYAyADKA4yGi5ub3BhY3MudjEuSW1wb3J0VW5pdFN0YXRlEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJIlgKF0xpc3RJbXBvcnRVbml0c1Jlc3BvbnNlEiQKBXVuaXRzGAEgAygLMhUubm9wYWNzLnYxLkltcG9ydFVuaXQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJKqsBCghKb2JTdGF0ZRIZChVKT0JfU1RBVEVfVU5TUEVDSUZJRUQQABIUChBKT0JfU1RBVEVfUVVFVUVEEAESFQoRSk9CX1NUQVRFX1JVTk5JTkcQAhISCg5KT0JfU1RBVEVfRE9ORRADEhUKEUpPQl9TVEFURV9QQVJUSUFMEAQSFAoQSk9CX1NUQVRFX0ZBSUxFRBAFEhYKEkpPQl9TVEFURV9DQU5DRUxFRBAGKpoBCgtEZWlkSm9iTW9kZRIdChlERUlEX0pPQl9NT0RFX1VOU1BFQ0lGSUVEEAASGQoVREVJRF9KT0JfTU9ERV9EUllfUlVOEAESFwoTREVJRF9KT0JfTU9ERV9DSEVDSxACEhcKE0RFSURfSk9CX01PREVfUkVSVU4QAxIfChtERUlEX0pPQl9NT0RFX1JFUlVOX1BSRVZJRVcQBCpuCg5SZWJ1aWxkSm9iTW9kZRIgChxSRUJVSUxEX0pPQl9NT0RFX1VOU1BFQ0lGSUVEEAASHAoYUkVCVUlMRF9KT0JfTU9ERV9DT01QQVJFEAESHAoYUkVCVUlMRF9KT0JfTU9ERV9SRVBMQUNFEAIqVwoQUmVwbGljYXRlSm9iTW9kZRIiCh5SRVBMSUNBVEVfSk9CX01PREVfVU5TUEVDSUZJRUQQABIfChtSRVBMSUNBVEVfSk9CX01PREVfQkFDS0ZJTEwQASqTAwoOSW1wb3J0U2tpcENvZGUSIAocSU1QT1JUX1NLSVBfQ09ERV9VTlNQRUNJRklFRBAAEh8KG0lNUE9SVF9TS0lQX0NPREVfTk9UX1BBUlQxMBABEiMKH0lNUE9SVF9TS0lQX0NPREVfT1VUU0lERV9MQVlPVVQQAhIlCiFJTVBPUlRfU0tJUF9DT0RFX1VOTUFQUEVEX1NFU1NJT04QAxInCiNJTVBPUlRfU0tJUF9DT0RFX0RJUkVDVE9SWV9UT09fV0lERRAEEh8KG0lNUE9SVF9TS0lQX0NPREVfVU5SRUFEQUJMRRAFEiAKHElNUE9SVF9TS0lQX0NPREVfTk9UX1JFR1VMQVIQBhIeChpJTVBPUlRfU0tJUF9DT0RFX1RPT19MQVJHRRAHEiIKHklNUE9SVF9TS0lQX0NPREVfUEFUSF9UT09fTE9ORxAJEh0KGUlNUE9SVF9TS0lQX0NPREVfQkFEX05BTUUQCiIECAgQCCodSU1QT1JUX1NLSVBfQ09ERV9DQVRBTE9HX0ZJTEUqrgUKDkpvYkZhaWx1cmVDb2RlEiAKHEpPQl9GQUlMVVJFX0NPREVfVU5TUEVDSUZJRUQQABIhCh1KT0JfRkFJTFVSRV9DT0RFX1BFRVJfUkVGVVNFRBABEiEKHUpPQl9GQUlMVVJFX0NPREVfUEVFUl9XQVJOSU5HEAISJwojSk9CX0ZBSUxVUkVfQ09ERV9DTEFTU19OT1RfQUNDRVBURUQQAxIoCiRKT0JfRkFJTFVSRV9DT0RFX1NZTlRBWF9OT1RfQUNDRVBURUQQBBIlCiFKT0JfRkFJTFVSRV9DT0RFX1BFRVJfVU5BQ0NPVU5URUQQBRInCiNKT0JfRkFJTFVSRV9DT0RFX0RBTUFHRURfSU5fU1RPUkFHRRAGEiQKIEpPQl9GQUlMVVJFX0NPREVfTUVUQV9VTlJFQURBQkxFEAcSHwobSk9CX0ZBSUxVUkVfQ09ERV9XT1VMRF9IT0xEEAgSIQodSk9CX0ZBSUxVUkVfQ09ERV9DSEVDS19GQUlMRUQQCRIeChpKT0JfRkFJTFVSRV9DT0RFX1VOREVDSURFRBAKEiUKIUpPQl9GQUlMVVJFX0NPREVfTk9UX0RFSURFTlRJRklFRBALEh4KGkpPQl9GQUlMVVJFX0NPREVfVE9PX0xBUkdFEAwSJwojSk9CX0ZBSUxVUkVfQ09ERV9ERUxFVEVEX0lOX0FSQ0hJVkUQDRIfChtKT0JfRkFJTFVSRV9DT0RFX05PVF9PTkxJTkUQDhIgChxKT0JfRkFJTFVSRV9DT0RFX0FTX1JFQ0VJVkVEEA8SKgomSk9CX0ZBSUxVUkVfQ09ERV9OT19QUk9GSUxFX1BST1ZFTkFOQ0UQEBIoCiRKT0JfRkFJTFVSRV9DT0RFX1BJWEVMX1JJU0tfQUNDRVBURUQQESrDAgoOSW1wb3J0RmlsZUtpbmQSIAocSU1QT1JUX0ZJTEVfS0lORF9VTlNQRUNJRklFRBAAEhwKGElNUE9SVF9GSUxFX0tJTkRfU0tJUFBFRBABEiAKHElNUE9SVF9GSUxFX0tJTkRfUVVBUkFOVElORUQQAhIZChVJTVBPUlRfRklMRV9LSU5EX0xPU1QQAxIbChdJTVBPUlRfRklMRV9LSU5EX0ZBSUxFRBAHEh4KGklNUE9SVF9GSUxFX0tJTkRfRElTQ0FSREVEEAgiBAgEEAQiBAgFEAUiBAgGEAYqIUlNUE9SVF9GSUxFX0tJTkRfTElTVEVEX05PVF9GT1VORCohSU1QT1JUX0ZJTEVfS0lORF9GT1VORF9OT1RfTElTVEVEKh9JTVBPUlRfRklMRV9LSU5EX0RJR0VTVF9ESUZGRVJTKukBCg9JbXBvcnRVbml0U3RhdGUSIQodSU1QT1JUX1VOSVRfU1RBVEVfVU5TUEVDSUZJRUQQABIcChhJTVBPUlRfVU5JVF9TVEFURV9RVUVVRUQQARIdChlJTVBPUlRfVU5JVF9TVEFURV9XQUxLSU5HEAISHAoYSU1QT1JUX1VOSVRfU1RBVEVfV0FMS0VEEAMSGgoWSU1QT1JUX1VOSVRfU1RBVEVfRE9ORRAEEhwKGElNUE9SVF9VTklUX1NUQVRFX0ZBSUxFRBAFEh4KGklNUE9SVF9VTklUX1NUQVRFX0NBTkNFTEVEEAYyrQYKCkpvYlNlcnZpY2USRgoJQ3JlYXRlSm9iEhsubm9wYWNzLnYxLkNyZWF0ZUpvYlJlcXVlc3QaHC5ub3BhY3MudjEuQ3JlYXRlSm9iUmVzcG9uc2USQgoGR2V0Sm9iEhgubm9wYWNzLnYxLkdldEpvYlJlcXVlc3QaGS5ub3BhY3MudjEuR2V0Sm9iUmVzcG9uc2UiA5ACARJICghMaXN0Sm9icxIaLm5vcGFjcy52MS5MaXN0Sm9ic1JlcXVlc3QaGy5ub3BhY3MudjEuTGlzdEpvYnNSZXNwb25zZSIDkAIBEksKCUNhbmNlbEpvYhIbLm5vcGFjcy52MS5DYW5jZWxKb2JSZXF1ZXN0Ghwubm9wYWNzLnYxLkNhbmNlbEpvYlJlc3BvbnNlIgOQAgISSAoIUGF1c2VKb2ISGi5ub3BhY3MudjEuUGF1c2VKb2JSZXF1ZXN0Ghsubm9wYWNzLnYxLlBhdXNlSm9iUmVzcG9uc2UiA5ACAhJLCglSZXN1bWVKb2ISGy5ub3BhY3MudjEuUmVzdW1lSm9iUmVxdWVzdBocLm5vcGFjcy52MS5SZXN1bWVKb2JSZXNwb25zZSIDkAICEkgKCFJldHJ5Sm9iEhoubm9wYWNzLnYxLlJldHJ5Sm9iUmVxdWVzdBobLm5vcGFjcy52MS5SZXRyeUpvYlJlc3BvbnNlIgOQAgISXQoPTGlzdEpvYkZhaWx1cmVzEiEubm9wYWNzLnYxLkxpc3RKb2JGYWlsdXJlc1JlcXVlc3QaIi5ub3BhY3MudjEuTGlzdEpvYkZhaWx1cmVzUmVzcG9uc2UiA5ACARJdCg9MaXN0SW1wb3J0RmlsZXMSIS5ub3BhY3MudjEuTGlzdEltcG9ydEZpbGVzUmVxdWVzdBoiLm5vcGFjcy52MS5MaXN0SW1wb3J0RmlsZXNSZXNwb25zZSIDkAIBEl0KD0xpc3RJbXBvcnRVbml0cxIhLm5vcGFjcy52MS5MaXN0SW1wb3J0VW5pdHNSZXF1ZXN0GiIubm9wYWNzLnYxLkxpc3RJbXBvcnRVbml0c1Jlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_google_protobuf_timestamp, file_nopacs_v1_quarantine]);
+  fileDesc("ChNub3BhY3MvdjEvam9iLnByb3RvEglub3BhY3MudjEiWAoTR2V0Sm9iUmVwb3J0UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAkihQEKFEdldEpvYlJlcG9ydFJlc3BvbnNlEhsKA2pvYhgBIAEoCzIOLm5vcGFjcy52MS5Kb2ISLQoIcmV0cmlldmUYAiABKAsyGS5ub3BhY3MudjEuUmV0cmlldmVSZXBvcnRIABIXCg9uZXh0X3BhZ2VfdG9rZW4YAyABKAlCCAoGcmVwb3J0IqQCCglKb2JDb3VudHMSEQoJaW5zdGFuY2VzGAEgASgDEg0KBWJ5dGVzGAIgASgDEhYKDmluc3RhbmNlc19zZW50GAMgASgDEhIKCmJ5dGVzX3NlbnQYBCABKAMSGAoQaW5zdGFuY2VzX3dhcm5lZBgFIAEoAxIUCgxieXRlc193YXJuZWQYBiABKAMSGQoRaW5zdGFuY2VzX3JlZnVzZWQYByABKAMSFQoNYnl0ZXNfcmVmdXNlZBgIIAEoAxIbChNpbnN0YW5jZXNfcmVtYWluaW5nGAkgASgDEhcKD2J5dGVzX3JlbWFpbmluZxgKIAEoAxINCgVzY2FucxgLIAEoAxISCgpzY2Fuc19kb25lGAwgASgDEg4KBmxpc3RlZBgNIAEoCCKAAQoHU2VuZEpvYhIOCgZzZW5kZXIYASABKAkSFQoNc3ViamVjdF9sYWJlbBgCIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAMgASgJEhIKCnNjYW5fbGFiZWwYBCABKAkSEQoJcmVjZXB0aW9uGAUgASgJEhAKCHJlY2VpdmVyGAYgASgJIk4KClNlbmRUYXJnZXQSFQoNc3ViamVjdF9sYWJlbBgBIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAIgASgJEhIKCnNjYW5fbGFiZWwYAyABKAkiaQoMU2VuZEJhdGNoSm9iEg4KBnNlbmRlchgBIAEoCRImCgd0YXJnZXRzGAIgAygLMhUubm9wYWNzLnYxLlNlbmRUYXJnZXQSDQoFbGV2ZWwYAyABKAkSEgoFcXVlcnkYBCABKAlCA4ABASKrAQoHRGVpZEpvYhIkCgRtb2RlGAEgASgOMhYubm9wYWNzLnYxLkRlaWRKb2JNb2RlEg8KB3Byb2ZpbGUYAiABKAkSFwoPcHJvZmlsZV92ZXJzaW9uGAMgASgFEhUKDXN1YmplY3RfbGFiZWwYBCABKAkSFQoNc2Vzc2lvbl9sYWJlbBgFIAEoCRISCgpzY2FuX2xhYmVsGAYgASgJEg4KBnJlYXNvbhgHIAEoCSIuCghTY3J1YkpvYhIPCgdzdG9yYWdlGAEgASgJEhEKCXNjaGVkdWxlZBgCIAEoCCJjCgpSZWJ1aWxkSm9iEicKBG1vZGUYASABKA4yGS5ub3BhY3MudjEuUmVidWlsZEpvYk1vZGUSFgoOc2NyYXRjaF9zY2hlbWEYAiABKAkSFAoMZnJvbV9zdG9yYWdlGAMgASgJIm4KDFJlcGxpY2F0ZUpvYhIPCgdyZXBsaWNhGAEgASgJEg8KB3ByaW1hcnkYAiABKAkSKQoEbW9kZRgDIAEoDjIbLm5vcGFjcy52MS5SZXBsaWNhdGVKb2JNb2RlEhEKCXNjaGVkdWxlZBgEIAEoCCJcCglSZXBhaXJKb2ISDwoHc3RvcmFnZRgBIAEoCRIMCgRmcm9tGAIgASgJEhAKCGZpbmRpbmdzGAMgAygJEgsKA2FsbBgEIAEoCBIRCglhdXRvbWF0aWMYBSABKAgiTwoKRGlzcG9zZUpvYhIMCgRydWxlGAEgASgJEg4KBnJlYXNvbhgCIAEoCRIQCghzZXNzaW9ucxgDIAEoAxIRCglzY2hlZHVsZWQYBCABKAgiMQoORGVsZXRlQmF0Y2hKb2ISDgoGcmVhc29uGAEgASgJEg8KB3RhcmdldHMYAiABKAMicwoQUXVlcnlSZXRyaWV2ZUpvYhIQCghyZWNlaXZlchgBIAEoCRIYChBjYWxsaW5nX2FlX3RpdGxlGAIgASgJEg8KB2FkZHJlc3MYAyABKAkSEwoLZGVzdGluYXRpb24YBCABKAkSDQoFbGV2ZWwYBSABKAkirAEKC1JldHJpZXZlSm9iEgwKBG5vZGUYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSLQoGbWV0aG9kGAMgASgOMh0ubm9wYWNzLnYxLk5vZGVSZXRyaWV2ZU1ldGhvZBIPCgdzdHVkaWVzGAQgASgDEhgKEHZlcmlmeV9pbnN0YW5jZXMYBSABKAgSDgoGcmVhc29uGAYgASgJEhMKC2FzX3JlY2VpdmVkGAcgASgIIlUKF1JldHJpZXZlUXVhcmFudGluZUNvdW50EisKBnJlYXNvbhgBIAEoDjIbLm5vcGFjcy52MS5RdWFyYW50aW5lUmVhc29uEg0KBWZpbGVzGAIgASgDIsoEChNSZXRyaWV2ZVN0dWR5UmVwb3J0EgwKBHVuaXQYASABKAUSIwobYXJjaGl2ZWRfc3R1ZHlfaW5zdGFuY2VfdWlkGAIgASgJEiwKBXN0YXRlGAMgASgOMh0ubm9wYWNzLnYxLlJldHJpZXZlU3R1ZHlTdGF0ZRIQCghleHBlY3RlZBgEIAEoAxIWCg5ub2RlX2NvbXBsZXRlZBgFIAEoAxITCgtub2RlX2ZhaWxlZBgGIAEoAxIUCgxub2RlX3dhcm5pbmcYByABKAMSGAoQbm9kZV9mYWlsZWRfdWlkcxgIIAEoAxITCgtub2RlX3N0YXR1cxgJIAEoBRIQCghyZWNlaXZlZBgKIAEoAxIQCghhcmNoaXZlZBgLIAEoAxIRCglkdXBsaWNhdGUYDCABKAMSEwoLcXVhcmFudGluZWQYDSABKAMSQQoVcXVhcmFudGluZWRfYnlfcmVhc29uGA4gAygLMiIubm9wYWNzLnYxLlJldHJpZXZlUXVhcmFudGluZUNvdW50EhIKCnJlY2VwdGlvbnMYDyABKAMSFQoNc3ViamVjdF9sYWJlbBgQIAEoCRIVCg1zZXNzaW9uX2xhYmVsGBEgASgJEh0KFW1pc3NpbmdfaW5zdGFuY2VfdWlkcxgSIAMoCRIaChJtaXNzaW5nX25vdF9saXN0ZWQYEyABKAMSDwoHZGlmZmVycxgUIAEoCBIOCgZkZXRhaWwYFSABKAkSDwoHZm9yZWlnbhgWIAEoAxIQCgh3aXRoaGVsZBgXIAEoCCJBCg5SZXRyaWV2ZVJlcG9ydBIvCgdzdHVkaWVzGAEgAygLMh4ubm9wYWNzLnYxLlJldHJpZXZlU3R1ZHlSZXBvcnQiOgoRU2VhcmNoQmFja2ZpbGxKb2ISDgoGZmllbGRzGAEgAygJEhUKDXNjYW5zX3NraXBwZWQYAiABKAMiXAoPRGVpZENvdmVyYWdlSm9iEhUKDXNjYW5zX3NraXBwZWQYASABKAMSFgoOaW5zdGFuY2VzX3JlYWQYAiABKAMSGgoSaW5zdGFuY2VzX3JlY29yZGVkGAMgASgDIrQCCglJbXBvcnRKb2ISEAoIcmVjZWl2ZXIYASABKAkSEQoEcGF0aBgCIAEoCUIDgAEBEhUKCG1hcF9maWxlGAMgASgJQgOAAQESJwoGY291bnRzGAUgASgLMhcubm9wYWNzLnYxLkltcG9ydENvdW50cxIUCgdtYXBfY3N2GAYgASgMQgOAAQESFwoPbWFwX2tleV9jb2x1bW5zGAcgAygJEhgKEG1hcF92YWx1ZV9jb2x1bW4YCCABKAkSFQoNbWFwX2tleV9wYXJ0cxgJIAMoCRIRCgltYXBfZ2l2ZXMYCiABKAkSMwoPcmV0ZW50aW9uX3N0YXJ0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEoECAQQBVIUc3ViamVjdF9mcm9tX2hlYWRlcnMiSQoPSW1wb3J0U2tpcENvdW50EicKBGNvZGUYASABKA4yGS5ub3BhY3MudjEuSW1wb3J0U2tpcENvZGUSDQoFY291bnQYAiABKAMiUwoVSW1wb3J0UXVhcmFudGluZUNvdW50EisKBnJlYXNvbhgBIAEoDjIbLm5vcGFjcy52MS5RdWFyYW50aW5lUmVhc29uEg0KBWNvdW50GAIgASgDIs4DCgxJbXBvcnRDb3VudHMSDQoFZm91bmQYASABKAMSKwoHc2tpcHBlZBgCIAMoCzIaLm5vcGFjcy52MS5JbXBvcnRTa2lwQ291bnQSEQoJaGFuZGVkX2luGAMgASgDEhQKDGhhbmRlZF9hZ2FpbhgEIAEoAxIQCghhcmNoaXZlZBgFIAEoAxIUCgxhbHJlYWR5X2hlbGQYBiABKAMSNQoLcXVhcmFudGluZWQYByADKAsyIC5ub3BhY3MudjEuSW1wb3J0UXVhcmFudGluZUNvdW50EgwKBGxvc3QYCCABKAMSEgoKcHJvY2Vzc2luZxgJIAEoAxIXCg9ieXRlc19oYW5kZWRfaW4YCiABKAMSFQoNbGFiZWxfZGlmZmVycxgLIAEoAxINCgV1bml0cxgPIAEoAxIUCgx1bml0c193YWxrZWQYECABKAMSDgoGZmFpbGVkGBEgASgDEhEKCWRpc2NhcmRlZBgSIAEoA0oECAwQDUoECA0QDkoECA4QD0oECBMQFFIQbGlzdGVkX25vdF9mb3VuZFIQZm91bmRfbm90X2xpc3RlZFIOZGlnZXN0X2RpZmZlcnNSFGNhdGFsb2dzX25vdF9jaGVja2VkIiYKCEpvYlRhbGx5EgsKA2tleRgBIAEoCRINCgVjb3VudBgCIAEoAyK1CAoDSm9iEgoKAmlkGAEgASgJEiIKBHNlbmQYAiABKAsyEi5ub3BhY3MudjEuU2VuZEpvYkgAEiIKBGRlaWQYDiABKAsyEi5ub3BhY3MudjEuRGVpZEpvYkgAEiQKBXNjcnViGBAgASgLMhMubm9wYWNzLnYxLlNjcnViSm9iSAASKAoHcmVidWlsZBgRIAEoCzIVLm5vcGFjcy52MS5SZWJ1aWxkSm9iSAASKgoKaW1wb3J0X2pvYhgSIAEoCzIULm5vcGFjcy52MS5JbXBvcnRKb2JIABIsCglyZXBsaWNhdGUYEyABKAsyFy5ub3BhY3MudjEuUmVwbGljYXRlSm9iSAASJgoGcmVwYWlyGBQgASgLMhQubm9wYWNzLnYxLlJlcGFpckpvYkgAEigKB2Rpc3Bvc2UYFSABKAsyFS5ub3BhY3MudjEuRGlzcG9zZUpvYkgAEjEKDGRlbGV0ZV9iYXRjaBgWIAEoCzIZLm5vcGFjcy52MS5EZWxldGVCYXRjaEpvYkgAEjcKD3NlYXJjaF9iYWNrZmlsbBgZIAEoCzIcLm5vcGFjcy52MS5TZWFyY2hCYWNrZmlsbEpvYkgAEjMKDWRlaWRfY292ZXJhZ2UYGiABKAsyGi5ub3BhY3MudjEuRGVpZENvdmVyYWdlSm9iSAASLgoHcXJfbW92ZRgbIAEoCzIbLm5vcGFjcy52MS5RdWVyeVJldHJpZXZlSm9iSAASLQoGcXJfZ2V0GBwgASgLMhsubm9wYWNzLnYxLlF1ZXJ5UmV0cmlldmVKb2JIABIqCghyZXRyaWV2ZRgdIAEoCzIWLm5vcGFjcy52MS5SZXRyaWV2ZUpvYkgAEiIKBXN0YXRlGAMgASgOMhMubm9wYWNzLnYxLkpvYlN0YXRlEiQKBmNvdW50cxgEIAEoCzIULm5vcGFjcy52MS5Kb2JDb3VudHMSDgoGcmVhc29uGAUgASgJEhkKEWNyZWF0ZWRfYnlfa2V5X2lkGAYgASgJEi8KC2NyZWF0ZV90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpzdGF0ZV90aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmV0cnlfb2YYCyABKAkSEQoJcmV0cnlfam9iGAwgASgJEhsKE2ZhaWx1cmVzX25vdF9saXN0ZWQYDSABKAMSJAoHdGFsbGllcxgPIAMoCzITLm5vcGFjcy52MS5Kb2JUYWxseRIOCgZwYXVzZWQYFyABKAhCBgoEa2luZCK7AgoKSm9iRmFpbHVyZRITCgtpbnN0YW5jZV9pZBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCRInCgRjb2RlGAUgASgOMhkubm9wYWNzLnYxLkpvYkZhaWx1cmVDb2RlEhMKC3BlZXJfc3RhdHVzGAYgASgFEhUKDXNvcF9jbGFzc191aWQYByABKAkSGwoTdHJhbnNmZXJfc3ludGF4X3VpZBgIIAEoCRIOCgZkZXRhaWwYCSABKAkSKAoEdGltZRgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGAoQcGVlcl9zdGF0dXNfaHR0cBgLIAEoCBIQCghyZXZpc2lvbhgMIAEoBSKxAgoQQ3JlYXRlSm9iUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSIgoEc2VuZBgCIAEoCzISLm5vcGFjcy52MS5TZW5kSm9iSAASIgoEZGVpZBgDIAEoCzISLm5vcGFjcy52MS5EZWlkSm9iSAASJAoFc2NydWIYBCABKAsyEy5ub3BhY3MudjEuU2NydWJKb2JIABIoCgdyZWJ1aWxkGAUgASgLMhUubm9wYWNzLnYxLlJlYnVpbGRKb2JIABIqCgppbXBvcnRfam9iGAYgASgLMhQubm9wYWNzLnYxLkltcG9ydEpvYkgAEi0KCnNlbmRfYmF0Y2gYCCABKAsyFy5ub3BhY3MudjEuU2VuZEJhdGNoSm9iSAASEgoKcmVxdWVzdF9pZBgHIAEoCUIGCgRraW5kIk4KEUNyZWF0ZUpvYlJlc3BvbnNlEhsKA2pvYhgBIAEoCzIOLm5vcGFjcy52MS5Kb2ISHAoEam9icxgCIAMoCzIOLm5vcGFjcy52MS5Kb2IiKwoNR2V0Sm9iUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkiLQoOR2V0Sm9iUmVzcG9uc2USGwoDam9iGAEgASgLMg4ubm9wYWNzLnYxLkpvYiLwAQoPTGlzdEpvYnNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIjCgZzdGF0ZXMYAiADKA4yEy5ub3BhY3MudjEuSm9iU3RhdGUSEwoLaW5fcHJvZ3Jlc3MYAyABKAgSDgoGc2VuZGVyGAQgASgJEi4KCnN0YXJ0X3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglwYWdlX3NpemUYByABKAUSEgoKcGFnZV90b2tlbhgIIAEoCSJJChBMaXN0Sm9ic1Jlc3BvbnNlEhwKBGpvYnMYASADKAsyDi5ub3BhY3MudjEuSm9iEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIuChBDYW5jZWxKb2JSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSIwChFDYW5jZWxKb2JSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIi0KD1BhdXNlSm9iUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkiLwoQUGF1c2VKb2JSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIi4KEFJlc3VtZUpvYlJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIjAKEVJlc3VtZUpvYlJlc3BvbnNlEhsKA2pvYhgBIAEoCzIOLm5vcGFjcy52MS5Kb2IiLQoPUmV0cnlKb2JSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSJOChBSZXRyeUpvYlJlc3BvbnNlEhsKA2pvYhgBIAEoCzIOLm5vcGFjcy52MS5Kb2ISHQoFcmV0cnkYAiABKAsyDi5ub3BhY3MudjEuSm9iInUKFkxpc3RKb2JGYWlsdXJlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJEhgKEGluY2x1ZGVfd2FybmluZ3MYAyABKAgSEQoJcGFnZV9zaXplGAQgASgFEhIKCnBhZ2VfdG9rZW4YBSABKAkiWwoXTGlzdEpvYkZhaWx1cmVzUmVzcG9uc2USJwoIZmFpbHVyZXMYASADKAsyFS5ub3BhY3MudjEuSm9iRmFpbHVyZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkitwIKCkltcG9ydEZpbGUSEQoEcGF0aBgBIAEoCUIDgAEBEicKBGtpbmQYAiABKA4yGS5ub3BhY3MudjEuSW1wb3J0RmlsZUtpbmQSLAoJc2tpcF9jb2RlGAMgASgOMhkubm9wYWNzLnYxLkltcG9ydFNraXBDb2RlEhgKEHF1YXJhbnRpbmVkX2ZpbGUYBCABKAkSNgoRcXVhcmFudGluZV9yZWFzb24YBSABKA4yGy5ub3BhY3MudjEuUXVhcmFudGluZVJlYXNvbhIMCgR1bml0GAYgASgJEhIKCnNpemVfYnl0ZXMYByABKAMSDgoGZGV0YWlsGAggASgJEigKBHRpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXJlY2VwdGlvbhgKIAEoCSLWAQoKSW1wb3J0VW5pdBIKCgJpZBgBIAEoCRITCgZmb2xkZXIYAiABKAlCA4ABARIpCgVzdGF0ZRgDIAEoDjIaLm5vcGFjcy52MS5JbXBvcnRVbml0U3RhdGUSJwoGY291bnRzGAQgASgLMhcubm9wYWNzLnYxLkltcG9ydENvdW50cxIOCgZyZWFzb24YBSABKAkSEAoIYXR0ZW1wdHMYBiABKAUSMQoNd2Fsa19lbmRfdGltZRgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAikwEKFkxpc3RJbXBvcnRGaWxlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJEigKBWtpbmRzGAMgAygOMhkubm9wYWNzLnYxLkltcG9ydEZpbGVLaW5kEgwKBHVuaXQYBCABKAkSEQoJcGFnZV9zaXplGAUgASgFEhIKCnBhZ2VfdG9rZW4YBiABKAkiWAoXTGlzdEltcG9ydEZpbGVzUmVzcG9uc2USJAoFZmlsZXMYASADKAsyFS5ub3BhY3MudjEuSW1wb3J0RmlsZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkihwEKFkxpc3RJbXBvcnRVbml0c1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJEioKBnN0YXRlcxgDIAMoDjIaLm5vcGFjcy52MS5JbXBvcnRVbml0U3RhdGUSEQoJcGFnZV9zaXplGAQgASgFEhIKCnBhZ2VfdG9rZW4YBSABKAkiWAoXTGlzdEltcG9ydFVuaXRzUmVzcG9uc2USJAoFdW5pdHMYASADKAsyFS5ub3BhY3MudjEuSW1wb3J0VW5pdBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkqqwEKCEpvYlN0YXRlEhkKFUpPQl9TVEFURV9VTlNQRUNJRklFRBAAEhQKEEpPQl9TVEFURV9RVUVVRUQQARIVChFKT0JfU1RBVEVfUlVOTklORxACEhIKDkpPQl9TVEFURV9ET05FEAMSFQoRSk9CX1NUQVRFX1BBUlRJQUwQBBIUChBKT0JfU1RBVEVfRkFJTEVEEAUSFgoSSk9CX1NUQVRFX0NBTkNFTEVEEAYqmgEKC0RlaWRKb2JNb2RlEh0KGURFSURfSk9CX01PREVfVU5TUEVDSUZJRUQQABIZChVERUlEX0pPQl9NT0RFX0RSWV9SVU4QARIXChNERUlEX0pPQl9NT0RFX0NIRUNLEAISFwoTREVJRF9KT0JfTU9ERV9SRVJVThADEh8KG0RFSURfSk9CX01PREVfUkVSVU5fUFJFVklFVxAEKm4KDlJlYnVpbGRKb2JNb2RlEiAKHFJFQlVJTERfSk9CX01PREVfVU5TUEVDSUZJRUQQABIcChhSRUJVSUxEX0pPQl9NT0RFX0NPTVBBUkUQARIcChhSRUJVSUxEX0pPQl9NT0RFX1JFUExBQ0UQAipXChBSZXBsaWNhdGVKb2JNb2RlEiIKHlJFUExJQ0FURV9KT0JfTU9ERV9VTlNQRUNJRklFRBAAEh8KG1JFUExJQ0FURV9KT0JfTU9ERV9CQUNLRklMTBABKpYBChJOb2RlUmV0cmlldmVNZXRob2QSJAogTk9ERV9SRVRSSUVWRV9NRVRIT0RfVU5TUEVDSUZJRUQQABIdChlOT0RFX1JFVFJJRVZFX01FVEhPRF9NT1ZFEAESHAoYTk9ERV9SRVRSSUVWRV9NRVRIT0RfR0VUEAISHQoZTk9ERV9SRVRSSUVWRV9NRVRIT0RfV0FETxADKuMBChJSZXRyaWV2ZVN0dWR5U3RhdGUSJAogUkVUUklFVkVfU1RVRFlfU1RBVEVfVU5TUEVDSUZJRUQQABIfChtSRVRSSUVWRV9TVFVEWV9TVEFURV9RVUVVRUQQARIjCh9SRVRSSUVWRV9TVFVEWV9TVEFURV9SRVRSSUVWSU5HEAISIQodUkVUUklFVkVfU1RVRFlfU1RBVEVfQVJSSVZJTkcQAxIdChlSRVRSSUVWRV9TVFVEWV9TVEFURV9ET05FEAQSHwobUkVUUklFVkVfU1RVRFlfU1RBVEVfRkFJTEVEEAUqkwMKDkltcG9ydFNraXBDb2RlEiAKHElNUE9SVF9TS0lQX0NPREVfVU5TUEVDSUZJRUQQABIfChtJTVBPUlRfU0tJUF9DT0RFX05PVF9QQVJUMTAQARIjCh9JTVBPUlRfU0tJUF9DT0RFX09VVFNJREVfTEFZT1VUEAISJQohSU1QT1JUX1NLSVBfQ09ERV9VTk1BUFBFRF9TRVNTSU9OEAMSJwojSU1QT1JUX1NLSVBfQ09ERV9ESVJFQ1RPUllfVE9PX1dJREUQBBIfChtJTVBPUlRfU0tJUF9DT0RFX1VOUkVBREFCTEUQBRIgChxJTVBPUlRfU0tJUF9DT0RFX05PVF9SRUdVTEFSEAYSHgoaSU1QT1JUX1NLSVBfQ09ERV9UT09fTEFSR0UQBxIiCh5JTVBPUlRfU0tJUF9DT0RFX1BBVEhfVE9PX0xPTkcQCRIdChlJTVBPUlRfU0tJUF9DT0RFX0JBRF9OQU1FEAoiBAgIEAgqHUlNUE9SVF9TS0lQX0NPREVfQ0FUQUxPR19GSUxFKq4FCg5Kb2JGYWlsdXJlQ29kZRIgChxKT0JfRkFJTFVSRV9DT0RFX1VOU1BFQ0lGSUVEEAASIQodSk9CX0ZBSUxVUkVfQ09ERV9QRUVSX1JFRlVTRUQQARIhCh1KT0JfRkFJTFVSRV9DT0RFX1BFRVJfV0FSTklORxACEicKI0pPQl9GQUlMVVJFX0NPREVfQ0xBU1NfTk9UX0FDQ0VQVEVEEAMSKAokSk9CX0ZBSUxVUkVfQ09ERV9TWU5UQVhfTk9UX0FDQ0VQVEVEEAQSJQohSk9CX0ZBSUxVUkVfQ09ERV9QRUVSX1VOQUNDT1VOVEVEEAUSJwojSk9CX0ZBSUxVUkVfQ09ERV9EQU1BR0VEX0lOX1NUT1JBR0UQBhIkCiBKT0JfRkFJTFVSRV9DT0RFX01FVEFfVU5SRUFEQUJMRRAHEh8KG0pPQl9GQUlMVVJFX0NPREVfV09VTERfSE9MRBAIEiEKHUpPQl9GQUlMVVJFX0NPREVfQ0hFQ0tfRkFJTEVEEAkSHgoaSk9CX0ZBSUxVUkVfQ09ERV9VTkRFQ0lERUQQChIlCiFKT0JfRkFJTFVSRV9DT0RFX05PVF9ERUlERU5USUZJRUQQCxIeChpKT0JfRkFJTFVSRV9DT0RFX1RPT19MQVJHRRAMEicKI0pPQl9GQUlMVVJFX0NPREVfREVMRVRFRF9JTl9BUkNISVZFEA0SHwobSk9CX0ZBSUxVUkVfQ09ERV9OT1RfT05MSU5FEA4SIAocSk9CX0ZBSUxVUkVfQ09ERV9BU19SRUNFSVZFRBAPEioKJkpPQl9GQUlMVVJFX0NPREVfTk9fUFJPRklMRV9QUk9WRU5BTkNFEBASKAokSk9CX0ZBSUxVUkVfQ09ERV9QSVhFTF9SSVNLX0FDQ0VQVEVEEBEqwwIKDkltcG9ydEZpbGVLaW5kEiAKHElNUE9SVF9GSUxFX0tJTkRfVU5TUEVDSUZJRUQQABIcChhJTVBPUlRfRklMRV9LSU5EX1NLSVBQRUQQARIgChxJTVBPUlRfRklMRV9LSU5EX1FVQVJBTlRJTkVEEAISGQoVSU1QT1JUX0ZJTEVfS0lORF9MT1NUEAMSGwoXSU1QT1JUX0ZJTEVfS0lORF9GQUlMRUQQBxIeChpJTVBPUlRfRklMRV9LSU5EX0RJU0NBUkRFRBAIIgQIBBAEIgQIBRAFIgQIBhAGKiFJTVBPUlRfRklMRV9LSU5EX0xJU1RFRF9OT1RfRk9VTkQqIUlNUE9SVF9GSUxFX0tJTkRfRk9VTkRfTk9UX0xJU1RFRCofSU1QT1JUX0ZJTEVfS0lORF9ESUdFU1RfRElGRkVSUyrpAQoPSW1wb3J0VW5pdFN0YXRlEiEKHUlNUE9SVF9VTklUX1NUQVRFX1VOU1BFQ0lGSUVEEAASHAoYSU1QT1JUX1VOSVRfU1RBVEVfUVVFVUVEEAESHQoZSU1QT1JUX1VOSVRfU1RBVEVfV0FMS0lORxACEhwKGElNUE9SVF9VTklUX1NUQVRFX1dBTEtFRBADEhoKFklNUE9SVF9VTklUX1NUQVRFX0RPTkUQBBIcChhJTVBPUlRfVU5JVF9TVEFURV9GQUlMRUQQBRIeChpJTVBPUlRfVU5JVF9TVEFURV9DQU5DRUxFRBAGMoMHCgpKb2JTZXJ2aWNlEkYKCUNyZWF0ZUpvYhIbLm5vcGFjcy52MS5DcmVhdGVKb2JSZXF1ZXN0Ghwubm9wYWNzLnYxLkNyZWF0ZUpvYlJlc3BvbnNlEkIKBkdldEpvYhIYLm5vcGFjcy52MS5HZXRKb2JSZXF1ZXN0Ghkubm9wYWNzLnYxLkdldEpvYlJlc3BvbnNlIgOQAgESSAoITGlzdEpvYnMSGi5ub3BhY3MudjEuTGlzdEpvYnNSZXF1ZXN0Ghsubm9wYWNzLnYxLkxpc3RKb2JzUmVzcG9uc2UiA5ACARJLCglDYW5jZWxKb2ISGy5ub3BhY3MudjEuQ2FuY2VsSm9iUmVxdWVzdBocLm5vcGFjcy52MS5DYW5jZWxKb2JSZXNwb25zZSIDkAICEkgKCFBhdXNlSm9iEhoubm9wYWNzLnYxLlBhdXNlSm9iUmVxdWVzdBobLm5vcGFjcy52MS5QYXVzZUpvYlJlc3BvbnNlIgOQAgISSwoJUmVzdW1lSm9iEhsubm9wYWNzLnYxLlJlc3VtZUpvYlJlcXVlc3QaHC5ub3BhY3MudjEuUmVzdW1lSm9iUmVzcG9uc2UiA5ACAhJICghSZXRyeUpvYhIaLm5vcGFjcy52MS5SZXRyeUpvYlJlcXVlc3QaGy5ub3BhY3MudjEuUmV0cnlKb2JSZXNwb25zZSIDkAICEl0KD0xpc3RKb2JGYWlsdXJlcxIhLm5vcGFjcy52MS5MaXN0Sm9iRmFpbHVyZXNSZXF1ZXN0GiIubm9wYWNzLnYxLkxpc3RKb2JGYWlsdXJlc1Jlc3BvbnNlIgOQAgESXQoPTGlzdEltcG9ydEZpbGVzEiEubm9wYWNzLnYxLkxpc3RJbXBvcnRGaWxlc1JlcXVlc3QaIi5ub3BhY3MudjEuTGlzdEltcG9ydEZpbGVzUmVzcG9uc2UiA5ACARJdCg9MaXN0SW1wb3J0VW5pdHMSIS5ub3BhY3MudjEuTGlzdEltcG9ydFVuaXRzUmVxdWVzdBoiLm5vcGFjcy52MS5MaXN0SW1wb3J0VW5pdHNSZXNwb25zZSIDkAIBElQKDEdldEpvYlJlcG9ydBIeLm5vcGFjcy52MS5HZXRKb2JSZXBvcnRSZXF1ZXN0Gh8ubm9wYWNzLnYxLkdldEpvYlJlcG9ydFJlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_google_protobuf_timestamp, file_nopacs_v1_quarantine]);
+
+/**
+ * GetJobReportRequest asks for a page of a job's report.
+ *
+ * @generated from message nopacs.v1.GetJobReportRequest
+ */
+export type GetJobReportRequest = Message<"nopacs.v1.GetJobReportRequest"> & {
+  /**
+   * The tenant's name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The job's id. Required.
+   *
+   * @generated from field: string id = 2;
+   */
+  id: string;
+
+  /**
+   * Page size, 1 to 1000; zero is 100. A retrieve's report answers at most
+   * 50 studies a page, each listing up to 1000 missing UIDs.
+   *
+   * @generated from field: int32 page_size = 3;
+   */
+  pageSize: number;
+
+  /**
+   * The next_page_token of a previous answer.
+   *
+   * @generated from field: string page_token = 4;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.GetJobReportRequest.
+ * Use `create(GetJobReportRequestSchema)` to create a new message.
+ */
+export const GetJobReportRequestSchema: GenMessage<GetJobReportRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_job, 0);
+
+/**
+ * GetJobReportResponse answers a page of a job's report.
+ *
+ * @generated from message nopacs.v1.GetJobReportResponse
+ */
+export type GetJobReportResponse = Message<"nopacs.v1.GetJobReportResponse"> & {
+  /**
+   * The job, with its counts now.
+   *
+   * @generated from field: nopacs.v1.Job job = 1;
+   */
+  job?: Job | undefined;
+
+  /**
+   * The report of the job's kind.
+   *
+   * @generated from oneof nopacs.v1.GetJobReportResponse.report
+   */
+  report: {
+    /**
+     * A retrieve job's studies.
+     *
+     * @generated from field: nopacs.v1.RetrieveReport retrieve = 2;
+     */
+    value: RetrieveReport;
+    case: "retrieve";
+  } | { case: undefined; value?: undefined };
+
+  /**
+   * Pass it as page_token for the next page; empty after the last.
+   *
+   * @generated from field: string next_page_token = 3;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.GetJobReportResponse.
+ * Use `create(GetJobReportResponseSchema)` to create a new message.
+ */
+export const GetJobReportResponseSchema: GenMessage<GetJobReportResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_job, 1);
 
 /**
  * JobCounts are a job's instances and bytes so far. An instance counts in
@@ -143,7 +229,7 @@ export type JobCounts = Message<"nopacs.v1.JobCounts"> & {
  * Use `create(JobCountsSchema)` to create a new message.
  */
 export const JobCountsSchema: GenMessage<JobCounts> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 0);
+  messageDesc(file_nopacs_v1_job, 2);
 
 /**
  * SendJob is a job that sends archived instances to one sender: those of a
@@ -208,7 +294,105 @@ export type SendJob = Message<"nopacs.v1.SendJob"> & {
  * Use `create(SendJobSchema)` to create a new message.
  */
 export const SendJobSchema: GenMessage<SendJob> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 1);
+  messageDesc(file_nopacs_v1_job, 3);
+
+/**
+ * SendTarget is one target of a batch send (SendBatchJob): a subject, a
+ * session of it, or a scan of that, by labels.
+ *
+ * @generated from message nopacs.v1.SendTarget
+ */
+export type SendTarget = Message<"nopacs.v1.SendTarget"> & {
+  /**
+   * The subject's label. Required.
+   *
+   * @generated from field: string subject_label = 1;
+   */
+  subjectLabel: string;
+
+  /**
+   * The session's label; empty for every session of the subject.
+   *
+   * @generated from field: string session_label = 2;
+   */
+  sessionLabel: string;
+
+  /**
+   * The scan's label; empty for every scan of the session; needs
+   * session_label.
+   *
+   * @generated from field: string scan_label = 3;
+   */
+  scanLabel: string;
+};
+
+/**
+ * Describes the message nopacs.v1.SendTarget.
+ * Use `create(SendTargetSchema)` to create a new message.
+ */
+export const SendTargetSchema: GenMessage<SendTarget> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_job, 4);
+
+/**
+ * SendBatchJob asks for many targets sent to one sender at once: the
+ * targets listed, or the rows a search condition matches (SearchService),
+ * never both. The server makes one send job per target, all in one
+ * transaction or none, each an ordinary send job (SendJob) read, paused,
+ * canceled and retried on its own; their ids are the id of the batch
+ * followed by "-1", "-2" and so on, in the order of the targets, so a
+ * batch's jobs can be told apart. One job per target, rather than one job
+ * of many targets, because every part of a send job (its listing, its
+ * counts, its failures, its retry) is of one target, so a batch adds no
+ * second meaning to any of them. The targets are at most the tenant's
+ * setting job.send-batch-max (a whole number from 1 to 100000; set on a
+ * tenant by the installation's admin only, whose installation value is
+ * the default for every tenant; built-in default "10000"), counted after
+ * the same target named twice is kept once.
+ *
+ * @generated from message nopacs.v1.SendBatchJob
+ */
+export type SendBatchJob = Message<"nopacs.v1.SendBatchJob"> & {
+  /**
+   * The name of the tenant's sender every job sends to. Required.
+   *
+   * @generated from field: string sender = 1;
+   */
+  sender: string;
+
+  /**
+   * The targets, in order. Empty when query is given.
+   *
+   * @generated from field: repeated nopacs.v1.SendTarget targets = 2;
+   */
+  targets: SendTarget[];
+
+  /**
+   * The level whose rows a query matches, each row one target: "subject",
+   * "session" or "scan"; empty is "scan". Empty unless query is given. A
+   * word rather than SearchLevel, which this file cannot name, since the
+   * search's file names this one.
+   *
+   * @generated from field: string level = 3;
+   */
+  level: string;
+
+  /**
+   * A search condition (SearchRequest.query, the same language and
+   * bounds), whose rows at level, matched when the request is served, are
+   * the targets. Empty when targets are given. Redacted when a message is
+   * printed: its literals are what a person searched for.
+   *
+   * @generated from field: string query = 4;
+   */
+  query: string;
+};
+
+/**
+ * Describes the message nopacs.v1.SendBatchJob.
+ * Use `create(SendBatchJobSchema)` to create a new message.
+ */
+export const SendBatchJobSchema: GenMessage<SendBatchJob> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_job, 5);
 
 /**
  * DeidJob is a job that judges archived instances against a
@@ -283,7 +467,7 @@ export type DeidJob = Message<"nopacs.v1.DeidJob"> & {
  * Use `create(DeidJobSchema)` to create a new message.
  */
 export const DeidJobSchema: GenMessage<DeidJob> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 2);
+  messageDesc(file_nopacs_v1_job, 6);
 
 /**
  * ScrubJob is a job that reads every stored object of the tenant, or of
@@ -316,7 +500,7 @@ export type ScrubJob = Message<"nopacs.v1.ScrubJob"> & {
  * Use `create(ScrubJobSchema)` to create a new message.
  */
 export const ScrubJobSchema: GenMessage<ScrubJob> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 3);
+  messageDesc(file_nopacs_v1_job, 7);
 
 /**
  * RebuildJob is a job that makes a tenant's catalog again from the
@@ -368,7 +552,7 @@ export type RebuildJob = Message<"nopacs.v1.RebuildJob"> & {
  * Use `create(RebuildJobSchema)` to create a new message.
  */
 export const RebuildJobSchema: GenMessage<RebuildJob> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 4);
+  messageDesc(file_nopacs_v1_job, 8);
 
 /**
  * ReplicateJob is a job that copies what a primary storage holds to one of
@@ -414,7 +598,7 @@ export type ReplicateJob = Message<"nopacs.v1.ReplicateJob"> & {
  * Use `create(ReplicateJobSchema)` to create a new message.
  */
 export const ReplicateJobSchema: GenMessage<ReplicateJob> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 5);
+  messageDesc(file_nopacs_v1_job, 9);
 
 /**
  * RepairJob is a job that puts back on a primary storage the objects scrubs
@@ -470,7 +654,7 @@ export type RepairJob = Message<"nopacs.v1.RepairJob"> & {
  * Use `create(RepairJobSchema)` to create a new message.
  */
 export const RepairJobSchema: GenMessage<RepairJob> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 6);
+  messageDesc(file_nopacs_v1_job, 10);
 
 /**
  * DisposeJob is a job that deletes a retention rule's due sessions, as a
@@ -520,7 +704,7 @@ export type DisposeJob = Message<"nopacs.v1.DisposeJob"> & {
  * Use `create(DisposeJobSchema)` to create a new message.
  */
 export const DisposeJobSchema: GenMessage<DisposeJob> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 7);
+  messageDesc(file_nopacs_v1_job, 11);
 
 /**
  * DeleteBatchJob is a job that deletes many subjects, sessions or scans,
@@ -559,25 +743,26 @@ export type DeleteBatchJob = Message<"nopacs.v1.DeleteBatchJob"> & {
  * Use `create(DeleteBatchJobSchema)` to create a new message.
  */
 export const DeleteBatchJobSchema: GenMessage<DeleteBatchJob> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 8);
+  messageDesc(file_nopacs_v1_job, 12);
 
 /**
  * QueryRetrieveJob is a C-MOVE or C-GET a DIMSE receiver answered for the
  * tenant (PS3.4 C.4.2, C.4.3; DimseReceiver.query_retrieve). It runs while
  * its requestor waits, on the requestor's association, so it has no units
- * and is made running. Its counts are of instances: instances and bytes
- * what the retrieve planned; sent, those whose stored bytes were read
- * whole and handed over to the association, which is not the peer's
- * acceptance: a C-STORE the peer refused still counts here, and the peer's
- * own answer to each is the requestor's to read, in the C-MOVE or C-GET
- * responses and their Failed SOP Instance UID List; refused, those that could not
- * be read whole (listed with ListJobFailures); remaining, those never sent
- * (no context accepted for them, a destination that could not be reached,
- * a cancel). It ends done when every instance was sent, partial when some
- * were refused or not sent, failed when none was sent or its receiver
- * stopped, and canceled on its requestor's C-CANCEL. It is neither
- * canceled nor retried through the jobs: its requestor cancels it, and asks
- * for it again.
+ * and is made running. Its counts are of instances, as the peer answered
+ * each C-STORE, so they agree with the Failed SOP Instance UID List the
+ * requestor is sent: instances and bytes what the retrieve planned; sent,
+ * those the peer accepted (status Success), in their stored syntax or
+ * decoded for a peer that accepted no context of it; warned, those it
+ * accepted with a warning; refused, those that failed, each listed with
+ * ListJobFailures with why (a failure status, no context accepted for its
+ * class, a syntax that cannot be decoded, a destination that could not be
+ * reached, a cancel, the requestor gone, bytes that could not be read);
+ * remaining, those never handed to the association. It ends done when
+ * every instance was sent, partial when some were refused or not sent,
+ * failed when none was sent or its receiver stopped, and canceled on its
+ * requestor's C-CANCEL. It is neither canceled nor retried through the
+ * jobs: its requestor cancels it, and asks for it again.
  *
  * @generated from message nopacs.v1.QueryRetrieveJob
  */
@@ -624,7 +809,333 @@ export type QueryRetrieveJob = Message<"nopacs.v1.QueryRetrieveJob"> & {
  * Use `create(QueryRetrieveJobSchema)` to create a new message.
  */
 export const QueryRetrieveJobSchema: GenMessage<QueryRetrieveJob> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 9);
+  messageDesc(file_nopacs_v1_job, 13);
+
+/**
+ * RetrieveJob is a job that pulls whole studies in from one of the
+ * tenant's nodes (NodeService.Retrieve), one unit per study. Its counts are
+ * of instances, as far as the archive can count them: instances is the sum
+ * of what the node said each study holds, where it said; sent the
+ * instances of those studies archived or found the same as one the tenant
+ * holds; refused those held in quarantine; scans the studies and
+ * scans_done those whose unit ended. Bytes are not counted. It ends done
+ * when every study arrived as expected, partial when any differs (fewer
+ * arrived than expected, the node reported failures, files were
+ * quarantined, or instances are missing), and failed when no study could
+ * be retrieved; GetJobReport says which and why. A cancel stops it within
+ * a study: what arrived stays. It is never retried, since its originals
+ * are deleted when it ends.
+ *
+ * @generated from message nopacs.v1.RetrieveJob
+ */
+export type RetrieveJob = Message<"nopacs.v1.RetrieveJob"> & {
+  /**
+   * The node it pulls from, by name. Kept when the node is removed later.
+   *
+   * @generated from field: string node = 1;
+   */
+  node: string;
+
+  /**
+   * The tenant's receiver the files come in through.
+   *
+   * @generated from field: string receiver = 2;
+   */
+  receiver: string;
+
+  /**
+   * How the studies are pulled in.
+   *
+   * @generated from field: nopacs.v1.NodeRetrieveMethod method = 3;
+   */
+  method: NodeRetrieveMethod;
+
+  /**
+   * The studies it pulls in.
+   *
+   * @generated from field: int64 studies = 4;
+   */
+  studies: bigint;
+
+  /**
+   * Whether each study is checked instance by instance against the
+   * catalog once it arrived.
+   *
+   * @generated from field: bool verify_instances = 5;
+   */
+  verifyInstances: boolean;
+
+  /**
+   * The reason it was made with.
+   *
+   * @generated from field: string reason = 6;
+   */
+  reason: string;
+
+  /**
+   * Whether its receiver archived as received when it was made: its
+   * studies' archived UIDs are then the node's originals, which a masked
+   * key is never answered (GetJobReport withholds them).
+   *
+   * @generated from field: bool as_received = 7;
+   */
+  asReceived: boolean;
+};
+
+/**
+ * Describes the message nopacs.v1.RetrieveJob.
+ * Use `create(RetrieveJobSchema)` to create a new message.
+ */
+export const RetrieveJobSchema: GenMessage<RetrieveJob> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_job, 14);
+
+/**
+ * RetrieveQuarantineCount is how many files of a study were held in
+ * quarantine for one reason.
+ *
+ * @generated from message nopacs.v1.RetrieveQuarantineCount
+ */
+export type RetrieveQuarantineCount = Message<"nopacs.v1.RetrieveQuarantineCount"> & {
+  /**
+   * The quarantine's reason, as QuarantinedFile.reason names it.
+   *
+   * @generated from field: nopacs.v1.QuarantineReason reason = 1;
+   */
+  reason: QuarantineReason;
+
+  /**
+   * How many files.
+   *
+   * @generated from field: int64 files = 2;
+   */
+  files: bigint;
+};
+
+/**
+ * Describes the message nopacs.v1.RetrieveQuarantineCount.
+ * Use `create(RetrieveQuarantineCountSchema)` to create a new message.
+ */
+export const RetrieveQuarantineCountSchema: GenMessage<RetrieveQuarantineCount> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_job, 15);
+
+/**
+ * RetrieveStudyReport is what became of one study of a retrieve job. It
+ * names the study by its archived UID only, and its subject and session by
+ * their labels, never by an original.
+ *
+ * @generated from message nopacs.v1.RetrieveStudyReport
+ */
+export type RetrieveStudyReport = Message<"nopacs.v1.RetrieveStudyReport"> & {
+  /**
+   * The study's place in the job, from 0.
+   *
+   * @generated from field: int32 unit = 1;
+   */
+  unit: number;
+
+  /**
+   * The study's Study Instance UID as the tenant archives it: the keyed
+   * remapping of the original when the receiver de-identifies, the
+   * original when it archives as received. Empty until something of the
+   * study arrived.
+   *
+   * @generated from field: string archived_study_instance_uid = 2;
+   */
+  archivedStudyInstanceUid: string;
+
+  /**
+   * Where it is.
+   *
+   * @generated from field: nopacs.v1.RetrieveStudyState state = 3;
+   */
+  state: RetrieveStudyState;
+
+  /**
+   * The instances the node said the study holds (Number of Study Related
+   * Instances, PS3.4 C.6.2.1.2), asked when the job was made; -1 when the
+   * node did not say.
+   *
+   * @generated from field: int64 expected = 4;
+   */
+  expected: bigint;
+
+  /**
+   * The node's final counts of its sub-operations (PS3.4 C.4.2.1.6 to
+   * C.4.2.1.9): for a WADO-RS retrieve, completed is the parts read and
+   * failed those that could not be landed.
+   *
+   * @generated from field: int64 node_completed = 5;
+   */
+  nodeCompleted: bigint;
+
+  /**
+   * Sub-operations the node said failed.
+   *
+   * @generated from field: int64 node_failed = 6;
+   */
+  nodeFailed: bigint;
+
+  /**
+   * Sub-operations the node said completed with a warning.
+   *
+   * @generated from field: int64 node_warning = 7;
+   */
+  nodeWarning: bigint;
+
+  /**
+   * How many SOP Instance UIDs the node's Failed SOP Instance UID List
+   * (0008,0058) named; the UIDs, which are originals, are not kept.
+   *
+   * @generated from field: int64 node_failed_uids = 8;
+   */
+  nodeFailedUids: bigint;
+
+  /**
+   * The node's final status (PS3.4 Annex C), 0 for success; for WADO-RS,
+   * the HTTP status of a failed request, 0 otherwise.
+   *
+   * @generated from field: int32 node_status = 9;
+   */
+  nodeStatus: number;
+
+  /**
+   * Files that arrived at the receiver for the study after its unit began,
+   * over every reception they opened.
+   *
+   * @generated from field: int64 received = 10;
+   */
+  received: bigint;
+
+  /**
+   * Of those, the instances archived.
+   *
+   * @generated from field: int64 archived = 11;
+   */
+  archived: bigint;
+
+  /**
+   * Of those, the files found the same as one the tenant holds.
+   *
+   * @generated from field: int64 duplicate = 12;
+   */
+  duplicate: bigint;
+
+  /**
+   * Of those, the files held in quarantine.
+   *
+   * @generated from field: int64 quarantined = 13;
+   */
+  quarantined: bigint;
+
+  /**
+   * The quarantined files by reason, most first.
+   *
+   * @generated from field: repeated nopacs.v1.RetrieveQuarantineCount quarantined_by_reason = 14;
+   */
+  quarantinedByReason: RetrieveQuarantineCount[];
+
+  /**
+   * The receptions that brought them.
+   *
+   * @generated from field: int64 receptions = 15;
+   */
+  receptions: bigint;
+
+  /**
+   * The subject and session the study was archived under, by label; empty
+   * until identified.
+   *
+   * @generated from field: string subject_label = 16;
+   */
+  subjectLabel: string;
+
+  /**
+   * The session's label.
+   *
+   * @generated from field: string session_label = 17;
+   */
+  sessionLabel: string;
+
+  /**
+   * With verify_instances: the archived SOP Instance UIDs of the
+   * instances the node holds and the catalog does not, at most 1000 per
+   * study; missing_not_listed counts those past it.
+   *
+   * @generated from field: repeated string missing_instance_uids = 18;
+   */
+  missingInstanceUids: string[];
+
+  /**
+   * Missing instances past the 1000 listed.
+   *
+   * @generated from field: int64 missing_not_listed = 19;
+   */
+  missingNotListed: bigint;
+
+  /**
+   * Whether the study differs from what was expected: fewer archived and
+   * duplicate than expected, any failure the node reported, any file
+   * quarantined, or any instance missing.
+   *
+   * @generated from field: bool differs = 20;
+   */
+  differs: boolean;
+
+  /**
+   * Why a failed study failed, or what made it differ, in the server's
+   * fixed words; never a value of a file.
+   *
+   * @generated from field: string detail = 21;
+   */
+  detail: string;
+
+  /**
+   * Files the node sent that are of another study than the one asked,
+   * which a C-GET or a WADO-RS retrieve refuses before they are kept;
+   * counted, never kept (a C-MOVE's arrive at the receiver like any
+   * other's).
+   *
+   * @generated from field: int64 foreign = 22;
+   */
+  foreign: bigint;
+
+  /**
+   * Whether archived_study_instance_uid and missing_instance_uids were left
+   * out of this answer: the job's receiver archived as received, so they
+   * are originals, and the caller is a masked key.
+   *
+   * @generated from field: bool withheld = 23;
+   */
+  withheld: boolean;
+};
+
+/**
+ * Describes the message nopacs.v1.RetrieveStudyReport.
+ * Use `create(RetrieveStudyReportSchema)` to create a new message.
+ */
+export const RetrieveStudyReportSchema: GenMessage<RetrieveStudyReport> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_job, 16);
+
+/**
+ * RetrieveReport is what a retrieve job found, study by study.
+ *
+ * @generated from message nopacs.v1.RetrieveReport
+ */
+export type RetrieveReport = Message<"nopacs.v1.RetrieveReport"> & {
+  /**
+   * A page of its studies, in the job's order.
+   *
+   * @generated from field: repeated nopacs.v1.RetrieveStudyReport studies = 1;
+   */
+  studies: RetrieveStudyReport[];
+};
+
+/**
+ * Describes the message nopacs.v1.RetrieveReport.
+ * Use `create(RetrieveReportSchema)` to create a new message.
+ */
+export const RetrieveReportSchema: GenMessage<RetrieveReport> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_job, 17);
 
 /**
  * SearchBackfillJob is a job that fills the search tables' column of each
@@ -660,7 +1171,7 @@ export type SearchBackfillJob = Message<"nopacs.v1.SearchBackfillJob"> & {
  * Use `create(SearchBackfillJobSchema)` to create a new message.
  */
 export const SearchBackfillJobSchema: GenMessage<SearchBackfillJob> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 10);
+  messageDesc(file_nopacs_v1_job, 18);
 
 /**
  * DeidCoverageJob is a job that builds the tenant's coverage report
@@ -701,7 +1212,7 @@ export type DeidCoverageJob = Message<"nopacs.v1.DeidCoverageJob"> & {
  * Use `create(DeidCoverageJobSchema)` to create a new message.
  */
 export const DeidCoverageJobSchema: GenMessage<DeidCoverageJob> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 11);
+  messageDesc(file_nopacs_v1_job, 19);
 
 /**
  * ImportJob is a job that hands the files of a directory under an import
@@ -825,7 +1336,7 @@ export type ImportJob = Message<"nopacs.v1.ImportJob"> & {
  * Use `create(ImportJobSchema)` to create a new message.
  */
 export const ImportJobSchema: GenMessage<ImportJob> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 12);
+  messageDesc(file_nopacs_v1_job, 20);
 
 /**
  * ImportSkipCount is how many files an import job skipped for one reason.
@@ -853,7 +1364,7 @@ export type ImportSkipCount = Message<"nopacs.v1.ImportSkipCount"> & {
  * Use `create(ImportSkipCountSchema)` to create a new message.
  */
 export const ImportSkipCountSchema: GenMessage<ImportSkipCount> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 13);
+  messageDesc(file_nopacs_v1_job, 21);
 
 /**
  * ImportQuarantineCount is how many files an import job handed in were
@@ -882,7 +1393,7 @@ export type ImportQuarantineCount = Message<"nopacs.v1.ImportQuarantineCount"> &
  * Use `create(ImportQuarantineCountSchema)` to create a new message.
  */
 export const ImportQuarantineCountSchema: GenMessage<ImportQuarantineCount> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 14);
+  messageDesc(file_nopacs_v1_job, 22);
 
 /**
  * ImportCounts are what became of the files an import job, or one of its
@@ -1031,7 +1542,7 @@ export type ImportCounts = Message<"nopacs.v1.ImportCounts"> & {
  * Use `create(ImportCountsSchema)` to create a new message.
  */
 export const ImportCountsSchema: GenMessage<ImportCounts> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 15);
+  messageDesc(file_nopacs_v1_job, 23);
 
 /**
  * JobTally is one count of what a deid job found, under a key of fixed
@@ -1076,7 +1587,7 @@ export type JobTally = Message<"nopacs.v1.JobTally"> & {
  * Use `create(JobTallySchema)` to create a new message.
  */
 export const JobTallySchema: GenMessage<JobTally> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 16);
+  messageDesc(file_nopacs_v1_job, 24);
 
 /**
  * Job is one piece of work in a tenant, and how far it got.
@@ -1209,6 +1720,15 @@ export type Job = Message<"nopacs.v1.Job"> & {
      */
     value: QueryRetrieveJob;
     case: "qrGet";
+  } | {
+    /**
+     * Whole studies pulled in from one of the tenant's nodes
+     * (NodeService.Retrieve).
+     *
+     * @generated from field: nopacs.v1.RetrieveJob retrieve = 29;
+     */
+    value: RetrieveJob;
+    case: "retrieve";
   } | { case: undefined; value?: undefined };
 
   /**
@@ -1329,7 +1849,7 @@ export type Job = Message<"nopacs.v1.Job"> & {
  * Use `create(JobSchema)` to create a new message.
  */
 export const JobSchema: GenMessage<Job> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 17);
+  messageDesc(file_nopacs_v1_job, 25);
 
 /**
  * JobFailure is one instance of a job that was refused, or sent with a
@@ -1440,7 +1960,7 @@ export type JobFailure = Message<"nopacs.v1.JobFailure"> & {
  * Use `create(JobFailureSchema)` to create a new message.
  */
 export const JobFailureSchema: GenMessage<JobFailure> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 18);
+  messageDesc(file_nopacs_v1_job, 26);
 
 /**
  * CreateJobRequest is the job to make.
@@ -1505,7 +2025,27 @@ export type CreateJobRequest = Message<"nopacs.v1.CreateJobRequest"> & {
      */
     value: ImportJob;
     case: "importJob";
+  } | {
+    /**
+     * Send many targets to a sender: one send job per target, answered in
+     * CreateJobResponse.jobs. Refused to a masked key, as a send job is.
+     *
+     * @generated from field: nopacs.v1.SendBatchJob send_batch = 8;
+     */
+    value: SendBatchJob;
+    case: "sendBatch";
   } | { case: undefined; value?: undefined };
+
+  /**
+   * An id the caller gives the request so it may send it again after a lost
+   * answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for none.
+   * The same id from the same key within 24 hours answers the job the
+   * first request made instead of making a second, whatever the rest of the
+   * request says; the id is kept with the audit entry.
+   *
+   * @generated from field: string request_id = 7;
+   */
+  requestId: string;
 };
 
 /**
@@ -1513,7 +2053,7 @@ export type CreateJobRequest = Message<"nopacs.v1.CreateJobRequest"> & {
  * Use `create(CreateJobRequestSchema)` to create a new message.
  */
 export const CreateJobRequestSchema: GenMessage<CreateJobRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 19);
+  messageDesc(file_nopacs_v1_job, 27);
 
 /**
  * CreateJobResponse is the job made.
@@ -1522,11 +2062,19 @@ export const CreateJobRequestSchema: GenMessage<CreateJobRequest> = /*@__PURE__*
  */
 export type CreateJobResponse = Message<"nopacs.v1.CreateJobResponse"> & {
   /**
-   * The job, queued.
+   * The job, queued; for a batch send, the first of its jobs.
    *
    * @generated from field: nopacs.v1.Job job = 1;
    */
   job?: Job | undefined;
+
+  /**
+   * For a batch send, every job made, in the order of the targets; empty
+   * for any other kind.
+   *
+   * @generated from field: repeated nopacs.v1.Job jobs = 2;
+   */
+  jobs: Job[];
 };
 
 /**
@@ -1534,7 +2082,7 @@ export type CreateJobResponse = Message<"nopacs.v1.CreateJobResponse"> & {
  * Use `create(CreateJobResponseSchema)` to create a new message.
  */
 export const CreateJobResponseSchema: GenMessage<CreateJobResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 20);
+  messageDesc(file_nopacs_v1_job, 28);
 
 /**
  * GetJobRequest names a job.
@@ -1562,7 +2110,7 @@ export type GetJobRequest = Message<"nopacs.v1.GetJobRequest"> & {
  * Use `create(GetJobRequestSchema)` to create a new message.
  */
 export const GetJobRequestSchema: GenMessage<GetJobRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 21);
+  messageDesc(file_nopacs_v1_job, 29);
 
 /**
  * GetJobResponse is the job named.
@@ -1583,7 +2131,7 @@ export type GetJobResponse = Message<"nopacs.v1.GetJobResponse"> & {
  * Use `create(GetJobResponseSchema)` to create a new message.
  */
 export const GetJobResponseSchema: GenMessage<GetJobResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 22);
+  messageDesc(file_nopacs_v1_job, 30);
 
 /**
  * ListJobsRequest asks for a page of a tenant's jobs. Every filter given
@@ -1660,7 +2208,7 @@ export type ListJobsRequest = Message<"nopacs.v1.ListJobsRequest"> & {
  * Use `create(ListJobsRequestSchema)` to create a new message.
  */
 export const ListJobsRequestSchema: GenMessage<ListJobsRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 23);
+  messageDesc(file_nopacs_v1_job, 31);
 
 /**
  * ListJobsResponse is a page of jobs.
@@ -1688,7 +2236,7 @@ export type ListJobsResponse = Message<"nopacs.v1.ListJobsResponse"> & {
  * Use `create(ListJobsResponseSchema)` to create a new message.
  */
 export const ListJobsResponseSchema: GenMessage<ListJobsResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 24);
+  messageDesc(file_nopacs_v1_job, 32);
 
 /**
  * CancelJobRequest names the job to cancel.
@@ -1716,7 +2264,7 @@ export type CancelJobRequest = Message<"nopacs.v1.CancelJobRequest"> & {
  * Use `create(CancelJobRequestSchema)` to create a new message.
  */
 export const CancelJobRequestSchema: GenMessage<CancelJobRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 25);
+  messageDesc(file_nopacs_v1_job, 33);
 
 /**
  * CancelJobResponse is the job canceled.
@@ -1737,7 +2285,7 @@ export type CancelJobResponse = Message<"nopacs.v1.CancelJobResponse"> & {
  * Use `create(CancelJobResponseSchema)` to create a new message.
  */
 export const CancelJobResponseSchema: GenMessage<CancelJobResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 26);
+  messageDesc(file_nopacs_v1_job, 34);
 
 /**
  * PauseJobRequest names the job to pause.
@@ -1765,7 +2313,7 @@ export type PauseJobRequest = Message<"nopacs.v1.PauseJobRequest"> & {
  * Use `create(PauseJobRequestSchema)` to create a new message.
  */
 export const PauseJobRequestSchema: GenMessage<PauseJobRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 27);
+  messageDesc(file_nopacs_v1_job, 35);
 
 /**
  * PauseJobResponse is the job paused.
@@ -1786,7 +2334,7 @@ export type PauseJobResponse = Message<"nopacs.v1.PauseJobResponse"> & {
  * Use `create(PauseJobResponseSchema)` to create a new message.
  */
 export const PauseJobResponseSchema: GenMessage<PauseJobResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 28);
+  messageDesc(file_nopacs_v1_job, 36);
 
 /**
  * ResumeJobRequest names the job to resume.
@@ -1814,7 +2362,7 @@ export type ResumeJobRequest = Message<"nopacs.v1.ResumeJobRequest"> & {
  * Use `create(ResumeJobRequestSchema)` to create a new message.
  */
 export const ResumeJobRequestSchema: GenMessage<ResumeJobRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 29);
+  messageDesc(file_nopacs_v1_job, 37);
 
 /**
  * ResumeJobResponse is the job resumed.
@@ -1835,7 +2383,7 @@ export type ResumeJobResponse = Message<"nopacs.v1.ResumeJobResponse"> & {
  * Use `create(ResumeJobResponseSchema)` to create a new message.
  */
 export const ResumeJobResponseSchema: GenMessage<ResumeJobResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 30);
+  messageDesc(file_nopacs_v1_job, 38);
 
 /**
  * RetryJobRequest names the ended job whose unsent instances to send.
@@ -1863,7 +2411,7 @@ export type RetryJobRequest = Message<"nopacs.v1.RetryJobRequest"> & {
  * Use `create(RetryJobRequestSchema)` to create a new message.
  */
 export const RetryJobRequestSchema: GenMessage<RetryJobRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 31);
+  messageDesc(file_nopacs_v1_job, 39);
 
 /**
  * RetryJobResponse is the ended job and the one that sends what it did not.
@@ -1891,7 +2439,7 @@ export type RetryJobResponse = Message<"nopacs.v1.RetryJobResponse"> & {
  * Use `create(RetryJobResponseSchema)` to create a new message.
  */
 export const RetryJobResponseSchema: GenMessage<RetryJobResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 32);
+  messageDesc(file_nopacs_v1_job, 40);
 
 /**
  * ListJobFailuresRequest asks for a page of a job's failures.
@@ -1944,7 +2492,7 @@ export type ListJobFailuresRequest = Message<"nopacs.v1.ListJobFailuresRequest">
  * Use `create(ListJobFailuresRequestSchema)` to create a new message.
  */
 export const ListJobFailuresRequestSchema: GenMessage<ListJobFailuresRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 33);
+  messageDesc(file_nopacs_v1_job, 41);
 
 /**
  * ListJobFailuresResponse is a page of a job's failures.
@@ -1972,7 +2520,7 @@ export type ListJobFailuresResponse = Message<"nopacs.v1.ListJobFailuresResponse
  * Use `create(ListJobFailuresResponseSchema)` to create a new message.
  */
 export const ListJobFailuresResponseSchema: GenMessage<ListJobFailuresResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 34);
+  messageDesc(file_nopacs_v1_job, 42);
 
 /**
  * ImportFile is one file of an import job that did not reach the archive.
@@ -2070,7 +2618,7 @@ export type ImportFile = Message<"nopacs.v1.ImportFile"> & {
  * Use `create(ImportFileSchema)` to create a new message.
  */
 export const ImportFileSchema: GenMessage<ImportFile> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 35);
+  messageDesc(file_nopacs_v1_job, 43);
 
 /**
  * ImportUnit is one unit of an import job: one folder, walked and resumed
@@ -2138,7 +2686,7 @@ export type ImportUnit = Message<"nopacs.v1.ImportUnit"> & {
  * Use `create(ImportUnitSchema)` to create a new message.
  */
 export const ImportUnitSchema: GenMessage<ImportUnit> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 36);
+  messageDesc(file_nopacs_v1_job, 44);
 
 /**
  * ListImportFilesRequest asks for a page of an import job's files that did
@@ -2200,7 +2748,7 @@ export type ListImportFilesRequest = Message<"nopacs.v1.ListImportFilesRequest">
  * Use `create(ListImportFilesRequestSchema)` to create a new message.
  */
 export const ListImportFilesRequestSchema: GenMessage<ListImportFilesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 37);
+  messageDesc(file_nopacs_v1_job, 45);
 
 /**
  * ListImportFilesResponse is a page of an import job's files.
@@ -2228,7 +2776,7 @@ export type ListImportFilesResponse = Message<"nopacs.v1.ListImportFilesResponse
  * Use `create(ListImportFilesResponseSchema)` to create a new message.
  */
 export const ListImportFilesResponseSchema: GenMessage<ListImportFilesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 38);
+  messageDesc(file_nopacs_v1_job, 46);
 
 /**
  * ListImportUnitsRequest asks for a page of an import job's units.
@@ -2282,7 +2830,7 @@ export type ListImportUnitsRequest = Message<"nopacs.v1.ListImportUnitsRequest">
  * Use `create(ListImportUnitsRequestSchema)` to create a new message.
  */
 export const ListImportUnitsRequestSchema: GenMessage<ListImportUnitsRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 39);
+  messageDesc(file_nopacs_v1_job, 47);
 
 /**
  * ListImportUnitsResponse is a page of an import job's units.
@@ -2310,7 +2858,7 @@ export type ListImportUnitsResponse = Message<"nopacs.v1.ListImportUnitsResponse
  * Use `create(ListImportUnitsResponseSchema)` to create a new message.
  */
 export const ListImportUnitsResponseSchema: GenMessage<ListImportUnitsResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_job, 40);
+  messageDesc(file_nopacs_v1_job, 48);
 
 /**
  * JobState is where a job is. A job goes forward only; done, partial,
@@ -2530,6 +3078,109 @@ export const ReplicateJobModeSchema: GenEnum<ReplicateJobMode> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_job, 3);
 
 /**
+ * NodeRetrieveMethod is how a node's studies are pulled in
+ * (NodeService).
+ *
+ * @generated from enum nopacs.v1.NodeRetrieveMethod
+ */
+export enum NodeRetrieveMethod {
+  /**
+   * In a request for a DIMSE node, the default: NODE_RETRIEVE_METHOD_MOVE.
+   * Never answered.
+   *
+   * @generated from enum value: NODE_RETRIEVE_METHOD_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * C-MOVE (PS3.4 C.4.2) to the tenant's DIMSE receiver: the node opens an
+   * association of its own to it.
+   *
+   * @generated from enum value: NODE_RETRIEVE_METHOD_MOVE = 1;
+   */
+  MOVE = 1,
+
+  /**
+   * C-GET (PS3.4 C.4.3): the node sends the files back on the association
+   * that asked, landed through the tenant's receiver of type job.
+   *
+   * @generated from enum value: NODE_RETRIEVE_METHOD_GET = 2;
+   */
+  GET = 2,
+
+  /**
+   * WADO-RS (PS3.18 10.4): a DICOMweb node's study, each part landed
+   * through the tenant's receiver of type job. Answered for a DICOMweb
+   * node; refused in a DIMSE node's request.
+   *
+   * @generated from enum value: NODE_RETRIEVE_METHOD_WADO = 3;
+   */
+  WADO = 3,
+}
+
+/**
+ * Describes the enum nopacs.v1.NodeRetrieveMethod.
+ */
+export const NodeRetrieveMethodSchema: GenEnum<NodeRetrieveMethod> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_job, 4);
+
+/**
+ * RetrieveStudyState is where one study of a retrieve job is.
+ *
+ * @generated from enum nopacs.v1.RetrieveStudyState
+ */
+export enum RetrieveStudyState {
+  /**
+   * Never answered.
+   *
+   * @generated from enum value: RETRIEVE_STUDY_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Not yet asked of the node.
+   *
+   * @generated from enum value: RETRIEVE_STUDY_STATE_QUEUED = 1;
+   */
+  QUEUED = 1,
+
+  /**
+   * Being asked: the C-MOVE, C-GET or WADO-RS is running.
+   *
+   * @generated from enum value: RETRIEVE_STUDY_STATE_RETRIEVING = 2;
+   */
+  RETRIEVING = 2,
+
+  /**
+   * The node answered; the receptions of its files have not all ended.
+   *
+   * @generated from enum value: RETRIEVE_STUDY_STATE_ARRIVING = 3;
+   */
+  ARRIVING = 3,
+
+  /**
+   * Ended: everything that arrived is counted.
+   *
+   * @generated from enum value: RETRIEVE_STUDY_STATE_DONE = 4;
+   */
+  DONE = 4,
+
+  /**
+   * Ended without a retrieve: the node could not be reached or refused;
+   * detail says why.
+   *
+   * @generated from enum value: RETRIEVE_STUDY_STATE_FAILED = 5;
+   */
+  FAILED = 5,
+}
+
+/**
+ * Describes the enum nopacs.v1.RetrieveStudyState.
+ */
+export const RetrieveStudyStateSchema: GenEnum<RetrieveStudyState> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_job, 5);
+
+/**
  * ImportSkipCode is why an import job did not hand a file in. A code added
  * in a later version is a new value; a client shows a code it does not
  * know as skipped for a reason it cannot name.
@@ -2642,7 +3293,7 @@ export enum ImportSkipCode {
  * Describes the enum nopacs.v1.ImportSkipCode.
  */
 export const ImportSkipCodeSchema: GenEnum<ImportSkipCode> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_job, 4);
+  enumDesc(file_nopacs_v1_job, 6);
 
 /**
  * JobFailureCode is why an instance of a job was refused, or that it was
@@ -2832,7 +3483,7 @@ export enum JobFailureCode {
  * Describes the enum nopacs.v1.JobFailureCode.
  */
 export const JobFailureCodeSchema: GenEnum<JobFailureCode> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_job, 5);
+  enumDesc(file_nopacs_v1_job, 7);
 
 /**
  * ImportFileKind is what an import job's listed file is listed for. A kind
@@ -2891,7 +3542,7 @@ export enum ImportFileKind {
  * Describes the enum nopacs.v1.ImportFileKind.
  */
 export const ImportFileKindSchema: GenEnum<ImportFileKind> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_job, 6);
+  enumDesc(file_nopacs_v1_job, 8);
 
 /**
  * ImportUnitState is where one unit of an import job is. A unit goes
@@ -2958,7 +3609,7 @@ export enum ImportUnitState {
  * Describes the enum nopacs.v1.ImportUnitState.
  */
 export const ImportUnitStateSchema: GenEnum<ImportUnitState> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_job, 7);
+  enumDesc(file_nopacs_v1_job, 9);
 
 /**
  * JobService makes, reads, cancels and retries a tenant's jobs. A job is a
@@ -3476,26 +4127,43 @@ export const JobService: GenService<{
    * contains "a/b" and not "ab") the path of a queued or running import job
    * of the same receiver is refused.
    *
-   * A send job is refused to a masked key (Key.masked): what leaves the
-   * archive, and for whom, is a person's choice.
+   * A batch send (SendBatchJob) makes one send job per target, all in one
+   * transaction or none; its search, when it names one, is read when the
+   * request is served, a page at a time, with the rows a search by the
+   * same key would answer. A request_id sent again answers every job of
+   * the batch.
+   *
+   * A send job and a batch send are refused to a masked key (Key.masked):
+   * what leaves the archive, and for whom, is a person's choice.
    *
    * Role: operator on the tenant.
    * Audit: one entry in the tenant's log, with the new job's id as its
    * object, and its kind, its sender and the path of labels of its target
    * in details; for a scrub, its storage; for a rebuild, its mode; for an
-   * import, its receiver and its root's name, never its path or map file.
+   * import, its receiver and its root's name, never its path or map file;
+   * for a batch send, its first job's id as its object, and in details its
+   * sender, its source (targets or search), a search's level and the fields
+   * its condition compares (never a value), the number of jobs made, and
+   * its targets' paths of labels: whole when they fit one detail,
+   * otherwise their count, the SHA-256 of the whole list joined by commas
+   * and as many numbered pieces as the entry has room for.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant; also a send
-   * job from a masked key), invalid
+   * job or a batch send from a masked key), invalid
    * (also no kind, a label that does not pass the label rule, a level named
    * without the one above it, and a reception given, which only the
    * server sets; for an import, a path or map file that breaks the path
    * rule, both a map file and an inline map, an inline map past 3 MiB,
    * counts given, which only the server sets, and a map configuration
-   * given in part or that breaks its rule), not found (the tenant holds no subject, session or scan
-   * with those labels; the tenant has no profile version of that name and
+   * given in part or that breaks its rule; for a batch send, both targets
+   * and a query, neither, a level without a query or not one of the three
+   * words, and a query that does not parse or is longer than 4096 bytes), not found (the tenant holds no subject, session or scan
+   * with those labels, for a batch send naming the target's place, "target
+   * 3"; a batch send's search that matches no row; the tenant has no profile version of that name and
    * number; a tenant that does not exist, for a caller who may list every
-   * tenant), precondition (a sender the tenant does not have; a scrub of a
+   * tenant), precondition (a sender the tenant does not have; a batch send
+   * of more targets than job.send-batch-max; a search naming an attribute
+   * still being filled; a scrub of a
    * storage the tenant does not have, or while another scrub of it is
    * queued or running; a rebuild while another rebuild is queued or
    * running, or whose scratch_schema does not exist, holds a table, is the
@@ -3593,11 +4261,16 @@ export const JobService: GenService<{
   },
   /**
    * PauseJob pauses a queued or running job: it stays in its state, with
-   * Job.paused set, and starts no more work until ResumeJob; work already
-   * started finishes (for a batch delete, the delete of the target being
-   * met). Only a batch delete job (DeleteBatchJob) pauses in this version.
-   * A job already paused is answered as it stands. Stopping work is
-   * an operator's to ask, as a cancel is.
+   * Job.paused set and its reason "paused", and starts no more work until
+   * ResumeJob. A send job (SendJob) and a batch delete job
+   * (DeleteBatchJob) pause in this version. For a batch delete, the delete
+   * of the target being met finishes. For a send job, its units not
+   * started wait, spending no attempt; a unit sending stops at its next
+   * record of progress (at most 64 instances or one second), what the peer
+   * answered recorded, and goes on from there once resumed; a job paused
+   * before it started stays queued. A job already paused is answered as it
+   * stands. Stopping work is an operator's to ask, as a cancel is; a
+   * paused job is canceled as any other.
    *
    * Role: operator on the tenant.
    * Audit: one entry in the tenant's log, with the job's id as its object.
@@ -3620,14 +4293,17 @@ export const JobService: GenService<{
   /**
    * ResumeJob lets a paused job go on from where it stopped. A job not
    * paused is answered as it stands. A batch delete resumed deletes again,
-   * so it needs what the batch needed.
+   * so it needs what the batch needed: admin on the tenant, checked before
+   * anything changes and answered permission denied to an operator. A
+   * send job resumed sends again, which an operator may ask, as making it.
    *
-   * Role: admin on the tenant, never a masked key: a person decides how
-   * much of the archive goes at once.
+   * Role: operator on the tenant, never a masked key: a person decides how
+   * much of the archive goes at once, and where.
    * Audit: one entry in the tenant's log, with the job's id as its object.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant; a masked
-   * key, which never deletes in bulk), invalid, not found (the tenant has no
+   * key, which never deletes or sends in bulk; an operator resuming a batch
+   * delete), invalid, not found (the tenant has no
    * job with that id; a tenant that does not exist, for a caller who may
    * list every tenant), precondition (the job is of a kind that does not
    * pause, or has ended; a tenant moved or fenced, with ErrorInfo reason
@@ -3763,6 +4439,32 @@ export const JobService: GenService<{
     methodKind: "unary";
     input: typeof ListImportUnitsRequestSchema;
     output: typeof ListImportUnitsResponseSchema;
+  },
+  /**
+   * GetJobReport answers what a job found, part by part, for a kind that
+   * keeps a report: a retrieve job (RetrieveReport), study by study, what
+   * the node said each study held, what it said it sent, and what arrived
+   * (received, archived, duplicate, quarantined by reason, missing by
+   * archived UID). A report names studies by archived UID and subjects and
+   * sessions by label only. A page never passes 4 MB, so it may hold fewer
+   * studies than page_size, or none; only an empty next_page_token means
+   * the last page.
+   *
+   * Role: reader on the tenant.
+   * Audit: one entry in the tenant's log, with the job's id as its object.
+   * Errors: unauthenticated, permission denied (no grant; also a tenant that
+   * does not exist, for a caller who may not list every tenant), invalid,
+   * not found (the tenant has no job with that id; a tenant that does not
+   * exist, for a caller who may list every tenant), precondition (the job is
+   * of a kind that keeps no report), unavailable (the tenant's database does
+   * not answer, or the tenant is not ready).
+   *
+   * @generated from rpc nopacs.v1.JobService.GetJobReport
+   */
+  getJobReport: {
+    methodKind: "unary";
+    input: typeof GetJobReportRequestSchema;
+    output: typeof GetJobReportResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_job, 0);

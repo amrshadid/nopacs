@@ -169,6 +169,17 @@
 // client cannot set it: a request header of that name is ignored. The same id
 // is in the server's log and in the request's audit entry.
 //
+// Repeated reads. A caller that reads the same thing again on a timer (a
+// screen that refreshes itself) sends the request header "Nopacs-Refresh: 1".
+// A read so marked that succeeds, identical to one whose entry was written
+// less than a minute before (the same key or local user, method, tenant,
+// object and audit details), writes no entry of its own: it is counted, and
+// the next entry of that read written carries the detail repeated_reads
+// with how many were folded. A change, a refusal and a failure are always
+// written, marked or not, and the header changes no check and no answer.
+// The counts live in the server's memory; those of reads not repeated
+// before a restart are lost with it.
+//
 // Reads and retries. Every Get and List method, WhoAmI, Watch and ReadFiles
 // is marked NO_SIDE_EFFECTS, and the changes that may be repeated safely are
 // marked IDEMPOTENT. A read still writes an audit entry: that entry is the
@@ -778,7 +789,14 @@ type CreateKeyRequest struct {
 	// Whether the key is masked (Key.masked), for a key an AI agent or any
 	// other outside service will hold. It cannot be changed later. A masked
 	// caller must set it.
-	Masked        bool `protobuf:"varint,6,opt,name=masked,proto3" json:"masked,omitempty"`
+	Masked bool `protobuf:"varint,6,opt,name=masked,proto3" json:"masked,omitempty"`
+	// An id the caller gives the request so it may send it again after a lost
+	// answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for none.
+	// The same id from the same caller within 24 hours makes no second key:
+	// it answers the key the first request made, without its secret, which
+	// is shown once and never kept; a caller that lost the first answer
+	// revokes that key and makes a new one with a new id.
+	RequestId     string `protobuf:"bytes,7,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -864,6 +882,13 @@ func (x *CreateKeyRequest) GetMasked() bool {
 		return x.Masked
 	}
 	return false
+}
+
+func (x *CreateKeyRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
 }
 
 type isCreateKeyRequest_Expiry interface {
@@ -2232,14 +2257,16 @@ const file_nopacs_v1_access_proto_rawDesc = "" +
 	"\x06grants\x18\x03 \x03(\v2\x10.nopacs.v1.GrantR\x06grantsB\b\n" +
 	"\x06caller\"(\n" +
 	"\rLocalOperator\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"\xfb\x01\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"\x9a\x02\n" +
 	"\x10CreateKeyRequest\x12\x16\n" +
 	"\x06holder\x18\x01 \x01(\tR\x06holder\x12>\n" +
 	"\fexpire_after\x18\x02 \x01(\v2\x19.google.protobuf.DurationH\x00R\vexpireAfter\x12#\n" +
 	"\fnever_expire\x18\x03 \x01(\bH\x00R\vneverExpire\x12\x1a\n" +
 	"\bnetworks\x18\x04 \x03(\tR\bnetworks\x12,\n" +
 	"\x12client_cert_sha256\x18\x05 \x01(\tR\x10clientCertSha256\x12\x16\n" +
-	"\x06masked\x18\x06 \x01(\bR\x06maskedB\b\n" +
+	"\x06masked\x18\x06 \x01(\bR\x06masked\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\a \x01(\tR\trequestIdB\b\n" +
 	"\x06expiry\"R\n" +
 	"\x11CreateKeyResponse\x12 \n" +
 	"\x03key\x18\x01 \x01(\v2\x0e.nopacs.v1.KeyR\x03key\x12\x1b\n" +

@@ -21,7 +21,17 @@ func (m *Master) AppendAudit(ctx context.Context, entries ...master.AuditEntry) 
 // insertAudit writes one audit entry inside the transaction of the change it
 // records.
 func insertAudit(ctx context.Context, tx *sql.Tx, s *statements, e master.AuditEntry) error {
-	return execAudit(ctx, tx.StmtContext(ctx, s.insertAudit), e)
+	return changeAudit(ctx, tx, tx.StmtContext(ctx, s.insertAudit), e)
+}
+
+// changeAudit writes the entry of a change in its transaction, after the
+// claim of the request id it may carry (claimRequest), so a change and its
+// claim are taken together or not at all.
+func changeAudit(ctx context.Context, tx *sql.Tx, stmt *sql.Stmt, e master.AuditEntry) error {
+	if err := claimRequest(ctx, tx, e); err != nil {
+		return err
+	}
+	return execAudit(ctx, stmt, e)
 }
 
 // execAudit writes one audit entry with the transaction's insert statement.
@@ -82,7 +92,32 @@ func auditBinding(f master.AuditFilter) string {
 		}
 		return strconv.FormatInt(micros(x), 10)
 	}
-	return sqlkit.Binding(f.TenantName, f.KeyID, string(f.Outcome), t(f.Since), t(f.Until))
+	return sqlkit.Binding(f.TenantName, f.KeyID, string(f.Outcome), t(f.Since), t(f.Until), f.RequestID, sqlkit.Binding(f.ExcludeDoneMethods...))
+}
+
+// auditListed is the select list of a listing: the entry's seq (0 before
+// the chain takes it in), whether a checkpoint covers it, and auditColumns.
+const auditListed = `COALESCE(seq, 0), seq IS NOT NULL AND seq <= COALESCE((SELECT MAX(to_seq) FROM audit_checkpoints), 0), ` + auditColumns
+
+// scanListedAudit reads one row of auditListed.
+func scanListedAudit(row interface{ Scan(...any) error }) (master.AuditEntry, error) {
+	var seq int64
+	var sealed bool
+	e, err := scanAudit(prefixScanner{row: row, first: []any{&seq, &sealed}})
+	e.Seq, e.Sealed = seq, sealed
+	return e, err
+}
+
+// prefixScanner reads a row of first's columns then the rest: first's into
+// first, the rest with the wrapped Scan's destinations.
+type prefixScanner struct {
+	row   interface{ Scan(...any) error }
+	first []any
+}
+
+// Scan reads first, then dest.
+func (s prefixScanner) Scan(dest ...any) error {
+	return s.row.Scan(append(append([]any{}, s.first...), dest...)...)
 }
 
 // auditQuery returns the statement and arguments of one page of ListAudit.
@@ -115,12 +150,22 @@ func auditQuery(filter master.AuditFilter, after []any, limit int) (string, []an
 		where = append(where, "at < ?")
 		args = append(args, micros(filter.Until))
 	}
+	if filter.RequestID != "" {
+		where = append(where, "request_id = ?")
+		args = append(args, filter.RequestID)
+	}
+	if n := len(filter.ExcludeDoneMethods); n > 0 {
+		where = append(where, "NOT (outcome = 'done' AND method IN (?"+strings.Repeat(", ?", n-1)+"))")
+		for _, m := range filter.ExcludeDoneMethods {
+			args = append(args, m)
+		}
+	}
 	if after != nil {
 		// Newest first, so the next page is what sorts before the last row.
 		where = append(where, "(at, id) < (?, ?)")
 		args = append(args, after...)
 	}
-	query := "SELECT " + auditColumns + " FROM audit"
+	query := "SELECT " + auditListed + " FROM audit"
 	if len(where) > 0 {
 		query += " WHERE " + strings.Join(where, " AND ") // #nosec G202 -- every fragment is a constant above; values are parameters.
 	}

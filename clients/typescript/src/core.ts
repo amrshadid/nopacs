@@ -13,6 +13,7 @@ import { DeidService } from "./gen/nopacs/v1/deid_pb.js";
 import { JobService } from "./gen/nopacs/v1/job_pb.js";
 import { MetadataService } from "./gen/nopacs/v1/metadata_pb.js";
 import { MonitorService } from "./gen/nopacs/v1/monitor_pb.js";
+import { NodeService } from "./gen/nopacs/v1/node_pb.js";
 import { ProfileService } from "./gen/nopacs/v1/profile_pb.js";
 import { QuarantineService } from "./gen/nopacs/v1/quarantine_pb.js";
 import { ReceiverService } from "./gen/nopacs/v1/receiver_pb.js";
@@ -27,6 +28,7 @@ import { StorageService } from "./gen/nopacs/v1/storage_pb.js";
 import { TenantService } from "./gen/nopacs/v1/tenant_pb.js";
 import { TransferService } from "./gen/nopacs/v1/transfer_pb.js";
 import { WebhookService } from "./gen/nopacs/v1/webhook_pb.js";
+import { WorklistService } from "./gen/nopacs/v1/worklist_pb.js";
 import { NopacsError } from "./errors.js";
 
 /**
@@ -112,6 +114,8 @@ export interface NopacsClients {
   readonly metadata: Client<typeof MetadataService>;
   /** Health and counters of the installation. */
   readonly monitor: Client<typeof MonitorService>;
+  /** The archives a tenant queries and pulls studies in from, and their queries and retrieves. */
+  readonly nodes: Client<typeof NodeService>;
   /** De-identification profiles of a tenant and the bases they build on. */
   readonly profiles: Client<typeof ProfileService>;
   /** Files set aside with a reason. */
@@ -140,6 +144,8 @@ export interface NopacsClients {
   readonly transfers: Client<typeof TransferService>;
   /** Webhooks: where a tenant's events are delivered, and their control. */
   readonly webhooks: Client<typeof WebhookService>;
+  /** The scheduled procedure steps a tenant's DIMSE receivers answer as a Modality Worklist. */
+  readonly worklist: Client<typeof WorklistService>;
 }
 
 /**
@@ -315,6 +321,7 @@ export function createClients(transport: Transport, options: ClientsOptions = {}
     jobs: make(JobService),
     metadata: make(MetadataService),
     monitor: make(MonitorService),
+    nodes: make(NodeService),
     profiles: make(ProfileService),
     quarantine: make(QuarantineService),
     receivers: make(ReceiverService),
@@ -329,5 +336,6 @@ export function createClients(transport: Transport, options: ClientsOptions = {}
     tenants: make(TenantService),
     transfers: make(TransferService),
     webhooks: make(WebhookService),
+    worklist: make(WorklistService),
   };
 }

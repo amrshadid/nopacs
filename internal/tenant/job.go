@@ -282,6 +282,10 @@ type Job struct {
 	// FailuresNotListed counts the failures counted and not listed, past
 	// the setting job.failures-kept.
 	FailuresNotListed int64
+	// Paused says a send job not ended is paused (SendBatches.PauseSendJob);
+	// always false for an ended job and for another kind, whose pause, a
+	// batch delete's, is its own row's.
+	Paused bool
 }
 
 // NewJob is a job a person asks for (Jobs.CreateJob).

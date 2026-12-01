@@ -370,4 +370,9 @@ type PipelineParts interface {
 	Transfers
 	TransferTargets
 	WebhookStore
+	Nodes
+	Retrieves
+	Commitments
+	Worklists
+	MPPSRecords
 }

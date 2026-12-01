@@ -210,6 +210,18 @@ type child struct {
 	cmd    *exec.Cmd
 	stderr *bytes.Buffer
 	done   chan error
+	// log is the writer of stderr, whose lock a read of a running child's
+	// log takes (logText).
+	log *lockedWriter
+}
+
+// logText returns what the child has written to its log so far, read under
+// the lock its pipe's writes take, so a child still running is read without
+// a race.
+func (c *child) logText() string {
+	c.log.mu.Lock()
+	defer c.log.mu.Unlock()
+	return c.stderr.String()
 }
 
 // startChild starts this binary as "nopacs <args>".
@@ -225,11 +237,12 @@ func startChildEnv(t *testing.T, env []string, args ...string) *child {
 	cmd := exec.Command(os.Args[0]) //nolint:gosec // G204: this test's own binary.
 	cmd.Env = append(append(os.Environ(), env...), childArgsEnv+"="+string(raw))
 	var stderr bytes.Buffer
-	cmd.Stderr = &lockedWriter{w: &stderr}
+	lw := &lockedWriter{w: &stderr}
+	cmd.Stderr = lw
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	c := &child{cmd: cmd, stderr: &stderr, done: make(chan error, 1)}
+	c := &child{cmd: cmd, stderr: &stderr, done: make(chan error, 1), log: lw}
 	exited := make(chan struct{})
 	go func() {
 		c.done <- cmd.Wait()

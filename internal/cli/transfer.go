@@ -101,10 +101,10 @@ func (a *app) transferPreviewOut(w io.Writer, p *v1.TransferPreview) error {
 
 // newTransferCreate builds "transfer create".
 func (a *app) newTransferCreate() *cobra.Command {
-	var to, via, reason string
-	var move, preview, yes bool
+	var to, via, reason, requestID string
+	var move, preview, yes, wait bool
 	cmd := &cobra.Command{
-		Use:   "create <tenant> <subject>[/<session>] --to TENANT --reason TEXT [--move] [--via RECEIVER] [--preview] [--yes]",
+		Use:   "create <tenant> <subject>[/<session>] --to TENANT --reason TEXT [--move] [--via RECEIVER] [--preview] [--yes] [--wait]",
 		Short: "Copy or move a subject or a session into another tenant, as a job",
 		Long: `Copy a subject, or one of its sessions, of the tenant into the tenant named by
 --to, or with --move move it: the source is deleted once every instance is
@@ -120,9 +120,11 @@ and no --yes it moves nothing and exits 2.
 
 The transfer is a job (kind transfer) of the source tenant: "transfer show"
 and "job watch" follow it, "job failures" lists each instance that failed and
-why, and "job cancel" stops it (what was copied stays in the target).`,
+why, and "job cancel" stops it (what was copied stays in the target). With
+--wait the command follows the job until it ends, as "job watch" does, with its
+exit codes.`,
 		Example: `  nopacs transfer create lab1 sub-0017/ses-1 --to lab2 --reason "study belongs to the trial in lab2" --preview
-  nopacs transfer create lab1 sub-0017 --to lab2 --reason "consent moved to lab2" --move --yes
+  nopacs transfer create lab1 sub-0017 --to lab2 --reason "consent moved to lab2" --move --yes --wait
   nopacs transfer create lab1 sub-0017/ses-1 --to lab2 --via from-lab1 --reason "second reading"`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -136,7 +138,7 @@ why, and "job cancel" stops it (what was copied stays in the target).`,
 			if err != nil {
 				return err
 			}
-			req := &v1.CreateTransferRequest{Tenant: args[0], SubjectLabel: parts[0], TargetTenant: to, Receiver: via, Move: move, Reason: reason}
+			req := &v1.CreateTransferRequest{Tenant: args[0], SubjectLabel: parts[0], TargetTenant: to, Receiver: via, Move: move, Reason: reason, RequestId: requestID}
 			if len(parts) > 1 {
 				req.SessionLabel = parts[1]
 			}
@@ -163,8 +165,16 @@ why, and "job cancel" stops it (what was copied stays in the target).`,
 						return err
 					}
 				}
-				if err := a.confirmTyped(yes, args[0], "moved", fmt.Sprintf("move %d instances of %s from tenant %s into tenant %s and delete them from %s once each is confirmed there",
+				if err := a.confirmTypedNamed(yes, "the name of tenant", args[0], "moved", fmt.Sprintf("move %d instances of %s from tenant %s into tenant %s and delete them from %s once each is confirmed there",
 					pv.GetPreview().GetInstances(), args[1], args[0], to, args[0])); err != nil {
+					return err
+				}
+			}
+			// With --wait the feed's position is read before the job is made,
+			// so none of its events can come before it.
+			cursor := ""
+			if wait {
+				if cursor, err = a.feedCursor(ctx, c, cmd, args[0]); err != nil {
 					return err
 				}
 			}
@@ -175,6 +185,9 @@ why, and "job cancel" stops it (what was copied stays in the target).`,
 				return err
 			}
 			t := res.GetTransfer()
+			if wait {
+				return a.followJob(ctx, c, cmd, args[0], t.GetJob().GetId(), cursor)
+			}
 			return messageOut(a, res, func(w io.Writer) error {
 				_, err := fmt.Fprintf(w, "transfer %s is %s: %d instances to tenant %s\nfollow it with: nopacs transfer show %s %s\n", output.Clean(t.GetJob().GetId()),
 					output.JobState(t.GetJob().GetState()), pv.GetPreview().GetInstances(), output.Clean(t.GetTargetTenant()), output.Clean(args[0]), output.Clean(t.GetJob().GetId()))
@@ -187,7 +200,10 @@ why, and "job cancel" stops it (what was copied stays in the target).`,
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the job and with a move's delete (required)")
 	cmd.Flags().BoolVar(&move, "move", false, "delete the source once every instance is confirmed in the target")
 	cmd.Flags().BoolVar(&preview, "preview", false, "show what the transfer would do and stop")
+	addRequestIDFlag(cmd, &requestID)
 	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for the tenant's name before a move")
+	cmd.Flags().BoolVar(&wait, "wait", false, `follow the job until it ends, as "job watch" does, with its exit codes`)
+	cmd.MarkFlagsMutuallyExclusive("preview", "wait")
 	return cmd
 }
 

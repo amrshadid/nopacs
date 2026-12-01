@@ -175,6 +175,8 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 				Refusal: dimse.Refusal(spec.Refusal), Report: dimse.Report(spec.Report),
 				Logger: log.With("tenant", spec.Tenant),
 				QR:     qrw.config(spec.Tenant), Tenant: spec.Tenant, Senders: qrw.outbounds,
+				Commitment: commitmentConfig(qrw, pipes, spec.Tenant),
+				Worklist:   worklistConfig(qrw, pipes, spec.Tenant),
 			})
 		},
 		IncomingUsage: func(ctx context.Context) (blob.Usage, error) {

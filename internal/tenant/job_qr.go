@@ -107,8 +107,12 @@ func (s QRJobStart) Validate() error {
 type QRJobProgress struct {
 	// ID is the job.
 	ID string
-	// Sent and SentBytes are the instances read whole and passed on.
+	// Sent and SentBytes are the instances the peer accepted, its C-STORE
+	// status Success.
 	Sent, SentBytes int64
+	// Warned and WarnedBytes are those it accepted with a warning (0001 or
+	// Bxxx, PS3.4 B.2.3), each listed in Failures as a warning.
+	Warned, WarnedBytes int64
 	// Refused and RefusedBytes are those that failed, each listed in
 	// Failures while the job lists fewer than Kept.
 	Refused, RefusedBytes int64
@@ -127,7 +131,7 @@ func (p QRJobProgress) Validate() error {
 	if err := master.ValidateID("job id", p.ID); err != nil {
 		return err
 	}
-	if p.Sent < 0 || p.SentBytes < 0 || p.Refused < 0 || p.RefusedBytes < 0 {
+	if p.Sent < 0 || p.SentBytes < 0 || p.Warned < 0 || p.WarnedBytes < 0 || p.Refused < 0 || p.RefusedBytes < 0 {
 		return invalid("a retrieve's counts are not negative")
 	}
 	if len(p.Failures) > MaxJobFailureBatch {

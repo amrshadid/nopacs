@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
@@ -18,16 +19,51 @@ const maxFieldRunes = 256
 type field struct {
 	val []rune
 	pos int
+	// limit, when set, is how many runes the field takes in place of
+	// maxFieldRunes: a document pasted whole, such as a worklist step's DICOM
+	// JSON. Such a field keeps a pasted line break or tab as a space, which a
+	// JSON document reads the same.
+	limit int
+	// keepLines makes the field keep line breaks, typed with ctrl+j or
+	// pasted: a value of several lines, such as a setting of one entry a
+	// line, which spaces in place of the breaks would change.
+	keepLines bool
 }
 
 // value is the text typed so far.
 func (f field) value() string { return string(f.val) }
 
+// most is how many runes the field takes.
+func (f field) most() int {
+	if f.limit > 0 {
+		return f.limit
+	}
+	return maxFieldRunes
+}
+
+// cleanInput is what the field keeps of text typed or pasted: no control
+// characters, a document field's line breaks and tabs as spaces.
+func (f field) cleanInput(s string) string {
+	if f.keepLines {
+		s = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\t", " ").Replace(s)
+		return strings.Map(func(r rune) rune {
+			if r != '\n' && unicode.IsControl(r) {
+				return -1
+			}
+			return r
+		}, s)
+	}
+	if f.limit > 0 {
+		s = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ").Replace(s)
+	}
+	return dropControl(s)
+}
+
 // set replaces the text and puts the cursor at its end.
 func (f field) set(s string) field {
-	f.val = []rune(dropControl(s))
-	if len(f.val) > maxFieldRunes {
-		f.val = f.val[:maxFieldRunes]
+	f.val = []rune(f.cleanInput(s))
+	if len(f.val) > f.most() {
+		f.val = f.val[:f.most()]
 	}
 	f.pos = len(f.val)
 	return f
@@ -36,8 +72,8 @@ func (f field) set(s string) field {
 // insert puts text at the cursor, without control characters and within the
 // limit.
 func (f field) insert(s string) field {
-	add := []rune(dropControl(s))
-	if room := maxFieldRunes - len(f.val); len(add) > room {
+	add := []rune(f.cleanInput(s))
+	if room := f.most() - len(f.val); len(add) > room {
 		add = add[:max(room, 0)]
 	}
 	val := make([]rune, 0, len(f.val)+len(add))
@@ -98,6 +134,53 @@ func (f field) update(msg tea.Msg) (field, bool) {
 		return f, true
 	}
 	return f, false
+}
+
+// renderLines draws a document field over at most rows lines of avail cells,
+// the text broken where a line is full, the lines shown those that hold the
+// cursor (the last ones while it is at the end), and says where the cursor is
+// among them. It measures each rune once, so a document of tens of thousands
+// of runes draws as fast as a name.
+func (f field) renderLines(avail, rows int) (lines []string, cx, cy int) {
+	if avail < 2 || rows < 1 {
+		return []string{""}, 0, 0
+	}
+	var chunks []string
+	var cur strings.Builder
+	curW, curRow, curCol := 0, 0, 0
+	for i, r := range f.val {
+		if i == f.pos {
+			curRow, curCol = len(chunks), curW
+		}
+		if r == '\n' {
+			// A line break starts a line of its own and is not drawn.
+			chunks = append(chunks, cur.String())
+			cur.Reset()
+			curW = 0
+			continue
+		}
+		rw := width(string(r))
+		if curW+rw > avail-1 {
+			chunks = append(chunks, cur.String())
+			cur.Reset()
+			curW = 0
+			if i == f.pos {
+				curRow, curCol = len(chunks), 0
+			}
+		}
+		cur.WriteRune(r)
+		curW += rw
+	}
+	chunks = append(chunks, cur.String())
+	if f.pos >= len(f.val) {
+		curRow, curCol = len(chunks)-1, curW
+	}
+	from := max(min(curRow-rows+1, len(chunks)-rows), 0)
+	if curRow < from {
+		from = curRow
+	}
+	to := min(from+rows, len(chunks))
+	return chunks[from:to], curCol, curRow - from
 }
 
 // render returns the text that fits in avail cells, scrolled so the cursor is

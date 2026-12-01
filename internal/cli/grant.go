@@ -158,16 +158,26 @@ one of the three is required: there is no list of every grant at once.`,
 // newGrantRemove builds "grant remove".
 func (a *app) newGrantRemove() *cobra.Command {
 	var sc scopeFlags
+	var cf confirmFlags
 	cmd := &cobra.Command{
-		Use:   "remove <key-id> (--tenant NAME | --installation)",
+		Use:   "remove <key-id> (--tenant NAME | --installation) [--yes | --dry-run]",
 		Short: "Take back a key's grant on a scope",
 		Long: `Take back the grant a key holds on a tenant or on the installation. Removing a
 grant the key does not hold changes nothing and succeeds, so a repeated command
-does not fail.`,
-		Example: `  nopacs grant remove k8Zp2QvXn5Rt --tenant lab1`,
-		Args:    exactArgs(1),
+does not fail.
+
+On a terminal the command asks for the key's id to be typed again; --yes skips
+the question, and without a terminal --yes is required (exit 2 otherwise,
+nothing sent). --dry-run says what it would do and sends nothing.`,
+		Example: `  nopacs grant remove k8Zp2QvXn5Rt --tenant lab1
+  nopacs grant remove k8Zp2QvXn5Rt --tenant lab1 --yes`,
+		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkKeyID(args[0]); err != nil {
+				return err
+			}
+			if ok, err := a.gate(cf, "the id", args[0], "removed",
+				"take back the grant key "+args[0]+" holds on "+output.Clean(scopeText(sc.scope()))); !ok {
 				return err
 			}
 			c, closeClient, err := a.open(cmd)
@@ -193,5 +203,6 @@ does not fail.`,
 	}
 	sc.add(cmd, "the grant is on")
 	scopeRequired(cmd)
+	cf.add(cmd)
 	return cmd
 }

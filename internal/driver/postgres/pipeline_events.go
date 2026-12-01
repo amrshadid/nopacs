@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/amrshadid/nopacs/internal/core/reception"
-	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -131,31 +130,18 @@ func decisionEventInTx(ctx context.Context, tx pgx.Tx, q tenant.QuarantinedFile)
 // (tenant.ErrForeignCursor) or of an earlier history
 // (tenant.ErrHistoryChanged) is told apart from one altered.
 func (t *Tenant) eventCursor(id int64, history string) string {
-	return sqlkit.EventCursor(listEvents, t.binding(), id, history)
+	return t.feed().cursor(id, history)
 }
 
-// eventPosition decodes a feed cursor into the id it is after and its
-// history, or -1 for the empty cursor, which reads from the oldest event
-// kept.
-func (t *Tenant) eventPosition(cursor string) (int64, string, error) {
-	return sqlkit.EventPosition(cursor, listEvents, t.binding())
+// feed returns the tenant's event feed (feed.go).
+func (t *Tenant) feed() feed {
+	return feed{b: &t.base, write: t.pipe, list: listEvents, binding: t.binding()}
 }
 
 // readFeed runs fn in one read-only transaction at repeatable read, so
 // every query in it reads one snapshot, and ends it before returning.
 func (t *Tenant) readFeed(ctx context.Context, message string, fn func(tx pgx.Tx) error) error {
-	if err := t.open(); err != nil {
-		return err
-	}
-	tx, err := t.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return t.fail(ctx, err, message)
-	}
-	defer t.rollback(tx) // A read changes nothing; ending it is all that matters.
-	if err := fn(tx); err != nil {
-		return t.fail(ctx, err, message)
-	}
-	return nil
+	return t.feed().read(ctx, message, fn)
 }
 
 // feedHigh reads the feed's place in tx: the newest event, the mark of what
@@ -170,43 +156,7 @@ func (t *Tenant) AppendEvents(ctx context.Context, events []tenant.EventAppend) 
 	if err := tenant.ValidateEventAppends(events); err != nil {
 		return 0, err
 	}
-	if len(events) == 0 {
-		return 0, t.open()
-	}
-	var added int
-	err := t.pipe(ctx, "the events cannot be written", func(tx pgx.Tx) error {
-		added = 0
-		if err := lockFeed(ctx, tx); err != nil {
-			return err
-		}
-		for _, e := range events {
-			key := e.Key
-			fresh, err := writeEvent(ctx, tx, e.Event, &key)
-			if err != nil {
-				return err
-			}
-			if fresh {
-				added++
-				continue
-			}
-			// The key is held: by the same event, written before (or
-			// earlier in this batch), which is skipped; or by another,
-			// which is refused rather than kept silently.
-			var typ, payload string
-			var at time.Time
-			if err := tx.QueryRow(ctx, `SELECT type, at, payload FROM events WHERE key = $1`, e.Key).Scan(&typ, &at, &payload); err != nil {
-				return err
-			}
-			if typ != string(e.Event.Type()) || !at.Equal(eventTime(e.Event.Time())) || payload != e.Event.Payload() {
-				return tenant.EventKeyReused(e.Key)
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return 0, err
-	}
-	return added, nil
+	return t.feed().appendEvents(ctx, events)
 }
 
 // eventsOfType returns the statement that reads the events of one type
@@ -248,75 +198,17 @@ func eventsQuery(types []tenant.EventType, after int64, limit int) (string, []an
 
 // ReadEvents implements tenant.Events.
 func (t *Tenant) ReadEvents(ctx context.Context, after string, types []tenant.EventType, limit int) (tenant.EventPage, error) {
-	if err := tenant.ValidateEventRead(types, limit); err != nil {
-		return tenant.EventPage{}, err
-	}
-	pos, cursorHistory, err := t.eventPosition(after)
-	if err != nil {
-		return tenant.EventPage{}, err
-	}
-	var page tenant.EventPage
-	err = t.readFeed(ctx, "the events cannot be read", func(tx pgx.Tx) error {
-		high, pruned, history, err := feedHigh(ctx, tx)
-		if err != nil {
-			return err
-		}
-		from, err := sqlkit.EventFrom(pos, cursorHistory, high, pruned, history)
-		if err != nil {
-			return err
-		}
-		query, args := eventsQuery(sqlkit.DistinctTypes(types), from, limit)
-		rows, err := tx.Query(ctx, query, args...)
-		var ids []int64
-		unreadable := 0
-		events, err := collect(rows, err, func(row scanner) (tenant.Event, error) {
-			var id int64
-			var at time.Time
-			var typ, payload string
-			if err := row.Scan(&id, &typ, &at, &payload); err != nil {
-				return tenant.Event{}, err
-			}
-			p, ok := tenant.DecodeEvent(tenant.EventType(typ), payload)
-			if !ok {
-				unreadable++
-			}
-			ids = append(ids, id)
-			return tenant.Event{Cursor: t.eventCursor(id, history), Type: tenant.EventType(typ), Time: at.UTC(), Payload: p}, nil
-		})
-		if err != nil {
-			return err
-		}
-		// A full page ends at its last event; a short one has every event
-		// of the snapshot after the cursor that the filter keeps, so the
-		// reader is at the snapshot's newest event.
-		next := max(from, high)
-		if len(events) == limit {
-			next = ids[len(ids)-1]
-		}
-		page = tenant.EventPage{Events: events, Cursor: t.eventCursor(next, history), Unreadable: unreadable, History: history}
-		return nil
-	})
-	if err != nil {
-		return tenant.EventPage{}, err
-	}
-	return page, nil
+	return t.feed().readEvents(ctx, after, types, limit)
 }
 
 // EventCursorHistory implements tenant.Events.
 func (t *Tenant) EventCursorHistory(cursor string) (string, error) {
-	_, history, err := t.eventPosition(cursor)
-	return history, err
+	return t.feed().cursorHistory(cursor)
 }
 
 // EventCursor implements tenant.Events.
 func (t *Tenant) EventCursor(ctx context.Context) (string, error) {
-	var cursor string
-	err := t.readFeed(ctx, "the event feed's place cannot be read", func(tx pgx.Tx) error {
-		high, _, history, err := feedHigh(ctx, tx)
-		cursor = t.eventCursor(high, history)
-		return err
-	})
-	return cursor, err
+	return t.feed().eventCursor(ctx)
 }
 
 // StatusSnapshot implements tenant.Events. Every query runs in one
@@ -389,126 +281,12 @@ func (t *Tenant) StatusSnapshot(ctx context.Context) (tenant.StatusSnapshot, err
 	return s, nil
 }
 
-// CheckpointEvents implements tenant.Events. It takes the feed's lock, so
-// the newest event it records is one no writer can pass, and two
-// checkpoints at once are put in order.
+// CheckpointEvents implements tenant.Events (feed.checkpoint).
 func (t *Tenant) CheckpointEvents(ctx context.Context, at time.Time) error {
-	if err := tenant.ValidateCheckpoint(at); err != nil {
-		return err
-	}
-	when := eventTime(at)
-	return t.pipe(ctx, "the event feed's checkpoint cannot be written", func(tx pgx.Tx) error {
-		if err := lockFeed(ctx, tx); err != nil {
-			return err
-		}
-		high, _, _, err := feedHigh(ctx, tx)
-		if err != nil {
-			return err
-		}
-		var lastAt time.Time
-		var lastThrough int64
-		err = tx.QueryRow(ctx, lastCheckpointSQL).Scan(&lastAt, &lastThrough)
-		switch {
-		case isNoRow(err):
-		case err != nil:
-			return err
-		case when.Before(lastAt):
-			return tenant.Precondition("a checkpoint of the event feed is earlier than the one before it; the clock that records them went back")
-		case high == lastThrough:
-			// Nothing was committed since: the last checkpoint already
-			// says as much, and an idle feed adds no rows.
-			return nil
-		case when.Equal(lastAt):
-			return tenant.Precondition("a checkpoint of the event feed has the time of the one before it")
-		}
-		_, err = tx.Exec(ctx, `INSERT INTO event_checkpoints (at, through) VALUES ($1, $2)`, when, high)
-		return err
-	})
+	return t.feed().checkpoint(ctx, at)
 }
 
-// PruneEvents implements tenant.Events. The newest checkpoint older than
-// before says up to which event to remove; every event up to it is removed
-// in order, in transactions of at most PruneStep events, each holding the
-// feed's lock while it moves the mark with what it removes. Events an
-// earlier history left at or below the mark are removed the same way,
-// whatever the checkpoints say: no read answers them.
+// PruneEvents implements tenant.Events (feed.prune).
 func (t *Tenant) PruneEvents(ctx context.Context, before time.Time, limit int) (int, bool, error) {
-	if err := tenant.ValidatePrune(before, limit); err != nil {
-		return 0, false, err
-	}
-	var target int64
-	err := t.readFeed(ctx, "the events cannot be pruned", func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, pruneTargetSQL, eventTime(before)).Scan(&target); err != nil {
-			return err
-		}
-		var pruned int64
-		var left bool
-		if err := tx.QueryRow(ctx, leftBelowSQL).Scan(&pruned, &left); err != nil {
-			return err
-		}
-		if left {
-			target = max(target, pruned)
-		}
-		return nil
-	})
-	if err != nil || target < 0 {
-		return 0, false, err
-	}
-	removed, more := 0, true
-	for removed < limit && more {
-		step := min(tenant.PruneStep, limit-removed)
-		var n int
-		err := t.pipe(ctx, "the events cannot be pruned", func(tx pgx.Tx) error {
-			n = 0
-			if err := lockFeed(ctx, tx); err != nil {
-				return err
-			}
-			rows, err := tx.Query(ctx, pruneStepSQL, target, step)
-			ids, err := collect(rows, err, func(row scanner) (int64, error) {
-				var id int64
-				err := row.Scan(&id)
-				return id, err
-			})
-			if err != nil {
-				return err
-			}
-			through := target
-			if len(ids) > 0 {
-				through = ids[len(ids)-1]
-				if _, err := tx.Exec(ctx, `DELETE FROM events WHERE id <= $1`, through); err != nil {
-					return err
-				}
-				if _, err := tx.Exec(ctx, `UPDATE event_marks SET pruned_through = greatest(pruned_through, $1) WHERE only_row`, through); err != nil {
-					return err
-				}
-			}
-			if len(ids) < step {
-				// The last step: the checkpoints at or below what is now
-				// pruned can remove nothing more.
-				if _, err := tx.Exec(ctx, spentCheckpointsSQL, through); err != nil {
-					return err
-				}
-			}
-			n = len(ids)
-			return nil
-		})
-		if err != nil {
-			return removed, false, err
-		}
-		removed += n
-		more = n == step
-	}
-	if removed < limit {
-		return removed, false, nil
-	}
-	err = t.readFeed(ctx, "the events cannot be pruned", func(tx pgx.Tx) error {
-		var remains bool
-		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM events WHERE id <= $1)`, target).Scan(&remains)
-		more = remains
-		return err
-	})
-	if err != nil {
-		return removed, false, err
-	}
-	return removed, more, nil
+	return t.feed().prune(ctx, before, limit)
 }

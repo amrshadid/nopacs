@@ -351,9 +351,10 @@ installation, and a masked key is refused it (exit 3).`,
 
 // newSenderRemove builds "sender remove".
 func (a *app) newSenderRemove() *cobra.Command {
-	var yes, cancelJobs bool
+	var cancelJobs bool
+	var cf confirmFlags
 	cmd := &cobra.Command{
-		Use:   "remove <tenant> <name> --yes [--cancel-jobs]",
+		Use:   "remove <tenant> <name> [--yes | --dry-run] [--cancel-jobs]",
 		Short: "Remove a sender's configuration and its sealed credential",
 		Long: `Remove a sender's configuration and the credential the server holds for it. It
 is refused while a receiver lists it in its forward-to, and while a job to it is
@@ -361,14 +362,17 @@ queued or running unless --cancel-jobs cancels those jobs in the same step. Its
 jobs stay, ended, and its name stays held while any job names it, so a name in a
 record always means one sender. A repeated command finds no sender and exits 4.
 
-Without --yes nothing is sent: the command says what it would do and exits 2.`,
-		Example: `  nopacs sender remove lab1 pacs          # says what would happen, exits 2
+On a terminal the command asks for the sender's name to be typed again; --yes
+skips the question, and without a terminal --yes is required (exit 2
+otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
+		Example: `  nopacs sender remove lab1 pacs --dry-run
   nopacs sender remove lab1 pacs --yes
   nopacs sender remove lab1 pacs --yes --cancel-jobs`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if !yes {
-				return fault.New(fault.Invalid, fmt.Sprintf("nothing was removed: this would remove sender %q of tenant %q and its credential; its jobs stay; run it again with --yes to do it", output.Clean(args[1]), output.Clean(args[0])))
+			if ok, err := a.gate(cf, "the name of sender", args[1], "removed",
+				fmt.Sprintf("remove sender %q of tenant %q and its credential; its jobs stay", output.Clean(args[1]), output.Clean(args[0]))); !ok {
+				return err
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -387,7 +391,7 @@ Without --yes nothing is sent: the command says what it would do and exits 2.`,
 			})
 		}),
 	}
-	cmd.Flags().BoolVar(&yes, "yes", false, "really remove the sender; without it the command only says what it would do")
+	cf.add(cmd)
 	cmd.Flags().BoolVar(&cancelJobs, "cancel-jobs", false, "cancel the sender's jobs that are queued or running, in the same step; without it a sender with such a job is not removed")
 	return cmd
 }

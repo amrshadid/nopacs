@@ -479,6 +479,43 @@ message IngestSummary {
 
   // The version of profile.
   int32 profile_version = 6;
+
+  // What the study's latest MPPS said when it was read: a platform that
+  // receives MPPS waits for its SessionCompleted, one without keeps to the
+  // quiet period.
+  MppsSummary mpps = 7;
+}
+
+// MppsState is what the latest MPPS of a study says. A value added in a
+// later version is a new value.
+enum MppsState {
+  // Not known: a summary written before MPPS were kept.
+  MPPS_STATE_UNSPECIFIED = 0;
+
+  // No MPPS names the study.
+  MPPS_STATE_NONE = 1;
+
+  // Its latest MPPS is IN PROGRESS.
+  MPPS_STATE_IN_PROGRESS = 2;
+
+  // Its latest MPPS is COMPLETED.
+  MPPS_STATE_COMPLETED = 3;
+
+  // Its latest MPPS is DISCONTINUED.
+  MPPS_STATE_DISCONTINUED = 4;
+}
+
+// MppsSummary is what a study's latest MPPS says, and how much of it has
+// arrived.
+message MppsSummary {
+  // Its state.
+  MppsState state = 1;
+
+  // How many instances it names.
+  int64 expected = 2;
+
+  // How many of them the catalog holds.
+  int64 arrived = 3;
 }
 
 // SessionArrival is one arrival of a session, as GetSessionIngest lists it.

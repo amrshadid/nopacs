@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/record"
+	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -38,9 +39,56 @@ func (m *Master) SuspendKeys(ctx context.Context, now time.Time, audit master.Au
 		if n, err = res.RowsAffected(); err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, s, audit.WithDetails(master.DetailSuspended, strconv.FormatInt(n, 10)))
+		entry := audit.WithDetails(master.DetailSuspended, strconv.FormatInt(n, 10))
+		if err := insertAudit(ctx, tx, s, entry); err != nil {
+			return err
+		}
+		return suspendedHistory(ctx, tx, now, entry)
 	})
 	return n, err
+}
+
+// suspendedHistory begins a new history of the installation's feed, whose
+// events are those of the master restored, and writes one key_changed
+// suspended event per key in it, the first before the history is closed
+// (sqlkit.CloseHistorySQL) and the rest after.
+func suspendedHistory(ctx context.Context, tx *sql.Tx, now time.Time, entry master.AuditEntry) error {
+	history, err := sqlkit.NewHistoryID()
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE event_history SET id = ?, started = ?`, history, micros(now)); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM api_keys ORDER BY id`)
+	ids, err := collect(rows, err, func(r interface{ Scan(...any) error }) (string, error) {
+		var id string
+		return id, r.Scan(&id)
+	})
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		// No event begins the history: every event of the old one is past
+		// the mark all the same.
+		_, err := tx.ExecContext(ctx, `UPDATE event_marks SET pruned_through = max(pruned_through, (SELECT coalesce(max(id), 0) FROM events))`)
+		return err
+	}
+	for i, id := range ids {
+		e, err := tenant.KeyEvent(entry, id, tenant.KeySuspended, "", time.Time{})
+		if err != nil {
+			return err
+		}
+		if _, err := writeEvent(ctx, tx, e, nil); err != nil {
+			return err
+		}
+		if i == 0 {
+			if _, err := tx.ExecContext(ctx, sqlkit.CloseHistorySQL); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // StorageOwners implements tenant.Restoring.

@@ -86,6 +86,19 @@ nopacs retention due lab1 --rule trial7 --held
 This lists the sessions due now, oldest first. Held sessions are left out unless `--held`,
 and then marked. It changes nothing.
 
+A platform need not ask: when a session becomes due under a rule, the server writes a
+`RETENTION_DUE` event ([events](../reference/events.md)) naming the session's subject and
+session labels and the rule, nothing else. It is written by the hourly check of the
+retention clock, so within about an hour of the due time, and once for a session under a
+rule: a check after it writes none, and a rule change that leaves the session due under the
+same rule writes none either; a session that becomes due under another rule is noted again.
+A held session, and a session of a `review` rule, is noted too: the event says the session
+may now be reviewed or disposed of, not that it was. Nothing is noted while retention is
+paused for its clock. A session a delete hides when it becomes due is not noted, even after
+an undo. A check notes at most 10,000 sessions; a rule that makes more due at once is noted
+over the next hours. `nopacs watch lab1 --type retention-due` follows them, and a webhook
+delivers them (`--type retention-due`, see [Webhooks](webhooks.md)).
+
 ## The trusted clock
 
 Retention depends on the server's clock, so a wrong clock must not delete data. NoPACs asks

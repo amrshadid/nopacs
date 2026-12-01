@@ -107,7 +107,7 @@ func webhooksPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "webhook list", func(ctx context.Context) (*v1.ListWebhooksResponse, error) {
-			return cl.Webhooks.ListWebhooks(ctx, &v1.ListWebhooksRequest{Tenant: tenant, PageSize: pageSize, PageToken: token})
+			return cl.Webhooks.ListWebhooks(ctx, &v1.ListWebhooksRequest{Tenant: hookTenant(tenant), PageSize: pageSize, PageToken: token})
 		})
 		return answer(res, err, func(r *v1.ListWebhooksResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetWebhooks()))
@@ -152,14 +152,38 @@ func webhookPane(c *ctx, l listScreen, sel *row) []string {
 	return paneCard(c, l.paneRoom(c), w.GetName(), ps)
 }
 
-// newWebhookList makes the webhooks screen of a tenant.
+// hooksOf names whose webhooks a screen shows: a tenant's, or the
+// installation's own.
+func hooksOf(tenant string) string {
+	if isInstallationHooks(tenant) {
+		return "the installation"
+	}
+	return clean(tenant)
+}
+
+// newInstallationWebhooks makes the screen of the installation's own
+// webhooks, which deliver its feed: keys, grants, tenants and configuration.
+func newInstallationWebhooks(c *ctx) (screen, tea.Cmd) {
+	return newWebhookList(c, installationWebhooks)
+}
+
+// newWebhookList makes the webhooks screen of a tenant, or of the
+// installation for installationWebhooks.
 func newWebhookList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, topicWebhooks, "Webhooks of "+clean(tenant), []column{{"NAME", 8, 30}, {"STATE", 8, 30}, {"FAILURES", 8, 8},
+	what := "the tenant's events"
+	if isInstallationHooks(tenant) {
+		what = "the installation's feed (keys, grants, tenants, configuration)"
+	}
+	l := newList(c, topicWebhooks, "Webhooks of "+hooksOf(tenant), []column{{"NAME", 8, 30}, {"STATE", 8, 30}, {"FAILURES", 8, 8},
 		{"NEXT ATTEMPT", 12, 16}, {"LAST", 6, 40}, {"URL", 8, 60}},
-		"no webhook yet: press a to make one, which delivers the tenant's events to a platform's URL")
+		"no webhook yet: press a to make one, which delivers "+what+" to a platform's URL")
 	l.live = true
-	l.watch = tenant
-	l.watchTypes = []v1.EventType{v1.EventType_EVENT_TYPE_WEBHOOK_HEALTH}
+	if !isInstallationHooks(tenant) {
+		// The installation's webhooks have no tenant's stream to follow: the
+		// timer reads them again.
+		l.watch = tenant
+		l.watchTypes = []v1.EventType{v1.EventType_EVENT_TYPE_WEBHOOK_HEALTH}
+	}
 	l.crumbText = "webhooks"
 	l.cmd = "nopacs webhook list " + clean(tenant)
 	l.paneRows, l.pane = 7, webhookPane
@@ -170,10 +194,13 @@ func newWebhookList(c *ctx, tenant string) (screen, tea.Cmd) {
 	}
 	l.actions = append([]action{{key: "a", help: "add", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, _ screen, _ any) tea.Cmd {
 		return push(newCreateWebhook(c, tenant), nil)
-	}}}, webhookActions(tenant, true)...)
+	}}, webhookDeliveriesAction(tenant, true)}, webhookActions(tenant, true)...)
 	l.actions = allowed(c, tenant, l.actions)
 	if !c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
 		l.empty = "no webhook yet: only an admin on the tenant makes one"
+		if isInstallationHooks(tenant) {
+			l.empty = "no webhook yet: only an admin on the installation makes one"
+		}
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
@@ -192,6 +219,10 @@ func webhookActions(tenant string, onRow bool) []action {
 		}}
 	}
 	return []action{
+		act("c", "change", "Change", func(c *ctx, _ screen, w *v1.Webhook) tea.Cmd {
+			// A change from the webhook's screen comes back to it, read again.
+			return push(newEditWebhook(c, tenant, w), nil)
+		}),
 		act("t", "test", "Check", func(c *ctx, _ screen, w *v1.Webhook) tea.Cmd {
 			s, cmd := newWebhookTest(c, tenant, w.GetName())
 			return push(s, cmd)
@@ -232,7 +263,7 @@ func newWebhookDetail(c *ctx, tenant string, w *v1.Webhook) screen {
 		w, _ := ref.(*v1.Webhook)
 		return getWebhook(c, id, tenant, w.GetName())
 	}
-	d.actions = allowed(c, tenant, webhookActions(tenant, false))
+	d.actions = allowed(c, tenant, append([]action{webhookDeliveriesAction(tenant, false)}, webhookActions(tenant, false)...))
 	return d
 }
 
@@ -256,7 +287,8 @@ func webhookPanels(c *ctx, w *v1.Webhook) []panelSpec {
 		last = "never"
 	}
 	return []panelSpec{
-		rowsPanel(c, "Delivers", []pair{{"URL", w.GetUrl()}, {"Event types", webhookTypesText(w)}, {"Place in the feed", output.Dash(w.GetCursor())}}),
+		rowsPanel(c, "Delivers", []pair{{"URL", w.GetUrl()}, {"Event types", webhookTypesText(w)}, {"Body", webhookBodyText(w)},
+			{"Place in the feed", output.Dash(w.GetCursor())}}),
 		rowsPanel(c, "Delivery", []pair{
 			{"State", webhookStateText(w)},
 			{"Attempts", itoa(int64(w.GetAttempt())) + " at the next event"},
@@ -274,7 +306,7 @@ func getWebhook(c *ctx, owner int, tenant, name string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "webhook show", func(ctx context.Context) (*v1.GetWebhookResponse, error) {
-			return cl.Webhooks.GetWebhook(ctx, &v1.GetWebhookRequest{Tenant: tenant, Name: name})
+			return cl.Webhooks.GetWebhook(ctx, &v1.GetWebhookRequest{Tenant: hookTenant(tenant), Name: name})
 		})
 		return answer(res, err, func(r *v1.GetWebhookResponse) tea.Msg { return detailMsg{ref: r.GetWebhook()} })
 	})
@@ -300,49 +332,6 @@ func secretShown(heading string) func(c *ctx, f formScreen, msg tea.Msg) (screen
 		s := newOtherSecretScreen(c, heading, "secret", facts, made.secret, topicWebhooks)
 		return f, func() tea.Msg { return replaceMsg{s: s} }, true
 	}
-}
-
-// newCreateWebhook asks for a webhook's name, URL and event types, and shows
-// its secret once.
-func newCreateWebhook(c *ctx, tenant string) screen {
-	f := formScreen{
-		base:    base{c.newID()},
-		heading: "New webhook in " + clean(tenant),
-		intro: []string{
-			"A webhook delivers each event of the tenant committed from now on to a platform's URL, one signed HTTP POST at a time, in order; a failed delivery is tried again for about three days.",
-			"The URL is https (http only where the installation allows it) and its host must be in webhook.destinations. Do not put a secret in it: a reader of the tenant sees it. The signing secret is shown once, next.",
-		},
-		fields: []formField{
-			{label: "Name", hint: "1 to 63 lowercase letters, digits and hyphens, such as platform"},
-			{label: "URL", hint: "such as https://platform.lab.example/nopacs"},
-			multiOf("Event types", "space marks the types to deliver; none marked delivers every type", allEventWords(), nil, nil),
-		},
-		verb:    "make it",
-		refusal: true,
-		cmd:     "nopacs webhook create " + clean(tenant) + " NAME URL --type TYPE",
-	}
-	cl := c.client
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		name, url := f.value(0), f.value(1)
-		if name == "" || url == "" {
-			return nil, fault.New(fault.Invalid, "a webhook needs a name and a URL")
-		}
-		types, err := eventTypes(f.value(2))
-		if err != nil {
-			return nil, err
-		}
-		return c.call(f.id, func(ctx context.Context) tea.Msg {
-			res, err := client.Call(ctx, cl, "webhook create", func(ctx context.Context) (*v1.CreateWebhookResponse, error) {
-				return cl.Webhooks.CreateWebhook(ctx, &v1.CreateWebhookRequest{Tenant: tenant, Name: name, Url: url, EventTypes: types})
-			})
-			if err != nil {
-				return failMsg{err}
-			}
-			return webhookSecretMsg{webhook: res.GetWebhook(), secret: newSecret(res.GetSecret())}
-		}), nil
-	}
-	f.result = secretShown("New webhook secret")
-	return f
 }
 
 // overlapWords are how long a webhook's old secret keeps signing beside the
@@ -377,7 +366,7 @@ func newRotateWebhook(c *ctx, tenant, name string) screen {
 		overlap := durationpb.New(webhookOverlaps[f.fields[0].sel].span)
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
 			res, err := client.Call(ctx, cl, "webhook rotate", func(ctx context.Context) (*v1.RotateWebhookSecretResponse, error) {
-				return cl.Webhooks.RotateWebhookSecret(ctx, &v1.RotateWebhookSecretRequest{Tenant: tenant, Name: name, Overlap: overlap})
+				return cl.Webhooks.RotateWebhookSecret(ctx, &v1.RotateWebhookSecretRequest{Tenant: hookTenant(tenant), Name: name, Overlap: overlap})
 			})
 			if err != nil {
 				return failMsg{err}
@@ -395,7 +384,7 @@ func pauseWebhook(c *ctx, owner int, tenant, name string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "webhook pause", func(ctx context.Context) (*v1.PauseWebhookResponse, error) {
-			return cl.Webhooks.PauseWebhook(ctx, &v1.PauseWebhookRequest{Tenant: tenant, Name: name})
+			return cl.Webhooks.PauseWebhook(ctx, &v1.PauseWebhookRequest{Tenant: hookTenant(tenant), Name: name})
 		})
 		return answer(res, err, func(r *v1.PauseWebhookResponse) tea.Msg {
 			return actionDoneMsg{note: "webhook " + clean(name) + " is " + webhookStateText(r.GetWebhook()) + "; it keeps its place, and p resumes it"}
@@ -432,7 +421,7 @@ func newResumeWebhook(c *ctx, tenant string, w *v1.Webhook) screen {
 		fromNow := strings.HasPrefix(f.value(0), "now")
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
 			res, err := client.Call(ctx, cl, "webhook resume", func(ctx context.Context) (*v1.ResumeWebhookResponse, error) {
-				return cl.Webhooks.ResumeWebhook(ctx, &v1.ResumeWebhookRequest{Tenant: tenant, Name: name, FromNow: fromNow})
+				return cl.Webhooks.ResumeWebhook(ctx, &v1.ResumeWebhookRequest{Tenant: hookTenant(tenant), Name: name, FromNow: fromNow})
 			})
 			return answer(res, err, func(r *v1.ResumeWebhookResponse) tea.Msg {
 				return actionDoneMsg{note: "webhook " + clean(name) + " is " + webhookStateText(r.GetWebhook())}
@@ -468,7 +457,7 @@ func newSkipWebhook(c *ctx, tenant string, w *v1.Webhook) screen {
 		}
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
 			res, err := client.Call(ctx, cl, "webhook skip", func(ctx context.Context) (*v1.SkipWebhookEventResponse, error) {
-				return cl.Webhooks.SkipWebhookEvent(ctx, &v1.SkipWebhookEventRequest{Tenant: tenant, Name: name, Cursor: cursor})
+				return cl.Webhooks.SkipWebhookEvent(ctx, &v1.SkipWebhookEventRequest{Tenant: hookTenant(tenant), Name: name, Cursor: cursor})
 			})
 			return answer(res, err, func(r *v1.SkipWebhookEventResponse) tea.Msg {
 				return actionDoneMsg{note: "webhook " + clean(name) + " skipped one " + eventWord(r.GetSkippedType()) + " event"}
@@ -493,7 +482,7 @@ func newDeleteWebhook(c *ctx, tenant, name string, pop int) screen {
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
 			res, err := client.Call(ctx, cl, "webhook delete", func(ctx context.Context) (*v1.DeleteWebhookResponse, error) {
-				return cl.Webhooks.DeleteWebhook(ctx, &v1.DeleteWebhookRequest{Tenant: tenant, Name: name})
+				return cl.Webhooks.DeleteWebhook(ctx, &v1.DeleteWebhookRequest{Tenant: hookTenant(tenant), Name: name})
 			})
 			return answer(res, err, func(*v1.DeleteWebhookResponse) tea.Msg {
 				return actionDoneMsg{note: "webhook " + clean(name) + " deleted"}
@@ -537,7 +526,7 @@ func newWebhookTest(c *ctx, tenant, name string) (screen, tea.Cmd) {
 	d.refetch = func(c *ctx, id int, _ any) tea.Cmd {
 		return c.call(id, func(ctx context.Context) tea.Msg {
 			res, err := client.Call(ctx, cl, "webhook test", func(ctx context.Context) (*v1.TestWebhookResponse, error) {
-				return cl.Webhooks.TestWebhook(ctx, &v1.TestWebhookRequest{Tenant: tenant, Name: name})
+				return cl.Webhooks.TestWebhook(ctx, &v1.TestWebhookRequest{Tenant: hookTenant(tenant), Name: name})
 			})
 			return answer(res, err, func(r *v1.TestWebhookResponse) tea.Msg { return detailMsg{ref: webhookTest{name: name, res: r}} })
 		})

@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 )
 
@@ -19,22 +20,57 @@ installation may set its own value of any of them, and a tenant may override
 those the setting allows. The value that applies is the tenant's override when
 it has one, else the installation's value, else the built-in default, and each
 answer says which. Without --tenant a command acts on the installation. A
-setting never holds a secret: its value is an ordinary argument and is not
-recorded in the audit log. Reading needs the reader role on the scope; changing
-needs the admin role.`,
+setting never holds a password or a key: its value is an ordinary argument,
+and a change's audit entry records the value before and after, except for the
+paths of the installation's disks (storage.directory-roots, import.roots),
+recorded only as changed. "setting list --definitions" shows what each
+setting is: its form, default, range and meaning. Reading needs the reader
+role on the scope; changing needs the admin role.`,
 		a.newSettingGet(), a.newSettingSet(), a.newSettingUnset(), a.newSettingList())
 }
 
 // settingWhere says where a setting's value comes from, in words.
 func settingWhere(s *v1.Setting) string { return output.SettingFrom(s) }
 
-// settingDetails writes one setting as labeled lines.
-func (a *app) settingDetails(w io.Writer, s *v1.Setting) error {
-	return output.Details(w, a.style(), []output.Pair{
+// settingDetails writes one setting as labeled lines, with what it is when
+// def, its definition, is known.
+func (a *app) settingDetails(w io.Writer, s *v1.Setting, def *v1.SettingDefinition) error {
+	pairs := []output.Pair{
 		{Label: "Name", Value: s.GetName()},
 		{Label: "Value", Value: s.GetValue()},
 		{Label: "From", Value: settingWhere(s)},
+	}
+	if def != nil {
+		if def.GetForm() != v1.SettingForm_SETTING_FORM_UNSPECIFIED {
+			pairs = append(pairs, output.Pair{Label: "Form", Value: output.SettingForm(def)})
+		}
+		pairs = append(pairs, output.Pair{Label: "Default", Value: def.GetDefaultValue()})
+		if r := output.SettingRange(def); r != "" {
+			pairs = append(pairs, output.Pair{Label: "Range", Value: r})
+		}
+		if def.GetMeaning() != "" {
+			pairs = append(pairs, output.Pair{Label: "Meaning", Value: def.GetMeaning()})
+		}
+	}
+	return output.Details(w, a.style(), pairs)
+}
+
+// settingDefinition reads the definition of the setting named name, nil
+// when the server does not answer one: what a setting is adds to the
+// answer, and a server too old to say it still answers the value.
+func settingDefinition(ctx context.Context, c *client.Client, cmd *cobra.Command, scope *v1.Scope, name string) *v1.SettingDefinition {
+	res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListSettingDefinitionsResponse, error) {
+		return c.Settings.ListSettingDefinitions(ctx, &v1.ListSettingDefinitionsRequest{Scope: scope})
 	})
+	if err != nil {
+		return nil
+	}
+	for _, d := range res.GetDefinitions() {
+		if d.GetName() == name {
+			return d
+		}
+	}
+	return nil
 }
 
 // newSettingGet builds "setting get".
@@ -65,7 +101,9 @@ default. The answer says which of the three the value came from.`,
 			if err != nil {
 				return err
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.settingDetails(w, res.GetSetting()) })
+			return messageOut(a, res, func(w io.Writer) error {
+				return a.settingDetails(w, res.GetSetting(), settingDefinition(ctx, c, cmd, optionalScope(tenant), args[0]))
+			})
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "resolve the setting on this tenant (default: the installation)")
@@ -100,7 +138,7 @@ does not accept, and --tenant for a setting set on the installation only.`,
 			if err != nil {
 				return err
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.settingDetails(w, res.GetSetting()) })
+			return messageOut(a, res, func(w io.Writer) error { return a.settingDetails(w, res.GetSetting(), nil) })
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "set an override for this tenant (default: the installation's value)")
@@ -153,15 +191,22 @@ is not set changes nothing and succeeds.`,
 // newSettingList builds "setting list".
 func (a *app) newSettingList() *cobra.Command {
 	var tenant string
+	var definitions bool
 	var l listFlags
 	cmd := &cobra.Command{
-		Use:   "list [--tenant NAME]",
+		Use:   "list [--tenant NAME] [--definitions]",
 		Short: "List the installation's settings, or a tenant's overrides",
 		Long: `List settings of one scope, ordered by name: on the installation, every setting
 the server knows with the value that applies there and where it comes from; on
-a tenant, only that tenant's overrides.`,
+a tenant, only that tenant's overrides.
+
+With --definitions, every setting the server knows with what it is (its form,
+built-in default, range or choices, and a line of meaning) and the value that
+applies on the scope, the tenant's own, the installation's or the built-in
+default; --json then writes the server's definitions whole.`,
 		Example: `  nopacs setting list
-  nopacs setting list --tenant lab1 --json`,
+  nopacs setting list --tenant lab1 --json
+  nopacs setting list --definitions --tenant lab1`,
 		Args: exactArgs(0),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, _ []string) error {
 			if err := l.check(); err != nil {
@@ -176,6 +221,9 @@ a tenant, only that tenant's overrides.`,
 				return err
 			}
 			defer closeClient()
+			if definitions {
+				return a.settingDefinitions(ctx, c, cmd, optionalScope(tenant))
+			}
 			settings, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]*v1.Setting, string, error) {
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListSettingsResponse, error) {
 					return c.Settings.ListSettings(ctx, &v1.ListSettingsRequest{Scope: optionalScope(tenant), PageSize: size, PageToken: token})
@@ -200,6 +248,26 @@ a tenant, only that tenant's overrides.`,
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "list this tenant's overrides (default: the installation's settings)")
+	cmd.Flags().BoolVar(&definitions, "definitions", false, "list every setting with its form, default, range and meaning")
 	l.add(cmd)
 	return cmd
+}
+
+// settingDefinitions writes every setting the server knows, as
+// ListSettingDefinitions answers them on scope.
+func (a *app) settingDefinitions(ctx context.Context, c *client.Client, cmd *cobra.Command, scope *v1.Scope) error {
+	res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListSettingDefinitionsResponse, error) {
+		return c.Settings.ListSettingDefinitions(ctx, &v1.ListSettingDefinitionsRequest{Scope: scope})
+	})
+	if err != nil {
+		return err
+	}
+	return messageOut(a, res, func(w io.Writer) error {
+		rows := make([][]string, 0, len(res.GetDefinitions()))
+		for _, d := range res.GetDefinitions() {
+			v, from := output.SettingApplies(d)
+			rows = append(rows, []string{d.GetName(), v, from, output.SettingForm(d), d.GetDefaultValue(), output.SettingRange(d), d.GetMeaning()})
+		}
+		return output.Table(w, a.style(), []string{"NAME", "VALUE", "FROM", "FORM", "DEFAULT", "RANGE", "MEANING"}, rows)
+	})
 }

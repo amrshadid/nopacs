@@ -41,11 +41,11 @@ var (
 
 // qrPanel is the panel of a DICOM receiver's Query/Retrieve block, or says
 // it has none.
-func qrPanel(c *ctx, dm *v1.DimseReceiver) panelSpec {
+func qrPanel(c *ctx, dm *v1.DimseReceiver, adds string) panelSpec {
 	q := dm.GetQueryRetrieve()
 	if q == nil {
 		// Wide, as with a block: the panels before it keep their pairing.
-		p := rowsPanel(c, "Query/Retrieve", []pair{{"Answers", "none: no query or retrieve is negotiated; c adds the service"}})
+		p := rowsPanel(c, "Query/Retrieve", []pair{{"Answers", "none: no query or retrieve is negotiated" + adds}})
 		p.wide = true
 		return p
 	}
@@ -213,26 +213,33 @@ func qrOperationWord(o v1.QrOperation) string {
 	return "request"
 }
 
-// qrRefusedMsg is the answer of a stream that saw a Query/Retrieve refusal of
-// the tenant: its cursor, which the next stream starts after, and the event.
+// qrRefusedMsg is the answer of a stream that saw an event a receiver's
+// screen follows: its cursor, which the next stream starts after, and the
+// event (a Query/Retrieve refusal or a storage commitment's event).
 type qrRefusedMsg struct {
 	cursor string
-	ev     *v1.QrRefused
+	ev     *v1.Event
 }
 
 // qrStreamEndedMsg says the stream of refusals ended without one, with the
 // position it had read up to (a keep-alive's), which the next starts after.
 type qrStreamEndedMsg struct{ cursor string }
 
-// followQRRefusals follows a tenant's Query/Retrieve refusals after cursor
-// (from now when empty) until one comes, in a call the screen does not wait
-// for: leaving the screen stops it.
+// receiverEvents are the events a DICOM receiver's screen follows: the
+// Query/Retrieve refusals and the storage commitments' requests, reports and
+// refusals.
+var receiverEvents = []v1.EventType{v1.EventType_EVENT_TYPE_QR_REFUSED, v1.EventType_EVENT_TYPE_COMMITMENT_REQUESTED,
+	v1.EventType_EVENT_TYPE_COMMITMENT_ANSWERED, v1.EventType_EVENT_TYPE_COMMITMENT_REFUSED}
+
+// followQRRefusals follows a tenant's Query/Retrieve refusals and commitment
+// events after cursor (from now when empty) until one comes, in a call the
+// screen does not wait for: leaving the screen stops it.
 func followQRRefusals(c *ctx, owner int, tenant, cursor string) tea.Cmd {
 	cl := c.client
 	return c.follow(owner, func(ctx context.Context) tea.Msg {
 		var seen *qrRefusedMsg
 		at := cursor
-		_ = cl.Watch(ctx, &v1.WatchRequest{Scope: tenantScope(tenant), Cursor: cursor, Types: []v1.EventType{v1.EventType_EVENT_TYPE_QR_REFUSED}},
+		_ = cl.Watch(ctx, &v1.WatchRequest{Scope: tenantScope(tenant), Cursor: cursor, Types: receiverEvents},
 			func(m *v1.WatchResponse) bool {
 				if k := m.GetKeepAlive(); k != nil {
 					if k.GetCursor() != "" {
@@ -244,7 +251,7 @@ func followQRRefusals(c *ctx, owner int, tenant, cursor string) tea.Cmd {
 				if e == nil {
 					return true
 				}
-				seen = &qrRefusedMsg{cursor: e.GetCursor(), ev: e.GetQrRefused()}
+				seen = &qrRefusedMsg{cursor: e.GetCursor(), ev: e}
 				return false
 			})
 		if seen != nil {
@@ -255,25 +262,31 @@ func followQRRefusals(c *ctx, owner int, tenant, cursor string) tea.Cmd {
 }
 
 // receiverScreen is a receiver's screen; a DICOM receiver's also follows the
-// tenant's Query/Retrieve refusals and counts those of this receiver.
+// tenant's Query/Retrieve refusals and commitment events, and keeps those of
+// this receiver.
 type receiverScreen struct {
 	detailScreen
 	tenant, name string
 	seen         *qrRefusals
+	recent       *recentEvents
 	cursor       string
 	following    bool
 }
 
-// update counts a refusal of this receiver and follows on, follows again
-// after a wait when the stream ended; the rest is the detail screen's.
+// update keeps a refusal or a commitment event of this receiver and follows
+// on, follows again after a wait when the stream ended; the rest is the
+// detail screen's.
 func (s receiverScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	switch msg := msg.(type) {
 	case qrRefusedMsg:
 		if msg.cursor != "" {
 			s.cursor = msg.cursor
 		}
-		if msg.ev.GetReceiver() == s.name {
-			s.seen.add(msg.ev, c.now())
+		if q := msg.ev.GetQrRefused(); q != nil && q.GetReceiver() == s.name {
+			s.seen.add(q, c.now())
+		}
+		if commitmentReceiver(msg.ev) == s.name && s.recent != nil {
+			s.recent.add(msg.ev, c.now())
 		}
 		return s, followQRRefusals(c, s.id, s.tenant, s.cursor)
 	case qrStreamEndedMsg:
@@ -308,6 +321,13 @@ func (s receiverScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 // archived as received is offered only to who may make it, an admin of the
 // installation who is not a masked key, as the server asks.
 func qrFields(c *ctx, set choiceSet, q *v1.QueryRetrieve) []formField {
+	if q.GetAllowIdentified() && !mayMark(c) {
+		// A block that answers what was archived as received is changed
+		// only by who may make that choice; any other caller sees it and
+		// sends nothing of it.
+		return []formField{{label: lblQRAnswers, hint: "read only: this block answers and sends what was archived as received (allow identified); " +
+			"only an admin on the installation whose key is not masked changes it", empty: true}}
+	}
 	var services, models []string
 	if q != nil {
 		services, models = qrServices(q), qrModels(q)

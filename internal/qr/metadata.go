@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 
@@ -18,10 +19,14 @@ import (
 
 // instanceLine is what an instance's line of its scan's metadata file says
 // that the catalog's row does not: its SOP class and Instance Number, as
-// its archived header holds them, and the transfer syntax its file is
-// stored in.
+// its archived header holds them, the transfer syntax its file is stored
+// in, and the size of its pixels decoded.
 type instanceLine struct {
 	sopClass, instanceNumber, syntax string
+	// decoded is Rows × Columns × Number of Frames × Samples per Pixel ×
+	// the bytes of Bits Allocated (PS3.3 C.7.6.3, C.7.6.6), the bytes its
+	// pixels take decoded; zero for a line without them.
+	decoded int64
 }
 
 // errNoMetadata is a scan whose metadata file is missing or not in its
@@ -62,6 +67,34 @@ func scanLines(ctx context.Context, stores *checkedread.Stores, sc tenant.Catalo
 	}
 }
 
+// InstanceClass is the SOP Class UID and Instance Number of an instance as
+// its scan's metadata file holds them, each empty when absent.
+type InstanceClass struct {
+	// SOPClassUID is its SOP Class UID (0008,0016).
+	SOPClassUID string
+	// InstanceNumber is its Instance Number (0020,0013), as text.
+	InstanceNumber string
+}
+
+// ScanInstanceClasses returns each instance's class and number by SOP
+// Instance UID, from one read of the scan's metadata file, as the image
+// level reads them. found is false for a metadata file that is missing or
+// not in its form; an error is a failure to read now.
+func ScanInstanceClasses(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogScan) (classes map[string]InstanceClass, found bool, err error) {
+	lines, err := scanLines(ctx, stores, sc)
+	if errors.Is(err, errNoMetadata) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	out := make(map[string]InstanceClass, len(lines))
+	for uid, l := range lines {
+		out[uid] = InstanceClass{SOPClassUID: l.sopClass, InstanceNumber: l.instanceNumber}
+	}
+	return out, true, nil
+}
+
 // lineOf reads an instance's line: the SOP Class UID (0008,0016) and
 // Instance Number (0020,0013) of its data set, written as DICOM JSON
 // (PS3.18 F.2), and its file's transfer syntax. A line without its data
@@ -79,7 +112,35 @@ func lineOf(in sidecar.Instance) instanceLine {
 	}
 	l.sopClass = firstText(members["00080016"].Value)
 	l.instanceNumber = firstText(members["00200013"].Value)
+	number := func(key string, absent int64) int64 {
+		n, err := strconv.ParseInt(firstText(members[key].Value), 10, 64)
+		if err != nil {
+			return absent
+		}
+		return n
+	}
+	l.decoded = decodedSize(number("00280010", 0), number("00280011", 0), number("00280008", 1),
+		number("00280002", 1), number("00280100", 0))
 	return l
+}
+
+// decodedSize returns the bytes of pixels of the given rows, columns,
+// frames, samples per pixel and bits allocated, decoded: zero when one is
+// not positive, and the largest int64 when the product passes it, so a
+// header that claims too much is taken at its word, never wrapped.
+func decodedSize(rows, columns, frames, samples, bits int64) int64 {
+	factors := []int64{rows, columns, frames, samples, (bits + 7) / 8}
+	n := int64(1)
+	for _, f := range factors {
+		if f <= 0 {
+			return 0
+		}
+		if n > math.MaxInt64/f {
+			return math.MaxInt64
+		}
+		n *= f
+	}
+	return n
 }
 
 // personNames reads the first line of a scan's metadata file and returns

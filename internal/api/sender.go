@@ -368,7 +368,11 @@ func (s senderService) SetSender(ctx context.Context, req *v1.SetSenderRequest) 
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	out, err := p.SetSender(ctx, change, fields, c.now(), changeEntry(d, access.Facts{}), guard)
+	// The write lock above already orders this read and write against any
+	// other change of a sender, so the values before are the ones replaced.
+	facts := access.Facts{Details: changeDetails(req.GetUpdateMask().GetPaths(), nil,
+		changesOf(senderMessage(stored, SenderHealth{}), senderMessage(result, SenderHealth{}), in, paths))}
+	out, err := p.SetSender(ctx, change, fields, c.now(), changeEntry(d, facts), guard)
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("sender", err))
 	}

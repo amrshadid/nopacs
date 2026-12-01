@@ -442,7 +442,8 @@ func testCheckpointsRead(e *sealEnv) {
 // of whole checkpoints made before the time given, oldest first and at most
 // its limit, marks them pruned and keeps every checkpoint row, never
 // removes an unsealed entry however old, writes its own entry with what it
-// removed in the same change, and writes nothing when nothing is due.
+// removed in the same change, and writes nothing when nothing is due; and a
+// listing tells each entry's seq and whether a checkpoint covers it.
 func testPruneKeepsCheckpoints(e *sealEnv) {
 	var cps []master.AuditCheckpoint
 	for i := range 3 {
@@ -500,8 +501,17 @@ func testPruneKeepsCheckpoints(e *sealEnv) {
 	for _, a := range e.allAudit() {
 		listed[a.ID] = a
 	}
-	if _, ok := listed[old.ID]; !ok {
+	if a, ok := listed[old.ID]; !ok {
 		e.Error("the old unsealed entry was pruned; only sealed checkpoints are")
+	} else if a.Sealed || a.Seq != 0 {
+		e.Errorf("the unsealed entry is listed as seq %d, sealed %v; want 0, false", a.Seq, a.Sealed)
+	}
+	// A listing tells where a sealed entry is in the chain, and that a
+	// checkpoint covers it.
+	if len(sealed) > 0 {
+		if a := listed[sealed[0].Entry.ID]; !a.Sealed || a.Seq != sealed[0].Seq {
+			e.Errorf("a sealed entry is listed as seq %d, sealed %v; want %d, true", a.Seq, a.Sealed, sealed[0].Seq)
+		}
 	}
 	for _, p := range []struct {
 		entry                 master.AuditEntry

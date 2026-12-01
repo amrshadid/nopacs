@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/reception.proto.
  */
 export const file_nopacs_v1_reception: GenFile = /*@__PURE__*/
-  fileDesc("Chlub3BhY3MvdjEvcmVjZXB0aW9uLnByb3RvEglub3BhY3MudjEi8QEKD1JlY2VwdGlvbkNvdW50cxIWCg5maWxlc19yZWNlaXZlZBgBIAEoAxIWCg5ieXRlc19yZWNlaXZlZBgCIAEoAxIWCg5maWxlc19hcmNoaXZlZBgDIAEoAxIWCg5ieXRlc19hcmNoaXZlZBgEIAEoAxIXCg9maWxlc19kdXBsaWNhdGUYBSABKAMSFwoPYnl0ZXNfZHVwbGljYXRlGAYgASgDEhkKEWZpbGVzX3F1YXJhbnRpbmVkGAcgASgDEhkKEWJ5dGVzX3F1YXJhbnRpbmVkGAggASgDEhYKDmZpbGVzX3JlbGVhc2VkGAkgASgDIoYFCglSZWNlcHRpb24SCgoCaWQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSGgoSc3R1ZHlfaW5zdGFuY2VfdWlkGAMgASgJEg8KB2Fycml2YWwYBCABKAUSJgoEc3RlcBgFIAEoDjIYLm5vcGFjcy52MS5SZWNlcHRpb25TdGVwEioKBmNvdW50cxgGIAEoCzIaLm5vcGFjcy52MS5SZWNlcHRpb25Db3VudHMSFQoNc3ViamVjdF9sYWJlbBgHIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAggASgJEg8KB3N0b3JhZ2UYCSABKAkSDwoHZmFpbHVyZRgKIAEoCRIuCgpzdGFydF90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCg5sYXN0X2ZpbGVfdGltZRgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoJc3RlcF90aW1lGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMYXNzb2NpYXRpb25zGA8gASgDEhkKEWNhbGxpbmdfYWVfdGl0bGVzGBAgAygJEiMKG2NhbGxpbmdfYWVfdGl0bGVzX3RydW5jYXRlZBgRIAEoCBIQCghyZXRyeV9vZhgSIAEoCRIXCg9yZXRyeV9yZWNlcHRpb24YEyABKAkSFgoOZGlzY2FyZF9yZWFzb24YFCABKAkSMAoMZGlzY2FyZF90aW1lGBUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJZCg1SZWNlcHRpb25TY2FuEg0KBWxhYmVsGAEgASgJEhsKE3Nlcmllc19pbnN0YW5jZV91aWQYAiABKAkSDQoFZmlsZXMYAyABKAMSDQoFYnl0ZXMYBCABKAMihwEKEFJlY2VwdGlvbkFycml2YWwSCgoCaWQYASABKAkSDwoHYXJyaXZhbBgCIAEoBRImCgRzdGVwGAMgASgOMhgubm9wYWNzLnYxLlJlY2VwdGlvblN0ZXASLgoKc3RhcnRfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAimAIKFUxpc3RSZWNlcHRpb25zUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSGgoSc3R1ZHlfaW5zdGFuY2VfdWlkGAMgASgJEicKBXN0ZXBzGAQgAygOMhgubm9wYWNzLnYxLlJlY2VwdGlvblN0ZXASEwoLaW5fcHJvZ3Jlc3MYBSABKAgSLgoKc3RhcnRfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXBhZ2Vfc2l6ZRgIIAEoBRISCgpwYWdlX3Rva2VuGAkgASgJIlsKFkxpc3RSZWNlcHRpb25zUmVzcG9uc2USKAoKcmVjZXB0aW9ucxgBIAMoCzIULm5vcGFjcy52MS5SZWNlcHRpb24SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIjEKE0dldFJlY2VwdGlvblJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIrABChRHZXRSZWNlcHRpb25SZXNwb25zZRInCglyZWNlcHRpb24YASABKAsyFC5ub3BhY3MudjEuUmVjZXB0aW9uEicKBXNjYW5zGAIgAygLMhgubm9wYWNzLnYxLlJlY2VwdGlvblNjYW4SFwoPc2NhbnNfdHJ1bmNhdGVkGAMgASgIEi0KCGFycml2YWxzGAQgAygLMhsubm9wYWNzLnYxLlJlY2VwdGlvbkFycml2YWwiaQoKSW5nZXN0U2NhbhINCgVsYWJlbBgBIAEoCRIeChZpbnN0YW5jZXNfYXJjaGl2ZWRfbm93GAIgASgDEh0KFWluc3RhbmNlc19pbl9zY2FuX25vdxgDIAEoAxINCgVieXRlcxgEIAEoAyJMChBJbmdlc3RRdWFyYW50aW5lEikKBGNvZGUYASABKA4yGy5ub3BhY3MudjEuUXVhcmFudGluZVJlYXNvbhINCgVmaWxlcxgCIAEoAyK8AQoNSW5nZXN0U3VtbWFyeRIkCgVzY2FucxgBIAMoCzIVLm5vcGFjcy52MS5Jbmdlc3RTY2FuEhcKD3NjYW5zX3RydW5jYXRlZBgCIAEoCBIwCgtxdWFyYW50aW5lZBgDIAMoCzIbLm5vcGFjcy52MS5Jbmdlc3RRdWFyYW50aW5lEhAKCHJ1bGVfc2V0GAQgASgFEg8KB3Byb2ZpbGUYBSABKAkSFwoPcHJvZmlsZV92ZXJzaW9uGAYgASgFIt0CCg5TZXNzaW9uQXJyaXZhbBIRCglyZWNlcHRpb24YASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSDwoHYXJyaXZhbBgDIAEoBRIVCg1maXJzdF9hcnJpdmFsGAQgASgIEiYKBHN0ZXAYBSABKA4yGC5ub3BhY3MudjEuUmVjZXB0aW9uU3RlcBIqCgZjb3VudHMYBiABKAsyGi5ub3BhY3MudjEuUmVjZXB0aW9uQ291bnRzEi4KCnN0YXJ0X3RpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdmYWlsdXJlGAkgASgJEhAKCHJldHJ5X29mGAogASgJEikKB3N1bW1hcnkYCyABKAsyGC5ub3BhY3MudjEuSW5nZXN0U3VtbWFyeSJXChdHZXRTZXNzaW9uSW5nZXN0UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNc3ViamVjdF9sYWJlbBgCIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAMgASgJInQKGEdldFNlc3Npb25Jbmdlc3RSZXNwb25zZRIrCghhcnJpdmFscxgBIAMoCzIZLm5vcGFjcy52MS5TZXNzaW9uQXJyaXZhbBIaChJhcnJpdmFsc190cnVuY2F0ZWQYAiABKAgSDwoHc2V0dGxlZBgDIAEoCCJFChVSZXRyeVJlY2VwdGlvblJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJEhAKCHJlY2VpdmVyGAMgASgJImYKFlJldHJ5UmVjZXB0aW9uUmVzcG9uc2USJwoJcmVjZXB0aW9uGAEgASgLMhQubm9wYWNzLnYxLlJlY2VwdGlvbhIjCgVyZXRyeRgCIAEoCzIULm5vcGFjcy52MS5SZWNlcHRpb24iRQoXRGlzY2FyZFJlY2VwdGlvblJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJEg4KBnJlYXNvbhgDIAEoCSJDChhEaXNjYXJkUmVjZXB0aW9uUmVzcG9uc2USJwoJcmVjZXB0aW9uGAEgASgLMhQubm9wYWNzLnYxLlJlY2VwdGlvbiqXAgoNUmVjZXB0aW9uU3RlcBIeChpSRUNFUFRJT05fU1RFUF9VTlNQRUNJRklFRBAAEhwKGFJFQ0VQVElPTl9TVEVQX1JFQ0VJVklORxABEhsKF1JFQ0VQVElPTl9TVEVQX0NPTVBMRVRFEAISHQoZUkVDRVBUSU9OX1NURVBfSURFTlRJRklFRBADEhsKF1JFQ0VQVElPTl9TVEVQX0FSQ0hJVkVEEAQSGwoXUkVDRVBUSU9OX1NURVBfVkVSSUZJRUQQBRIXChNSRUNFUFRJT05fU1RFUF9ET05FEAYSHgoaUkVDRVBUSU9OX1NURVBfUVVBUkFOVElORUQQBxIZChVSRUNFUFRJT05fU1RFUF9GQUlMRUQQCDLkAwoQUmVjZXB0aW9uU2VydmljZRJaCg5MaXN0UmVjZXB0aW9ucxIgLm5vcGFjcy52MS5MaXN0UmVjZXB0aW9uc1JlcXVlc3QaIS5ub3BhY3MudjEuTGlzdFJlY2VwdGlvbnNSZXNwb25zZSIDkAIBElQKDEdldFJlY2VwdGlvbhIeLm5vcGFjcy52MS5HZXRSZWNlcHRpb25SZXF1ZXN0Gh8ubm9wYWNzLnYxLkdldFJlY2VwdGlvblJlc3BvbnNlIgOQAgESYAoQR2V0U2Vzc2lvbkluZ2VzdBIiLm5vcGFjcy52MS5HZXRTZXNzaW9uSW5nZXN0UmVxdWVzdBojLm5vcGFjcy52MS5HZXRTZXNzaW9uSW5nZXN0UmVzcG9uc2UiA5ACARJaCg5SZXRyeVJlY2VwdGlvbhIgLm5vcGFjcy52MS5SZXRyeVJlY2VwdGlvblJlcXVlc3QaIS5ub3BhY3MudjEuUmV0cnlSZWNlcHRpb25SZXNwb25zZSIDkAICEmAKEERpc2NhcmRSZWNlcHRpb24SIi5ub3BhY3MudjEuRGlzY2FyZFJlY2VwdGlvblJlcXVlc3QaIy5ub3BhY3MudjEuRGlzY2FyZFJlY2VwdGlvblJlc3BvbnNlIgOQAgJiBnByb3RvMw", [file_google_protobuf_timestamp, file_nopacs_v1_quarantine]);
+  fileDesc("Chlub3BhY3MvdjEvcmVjZXB0aW9uLnByb3RvEglub3BhY3MudjEi8QEKD1JlY2VwdGlvbkNvdW50cxIWCg5maWxlc19yZWNlaXZlZBgBIAEoAxIWCg5ieXRlc19yZWNlaXZlZBgCIAEoAxIWCg5maWxlc19hcmNoaXZlZBgDIAEoAxIWCg5ieXRlc19hcmNoaXZlZBgEIAEoAxIXCg9maWxlc19kdXBsaWNhdGUYBSABKAMSFwoPYnl0ZXNfZHVwbGljYXRlGAYgASgDEhkKEWZpbGVzX3F1YXJhbnRpbmVkGAcgASgDEhkKEWJ5dGVzX3F1YXJhbnRpbmVkGAggASgDEhYKDmZpbGVzX3JlbGVhc2VkGAkgASgDIoYFCglSZWNlcHRpb24SCgoCaWQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSGgoSc3R1ZHlfaW5zdGFuY2VfdWlkGAMgASgJEg8KB2Fycml2YWwYBCABKAUSJgoEc3RlcBgFIAEoDjIYLm5vcGFjcy52MS5SZWNlcHRpb25TdGVwEioKBmNvdW50cxgGIAEoCzIaLm5vcGFjcy52MS5SZWNlcHRpb25Db3VudHMSFQoNc3ViamVjdF9sYWJlbBgHIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAggASgJEg8KB3N0b3JhZ2UYCSABKAkSDwoHZmFpbHVyZRgKIAEoCRIuCgpzdGFydF90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCg5sYXN0X2ZpbGVfdGltZRgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoJc3RlcF90aW1lGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMYXNzb2NpYXRpb25zGA8gASgDEhkKEWNhbGxpbmdfYWVfdGl0bGVzGBAgAygJEiMKG2NhbGxpbmdfYWVfdGl0bGVzX3RydW5jYXRlZBgRIAEoCBIQCghyZXRyeV9vZhgSIAEoCRIXCg9yZXRyeV9yZWNlcHRpb24YEyABKAkSFgoOZGlzY2FyZF9yZWFzb24YFCABKAkSMAoMZGlzY2FyZF90aW1lGBUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJZCg1SZWNlcHRpb25TY2FuEg0KBWxhYmVsGAEgASgJEhsKE3Nlcmllc19pbnN0YW5jZV91aWQYAiABKAkSDQoFZmlsZXMYAyABKAMSDQoFYnl0ZXMYBCABKAMihwEKEFJlY2VwdGlvbkFycml2YWwSCgoCaWQYASABKAkSDwoHYXJyaXZhbBgCIAEoBRImCgRzdGVwGAMgASgOMhgubm9wYWNzLnYxLlJlY2VwdGlvblN0ZXASLgoKc3RhcnRfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAimAIKFUxpc3RSZWNlcHRpb25zUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSGgoSc3R1ZHlfaW5zdGFuY2VfdWlkGAMgASgJEicKBXN0ZXBzGAQgAygOMhgubm9wYWNzLnYxLlJlY2VwdGlvblN0ZXASEwoLaW5fcHJvZ3Jlc3MYBSABKAgSLgoKc3RhcnRfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXBhZ2Vfc2l6ZRgIIAEoBRISCgpwYWdlX3Rva2VuGAkgASgJIlsKFkxpc3RSZWNlcHRpb25zUmVzcG9uc2USKAoKcmVjZXB0aW9ucxgBIAMoCzIULm5vcGFjcy52MS5SZWNlcHRpb24SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIjEKE0dldFJlY2VwdGlvblJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIrABChRHZXRSZWNlcHRpb25SZXNwb25zZRInCglyZWNlcHRpb24YASABKAsyFC5ub3BhY3MudjEuUmVjZXB0aW9uEicKBXNjYW5zGAIgAygLMhgubm9wYWNzLnYxLlJlY2VwdGlvblNjYW4SFwoPc2NhbnNfdHJ1bmNhdGVkGAMgASgIEi0KCGFycml2YWxzGAQgAygLMhsubm9wYWNzLnYxLlJlY2VwdGlvbkFycml2YWwiaQoKSW5nZXN0U2NhbhINCgVsYWJlbBgBIAEoCRIeChZpbnN0YW5jZXNfYXJjaGl2ZWRfbm93GAIgASgDEh0KFWluc3RhbmNlc19pbl9zY2FuX25vdxgDIAEoAxINCgVieXRlcxgEIAEoAyJMChBJbmdlc3RRdWFyYW50aW5lEikKBGNvZGUYASABKA4yGy5ub3BhY3MudjEuUXVhcmFudGluZVJlYXNvbhINCgVmaWxlcxgCIAEoAyLiAQoNSW5nZXN0U3VtbWFyeRIkCgVzY2FucxgBIAMoCzIVLm5vcGFjcy52MS5Jbmdlc3RTY2FuEhcKD3NjYW5zX3RydW5jYXRlZBgCIAEoCBIwCgtxdWFyYW50aW5lZBgDIAMoCzIbLm5vcGFjcy52MS5Jbmdlc3RRdWFyYW50aW5lEhAKCHJ1bGVfc2V0GAQgASgFEg8KB3Byb2ZpbGUYBSABKAkSFwoPcHJvZmlsZV92ZXJzaW9uGAYgASgFEiQKBG1wcHMYByABKAsyFi5ub3BhY3MudjEuTXBwc1N1bW1hcnkiVQoLTXBwc1N1bW1hcnkSIwoFc3RhdGUYASABKA4yFC5ub3BhY3MudjEuTXBwc1N0YXRlEhAKCGV4cGVjdGVkGAIgASgDEg8KB2Fycml2ZWQYAyABKAMi3QIKDlNlc3Npb25BcnJpdmFsEhEKCXJlY2VwdGlvbhgBIAEoCRIQCghyZWNlaXZlchgCIAEoCRIPCgdhcnJpdmFsGAMgASgFEhUKDWZpcnN0X2Fycml2YWwYBCABKAgSJgoEc3RlcBgFIAEoDjIYLm5vcGFjcy52MS5SZWNlcHRpb25TdGVwEioKBmNvdW50cxgGIAEoCzIaLm5vcGFjcy52MS5SZWNlcHRpb25Db3VudHMSLgoKc3RhcnRfdGltZRgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB2ZhaWx1cmUYCSABKAkSEAoIcmV0cnlfb2YYCiABKAkSKQoHc3VtbWFyeRgLIAEoCzIYLm5vcGFjcy52MS5Jbmdlc3RTdW1tYXJ5IlcKF0dldFNlc3Npb25Jbmdlc3RSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkidAoYR2V0U2Vzc2lvbkluZ2VzdFJlc3BvbnNlEisKCGFycml2YWxzGAEgAygLMhkubm9wYWNzLnYxLlNlc3Npb25BcnJpdmFsEhoKEmFycml2YWxzX3RydW5jYXRlZBgCIAEoCBIPCgdzZXR0bGVkGAMgASgIIkUKFVJldHJ5UmVjZXB0aW9uUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkSEAoIcmVjZWl2ZXIYAyABKAkiZgoWUmV0cnlSZWNlcHRpb25SZXNwb25zZRInCglyZWNlcHRpb24YASABKAsyFC5ub3BhY3MudjEuUmVjZXB0aW9uEiMKBXJldHJ5GAIgASgLMhQubm9wYWNzLnYxLlJlY2VwdGlvbiJFChdEaXNjYXJkUmVjZXB0aW9uUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkSDgoGcmVhc29uGAMgASgJIkMKGERpc2NhcmRSZWNlcHRpb25SZXNwb25zZRInCglyZWNlcHRpb24YASABKAsyFC5ub3BhY3MudjEuUmVjZXB0aW9uKpcCCg1SZWNlcHRpb25TdGVwEh4KGlJFQ0VQVElPTl9TVEVQX1VOU1BFQ0lGSUVEEAASHAoYUkVDRVBUSU9OX1NURVBfUkVDRUlWSU5HEAESGwoXUkVDRVBUSU9OX1NURVBfQ09NUExFVEUQAhIdChlSRUNFUFRJT05fU1RFUF9JREVOVElGSUVEEAMSGwoXUkVDRVBUSU9OX1NURVBfQVJDSElWRUQQBBIbChdSRUNFUFRJT05fU1RFUF9WRVJJRklFRBAFEhcKE1JFQ0VQVElPTl9TVEVQX0RPTkUQBhIeChpSRUNFUFRJT05fU1RFUF9RVUFSQU5USU5FRBAHEhkKFVJFQ0VQVElPTl9TVEVQX0ZBSUxFRBAIKo8BCglNcHBzU3RhdGUSGgoWTVBQU19TVEFURV9VTlNQRUNJRklFRBAAEhMKD01QUFNfU1RBVEVfTk9ORRABEhoKFk1QUFNfU1RBVEVfSU5fUFJPR1JFU1MQAhIYChRNUFBTX1NUQVRFX0NPTVBMRVRFRBADEhsKF01QUFNfU1RBVEVfRElTQ09OVElOVUVEEAQy5AMKEFJlY2VwdGlvblNlcnZpY2USWgoOTGlzdFJlY2VwdGlvbnMSIC5ub3BhY3MudjEuTGlzdFJlY2VwdGlvbnNSZXF1ZXN0GiEubm9wYWNzLnYxLkxpc3RSZWNlcHRpb25zUmVzcG9uc2UiA5ACARJUCgxHZXRSZWNlcHRpb24SHi5ub3BhY3MudjEuR2V0UmVjZXB0aW9uUmVxdWVzdBofLm5vcGFjcy52MS5HZXRSZWNlcHRpb25SZXNwb25zZSIDkAIBEmAKEEdldFNlc3Npb25Jbmdlc3QSIi5ub3BhY3MudjEuR2V0U2Vzc2lvbkluZ2VzdFJlcXVlc3QaIy5ub3BhY3MudjEuR2V0U2Vzc2lvbkluZ2VzdFJlc3BvbnNlIgOQAgESWgoOUmV0cnlSZWNlcHRpb24SIC5ub3BhY3MudjEuUmV0cnlSZWNlcHRpb25SZXF1ZXN0GiEubm9wYWNzLnYxLlJldHJ5UmVjZXB0aW9uUmVzcG9uc2UiA5ACAhJgChBEaXNjYXJkUmVjZXB0aW9uEiIubm9wYWNzLnYxLkRpc2NhcmRSZWNlcHRpb25SZXF1ZXN0GiMubm9wYWNzLnYxLkRpc2NhcmRSZWNlcHRpb25SZXNwb25zZSIDkAICYgZwcm90bzM", [file_google_protobuf_timestamp, file_nopacs_v1_quarantine]);
 
 /**
  * ReceptionCounts are the files and bytes of one reception so far. Each pair
@@ -697,6 +697,15 @@ export type IngestSummary = Message<"nopacs.v1.IngestSummary"> & {
    * @generated from field: int32 profile_version = 6;
    */
   profileVersion: number;
+
+  /**
+   * What the study's latest MPPS said when it was read: a platform that
+   * receives MPPS waits for its SessionCompleted, one without keeps to the
+   * quiet period.
+   *
+   * @generated from field: nopacs.v1.MppsSummary mpps = 7;
+   */
+  mpps?: MppsSummary | undefined;
 };
 
 /**
@@ -705,6 +714,42 @@ export type IngestSummary = Message<"nopacs.v1.IngestSummary"> & {
  */
 export const IngestSummarySchema: GenMessage<IngestSummary> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_reception, 10);
+
+/**
+ * MppsSummary is what a study's latest MPPS says, and how much of it has
+ * arrived.
+ *
+ * @generated from message nopacs.v1.MppsSummary
+ */
+export type MppsSummary = Message<"nopacs.v1.MppsSummary"> & {
+  /**
+   * Its state.
+   *
+   * @generated from field: nopacs.v1.MppsState state = 1;
+   */
+  state: MppsState;
+
+  /**
+   * How many instances it names.
+   *
+   * @generated from field: int64 expected = 2;
+   */
+  expected: bigint;
+
+  /**
+   * How many of them the catalog holds.
+   *
+   * @generated from field: int64 arrived = 3;
+   */
+  arrived: bigint;
+};
+
+/**
+ * Describes the message nopacs.v1.MppsSummary.
+ * Use `create(MppsSummarySchema)` to create a new message.
+ */
+export const MppsSummarySchema: GenMessage<MppsSummary> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_reception, 11);
 
 /**
  * SessionArrival is one arrival of a session, as GetSessionIngest lists it.
@@ -795,7 +840,7 @@ export type SessionArrival = Message<"nopacs.v1.SessionArrival"> & {
  * Use `create(SessionArrivalSchema)` to create a new message.
  */
 export const SessionArrivalSchema: GenMessage<SessionArrival> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_reception, 11);
+  messageDesc(file_nopacs_v1_reception, 12);
 
 /**
  * GetSessionIngestRequest names a session.
@@ -830,7 +875,7 @@ export type GetSessionIngestRequest = Message<"nopacs.v1.GetSessionIngestRequest
  * Use `create(GetSessionIngestRequestSchema)` to create a new message.
  */
 export const GetSessionIngestRequestSchema: GenMessage<GetSessionIngestRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_reception, 12);
+  messageDesc(file_nopacs_v1_reception, 13);
 
 /**
  * GetSessionIngestResponse is every arrival of a session.
@@ -867,7 +912,7 @@ export type GetSessionIngestResponse = Message<"nopacs.v1.GetSessionIngestRespon
  * Use `create(GetSessionIngestResponseSchema)` to create a new message.
  */
 export const GetSessionIngestResponseSchema: GenMessage<GetSessionIngestResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_reception, 13);
+  messageDesc(file_nopacs_v1_reception, 14);
 
 /**
  * RetryReceptionRequest names the failed reception to run again.
@@ -904,7 +949,7 @@ export type RetryReceptionRequest = Message<"nopacs.v1.RetryReceptionRequest"> &
  * Use `create(RetryReceptionRequestSchema)` to create a new message.
  */
 export const RetryReceptionRequestSchema: GenMessage<RetryReceptionRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_reception, 14);
+  messageDesc(file_nopacs_v1_reception, 15);
 
 /**
  * RetryReceptionResponse is the failed reception and the one that runs its
@@ -933,7 +978,7 @@ export type RetryReceptionResponse = Message<"nopacs.v1.RetryReceptionResponse">
  * Use `create(RetryReceptionResponseSchema)` to create a new message.
  */
 export const RetryReceptionResponseSchema: GenMessage<RetryReceptionResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_reception, 15);
+  messageDesc(file_nopacs_v1_reception, 16);
 
 /**
  * DiscardReceptionRequest names the failed reception whose files to remove,
@@ -970,7 +1015,7 @@ export type DiscardReceptionRequest = Message<"nopacs.v1.DiscardReceptionRequest
  * Use `create(DiscardReceptionRequestSchema)` to create a new message.
  */
 export const DiscardReceptionRequestSchema: GenMessage<DiscardReceptionRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_reception, 16);
+  messageDesc(file_nopacs_v1_reception, 17);
 
 /**
  * DiscardReceptionResponse is the reception after its files were removed.
@@ -991,7 +1036,7 @@ export type DiscardReceptionResponse = Message<"nopacs.v1.DiscardReceptionRespon
  * Use `create(DiscardReceptionResponseSchema)` to create a new message.
  */
 export const DiscardReceptionResponseSchema: GenMessage<DiscardReceptionResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_reception, 17);
+  messageDesc(file_nopacs_v1_reception, 18);
 
 /**
  * ReceptionStep is where a reception is in its handling. The steps run in
@@ -1088,6 +1133,55 @@ export enum ReceptionStep {
  */
 export const ReceptionStepSchema: GenEnum<ReceptionStep> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_reception, 0);
+
+/**
+ * MppsState is what the latest MPPS of a study says. A value added in a
+ * later version is a new value.
+ *
+ * @generated from enum nopacs.v1.MppsState
+ */
+export enum MppsState {
+  /**
+   * Not known: a summary written before MPPS were kept.
+   *
+   * @generated from enum value: MPPS_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * No MPPS names the study.
+   *
+   * @generated from enum value: MPPS_STATE_NONE = 1;
+   */
+  NONE = 1,
+
+  /**
+   * Its latest MPPS is IN PROGRESS.
+   *
+   * @generated from enum value: MPPS_STATE_IN_PROGRESS = 2;
+   */
+  IN_PROGRESS = 2,
+
+  /**
+   * Its latest MPPS is COMPLETED.
+   *
+   * @generated from enum value: MPPS_STATE_COMPLETED = 3;
+   */
+  COMPLETED = 3,
+
+  /**
+   * Its latest MPPS is DISCONTINUED.
+   *
+   * @generated from enum value: MPPS_STATE_DISCONTINUED = 4;
+   */
+  DISCONTINUED = 4,
+}
+
+/**
+ * Describes the enum nopacs.v1.MppsState.
+ */
+export const MppsStateSchema: GenEnum<MppsState> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_reception, 1);
 
 /**
  * ReceptionService reads a tenant's receptions, and settles those that

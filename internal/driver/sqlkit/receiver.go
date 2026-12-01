@@ -52,6 +52,14 @@ type dimseConfig struct {
 	// for none, so every row written before the block existed reads and
 	// writes back as before.
 	QueryRetrieve *qrConfig `json:"query_retrieve,omitempty"`
+	// Commitment is a DIMSE receiver's storage commitment block; absent
+	// for none, so every row written before the block existed reads and
+	// writes back as before.
+	Commitment *commitmentConfig `json:"commitment,omitempty"`
+	// Worklist is a DIMSE receiver's worklist block; absent for none, so
+	// every row written before the block existed reads and writes back as
+	// before.
+	Worklist *worklistConfig `json:"worklist,omitempty"`
 }
 
 // qrConfig is a DIMSE receiver's Query/Retrieve block
@@ -385,7 +393,8 @@ func ReceiverConfigText(r tenant.Receiver) (config, namingText string, err error
 		SOPClasses: r.DIMSE.SOPClasses, TransferSyntaxes: r.DIMSE.TransferSyntaxes,
 		STOWKeys: r.STOW.Keys, MaxRequestBytes: r.STOW.MaxRequestBytes, ForwardTo: r.ForwardTo,
 		DeidProfile: r.Profile.Name, DeidVersion: r.Profile.Version,
-		RuleSet: ruleSetConfigOf(r.Routing), Namespace: r.Namespace, QueryRetrieve: qrConfigOf(r.DIMSE.QueryRetrieve)}
+		RuleSet: ruleSetConfigOf(r.Routing), Namespace: r.Namespace, QueryRetrieve: qrConfigOf(r.DIMSE.QueryRetrieve),
+		Commitment: commitmentConfigOf(r.DIMSE.Commitment), Worklist: worklistConfigOf(r.DIMSE.Worklist)}
 	for _, cr := range r.DIMSE.Callers {
 		c.Callers = append(c.Callers, callerRuleConfig(cr))
 	}
@@ -435,6 +444,8 @@ func ReadReceiverConfig(r *tenant.Receiver, config, namingText string) error {
 		r.DIMSE.TLS = &t
 	}
 	r.DIMSE.QueryRetrieve = queryRetrieveOf(c.QueryRetrieve)
+	r.DIMSE.Commitment = commitmentOf(c.Commitment)
+	r.DIMSE.Worklist = worklistOf(c.Worklist)
 	r.Import = tenant.ImportReceiver{}
 	if c.Import != nil {
 		r.Import = importReceiverOf(c.Import)

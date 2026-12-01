@@ -176,6 +176,23 @@ health, so a URL or credential that is mended sends what was held back.
 `job retry` makes a new job for what an ended job did not send; `job cancel`
 ends one that is queued or running.
 
+Many targets at once: `nopacs job create lab1 --sender pacs --file cohort.txt`
+(one `<subject>[/<session>[/<scan>]]` a line) or `--from-search 'has scan
+(Modality == "MR")' --level session` (a condition as `nopacs search` takes it,
+matched by the server when it makes the jobs) makes one ordinary send job per
+target, all in one transaction or none, at most the tenant's
+`job.send-batch-max` (10,000 by default; set on a tenant by the installation's
+admin). Their ids are the batch's id followed by `-1`, `-2` and so on. The audit
+entry names the number of targets and their list, or, for a long one, its count
+and SHA-256; a search's fields, never its values. A masked key is refused, as
+for one send.
+
+`nopacs job pause lab1 <id>` pauses a send job: its scans not started wait,
+spending no attempt, and a scan being sent stops at its next record of progress
+(at most 64 instances or a second), keeping what the peer answered;
+`job resume` lets it go on from there. Both need the operator role; a masked
+key cannot resume.
+
 ## Where to see it
 
 | Where | What it shows |
@@ -185,7 +202,7 @@ ends one that is queued or running.
 | `nopacs job watch`, `nopacs job create --wait` | One job, live, until it ends |
 | `nopacs tenant status` | The tenant's receivers, storages, jobs in progress by state, and senders with their health |
 | `nopacs watch` | The tenant's event feed as it happens, optionally only some types of event |
-| The interactive program | On a tenant, `n` lists the senders with their health and tests a peer; `w` lists the jobs with a progress bar that follows the event feed, a job's screen opens its failures, and cancel and retry ask for the job's id typed. See [The command line](command-line.md) |
+| The interactive program | On a tenant, `n` lists the senders with their health and tests a peer; `w` lists the jobs with a progress bar that follows the event feed, a job's screen opens its failures, cancel and retry ask for the job's id typed, and a send job not ended offers `p` pause, then `u` resume. See [The command line](command-line.md) |
 | The API | `SenderService`, `JobService`, and `MonitorService.Watch` for the events; the Python and TypeScript clients each have an example that makes a job and follows it, in `clients/python/examples/follow_job.py` and `clients/typescript/examples/follow-job.ts` |
 
 ## What is weak

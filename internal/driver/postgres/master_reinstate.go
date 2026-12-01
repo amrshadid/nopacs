@@ -10,6 +10,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // ReinstateKeys implements master.KeyReinstatement. The keys' rows are
@@ -83,10 +84,19 @@ func (m *Master) ReinstateKeys(ctx context.Context, ids []string, all bool, audi
 		// of the keys' ids (master.ReinstatedEntry), by their bytes.
 		slices.Sort(reinstated)
 		entries := make([]master.AuditEntry, len(reinstated))
+		events := make([]tenant.EventRecord, len(reinstated))
 		for i, id := range reinstated {
 			entries[i] = master.ReinstatedEntry(audit, i+1, id)
+			e, err := tenant.KeyEvent(entries[i], id, tenant.KeyReinstated, "", time.Time{})
+			if err != nil {
+				return err
+			}
+			events[i] = e
 		}
-		return execAudit(ctx, tx, m.red, entries)
+		if err := execAudit(ctx, tx, m.red, entries); err != nil {
+			return err
+		}
+		return writeEvents(ctx, tx, events...)
 	})
 	if err != nil {
 		return nil, 0, err

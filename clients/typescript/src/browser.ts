@@ -10,6 +10,8 @@ export { nopacsInterceptors, createClients, errorInterceptor, keyInterceptor } f
 export type { NopacsClients } from "./core.js";
 export { Code } from "@connectrpc/connect";
 export { Reason } from "./reasons.js";
+export { makeLinks } from "./links.js";
+export type { DownloadLink, MakeLinksOptions } from "./links.js";
 
 /** Options of {@link createNopacsClient} for a browser or any runtime with fetch. */
 export type NopacsClientOptions =

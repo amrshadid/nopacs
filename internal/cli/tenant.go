@@ -10,7 +10,6 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
-	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // when writes a timestamp in the zone times are shown in, with its offset.
@@ -219,22 +218,25 @@ its storage quota (quota.bytes, quota.instances) and where that stands.`,
 
 // newTenantRemove builds "tenant remove".
 func (a *app) newTenantRemove() *cobra.Command {
-	var yes bool
+	var cf confirmFlags
 	cmd := &cobra.Command{
-		Use:   "remove <name> --yes",
+		Use:   "remove <name> [--yes | --dry-run]",
 		Short: "Unregister a tenant (its data is left where it is)",
 		Long: `Unregister a tenant. This removes the tenant's registration and nothing else:
 its SQLite file or its Postgres tables stay where they are, and the command
 says where, so you can keep them, move them or delete them by hand. Deleting
 data is a separate, later feature.
 
-Without --yes nothing is sent: the command says what it would do and exits 2.`,
-		Example: `  nopacs tenant remove lab1          # says what would happen, exits 2
+On a terminal the command asks for the tenant's name to be typed again; --yes
+skips the question, and without a terminal --yes is required (exit 2
+otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
+		Example: `  nopacs tenant remove lab1 --dry-run
   nopacs tenant remove lab1 --yes`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if !yes {
-				return fault.New(fault.Invalid, fmt.Sprintf("nothing was removed: this would unregister tenant %q; its database and files stay where they are; run it again with --yes to do it", output.Clean(args[0])))
+			if ok, err := a.gate(cf, "the name of tenant", args[0], "removed",
+				fmt.Sprintf("unregister tenant %q; its database and files stay where they are", output.Clean(args[0]))); !ok {
+				return err
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -259,6 +261,6 @@ Without --yes nothing is sent: the command says what it would do and exits 2.`,
 			})
 		}),
 	}
-	cmd.Flags().BoolVar(&yes, "yes", false, "really unregister the tenant; without it the command only says what it would do")
+	cf.add(cmd)
 	return cmd
 }

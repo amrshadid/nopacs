@@ -226,6 +226,9 @@ func (f *fakePostgres) Open(ctx context.Context, id, name, address string) (tena
 // the master, its audit log among it, keeps working.
 type faultyMaster struct {
 	master.Store
+	// InstallationFeed is the same store's installation feed, which the
+	// handlers reach by asserting it of the master.
+	tenant.InstallationFeed
 	failSetSetting   atomic.Bool
 	failRemoveTenant atomic.Bool
 	// failAppendAudit fails the entries a handler writes itself, before
@@ -387,9 +390,10 @@ func newEnvChecking(t testing.TB, interval time.Duration) *env {
 		t.Fatal(err)
 	}
 	e.master = m
-	e.faulty = &faultyMaster{Store: m}
+	feed, _ := m.(tenant.InstallationFeed)
+	e.faulty = &faultyMaster{Store: m, InstallationFeed: feed}
 	logger := slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	e.access, err = access.New(access.Config{Store: m, Clock: e.now, NewID: e.newID, AuditInterval: 5 * time.Millisecond, AuditBackoff: time.Millisecond, Log: logger})
+	e.access, err = access.New(access.Config{Store: m, Keys: keys, Clock: e.now, NewID: e.newID, AuditInterval: 5 * time.Millisecond, AuditBackoff: time.Millisecond, Log: logger})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -497,6 +501,9 @@ const (
 	// tenant's admin passes the check, and only the handler's own rule
 	// refuses the change.
 	testAllotted = "test.allotted"
+	// testSecret takes any text, which no audit entry may hold, and a
+	// tenant may override it.
+	testSecret = "test.secret"
 )
 
 // testSettings returns the server's list of settings with the test's two.
@@ -510,6 +517,7 @@ func testSettings(t testing.TB) *settings.Table {
 		settings.Definition{Name: testRetention, Default: "365d", TenantOverride: true, Validate: period},
 		settings.Definition{Name: testText, Default: "", TenantOverride: true, Validate: func(string) error { return nil }},
 		settings.Definition{Name: testAllotted, Default: "", TenantOverride: true, TenantSetByInstallation: true, Validate: func(string) error { return nil }},
+		settings.Definition{Name: testSecret, Default: "", TenantOverride: true, Secret: true, Validate: func(string) error { return nil }},
 	)
 	tab, err := settings.New(defs...)
 	if err != nil {
@@ -662,6 +670,10 @@ type clients struct {
 	search nopacsv1connect.SearchServiceClient
 	// webhooks is WebhookService's client.
 	webhooks nopacsv1connect.WebhookServiceClient
+	// nodes is NodeService's client.
+	nodes nopacsv1connect.NodeServiceClient
+	// worklist is WorklistService's client.
+	worklist nopacsv1connect.WorklistServiceClient
 }
 
 // as returns clients that call as c.
@@ -707,6 +719,8 @@ func (e *env) as(c caller) clients {
 		transfers:   nopacsv1connect.NewTransferServiceClient(cl),
 		search:      nopacsv1connect.NewSearchServiceClient(cl),
 		webhooks:    nopacsv1connect.NewWebhookServiceClient(cl),
+		nodes:       nopacsv1connect.NewNodeServiceClient(cl),
+		worklist:    nopacsv1connect.NewWorklistServiceClient(cl),
 	}
 }
 

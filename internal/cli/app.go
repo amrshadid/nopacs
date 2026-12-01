@@ -77,6 +77,11 @@ type app struct {
 	args []string
 	// picked caches the context this run uses, found once.
 	picked *pick
+	// shared, when set, is the client every command of this run uses, made
+	// and closed by another run: "nopacs mcp" runs a command through it, so
+	// the command is checked by the server as a call of the masked key the
+	// server already named, never of another found anew.
+	shared *client.Client
 	opts   struct {
 		dataDir string
 		context string
@@ -200,6 +205,9 @@ func ColorAllowed(terminal bool, getenv func(string) string, goos string) bool {
 // the environment, and --server beats --data-dir only when the environment is
 // what set it; two flags that disagree are a usage error.
 func (a *app) client(cmd *cobra.Command) (*client.Client, error) {
+	if a.shared != nil {
+		return a.shared, nil
+	}
 	return a.newClient(cmd, false)
 }
 
@@ -298,6 +306,10 @@ func (a *app) newRoot() *cobra.Command {
 		Short: "Operate a NoPACs installation: tenants, keys, grants, settings, the audit log, and a tenant's storages, receivers, senders, jobs, receptions and quarantine",
 		Long: `nopacs operates a NoPACs installation through its API.
 
+Typed alone in a terminal, nopacs opens the interactive program: screens for
+every task the commands below do, each showing the command that does the same.
+In a script or a pipe, nopacs alone prints the usage and exits 2.
+
 By default it reaches the server on the local socket in the data directory
 (--data-dir, or NOPACS_DATA_DIR), as the operating system user that runs the
 server, with no key. With --server (or NOPACS_SERVER) it reaches a server on
@@ -350,6 +362,7 @@ that can no longer be answered, 7 a bound of the server reached.`,
 	root.AddCommand(
 		a.newVersion(),
 		a.newAgentGuide(),
+		a.newMCP(),
 		moved("init", "nopacs-server init"), moved("serve", "nopacs-server serve"),
 		a.newWhoami(),
 		a.newHealth(),
@@ -369,6 +382,7 @@ that can no longer be answered, 7 a bound of the server reached.`,
 		a.newReceiver(),
 		a.newRoute(),
 		a.newReception(),
+		a.newSubject(),
 		a.newSession(),
 		a.newSender(),
 		a.newWebhook(),
@@ -379,14 +393,25 @@ that can no longer be answered, 7 a bound of the server reached.`,
 		a.newQuarantine(),
 		a.newCorrection(),
 		a.newTransfer(),
+		a.newNode(),
+		a.newWorklist(),
+		a.newQuery(),
+		a.newRetrieve(),
 		a.newCatalog(),
 		a.newScan(),
 		a.newSearch(),
 		a.newExport(),
 		a.newDownload(),
+		a.newLink(),
+		a.newDataset(),
 		a.newBackup(),
 	)
-	a.fillTenantArg(root)
+	// A run through a shared client names every argument itself, so the
+	// command shown for it is the one that runs, with no tenant taken from
+	// a context.
+	if a.shared == nil {
+		a.fillTenantArg(root)
+	}
 	return root
 }
 

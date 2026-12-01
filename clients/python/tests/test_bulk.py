@@ -61,6 +61,16 @@ def test_export_csv_agrees_with_jsonl_and_with_a_csv_reader(reader):
     assert [s["instances"] for s in subjects] == ["3"]
 
 
+def test_export_limit_stops_at_that_many_rows(reader):
+    """With a limit the server answers at most that many rows, still proved whole; a limit below one is refused here."""
+    assert len(list(reader.export(TENANT, format="jsonl", limit=1))) == 1
+    assert len(list(reader.export(TENANT, limit=1))) == 1
+    assert len(list(reader.export(TENANT, format="jsonl", limit=10))) == 2
+    for bad in (0, -1, True, "1"):
+        with pytest.raises(ValueError):
+            reader.export(TENANT, limit=bad)
+
+
 def test_export_refused_requests_raise_the_clients_error(reader, archive):
     """A bad condition, an unknown tenant and a missing key each fail before any row, as nopacs.Error."""
     with pytest.raises(nopacs.Error) as caught:

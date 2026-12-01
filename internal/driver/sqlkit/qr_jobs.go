@@ -133,16 +133,16 @@ func (k Sending) RecordQRJob(ctx context.Context, p tenant.QRJobProgress) (tenan
 			listed += n
 		}
 		c := qj.Job.Counts
-		sent, refused := c.InstancesSent+p.Sent, c.InstancesRefused+p.Refused
-		sentBytes, refusedBytes := c.BytesSent+p.SentBytes, c.BytesRefused+p.RefusedBytes
+		sent, warned, refused := c.InstancesSent+p.Sent, c.InstancesWarned+p.Warned, c.InstancesRefused+p.Refused
+		sentBytes, warnedBytes, refusedBytes := c.BytesSent+p.SentBytes, c.BytesWarned+p.WarnedBytes, c.BytesRefused+p.RefusedBytes
 		// What a retrieve sends is what it planned; an instance counted past
 		// it (one the catalog gained between the plan and its send) grows the
 		// totals rather than refuse the write.
-		instances := max(c.Instances, sent+c.InstancesWarned+refused)
-		bytes := max(c.Bytes, sentBytes+c.BytesWarned+refusedBytes)
-		if _, err := tx.Exec(ctx, `UPDATE jobs SET sent = ?, sent_bytes = ?, refused = ?, refused_bytes = ?, instances = ?, bytes = ?,
-			failures_listed = ?, failures_not_listed = failures_not_listed + ? WHERE id = ?`,
-			sent, sentBytes, refused, refusedBytes, instances, bytes, listed, notListed, p.ID); err != nil {
+		instances := max(c.Instances, sent+warned+refused)
+		bytes := max(c.Bytes, sentBytes+warnedBytes+refusedBytes)
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET sent = ?, sent_bytes = ?, warned = ?, warned_bytes = ?, refused = ?, refused_bytes = ?,
+			instances = ?, bytes = ?, failures_listed = ?, failures_not_listed = failures_not_listed + ? WHERE id = ?`,
+			sent, sentBytes, warned, warnedBytes, refused, refusedBytes, instances, bytes, listed, notListed, p.ID); err != nil {
 			return err
 		}
 		events, err := k.batchProgressed(ctx, tx, qj.Job, p.Now)

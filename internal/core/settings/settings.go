@@ -127,6 +127,30 @@ type Definition struct {
 	// otherwise: it holds what only one tenant's database can name, such as
 	// a profile version.
 	TenantOnly bool
+	// Secret reports that the value is shown only to whoever may set it and
+	// never enters an audit entry, an event or a log line: the entry of a
+	// change says the value changed, not what it was or became. It marks
+	// the paths of the installation's own disks (storage.directory-roots,
+	// import.roots), which no tenant is told and which the hash-chained,
+	// exported log would otherwise keep for good. No setting holds a
+	// password or a key: those are sealed with the installation key file
+	// where they belong (a storage's or a sender's credentials).
+	Secret bool
+	// Form is the form of the value, so a program can offer a field fitted
+	// to it; zero when the setting does not say (meta.go).
+	Form Form
+	// Min and Max are the least and the most value the setting accepts, in
+	// its own form ("1h", "64MiB", "16"); empty when it has no range.
+	Min, Max string
+	// Choices are the values a FormChoice setting accepts.
+	Choices []string
+	// Off is a value accepted outside the range that turns the setting off,
+	// and OffMeans what it then means ("no bound", "never"); OffMeans is
+	// empty when the setting has no such value.
+	Off, OffMeans string
+	// Meaning is one line, for a person choosing a value, that says what
+	// the setting does.
+	Meaning string
 	// Validate returns an error, whose text is for the person who wrote the
 	// value, unless the value is one this setting accepts. Whether an empty
 	// value is accepted is its own business.
@@ -169,8 +193,14 @@ type Table struct {
 }
 
 // Builtin returns the definitions of the settings this version of the server
-// knows, a new slice each call. Each value form and its rule is in values.go.
+// knows, a new slice each call. Each value form and its rule is in values.go;
+// what each says of itself for a person choosing a value is in meta.go.
 func Builtin() []Definition {
+	return withMeta(builtin())
+}
+
+// builtin is Builtin without the meta.
+func builtin() []Definition {
 	return append([]Definition{{
 		Name:           KeyDefaultLifetime,
 		Default:        "90d",
@@ -179,8 +209,10 @@ func Builtin() []Definition {
 	}, {
 		// Empty by default, so no directory storage can be added until the
 		// installation's admin names a root (storage.proto, StorageService).
+		// Its paths are the installation's own (Secret).
 		Name:     StorageDirectoryRoots,
 		Default:  "",
+		Secret:   true,
 		Validate: func(v string) error { _, err := ParseDirectoryRoots(v); return err },
 	}, {
 		// Empty by default, so no S3 storage can be added until the
@@ -284,7 +316,7 @@ func Builtin() []Definition {
 		Validate:       func(v string) error { _, err := ParseRetention(v); return err },
 	}}, append(append(append(append(accessDefinitions(), senderDefinitions()...), auditDefinitions()...), readDefinitions()...),
 		append(append(append(append(scrubDefinitions(), importDefinitions()...), correctionDefinitions()...), backupDefinitions()...),
-			append(append(append(append(replicaDefinitions(), quotaDefinitions()...), searchDefinitions()...), transferDefinitions()...), append(deidDefinitions(), append(deidTrialDefinitions(), append(startDefinitions(), append(webhookDefinitions(), qrDefinitions()...)...)...)...)...)...)...)...)
+			append(append(append(append(replicaDefinitions(), quotaDefinitions()...), searchDefinitions()...), transferDefinitions()...), append(deidDefinitions(), append(deidTrialDefinitions(), append(startDefinitions(), append(webhookDefinitions(), append(qrDefinitions(), append(commitmentDefinitions(), append(worklistDefinitions(), downloadDefinitions()...)...)...)...)...)...)...)...)...)...)...)
 }
 
 // New returns a table of defs. It refuses a name that is not valid or given
@@ -313,6 +345,20 @@ func New(defs ...Definition) (*Table, error) {
 		}
 		if err := d.Validate(d.Default); err != nil {
 			return nil, errors.New("settings: the default of " + d.Name + " is refused by its own rule: " + err.Error())
+		}
+		// What the setting tells a person it accepts, it accepts.
+		said := append([]string{d.Min, d.Max}, d.Choices...)
+		if d.OffMeans != "" {
+			said = append(said, d.Off)
+		}
+		for i, v := range said {
+			if (i < 2 && v == "") || d.Validate(v) == nil {
+				continue
+			}
+			return nil, errors.New("settings: " + d.Name + " says it accepts " + strconv.Quote(v) + ", which its own rule refuses")
+		}
+		if d.Form == FormChoice && len(d.Choices) == 0 {
+			return nil, errors.New("settings: " + d.Name + " is a choice with no choices")
 		}
 		t.byName[d.Name] = d
 		t.names = append(t.names, d.Name)

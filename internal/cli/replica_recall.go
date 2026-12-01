@@ -36,7 +36,7 @@ func recallDetails(target string, r *v1.RecallResponse, asked bool) []output.Pai
 
 // newRecall builds "recall".
 func (a *app) newRecall() *cobra.Command {
-	var storage string
+	var storage, confirm string
 	var days int
 	var dryRun, yes bool
 	cmd := &cobra.Command{
@@ -84,14 +84,25 @@ need the admin role on the tenant; the operator role does the rest.`,
 				return &v1.RecallRequest{Tenant: args[0], SubjectLabel: target.GetSubjectLabel(), SessionLabel: target.GetSessionLabel(),
 					ScanLabel: target.GetScanLabel(), Storage: storage, Days: d, ValidateOnly: validate, Confirm: confirm}
 			}
+			show := func(r *v1.RecallResponse, asked bool) func(w io.Writer) error {
+				return func(w io.Writer) error { return output.Details(w, a.style(), recallDetails(args[1], r, asked)) }
+			}
+			if confirm != "" {
+				// The token of a preview already shown: the recall asks for
+				// exactly what it showed, or the server refuses it.
+				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RecallResponse, error) {
+					return c.Replicas.Recall(ctx, req(false, confirm))
+				})
+				if err != nil {
+					return err
+				}
+				return messageOut(a, res, show(res, true))
+			}
 			prev, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RecallResponse, error) {
 				return c.Replicas.Recall(ctx, req(true, ""))
 			})
 			if err != nil {
 				return err
-			}
-			show := func(r *v1.RecallResponse, asked bool) func(w io.Writer) error {
-				return func(w io.Writer) error { return output.Details(w, a.style(), recallDetails(args[1], r, asked)) }
 			}
 			if dryRun {
 				return messageOut(a, prev, show(prev, false))
@@ -122,6 +133,12 @@ need the admin role on the tenant; the operator role does the rest.`,
 	fl.IntVar(&days, "days", 0, "how many days the objects stay readable, 1 to 365; each storage's own recall days when not given")
 	fl.BoolVar(&dryRun, "dry-run", false, "show what the recall would ask for, and ask for nothing")
 	fl.BoolVar(&yes, "yes", false, "do not ask for the target to be typed again")
+	// A preview's token given back: what "nopacs mcp" passes once a person
+	// approved the preview it showed. Hidden, as a person at a terminal is
+	// shown the preview by the command itself.
+	fl.StringVar(&confirm, "confirm", "", "the confirm token of a dry run, to ask for exactly what it showed")
+	_ = fl.MarkHidden("confirm")
+	cmd.MarkFlagsMutuallyExclusive("confirm", "dry-run")
 	return cmd
 }
 

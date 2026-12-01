@@ -102,6 +102,17 @@ class WebhookServiceStub:
     sees the webhooks and their state. Every method acts inside one tenant,
     named by the request's tenant field, so a request into a tenant that is
     not ready is answered UNAVAILABLE.
+
+    With the tenant field empty, every method acts on the installation's
+    webhooks instead, kept in the master database, which deliver the
+    installation's own feed (MonitorService.Watch with installation_feed):
+    keys, grants and tenants changed, the installation's settings and
+    webhooks changed, and a copy of every tenant's changes of configuration.
+    They are the installation's admin's alone, to make, change and read,
+    since they deliver every change of keys and grants; delivery, signing, retries and states are a
+    tenant's webhook's, and a body's data.tenant is the tenant a copied change
+    was made in, empty for the installation's own. A restore of the master
+    begins a new history of that feed, delivered from its first event.
     """
 
     def __init__(self, channel):
@@ -159,6 +170,11 @@ class WebhookServiceStub:
                 '/nopacs.v1.WebhookService/TestWebhook',
                 request_serializer=nopacs_dot_v1_dot_webhook__pb2.TestWebhookRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_webhook__pb2.TestWebhookResponse.FromString,
+                _registered_method=True)
+        self.ListWebhookDeliveries = channel.unary_unary(
+                '/nopacs.v1.WebhookService/ListWebhookDeliveries',
+                request_serializer=nopacs_dot_v1_dot_webhook__pb2.ListWebhookDeliveriesRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_webhook__pb2.ListWebhookDeliveriesResponse.FromString,
                 _registered_method=True)
 
 
@@ -239,6 +255,17 @@ class WebhookServiceServicer:
     sees the webhooks and their state. Every method acts inside one tenant,
     named by the request's tenant field, so a request into a tenant that is
     not ready is answered UNAVAILABLE.
+
+    With the tenant field empty, every method acts on the installation's
+    webhooks instead, kept in the master database, which deliver the
+    installation's own feed (MonitorService.Watch with installation_feed):
+    keys, grants and tenants changed, the installation's settings and
+    webhooks changed, and a copy of every tenant's changes of configuration.
+    They are the installation's admin's alone, to make, change and read,
+    since they deliver every change of keys and grants; delivery, signing, retries and states are a
+    tenant's webhook's, and a body's data.tenant is the tenant a copied change
+    was made in, empty for the installation's own. A restore of the master
+    begins a new history of that feed, delivered from its first event.
     """
 
     def CreateWebhook(self, request, context):
@@ -247,12 +274,20 @@ class WebhookServiceServicer:
 
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the webhook's name as its
-        object, and its URL and event types in details; never the secret.
+        object, and its URL, event types, format, mode and whether it holds a
+        credential in details; never the secret or the credential.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant; also a
         masked key), invalid (a name, a URL that is not absolute http or https
         with a host, or that holds a user name, a password or a fragment, an
-        event type unspecified or named twice, more than 16 types), not found
+        event type unspecified or named twice, more than 16 types; a format or
+        mode this version does not know, the FHIR server mode without the FHIR
+        format or with a URL that has a query, the FHIR format with an event
+        type other than session_settled and session_completed, a credential
+        without the FHIR server mode or longer than 4096 bytes, a format other
+        than event JSON, or allow_identified, for the installation's webhooks),
+        permission denied also for allow_identified from a caller who is not an
+        admin on the installation (recorded in the installation's log), not found
         (a tenant that does not exist, for a caller who may list every tenant),
         conflict (the tenant has a webhook with that name), precondition (a host
         or port webhook.destinations does not allow; an http URL while
@@ -267,7 +302,7 @@ class WebhookServiceServicer:
         """GetWebhook answers one webhook of a tenant, with where its delivery
         stands; never its secret.
 
-        Role: reader on the tenant.
+        Role: reader on the tenant; with no tenant, admin on the installation.
         Audit: one entry in the tenant's log, with the webhook's name as its
         object.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
@@ -284,7 +319,7 @@ class WebhookServiceServicer:
         """ListWebhooks answers the webhooks of a tenant, ordered by name, each
         without its secret.
 
-        Role: reader on the tenant.
+        Role: reader on the tenant; with no tenant, admin on the installation.
         Audit: one entry in the tenant's log.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid,
@@ -298,16 +333,24 @@ class WebhookServiceServicer:
 
     def UpdateWebhook(self, request, context):
         """UpdateWebhook changes the fields of a webhook its update_mask names,
-        "url" and "event_types", and no other, under every rule CreateWebhook
-        applies to them. Its place in the feed stays: a change of types applies
-        from the next event it reads.
+        "url", "event_types", "format", "mode", "credential" and
+        "allow_identified" (an admin on the installation's alone, as is a URL
+        of a webhook that has it), and no other,
+        under every rule CreateWebhook applies to them, judged on the webhook
+        as it would stand. Its place in the feed stays: a change of types or
+        format applies from the next event it reads. A mode other than the
+        FHIR server removes the credential held; a change of the URL of a
+        webhook that holds a credential names "credential" too (given again,
+        or empty to remove it), so a credential is never sent where it was not
+        given.
 
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the webhook's name as its
-        object, and its URL and event types after the change in details.
+        object, and its URL, event types, format, mode and whether it holds a
+        credential after the change in details.
         Errors: as CreateWebhook's, and invalid (an empty mask, a path that is
-        not url or event_types), not found (the tenant has no webhook with that
-        name); never conflict.
+        not one of those; a URL changed without the credential it holds), not
+        found (the tenant has no webhook with that name); never conflict.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -436,6 +479,29 @@ class WebhookServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ListWebhookDeliveries(self, request, context):
+        """ListWebhookDeliveries answers a webhook's delivery log: its recent
+        attempts at an event, newest first, each with when it was made, the HTTP
+        status answered or the server's fixed words for why none came, how long
+        it took and the event's cursor. The log keeps the newest 200 attempts of
+        each webhook; the attempt that adds one removes the oldest past them. A
+        row never holds a request's or an answer's body, a header's value or the
+        webhook's URL. A test delivery (TestWebhook) is not in the log.
+
+        Role: reader on the tenant; with no tenant, admin on the installation.
+        Audit: one entry in the tenant's log, with the webhook's name as its
+        object.
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant), invalid (a
+        name, a page size, a page token of another webhook or list), not found
+        (the tenant has no webhook with that name; a tenant that does not exist,
+        for a caller who may list every tenant), unavailable (the tenant's
+        database does not answer, or the tenant is not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_WebhookServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -488,6 +554,11 @@ def add_WebhookServiceServicer_to_server(servicer, server):
                     servicer.TestWebhook,
                     request_deserializer=nopacs_dot_v1_dot_webhook__pb2.TestWebhookRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_webhook__pb2.TestWebhookResponse.SerializeToString,
+            ),
+            'ListWebhookDeliveries': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListWebhookDeliveries,
+                    request_deserializer=nopacs_dot_v1_dot_webhook__pb2.ListWebhookDeliveriesRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_webhook__pb2.ListWebhookDeliveriesResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -574,6 +645,17 @@ class WebhookService:
     sees the webhooks and their state. Every method acts inside one tenant,
     named by the request's tenant field, so a request into a tenant that is
     not ready is answered UNAVAILABLE.
+
+    With the tenant field empty, every method acts on the installation's
+    webhooks instead, kept in the master database, which deliver the
+    installation's own feed (MonitorService.Watch with installation_feed):
+    keys, grants and tenants changed, the installation's settings and
+    webhooks changed, and a copy of every tenant's changes of configuration.
+    They are the installation's admin's alone, to make, change and read,
+    since they deliver every change of keys and grants; delivery, signing, retries and states are a
+    tenant's webhook's, and a body's data.tenant is the tenant a copied change
+    was made in, empty for the installation's own. A restore of the master
+    begins a new history of that feed, delivered from its first event.
     """
 
     @staticmethod
@@ -836,6 +918,33 @@ class WebhookService:
             '/nopacs.v1.WebhookService/TestWebhook',
             nopacs_dot_v1_dot_webhook__pb2.TestWebhookRequest.SerializeToString,
             nopacs_dot_v1_dot_webhook__pb2.TestWebhookResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListWebhookDeliveries(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.WebhookService/ListWebhookDeliveries',
+            nopacs_dot_v1_dot_webhook__pb2.ListWebhookDeliveriesRequest.SerializeToString,
+            nopacs_dot_v1_dot_webhook__pb2.ListWebhookDeliveriesResponse.FromString,
             options,
             channel_credentials,
             insecure,

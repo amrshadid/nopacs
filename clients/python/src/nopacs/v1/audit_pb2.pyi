@@ -23,7 +23,7 @@ AUDIT_OUTCOME_REFUSED: AuditOutcome
 AUDIT_OUTCOME_FAILED: AuditOutcome
 
 class AuditEntry(_message.Message):
-    __slots__ = ("id", "time", "key_id", "local_user_id", "client_address", "method", "tenant", "object", "outcome", "request_id", "details", "reason")
+    __slots__ = ("id", "time", "key_id", "local_user_id", "client_address", "method", "tenant", "object", "outcome", "request_id", "details", "reason", "read", "seq", "sealed")
     class DetailsEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -43,6 +43,9 @@ class AuditEntry(_message.Message):
     REQUEST_ID_FIELD_NUMBER: _ClassVar[int]
     DETAILS_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
+    READ_FIELD_NUMBER: _ClassVar[int]
+    SEQ_FIELD_NUMBER: _ClassVar[int]
+    SEALED_FIELD_NUMBER: _ClassVar[int]
     id: str
     time: _timestamp_pb2.Timestamp
     key_id: str
@@ -55,10 +58,13 @@ class AuditEntry(_message.Message):
     request_id: str
     details: _containers.ScalarMap[str, str]
     reason: str
-    def __init__(self, id: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., key_id: _Optional[str] = ..., local_user_id: _Optional[str] = ..., client_address: _Optional[str] = ..., method: _Optional[str] = ..., tenant: _Optional[str] = ..., object: _Optional[str] = ..., outcome: _Optional[_Union[AuditOutcome, str]] = ..., request_id: _Optional[str] = ..., details: _Optional[_Mapping[str, str]] = ..., reason: _Optional[str] = ...) -> None: ...
+    read: bool
+    seq: int
+    sealed: bool
+    def __init__(self, id: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., key_id: _Optional[str] = ..., local_user_id: _Optional[str] = ..., client_address: _Optional[str] = ..., method: _Optional[str] = ..., tenant: _Optional[str] = ..., object: _Optional[str] = ..., outcome: _Optional[_Union[AuditOutcome, str]] = ..., request_id: _Optional[str] = ..., details: _Optional[_Mapping[str, str]] = ..., reason: _Optional[str] = ..., read: _Optional[bool] = ..., seq: _Optional[int] = ..., sealed: _Optional[bool] = ...) -> None: ...
 
 class ListAuditEntriesRequest(_message.Message):
-    __slots__ = ("scope", "key_id", "outcome", "start_time", "end_time", "page_size", "page_token")
+    __slots__ = ("scope", "key_id", "outcome", "start_time", "end_time", "page_size", "page_token", "exclude_reads", "request_id")
     SCOPE_FIELD_NUMBER: _ClassVar[int]
     KEY_ID_FIELD_NUMBER: _ClassVar[int]
     OUTCOME_FIELD_NUMBER: _ClassVar[int]
@@ -66,6 +72,8 @@ class ListAuditEntriesRequest(_message.Message):
     END_TIME_FIELD_NUMBER: _ClassVar[int]
     PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
     PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    EXCLUDE_READS_FIELD_NUMBER: _ClassVar[int]
+    REQUEST_ID_FIELD_NUMBER: _ClassVar[int]
     scope: _scope_pb2.Scope
     key_id: str
     outcome: AuditOutcome
@@ -73,7 +81,9 @@ class ListAuditEntriesRequest(_message.Message):
     end_time: _timestamp_pb2.Timestamp
     page_size: int
     page_token: str
-    def __init__(self, scope: _Optional[_Union[_scope_pb2.Scope, _Mapping]] = ..., key_id: _Optional[str] = ..., outcome: _Optional[_Union[AuditOutcome, str]] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ...) -> None: ...
+    exclude_reads: bool
+    request_id: str
+    def __init__(self, scope: _Optional[_Union[_scope_pb2.Scope, _Mapping]] = ..., key_id: _Optional[str] = ..., outcome: _Optional[_Union[AuditOutcome, str]] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., exclude_reads: _Optional[bool] = ..., request_id: _Optional[str] = ...) -> None: ...
 
 class ListAuditEntriesResponse(_message.Message):
     __slots__ = ("entries", "next_page_token")

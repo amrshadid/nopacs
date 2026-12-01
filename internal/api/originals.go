@@ -44,12 +44,32 @@ func receiverChangeNeed(name string, rcv *v1.Receiver, paths []string) access.Re
 	if names(string(tenant.FieldDIMSEQueryRetrieve)) && rcv.GetDimse().GetQueryRetrieve() != nil {
 		need = need.ChoosesDestination()
 	}
+	// A worklist block opens the order's original values (patients' names
+	// and identifiers) to the callers it lists: a person's choice, never a
+	// masked key's.
+	if names(string(tenant.FieldDIMSEWorklist)) && rcv.GetDimse().GetWorklist() != nil {
+		need = need.ChoosesDestination()
+	}
+	// A storage commitment block names who may ask whether the archive
+	// holds a UID and the senders its reports go to; removing one ends the
+	// requests it holds open. Each is a person's choice, as a
+	// Query/Retrieve block is.
+	if (paths != nil && slices.Contains(paths, string(tenant.FieldDIMSECommitment))) ||
+		(paths == nil && rcv.GetDimse().GetCommitment() != nil) {
+		need = need.ChoosesDestination()
+	}
 	// The client CA file decides whose certificates a block's callers are
 	// verified against: changing it, or setting TLS with one, is choosing
 	// who may read.
 	if (paths != nil && slices.Contains(paths, string(tenant.FieldDIMSETLSClientCA))) ||
 		(names(string(tenant.FieldDIMSETLS)) && rcv.GetDimse().GetTls().GetClientCaFile() != "") {
 		need = need.ChoosesDestination()
+	}
+	// A receiver that keeps files as received, or loses its profile, lets
+	// identified data into the archive: a person's decision, never a
+	// masked key's.
+	if names(string(tenant.FieldDeidentification)) && (rcv.GetAsReceived() != nil || rcv.GetProfile() == nil) {
+		need = need.KeepsIdentified()
 	}
 	return need
 }

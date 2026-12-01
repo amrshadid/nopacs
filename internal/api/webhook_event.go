@@ -10,7 +10,8 @@ import (
 // JSON answers it (the Event message of monitor.proto, in the JSON mapping
 // of protobuf, the one a Connect client reads): what a webhook's body
 // carries as data.event, so a platform reads one form whether it watches
-// the feed or takes its webhooks.
+// the feed or takes its webhooks. An empty tenantName is the
+// installation's feed, whose copied changes name their tenant.
 func EventJSON(tenantName string, e tenant.Event) ([]byte, error) {
-	return protojson.Marshal(eventMessage(tenantName, e))
+	return protojson.Marshal(eventMessage(eventTenant(tenantName, e), e))
 }

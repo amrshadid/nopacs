@@ -57,6 +57,11 @@ func renderEvents(root string) (string, error) {
 		"`--type` (`types` in the call) keeps only the types named. An event is written in the same transaction as the\n" +
 		"change it reports, and is kept for the tenant's `events.retention`. A client skips an event of a type it does\n" +
 		"not know and takes its cursor, so a type added in a later version breaks no client.\n\n" +
+		"The installation has a feed of its own, which `nopacs watch --installation` and `MonitorService.Watch` with\n" +
+		"`installation_feed` follow, and the installation's webhooks deliver: `KEY_CHANGED`, `GRANT_CHANGED` and\n" +
+		"`TENANT_CHANGED`, each written with the audit entry of its change, `CONFIG_CHANGED` for the installation's\n" +
+		"settings and webhooks, and a copy of every tenant's `CONFIG_CHANGED`. It is kept for the installation's\n" +
+		"`events.retention`, and only the installation's admin reads it.\n\n" +
 		"| Event type | Number | What it reports |\n|---|---|---|\n")
 	for n := int32(0); int(n) < len(v1.EventType_name); n++ {
 		name, ok := v1.EventType_name[n]

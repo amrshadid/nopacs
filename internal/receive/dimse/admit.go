@@ -9,6 +9,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/qr"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/worklist"
 )
 
 // admit decides an association before anything is negotiated (PS3.8
@@ -38,15 +39,31 @@ func (l *Listener) admit(_ context.Context, req *network.AssociationRequest) *ne
 	// or not it may store; what each may negotiate is narrowed after
 	// (narrow).
 	queries := d.QueryRetrieve.Admits(req.CallingAE, addr, cert)
-	if !stores && !queries {
+	// So is a caller the storage commitment block lists (commitment.go).
+	commits := d.Commitment.Admits(req.CallingAE, addr, cert)
+	// So is a caller the worklist block lists (worklist.go).
+	_, worklists := d.Worklist.Admits(req.CallingAE, addr, cert)
+	if !stores && !queries && !commits && !worklists {
 		l.cfg.Report(tenant.FailureCallerNotAllowed, caller)
-		if d.QueryRetrieve != nil && l.qr != nil {
-			// It may have come to query: a refused attempt is seen as one.
-			_, port := hostOf(req.RemoteAddr)
+		// The refusal is reported once, by the one service it can be told
+		// apart for: Query/Retrieve when the receiver answers it (its
+		// refusal names the association, whatever the caller came for),
+		// the worklist when it is the only service besides storing and
+		// commitment, nothing more (the association failure above already
+		// says the caller was turned away).
+		_, port := hostOf(req.RemoteAddr)
+		switch {
+		case d.QueryRetrieve != nil && l.qr != nil:
 			l.qr.RefusedAssociation(l.cfg.Receiver, qr.Caller{CallingAE: req.CallingAE, Address: addr, Port: port,
 				TLS: l.leaf != nil, CertificateSHA256: cert})
+		case l.wl != nil && d.Commitment == nil:
+			l.wl.RefusedAssociation(l.cfg.Receiver, worklist.Caller{CallingAE: req.CallingAE, CalledAE: req.CalledAE, Address: addr,
+				Port: port, TLS: l.leaf != nil, CertificateSHA256: cert})
 		}
 		return network.RejectCallingAE()
+	}
+	if worklists {
+		defer l.trackWorklist(req.RemoteAddr, addr, cert)
 	}
 	if req.CalledAE != d.AETitle {
 		l.cfg.Report(tenant.FailureCalledAETitleNotRecognized, caller)
@@ -56,17 +73,18 @@ func (l *Listener) admit(_ context.Context, req *network.AssociationRequest) *ne
 		return network.RejectBusy()
 	}
 	if !stores {
-		// A caller that only queries takes no file, so a full disk or the
-		// tenant's incoming limit is no reason to turn it away.
-		l.track(req.RemoteAddr, addr, cert)
+		// A caller that only queries, or only asks for commitment, takes no
+		// file, so a full disk or the tenant's incoming limit is no reason
+		// to turn it away.
+		l.trackAs(req.RemoteAddr, addr, cert, queries)
 		return nil
 	}
 	if f := l.cfg.Refusal(); f != "" {
 		l.cfg.Report(f, caller)
 		return network.RejectBusy()
 	}
-	if queries {
-		l.track(req.RemoteAddr, addr, cert)
+	if queries || commits {
+		l.trackAs(req.RemoteAddr, addr, cert, queries)
 	}
 	return nil
 }

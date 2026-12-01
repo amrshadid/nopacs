@@ -68,7 +68,7 @@ func newMenu(c *ctx) menuScreen {
 			return push(s, cmd)
 		}},
 		{"Settings", "the installation's defaults", func(a *access) bool { return a.onInstallation(v1.Role_ROLE_ADMIN) }, func(c *ctx) tea.Cmd {
-			s, cmd := newSettingList(c, installationScope())
+			s, cmd := newInstallationSettings(c)
 			return push(s, cmd)
 		}},
 		{"Audit log", "what was done, by which key, newest first; v verifies its seal", func(a *access) bool { return a.onInstallation(v1.Role_ROLE_ADMIN) }, func(c *ctx) tea.Cmd {
@@ -82,6 +82,14 @@ func newMenu(c *ctx) menuScreen {
 		// Switching needs no grant: a key with none may want another context.
 		{"Contexts", "the servers this command line knows; switch to one without leaving", func(*access) bool { return true }, func(c *ctx) tea.Cmd {
 			s, cmd := newContextList(c)
+			return push(s, cmd)
+		}},
+		{"Events", "the installation's own events as they happen: keys, grants, tenants, configuration", instAdmin, func(c *ctx) tea.Cmd {
+			s, cmd := newInstallationEvents(c)
+			return push(s, cmd)
+		}},
+		{"Webhooks", "the installation's webhooks, which deliver its own events to a platform", instAdmin, func(c *ctx) tea.Cmd {
+			s, cmd := newInstallationWebhooks(c)
 			return push(s, cmd)
 		}},
 	}

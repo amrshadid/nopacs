@@ -190,7 +190,8 @@ func batchTargetsPage(c *ctx, owner, gen int, token, tenant, job string) tea.Cmd
 	})
 }
 
-// pauseJob pauses a batch delete job, or with resume lets it go on.
+// pauseJob pauses a send job or a batch delete job, or with resume lets it
+// go on.
 func pauseJob(c *ctx, owner int, tenant, id string, resume bool) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
@@ -206,7 +207,11 @@ func pauseJob(c *ctx, owner int, tenant, id string, resume bool) tea.Cmd {
 			return cl.Jobs.PauseJob(ctx, &v1.PauseJobRequest{Tenant: tenant, Id: id})
 		})
 		return answer(res, err, func(r *v1.PauseJobResponse) tea.Msg {
-			return jobPausedMsg{job: r.GetJob(), note: "job " + r.GetJob().GetId() + " is paused; the target being deleted finishes"}
+			note := "job " + r.GetJob().GetId() + " is paused; the target being deleted finishes"
+			if r.GetJob().GetSend() != nil {
+				note = "job " + r.GetJob().GetId() + " is paused; the scan being sent stops at its next record"
+			}
+			return jobPausedMsg{job: r.GetJob(), note: note}
 		})
 	})
 }

@@ -118,6 +118,16 @@ const (
 	// installation without one.
 	grantsScope
 	grantsTenant
+	// tenantWriter: writer on the tenant the request names by its field
+	// "tenant".
+	tenantWriter
+	// tenantReaderOrInstallationAdmin: reader on the tenant the request
+	// names, admin on the installation when it names none (the feed of
+	// the installation's own changes).
+	tenantReaderOrInstallationAdmin
+	// monitorWatch: monitorScope, and admin on the installation, whatever
+	// scope the request names, when it asks for the installation's feed.
+	monitorWatch
 )
 
 // rolePhrases is every Role line the contract has, with the shape it
@@ -140,7 +150,11 @@ var rolePhrases = map[string]roleShape{
 	"admin on the scope; for a setting set on a tenant by the installation's admin only, admin on the installation, whatever the scope.":     settingChange,
 	"reader on the tenant.":   tenantReader,
 	"operator on the tenant.": tenantOperator,
-	"admin on the tenant.":    tenantAdmin,
+	"operator on the tenant, never a masked key: a person decides how much of the archive goes at once, and where.": tenantOperator,
+	"admin on the tenant.":  tenantAdmin,
+	"writer on the tenant.": tenantWriter,
+	"reader on the tenant; with no tenant, admin on the installation.":                                                                                                                  tenantReaderOrInstallationAdmin,
+	"reader on the tenant asked for; operator on the installation for every tenant; admin on the installation for the installation's feed.":                                             monitorWatch,
 	"admin on the tenant, never a masked key: a person decides how much of the archive goes at once.":                                                                                   tenantAdmin,
 	"admin on the tenant, never a masked key: what the archive's files say is a person's choice.":                                                                                       tenantAdmin,
 	"admin on the tenant, never a masked key: where archived data is filed is a person's choice.":                                                                                       tenantAdmin,
@@ -189,6 +203,11 @@ var originalsWhen = map[string][]string{
 	nopacsv1connect.JobServiceListImportUnitsProcedure:             nil,
 	nopacsv1connect.BackupServiceCreateBackupProcedure:             nil,
 	nopacsv1connect.BackupServiceExportTenantProcedure:             nil,
+	// A query's answers and a retrieve's selection are the identifiers of
+	// the remote node's studies, and a step holds an order's values as sent.
+	nopacsv1connect.NodeServiceQueryProcedure:       nil,
+	nopacsv1connect.NodeServiceRetrieveProcedure:    nil,
+	nopacsv1connect.WorklistServiceGetStepProcedure: nil,
 }
 
 // answersOriginals reports whether a request to proc answers original
@@ -261,6 +280,11 @@ var destinationWhen = map[string]func(proto.Message) bool{
 	nopacsv1connect.WebhookServiceResumeWebhookProcedure:       nil,
 	nopacsv1connect.WebhookServiceSkipWebhookEventProcedure:    nil,
 	nopacsv1connect.WebhookServiceTestWebhookProcedure:         nil,
+	// A node names where outbound connections go and where pulled data
+	// lands.
+	nopacsv1connect.NodeServiceCreateNodeProcedure: nil,
+	nopacsv1connect.NodeServiceUpdateNodeProcedure: nil,
+	nopacsv1connect.NodeServiceDeleteNodeProcedure: nil,
 }
 
 // forwards reports whether a receiver names a sender to forward to by
@@ -291,15 +315,45 @@ var writesValues = map[string]bool{
 // at once, or lets such a deletion go on, which a masked key is refused
 // (access.Requirement.DeletesInBulk). A method not here never does.
 var deletesInBulk = map[string]bool{
-	nopacsv1connect.CorrectionServiceDeleteBatchProcedure: true,
-	nopacsv1connect.JobServiceResumeJobProcedure:          true,
+	nopacsv1connect.CorrectionServiceDeleteBatchProcedure:            true,
+	nopacsv1connect.JobServiceResumeJobProcedure:                     true,
+	nopacsv1connect.QuarantineServiceDecideQuarantinedFilesProcedure: true,
 }
 
 // norm returns r as marked to answer original values, to choose a
 // destination, to write values and to delete in bulk, so two requirements
 // are compared by kind, role and tenant alone; the marks are checked apart.
 func norm(r access.Requirement) access.Requirement {
-	return r.AnswersOriginals().ChoosesDestination().WritesValues().DeletesInBulk()
+	return r.AnswersOriginals().ChoosesDestination().WritesValues().DeletesInBulk().KeepsIdentified().PersonsDecision()
+}
+
+// personsDecision names the methods whose every request is a decision only
+// a person makes, which a masked key is refused
+// (access.Requirement.PersonsDecision). A method not here never is.
+var personsDecision = map[string]bool{
+	nopacsv1connect.TenantServiceRemoveTenantProcedure: true,
+}
+
+// keepsIdentified says whether a request decides whether or how identified
+// data enters the archive, which a masked key is refused
+// (access.Requirement.KeepsIdentified): a receiver added or set to keep
+// files as received or without a profile, a change forced past a profile's
+// trial, a rule set activated by force, a held file released through a
+// profile the request names.
+func keepsIdentified(req proto.Message) bool {
+	switch r := req.(type) {
+	case *v1.AddReceiverRequest:
+		return r.GetReceiver().GetProfile() == nil
+	case *v1.SetReceiverRequest:
+		paths := r.GetUpdateMask().GetPaths()
+		names := paths == nil || slices.Contains(paths, "deidentification")
+		return r.GetForce() || (names && r.GetReceiver().GetProfile() == nil)
+	case *v1.CreateRuleSetRequest:
+		return r.GetActivate() && r.GetForce()
+	case *v1.ReleaseQuarantinedFileRequest:
+		return r.GetProfile() != nil
+	}
+	return false
 }
 
 // withField returns msg with the top-level field named name set: a string
@@ -442,6 +496,12 @@ func TestRequirementsFollowTheRoleLines(t *testing.T) {
 			if has, want := r.DeletesInBulk() == r, deletesInBulk[proc]; has != want {
 				t.Errorf("%s: deletes in bulk %v, want %v (request %v)", proc, has, want, req)
 			}
+			if has, want := r.KeepsIdentified() == r, keepsIdentified(req); has != want {
+				t.Errorf("%s: keeps identified data %v, want %v (request %v)", proc, has, want, req)
+			}
+			if has, want := r.PersonsDecision() == r, personsDecision[proc]; has != want {
+				t.Errorf("%s: a person's decision %v, want %v (request %v)", proc, has, want, req)
+			}
 			return norm(r)
 		}
 		switch shape {
@@ -517,7 +577,7 @@ func TestRequirementsFollowTheRoleLines(t *testing.T) {
 					t.Errorf("%s with %s: %+v, want %+v", proc, c.name, got, c.want)
 				}
 			}
-		case monitorScope:
+		case monitorScope, monitorWatch:
 			if msg == nil {
 				t.Fatalf("%s: the table does not read the request", proc)
 			}
@@ -533,6 +593,14 @@ func TestRequirementsFollowTheRoleLines(t *testing.T) {
 			} {
 				if got := need(withScope(t, msg, c.scope)); got != norm(c.want) {
 					t.Errorf("%s with %s: %+v, want %+v", proc, c.name, got, c.want)
+				}
+			}
+			if shape == monitorWatch {
+				for _, sc := range []*v1.Scope{tenantScope("lab1"), installation(), nil} {
+					feed := withField(t, withScope(t, msg, sc), "installation_feed", "")
+					if got := need(feed); got != norm(access.OnInstallation(master.RoleAdmin)) {
+						t.Errorf("%s asking for the installation's feed with scope %v: %+v, want admin on the installation", proc, sc, got)
+					}
 				}
 			}
 		case settingChange:
@@ -565,8 +633,18 @@ func TestRequirementsFollowTheRoleLines(t *testing.T) {
 					}
 				}
 			}
-		case tenantReader, tenantOperator, tenantAdmin, tenantReaderOrOperator:
-			role := map[roleShape]master.Role{tenantReader: master.RoleReader, tenantOperator: master.RoleOperator, tenantAdmin: master.RoleAdmin, tenantReaderOrOperator: master.RoleReader}[shape]
+		case tenantReaderOrInstallationAdmin:
+			if msg == nil {
+				t.Fatalf("%s: the table does not read the request", proc)
+			}
+			if got := need(withField(t, msg, "tenant", "lab1")); got != norm(access.OnTenant("lab1", master.RoleReader)) {
+				t.Errorf("%s with a tenant: %+v", proc, got)
+			}
+			if got := need(msg); got != norm(access.OnInstallation(master.RoleAdmin)) {
+				t.Errorf("%s with no tenant: %+v, want admin on the installation", proc, got)
+			}
+		case tenantReader, tenantOperator, tenantAdmin, tenantWriter, tenantReaderOrOperator:
+			role := map[roleShape]master.Role{tenantWriter: master.RoleWriter, tenantReader: master.RoleReader, tenantOperator: master.RoleOperator, tenantAdmin: master.RoleAdmin, tenantReaderOrOperator: master.RoleReader}[shape]
 			if msg == nil {
 				t.Fatalf("%s: the table does not read the request", proc)
 			}

@@ -33,6 +33,24 @@ import (
 // again after a wait that doubles from one tick up to Config.MaxBackoff; it
 // is named in the keep-alive while it is skipped, so it is never silent.
 
+// TenantError is the error that ends a stream of every tenant because of
+// one tenant: its cursor can no longer be answered from. It names the
+// tenant, so a reader that keeps cursors of its own (the copy of the
+// tenants' changes) moves that tenant alone; Err holds the kind and the
+// message, and errors.Is and fault's functions read through it.
+type TenantError struct {
+	// Tenant names the tenant.
+	Tenant string
+	// Err is the error, its message naming the tenant.
+	Err error
+}
+
+// Error implements error.
+func (e *TenantError) Error() string { return e.Err.Error() }
+
+// Unwrap returns Err.
+func (e *TenantError) Unwrap() error { return e.Err }
+
 // follow is one tenant as a stream of every tenant follows it.
 type follow struct {
 	cursor  string
@@ -360,7 +378,7 @@ func (b *Broadcaster) WatchAll(ctx context.Context, w WatchAll, send Send) error
 			case ctx.Err() != nil:
 				return ended(ctx)
 			case errors.Is(res.err, tenant.ErrCursorExpired):
-				return fault.Wrap(fault.KindOf(res.err), res.err, fault.Message(res.err)+" (tenant "+res.name+")")
+				return &TenantError{Tenant: res.name, Err: fault.Wrap(fault.KindOf(res.err), res.err, fault.Message(res.err)+" (tenant "+res.name+")")}
 			case errors.Is(res.err, tenant.ErrForeignCursor):
 				// The name is another tenant now, created again: its feed
 				// is followed from its first event.

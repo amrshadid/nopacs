@@ -48,7 +48,13 @@ class AuditServiceStub:
     writes to the installation's log how many it dropped, and a server that is
     killed may lose those of its last moment.
 
-    No entry holds a key's secret, a database's address or a setting's value.
+    No entry holds a key's secret, a database's address, a credential, a value
+    read from a file or a header, or the value of a setting marked secret
+    (SettingDefinition.secret). A change of configuration records what each
+    field it changed held before and holds after (a setting, a receiver, a
+    sender, a storage, a webhook, a node, a grant's role, a key's expiry,
+    networks and certificate), a secret field only as "replaced" or
+    "changed"; each method's comment names its details.
 
     Entries the server makes itself. Some changes are made by the server, not
     by a request: a naming key made, a forward job, a sealing pass, a purge
@@ -96,7 +102,13 @@ class AuditServiceServicer:
     writes to the installation's log how many it dropped, and a server that is
     killed may lose those of its last moment.
 
-    No entry holds a key's secret, a database's address or a setting's value.
+    No entry holds a key's secret, a database's address, a credential, a value
+    read from a file or a header, or the value of a setting marked secret
+    (SettingDefinition.secret). A change of configuration records what each
+    field it changed held before and holds after (a setting, a receiver, a
+    sender, a storage, a webhook, a node, a grant's role, a key's expiry,
+    networks and certificate), a secret field only as "replaced" or
+    "changed"; each method's comment names its details.
 
     Entries the server makes itself. Some changes are made by the server, not
     by a request: a naming key made, a forward job, a sealing pass, a purge
@@ -110,7 +122,8 @@ class AuditServiceServicer:
 
     def ListAuditEntries(self, request, context):
         """ListAuditEntries answers the entries of the installation's log or of one
-        tenant's log, newest first, filtered by key, by outcome and by time.
+        tenant's log, newest first, filtered by key, by outcome, by time, by a
+        request's id, and, with exclude_reads, without the reads that succeeded.
 
         Role: admin on the scope asked for.
         Audit: one entry in the log of the scope asked for, with the filters in
@@ -166,7 +179,13 @@ class AuditService:
     writes to the installation's log how many it dropped, and a server that is
     killed may lose those of its last moment.
 
-    No entry holds a key's secret, a database's address or a setting's value.
+    No entry holds a key's secret, a database's address, a credential, a value
+    read from a file or a header, or the value of a setting marked secret
+    (SettingDefinition.secret). A change of configuration records what each
+    field it changed held before and holds after (a setting, a receiver, a
+    sender, a storage, a webhook, a node, a grant's role, a key's expiry,
+    networks and certificate), a secret field only as "replaced" or
+    "changed"; each method's comment names its details.
 
     Entries the server makes itself. Some changes are made by the server, not
     by a request: a naming key made, a forward job, a sealing pass, a purge

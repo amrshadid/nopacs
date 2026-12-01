@@ -317,5 +317,8 @@ func entryMessage(e master.AuditEntry) *v1.AuditEntry {
 		RequestId:     e.RequestID,
 		Details:       e.Details,
 		Reason:        e.Reason,
+		Read:          isRead(e),
+		Seq:           e.Seq,
+		Sealed:        e.Sealed,
 	}
 }

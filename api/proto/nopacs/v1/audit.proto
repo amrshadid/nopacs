@@ -29,7 +29,13 @@ import "nopacs/v1/scope.proto";
 // writes to the installation's log how many it dropped, and a server that is
 // killed may lose those of its last moment.
 //
-// No entry holds a key's secret, a database's address or a setting's value.
+// No entry holds a key's secret, a database's address, a credential, a value
+// read from a file or a header, or the value of a setting marked secret
+// (SettingDefinition.secret). A change of configuration records what each
+// field it changed held before and holds after (a setting, a receiver, a
+// sender, a storage, a webhook, a node, a grant's role, a key's expiry,
+// networks and certificate), a secret field only as "replaced" or
+// "changed"; each method's comment names its details.
 //
 // Entries the server makes itself. Some changes are made by the server, not
 // by a request: a naming key made, a forward job, a sealing pass, a purge
@@ -41,7 +47,8 @@ import "nopacs/v1/scope.proto";
 // log lines carry too.
 service AuditService {
   // ListAuditEntries answers the entries of the installation's log or of one
-  // tenant's log, newest first, filtered by key, by outcome and by time.
+  // tenant's log, newest first, filtered by key, by outcome, by time, by a
+  // request's id, and, with exclude_reads, without the reads that succeeded.
   //
   // Role: admin on the scope asked for.
   // Audit: one entry in the log of the scope asked for, with the filters in
@@ -125,8 +132,8 @@ message AuditEntry {
 
   // What each method's comment says it records, beside the object: a
   // database type, a scope, a previous and a new role, the filters of a
-  // listing. Keys are short lowercase words. Values are never a secret and
-  // never a setting's value: a setting's value is not recorded.
+  // listing, the fields a change of configuration replaced before and
+  // after. Keys are short lowercase words. Values are never a secret.
   map<string, string> details = 11;
 
   // The real cause of a refusal or a failure, in words for the admin who
@@ -135,6 +142,19 @@ message AuditEntry {
   // stays the same whatever the cause. Empty when the outcome is done. Never
   // holds a secret.
   string reason = 12;
+
+  // True for the entry of a read that succeeded, which changed nothing: a
+  // done entry of a method marked NO_SIDE_EFFECTS, or of one of the HTTP
+  // routes that answer GET (DICOMweb, a download, an export, the metrics).
+  bool read = 13;
+
+  // The entry's place in its log's hash chain, from 1; 0 while the next
+  // sealing pass has not yet taken it in.
+  int64 seq = 14;
+
+  // True when a signed checkpoint covers the entry, so a change to it would
+  // be found by AuditSealService's verify.
+  bool sealed = 15;
 }
 
 // ListAuditEntriesRequest asks for a page of one log.
@@ -165,6 +185,16 @@ message ListAuditEntriesRequest {
   // Opaque; at most 1 KiB; refused as invalid with a scope or filters other
   // than those it was made with.
   string page_token = 7;
+
+  // Leaves out the entries of reads that succeeded (AuditEntry.read): what
+  // is left is every change, refusal and failure. A program that reads the
+  // log often sets it, so its own reads do not crowd out what it looks for.
+  bool exclude_reads = 8;
+
+  // Only the entries of the request with this id (AuditEntry.request_id,
+  // the response header Nopacs-Request-Id); at most 256 bytes. Empty for
+  // every request.
+  string request_id = 9;
 }
 
 // ListAuditEntriesResponse is a page of entries.

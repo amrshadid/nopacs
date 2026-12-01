@@ -259,7 +259,8 @@ func testListWebhooks(t *testing.T) {
 
 // testUpdateWebhook guards UpdateWebhook: admin and never a masked key;
 // the mask's rules; the destinations checked for a new URL; the place in
-// the feed kept; the entry with the URL and types after.
+// the feed kept; the entry with the URL and types before and after, a URL
+// without its query, where a token may be.
 func testUpdateWebhook(t *testing.T) {
 	f := newWebhookFixture(t)
 	before, _ := f.added(t, "platform", v1.EventType_EVENT_TYPE_JOB_STEP)
@@ -277,14 +278,23 @@ func testUpdateWebhook(t *testing.T) {
 		{name: "a URL not listed", as: f.lab1Admin, call: update(&v1.Webhook{Name: "platform", Url: "https://elsewhere.example/"}, "url"), code: connect.CodeFailedPrecondition},
 		{name: "no such webhook", as: f.lab1Admin, call: update(&v1.Webhook{Name: "none"}, "event_types"), code: connect.CodeNotFound},
 		{name: "changed", as: f.lab1Admin, call: update(&v1.Webhook{Name: "platform", Url: "https://hooks.lab.example:8443/new"}, "url", "event_types"),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "platform", details: map[string]string{"url": "https://hooks.lab.example:8443/new", "event_types": ""}},
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "platform", details: map[string]string{"url": "https://hooks.lab.example:8443/new", "event_types": "",
+				"url_before": before.GetUrl(), "url_after": "https://hooks.lab.example:8443/new", "event_types_before": "EVENT_TYPE_JOB_STEP", "event_types_after": ""}},
 			check: func(t *testing.T, o outcome) {
 				w := o.res.(*v1.UpdateWebhookResponse).GetWebhook()
 				if w.GetUrl() != "https://hooks.lab.example:8443/new" || len(w.GetEventTypes()) != 0 || w.GetCursor() != before.GetCursor() {
 					t.Errorf("%v", w)
 				}
 			}},
+		{name: "a URL with a token in its query", as: f.lab1Admin, call: update(&v1.Webhook{Name: "platform", Url: "https://hooks.lab.example:8443/tok?token=tok-in-query-77"}, "url"),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "platform", details: map[string]string{
+				"url_before": "https://hooks.lab.example:8443/new", "url_after": "https://hooks.lab.example:8443/tok"}}},
 	})
+	for _, en := range f.tenantLog("lab1") {
+		if strings.Contains(strings.Join(mapValues(en.Details), " "), "tok-in-query-77") {
+			t.Errorf("an entry holds a URL's query: %v", en.Details)
+		}
+	}
 	testWebhookSettingsTakenAway(t, f)
 }
 
@@ -412,7 +422,9 @@ func testResumeWebhook(t *testing.T) {
 // and a skip that moves past exactly the next event, naming its type.
 func testSkipWebhookEvent(t *testing.T) {
 	f := newWebhookFixture(t)
-	w, _ := f.added(t, "platform")
+	// The webhook asks for health events only: its own creation writes a
+	// configuration change after its place, which it does not take.
+	w, _ := f.added(t, "platform", v1.EventType_EVENT_TYPE_WEBHOOK_HEALTH)
 	skip := func(cursor string) func(clients) outcome {
 		return func(c clients) outcome {
 			return call(c.webhooks.SkipWebhookEvent, &v1.SkipWebhookEventRequest{Tenant: "lab1", Name: "platform", Cursor: cursor})

@@ -37,9 +37,9 @@ failed (some not sent because the attempts ran out) or canceled.
 Every command takes the tenant first. Creating, canceling, pausing and
 retrying, and listing an import's files and units, need the operator role on
 the tenant; resuming a batch delete ("correction delete-batch") needs admin; the
-others need the reader role.`,
+others need the reader role. A send job and a batch delete pause and resume.`,
 		a.newJobCreate(), a.newJobImport(), a.newJobScrub(), a.newJobRebuild(), a.newJobGet(), a.newJobList(), a.newJobWatch(), a.newJobCancel(), a.newJobPause(), a.newJobResume(), a.newJobRetry(), a.newJobFailures(),
-		a.newJobFiles(), a.newJobUnits(), a.newJobFindings(), a.newJobFinding())
+		a.newJobFiles(), a.newJobUnits(), a.newJobFindings(), a.newJobFinding(), a.newJobReport())
 }
 
 // jobDetails lists one job as labeled values.
@@ -90,6 +90,9 @@ func (a *app) jobDetails(j *v1.Job) []output.Pair {
 			pairs = append(pairs, output.Pair{Label: "Destination", Value: "sender " + q.GetDestination()})
 		}
 	}
+	if r := j.GetRetrieve(); r != nil {
+		pairs = append(pairs, retrieveJobPairs(r)...)
+	}
 	pairs = append(pairs, output.ReplicationJobPairs(j)...)
 	sentLabel, refusedLabel := countLabels(j)
 	if j.GetReason() != "" {
@@ -121,11 +124,11 @@ func (a *app) jobDetails(j *v1.Job) []output.Pair {
 
 // newJobCreate builds "job create".
 func (a *app) newJobCreate() *cobra.Command {
-	var sender string
+	var sender, requestID, file, search, level string
 	var wait bool
 	cmd := &cobra.Command{
-		Use:   "create <tenant> --sender NAME <subject>[/<session>[/<scan>]] [--wait]",
-		Short: "Send a subject, a session or a scan to a sender",
+		Use:   "create <tenant> --sender NAME (<subject>[/<session>[/<scan>]] | --file LIST | --from-search CONDITION [--level LEVEL]) [--wait] [--request-id ID]",
+		Short: "Send a subject, a session or a scan, or many of them, to a sender",
 		Long: `Make a send job and queue its work. Name what to send by labels: a subject, a
 session of it (<subject>/<session>) or a scan of that
 (<subject>/<session>/<scan>). The job sends the instances the catalog holds for
@@ -138,12 +141,27 @@ The answer is the job as queued. "job watch" follows it to its end; with --wait
 this command follows it itself, writing what "job watch" writes, and its exit
 code is that of "job watch": 0 when the job ended done, 1 when it ended partial,
 failed or canceled. Interrupting the wait stops only the watching, never the
-job.`,
+job.
+
+Many targets at once: --file names a file of targets, one
+<subject>[/<session>[/<scan>]] per line (blank lines and lines starting with #
+ignored; - reads standard input); --from-search names a search condition, as
+"search" takes it, whose rows at --level (subject, session or scan; scan by
+default) are the targets, matched by the server when it makes the jobs. The
+server makes one send job per target, all or none, at most the tenant's
+job.send-batch-max (10000 by default), the same target named twice once; the
+answer lists every job. --wait follows one job only, so it is refused with a
+batch.`,
 		Example: `  nopacs job create lab1 --sender pacs sub-0017
   nopacs job create lab1 --sender archive2 sub-0017/ses-2026-03-02 --wait
-  nopacs job create lab1 --sender pacs sub-0017/ses-2026-03-02/scan-0004 --json`,
-		Args: exactArgs(2),
+  nopacs job create lab1 --sender pacs sub-0017/ses-2026-03-02/scan-0004 --json
+  nopacs job create lab1 --sender pacs --file cohort.txt
+  nopacs job create lab1 --sender pacs --from-search 'has scan (Modality == "MR")' --level session`,
+		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			if file != "" || search != "" || level != "" || len(args) == 1 {
+				return a.createSendBatch(ctx, cmd, args, sender, requestID, file, search, level, wait)
+			}
 			parts, err := splitRef(args[1], 1, 3, "<subject>, <subject>/<session> or <subject>/<session>/<scan>")
 			if err != nil {
 				return err
@@ -169,7 +187,7 @@ job.`,
 				}
 			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateJobResponse, error) {
-				return c.Jobs.CreateJob(ctx, &v1.CreateJobRequest{Tenant: args[0], Kind: &v1.CreateJobRequest_Send{Send: job}})
+				return c.Jobs.CreateJob(ctx, &v1.CreateJobRequest{Tenant: args[0], Kind: &v1.CreateJobRequest_Send{Send: job}, RequestId: requestID})
 			})
 			if err != nil {
 				return err
@@ -182,8 +200,20 @@ job.`,
 	}
 	cmd.Flags().BoolVar(&wait, "wait", false, `follow the job until it ends, as "job watch" does, with its exit codes`)
 	cmd.Flags().StringVar(&sender, "sender", "", "the name of the tenant's sender to send to (required)")
+	cmd.Flags().StringVar(&file, "file", "", "send many targets: a file of them, one <subject>[/<session>[/<scan>]] per line; - reads standard input")
+	cmd.Flags().StringVar(&search, "from-search", "", `send many targets: the rows a search condition matches, as "search" takes it`)
+	cmd.Flags().StringVar(&level, "level", "", "with --from-search, the level whose rows are the targets: subject, session or scan (the default)")
+	addRequestIDFlag(cmd, &requestID)
 	_ = cmd.MarkFlagRequired("sender")
 	return cmd
+}
+
+// addRequestIDFlag adds --request-id to a command that makes something: an
+// id of the caller's own, so the command run again with it after a lost
+// answer is answered what the first run made, within a day, instead of
+// making it twice.
+func addRequestIDFlag(cmd *cobra.Command, to *string) {
+	cmd.Flags().StringVar(to, "request-id", "", "an id of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made")
 }
 
 // newJobGet builds "job show", which "job get" also names, as every other

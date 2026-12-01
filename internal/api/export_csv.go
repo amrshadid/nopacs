@@ -155,9 +155,13 @@ func (x *exportWriter) begin() error {
 	return csvRecord(x.w, rec)
 }
 
-// page writes the rows of one page, in its order, and returns how many.
-func (x *exportWriter) page(res tenant.SearchResult, level query.Level) (int, error) {
+// page writes the rows of one page, in its order, at most most of them (all
+// when most is negative), and returns how many.
+func (x *exportWriter) page(res tenant.SearchResult, level query.Level, most int) (int, error) {
 	n := exportRows(level, res)
+	if most >= 0 {
+		n = min(n, most)
+	}
 	for i := range n {
 		cells := exportCells(level, res, i)
 		for j := x.fixed; j < len(x.cols); j++ {
@@ -209,13 +213,18 @@ func (x *exportWriter) cell(v string) string {
 	return v
 }
 
-// end writes what closes the body: the last line of JSON Lines. A CSV has
-// none; its end is proved by the trailers alone.
-func (x *exportWriter) end(rows int) error {
+// end writes what closes the body: the last line of JSON Lines, which says
+// "more": true when a limit stopped the export before rows that match. A CSV
+// has none; its end is proved by the trailers alone.
+func (x *exportWriter) end(rows int, more bool) error {
 	if !x.jsonl {
 		return nil
 	}
-	_, err := x.w.WriteString(`{"_end": true, "rows": ` + strconv.Itoa(rows) + "}\n")
+	line := `{"_end": true, "rows": ` + strconv.Itoa(rows)
+	if more {
+		line += `, "more": true`
+	}
+	_, err := x.w.WriteString(line + "}\n")
 	return err
 }
 

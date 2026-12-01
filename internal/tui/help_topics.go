@@ -41,6 +41,8 @@ const (
 	topicReceptions    topic = "receptions"
 	topicQuarantine    topic = "quarantine"
 	topicNodes         topic = "nodes"
+	topicQuery         topic = "query"
+	topicRetrieve      topic = "retrieve"
 	topicDownload      topic = "download"
 	topicSwitch        topic = "switch"
 )

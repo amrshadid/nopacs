@@ -7,11 +7,13 @@ import (
 	"encoding/hex"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	connect "connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
@@ -390,6 +392,55 @@ func (i *Instance) sop() string {
 
 // dataHandler implements DataService.
 type dataHandler struct{ s *Server }
+
+// MakeLinks answers a link for the named instance, or for each instance of
+// the scan a page at a time (page_size, 100 when 0; the token is the index
+// of the next instance), each page ending fifteen minutes after the fake's
+// clock when it is asked for, with a token that names nothing: the fake
+// serves no download.
+func (h dataHandler) MakeLinks(_ context.Context, req *v1.MakeLinksRequest) (*v1.MakeLinksResponse, error) {
+	s := h.s
+	if err := s.check(req.GetTenant()); err != nil {
+		return nil, err
+	}
+	path := req.GetSubjectLabel() + "/" + req.GetSessionLabel() + "/" + req.GetScanLabel()
+	var all []*Instance
+	for _, in := range s.instancesOf(req.GetTenant(), path) {
+		if req.GetInstanceId() == "" || in.ID == req.GetInstanceId() {
+			all = append(all, in)
+		}
+	}
+	if len(all) == 0 {
+		return nil, fault.New(fault.NotFound, "the tenant has no such scan or instance")
+	}
+	from := 0
+	if t := req.GetPageToken(); t != "" {
+		n, err := strconv.Atoi(t)
+		if err != nil || n <= 0 || n >= len(all) {
+			return nil, fault.New(fault.Invalid, "page_token is not one this request returned")
+		}
+		from = n
+	}
+	size := int(req.GetPageSize())
+	if size <= 0 {
+		size = 100
+	}
+	if s.LinkPage > 0 {
+		size = min(size, s.LinkPage)
+	}
+	to := min(from+size, len(all))
+	out := &v1.MakeLinksResponse{ExpireTime: timestamppb.New(s.now().Add(15 * time.Minute))}
+	if to < len(all) {
+		out.NextPageToken = strconv.Itoa(to)
+	}
+	for _, in := range all[from:to] {
+		out.Links = append(out.Links, &v1.DownloadLink{
+			InstanceId: in.ID, Url: "/tenants/" + req.GetTenant() + "/instances/" + path + "/" + in.ID + "?link=fake",
+			Length: in.length(), Sha256: in.sha(),
+		})
+	}
+	return out, nil
+}
 
 // ReadFiles streams the instances of a subject, session or scan in the
 // contract's order, each announced before its bytes, after start_after.

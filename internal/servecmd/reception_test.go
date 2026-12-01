@@ -120,7 +120,7 @@ func post(t *testing.T, hc *http.Client, procedure, body string) []byte {
 	t.Helper()
 	req, _ := http.NewRequest(http.MethodPost, "http://local"+procedure, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := hc.Do(req)
+	resp, err := hc.Do(req) //nolint:gosec // G704: always the test's own server, on its local socket; a body may name an outside test server, never where this request goes.
 	if err != nil {
 		t.Fatalf("%s: %v", procedure, err)
 	}

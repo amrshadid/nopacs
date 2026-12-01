@@ -125,15 +125,25 @@ type AuditEntry struct {
 	RequestId string `protobuf:"bytes,10,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	// What each method's comment says it records, beside the object: a
 	// database type, a scope, a previous and a new role, the filters of a
-	// listing. Keys are short lowercase words. Values are never a secret and
-	// never a setting's value: a setting's value is not recorded.
+	// listing, the fields a change of configuration replaced before and
+	// after. Keys are short lowercase words. Values are never a secret.
 	Details map[string]string `protobuf:"bytes,11,rep,name=details,proto3" json:"details,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// The real cause of a refusal or a failure, in words for the admin who
 	// reads the log, such as "key expired" or "tenant database does not
 	// answer". It is never shown to the caller that was refused, whose answer
 	// stays the same whatever the cause. Empty when the outcome is done. Never
 	// holds a secret.
-	Reason        string `protobuf:"bytes,12,opt,name=reason,proto3" json:"reason,omitempty"`
+	Reason string `protobuf:"bytes,12,opt,name=reason,proto3" json:"reason,omitempty"`
+	// True for the entry of a read that succeeded, which changed nothing: a
+	// done entry of a method marked NO_SIDE_EFFECTS, or of one of the HTTP
+	// routes that answer GET (DICOMweb, a download, an export, the metrics).
+	Read bool `protobuf:"varint,13,opt,name=read,proto3" json:"read,omitempty"`
+	// The entry's place in its log's hash chain, from 1; 0 while the next
+	// sealing pass has not yet taken it in.
+	Seq int64 `protobuf:"varint,14,opt,name=seq,proto3" json:"seq,omitempty"`
+	// True when a signed checkpoint covers the entry, so a change to it would
+	// be found by AuditSealService's verify.
+	Sealed        bool `protobuf:"varint,15,opt,name=sealed,proto3" json:"sealed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -252,6 +262,27 @@ func (x *AuditEntry) GetReason() string {
 	return ""
 }
 
+func (x *AuditEntry) GetRead() bool {
+	if x != nil {
+		return x.Read
+	}
+	return false
+}
+
+func (x *AuditEntry) GetSeq() int64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+func (x *AuditEntry) GetSealed() bool {
+	if x != nil {
+		return x.Sealed
+	}
+	return false
+}
+
 // ListAuditEntriesRequest asks for a page of one log.
 type ListAuditEntriesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -274,7 +305,15 @@ type ListAuditEntriesRequest struct {
 	// The next_page_token of the previous page, or empty for the first page.
 	// Opaque; at most 1 KiB; refused as invalid with a scope or filters other
 	// than those it was made with.
-	PageToken     string `protobuf:"bytes,7,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken string `protobuf:"bytes,7,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// Leaves out the entries of reads that succeeded (AuditEntry.read): what
+	// is left is every change, refusal and failure. A program that reads the
+	// log often sets it, so its own reads do not crowd out what it looks for.
+	ExcludeReads bool `protobuf:"varint,8,opt,name=exclude_reads,json=excludeReads,proto3" json:"exclude_reads,omitempty"`
+	// Only the entries of the request with this id (AuditEntry.request_id,
+	// the response header Nopacs-Request-Id); at most 256 bytes. Empty for
+	// every request.
+	RequestId     string `protobuf:"bytes,9,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -358,6 +397,20 @@ func (x *ListAuditEntriesRequest) GetPageToken() string {
 	return ""
 }
 
+func (x *ListAuditEntriesRequest) GetExcludeReads() bool {
+	if x != nil {
+		return x.ExcludeReads
+	}
+	return false
+}
+
+func (x *ListAuditEntriesRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
 // ListAuditEntriesResponse is a page of entries.
 type ListAuditEntriesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -417,7 +470,7 @@ var File_nopacs_v1_audit_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_audit_proto_rawDesc = "" +
 	"\n" +
-	"\x15nopacs/v1/audit.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15nopacs/v1/scope.proto\"\xda\x03\n" +
+	"\x15nopacs/v1/audit.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15nopacs/v1/scope.proto\"\x98\x04\n" +
 	"\n" +
 	"AuditEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12.\n" +
@@ -433,10 +486,13 @@ const file_nopacs_v1_audit_proto_rawDesc = "" +
 	"request_id\x18\n" +
 	" \x01(\tR\trequestId\x12<\n" +
 	"\adetails\x18\v \x03(\v2\".nopacs.v1.AuditEntry.DetailsEntryR\adetails\x12\x16\n" +
-	"\x06reason\x18\f \x01(\tR\x06reason\x1a:\n" +
+	"\x06reason\x18\f \x01(\tR\x06reason\x12\x12\n" +
+	"\x04read\x18\r \x01(\bR\x04read\x12\x10\n" +
+	"\x03seq\x18\x0e \x01(\x03R\x03seq\x12\x16\n" +
+	"\x06sealed\x18\x0f \x01(\bR\x06sealed\x1a:\n" +
 	"\fDetailsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb9\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xfd\x02\n" +
 	"\x17ListAuditEntriesRequest\x12&\n" +
 	"\x05scope\x18\x01 \x01(\v2\x10.nopacs.v1.ScopeR\x05scope\x12\x15\n" +
 	"\x06key_id\x18\x02 \x01(\tR\x05keyId\x121\n" +
@@ -446,7 +502,10 @@ const file_nopacs_v1_audit_proto_rawDesc = "" +
 	"\bend_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x1b\n" +
 	"\tpage_size\x18\x06 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\a \x01(\tR\tpageToken\"s\n" +
+	"page_token\x18\a \x01(\tR\tpageToken\x12#\n" +
+	"\rexclude_reads\x18\b \x01(\bR\fexcludeReads\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\t \x01(\tR\trequestId\"s\n" +
 	"\x18ListAuditEntriesResponse\x12/\n" +
 	"\aentries\x18\x01 \x03(\v2\x15.nopacs.v1.AuditEntryR\aentries\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken*z\n" +

@@ -146,6 +146,14 @@ type DIMSEReceiver struct {
 	// tenant (receiver_qr.go), nil for none: without it no Query/Retrieve
 	// context is negotiated, as before the service existed.
 	QueryRetrieve *QueryRetrieve
+	// Commitment is the Storage Commitment service it answers
+	// (receiver_commitment.go), nil for none: without it the Storage
+	// Commitment Push Model is not negotiated.
+	Commitment *Commitment
+	// Worklist is the Modality Worklist and MPPS services it answers
+	// (receiver_worklist.go), nil for none: without it neither SOP class is
+	// negotiated.
+	Worklist *Worklist
 }
 
 // STOWReceiver is the configuration of a receiver that takes instances
@@ -301,7 +309,7 @@ const (
 
 // maxReceiverFieldCount is how many fields a receiver has that a change
 // can name (FieldImporter among them).
-const maxReceiverFieldCount = 24
+const maxReceiverFieldCount = 26
 
 // NamespaceChanges reports whether a change from stored to next moves the
 // receiver to another namespace. A store refuses such a change, with
@@ -441,7 +449,8 @@ func (r Receiver) Validate() error {
 // keeps it.
 func (d DIMSEReceiver) isZero() bool {
 	return d.Port == 0 && d.BindAddress == "" && d.AETitle == "" && !d.AnyCaller && len(d.Callers) == 0 &&
-		d.TLS == nil && len(d.SOPClasses) == 0 && len(d.TransferSyntaxes) == 0 && d.QueryRetrieve == nil
+		d.TLS == nil && len(d.SOPClasses) == 0 && len(d.TransferSyntaxes) == 0 && d.QueryRetrieve == nil &&
+		d.Commitment == nil && d.Worklist == nil
 }
 
 func (d DIMSEReceiver) validate() error {
@@ -484,6 +493,22 @@ func (d DIMSEReceiver) validate() error {
 			return err
 		}
 		if err := q.validateOn(d.TLS); err != nil {
+			return err
+		}
+	}
+	if c := d.Commitment; c != nil {
+		if err := c.validate(); err != nil {
+			return err
+		}
+		if err := c.validateOn(d.TLS); err != nil {
+			return err
+		}
+	}
+	if w := d.Worklist; w != nil {
+		if err := w.validate(); err != nil {
+			return err
+		}
+		if err := w.validateOn(d.TLS); err != nil {
 			return err
 		}
 	}
@@ -556,6 +581,8 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 	out.DIMSE.SOPClasses = slices.Clone(stored.DIMSE.SOPClasses)
 	out.DIMSE.TransferSyntaxes = slices.Clone(stored.DIMSE.TransferSyntaxes)
 	out.DIMSE.QueryRetrieve = stored.DIMSE.QueryRetrieve.Clone()
+	out.DIMSE.Commitment = stored.DIMSE.Commitment.Clone()
+	out.DIMSE.Worklist = stored.DIMSE.Worklist.Clone()
 	out.STOW.Keys = slices.Clone(stored.STOW.Keys)
 	out.ForwardTo = slices.Clone(stored.ForwardTo)
 	out.Routing = stored.Routing.Clone()
@@ -641,6 +668,10 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 			out.DIMSE.TransferSyntaxes = slices.Clone(change.DIMSE.TransferSyntaxes)
 		case FieldDIMSEQueryRetrieve:
 			out.DIMSE.QueryRetrieve = change.DIMSE.QueryRetrieve.Clone()
+		case FieldDIMSECommitment:
+			out.DIMSE.Commitment = change.DIMSE.Commitment.Clone()
+		case FieldDIMSEWorklist:
+			out.DIMSE.Worklist = change.DIMSE.Worklist.Clone()
 		case FieldSTOWKeys:
 			out.STOW.Keys = slices.Clone(change.STOW.Keys)
 		case FieldSTOWMaxRequest:

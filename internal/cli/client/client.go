@@ -81,6 +81,10 @@ type Client struct {
 	Search nopacsv1connect.SearchServiceClient
 	// Webhooks is the WebhookService.
 	Webhooks nopacsv1connect.WebhookServiceClient
+	// Nodes is the NodeService.
+	Nodes nopacsv1connect.NodeServiceClient
+	// Worklist is the WorklistService.
+	Worklist nopacsv1connect.WorklistServiceClient
 	// Backups is the BackupService.
 	Backups nopacsv1connect.BackupServiceClient
 
@@ -170,7 +174,7 @@ func New(cfg Config) (*Client, error) {
 	transport := connecthttp.NewTransport(hc, base,
 		connecthttp.WithReadMaxBytes(maxMessage),
 		connecthttp.WithSendMaxBytes(maxMessage))
-	c := connect.NewClient(transport, interc...)
+	c := connect.NewClient(transport, append(interc, repeatedReads)...)
 	return &Client{
 		Tenants:    nopacsv1connect.NewTenantServiceClient(c),
 		Access:     nopacsv1connect.NewAccessServiceClient(c),
@@ -198,6 +202,8 @@ func New(cfg Config) (*Client, error) {
 		Transfers:   nopacsv1connect.NewTransferServiceClient(c),
 		Search:      nopacsv1connect.NewSearchServiceClient(c),
 		Webhooks:    nopacsv1connect.NewWebhookServiceClient(c),
+		Nodes:       nopacsv1connect.NewNodeServiceClient(c),
+		Worklist:    nopacsv1connect.NewWorklistServiceClient(c),
 		health:      grpchealth.NewClient(connect.NewClient(transport)),
 		base:        strings.TrimSuffix(base, "/"),
 		key:         bearerK,
@@ -228,8 +234,44 @@ func (c *Client) Health(ctx context.Context, service string) (grpchealth.Status,
 // scheme and host of the server. It holds no key and no header.
 func (c *Client) Target() string { return c.target }
 
+// Base returns the address the client's calls are joined to, its path
+// prefix included (a server behind a proxy under a path), with no trailing
+// "/": what a path the server answers, such as a download link's, is
+// joined to for a person or a program to fetch.
+func (c *Client) Base() string { return c.base }
+
 // Close releases the connections the client holds.
 func (c *Client) Close() { c.http.CloseIdleConnections() }
+
+// RefreshHeader is the request header, "1", by which a caller tells the
+// server it repeats its reads on a timer, so the server records an
+// identical read once a minute with a count instead of each time.
+const RefreshHeader = "Nopacs-Refresh"
+
+// repeatedReadsKey marks a context whose calls carry RefreshHeader.
+type repeatedReadsKey struct{}
+
+// WithRepeatedReads returns ctx whose calls tell the server they are reads
+// repeated on a timer (RefreshHeader). The interactive program sets it on
+// every call: its screens read again every few seconds, and each read is
+// otherwise one audit entry. The server applies it to reads that succeed
+// only; a change, a refusal and a failure are always recorded.
+func WithRepeatedReads(ctx context.Context) context.Context {
+	return context.WithValue(ctx, repeatedReadsKey{}, true)
+}
+
+// repeatedReads sends RefreshHeader on a call whose context WithRepeatedReads
+// marked.
+func repeatedReads(next connect.ClientFunc) connect.ClientFunc {
+	return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
+		if on, _ := ctx.Value(repeatedReadsKey{}).(bool); on {
+			if info, ok := connect.CallInfoForClientContext(ctx); ok {
+				info.RequestHeader().Set(RefreshHeader, "1")
+			}
+		}
+		return next(ctx, spec)
+	}
+}
 
 // bearer sends the key as RFC 6750 says, in the Authorization header. It is an
 // interceptor so that no call site can forget it or write it to a log.
@@ -358,6 +400,35 @@ func (c *Client) Watch(ctx context.Context, req *v1.WatchRequest, each func(*v1.
 		}
 		if !each(m) {
 			return nil
+		}
+	}
+}
+
+// Query opens a node's query with req and calls each with every message
+// until the stream ends; it has the client's deadline, as a call does, so a
+// node that never answers ends it. Its error is a *CallError as a call's is.
+func (c *Client) Query(ctx context.Context, req *v1.QueryRequest, each func(*v1.QueryResponse) error) error {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	ctx, info := connect.NewClientContext(ctx)
+	fail := func(err error) error {
+		return &CallError{What: "query", RequestID: info.ResponseHeader().Get(RequestIDHeader), err: c.classify(ctx, err)}
+	}
+	s, err := c.Nodes.Query(ctx, req)
+	if err != nil {
+		return fail(err)
+	}
+	defer func() { _ = s.Close() }()
+	for {
+		m, err := s.Receive()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return fail(err)
+		}
+		if err := each(m); err != nil {
+			return err
 		}
 	}
 }

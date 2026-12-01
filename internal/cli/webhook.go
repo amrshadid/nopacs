@@ -29,9 +29,28 @@ paused and nothing is dropped. Where a webhook may deliver is the
 installation's to decide (the settings webhook.destinations and
 webhook.allow-plain-http). Every command takes the tenant first. Making,
 changing and controlling need the admin role on the tenant, never a masked key;
-list and show need the reader role.`,
-		a.newWebhookCreate(), a.newWebhookList(), a.newWebhookShow(), a.newWebhookUpdate(), a.newWebhookRotate(),
+list, show and deliveries need the reader role.
+
+In place of a tenant, @installation names the installation's own webhooks,
+which deliver the installation's feed (what "nopacs watch --installation"
+follows: keys, grants, tenants and every change of configuration); every
+command on them, reading included, needs the admin role on the installation.`,
+		a.newWebhookCreate(), a.newWebhookList(), a.newWebhookShow(), a.newWebhookDeliveries(), a.newWebhookUpdate(), a.newWebhookRotate(),
 		a.newWebhookPause(), a.newWebhookResume(), a.newWebhookSkip(), a.newWebhookTest(), a.newWebhookDelete())
+}
+
+// installationWebhooks is what a webhook command takes in place of a
+// tenant for the installation's own webhooks: "@" is no character of a
+// tenant's name, so it never names one.
+const installationWebhooks = "@installation"
+
+// webhookTenant returns the tenant a webhook request names for the command's
+// first argument: the tenant, or none for installationWebhooks.
+func webhookTenant(arg string) string {
+	if arg == installationWebhooks {
+		return ""
+	}
+	return arg
 }
 
 // webhookTypes reads --type flags as the contract's event types.
@@ -80,6 +99,7 @@ func (a *app) webhookDetails(w io.Writer, h *v1.Webhook) error {
 		{Label: "Name", Value: h.GetName()},
 		{Label: "URL", Value: h.GetUrl()},
 		{Label: "Event types", Value: webhookTypesText(h)},
+		{Label: "Body", Value: webhookBodyText(h)},
 		{Label: "State", Value: webhookState(h)},
 		{Label: "Attempts at the next event", Value: strconv.Itoa(int(h.GetAttempt()))},
 		{Label: "Failures in a row", Value: strconv.FormatInt(h.GetConsecutiveFailures(), 10)},
@@ -131,8 +151,9 @@ func (a *app) secretOut(res interface{ GetSecret() string }, m interface{ GetWeb
 // newWebhookCreate builds "webhook create".
 func (a *app) newWebhookCreate() *cobra.Command {
 	var types []string
+	var body webhookBodyFlags
 	cmd := &cobra.Command{
-		Use:   "create <tenant> <name> <url> [--type TYPE]...",
+		Use:   "create <tenant> <name> <url> [--type TYPE]... [--format fhir-imagingstudy [--fhir-server [--credential-file F]]]",
 		Short: "Make a webhook and show its secret once",
 		Long: `Make a webhook that delivers the events committed from now on (never the feed's
 past) to the URL. --type, repeated, delivers only those types; without it every
@@ -145,13 +166,28 @@ The secret, "whsec_" and base64, is written alone on standard output, the one
 time it is shown; the platform keeps it to verify each delivery. With --json
 the whole answer, the secret included, is written.
 
+--format fhir-imagingstudy makes each body an HL7 FHIR 4.0.1 ImagingStudy of the
+session a completion event names (session-settled, session-completed; without
+--type, both), built from the catalog when it is delivered, with the archived
+UIDs and labels only. With --fhir-server the URL is a FHIR server's base, and
+each study is put there by a conditional update on its Study Instance UID, so
+one study is one resource however often it completes; the server's bearer
+token, if it needs one, comes from --credential-file, --credential-env or
+--credential-stdin, never from an argument.
+
 A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix), ", ") + `.`,
 		Example: `  nopacs webhook create lab1 platform https://platform.lab.example/nopacs --type session-settled
-  nopacs webhook create lab1 everything https://hooks.lab.example/in`,
+  nopacs webhook create lab1 everything https://hooks.lab.example/in
+  nopacs webhook create lab1 studies https://platform.lab.example/fhir-in --format fhir-imagingstudy
+  nopacs webhook create lab1 fhir https://fhir.lab.example/fhir --format fhir-imagingstudy --fhir-server --credential-file ./fhir.token`,
 		Args: exactArgs(3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			ets, err := webhookTypes(types)
 			if err != nil {
+				return err
+			}
+			w := &v1.Webhook{}
+			if _, err := a.applyWebhookBody(cmd, &body, w); err != nil {
 				return err
 			}
 			c, closeClient, err := a.open(cmd)
@@ -160,7 +196,8 @@ A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix)
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateWebhookResponse, error) {
-				return c.Webhooks.CreateWebhook(ctx, &v1.CreateWebhookRequest{Tenant: args[0], Name: args[1], Url: args[2], EventTypes: ets})
+				return c.Webhooks.CreateWebhook(ctx, &v1.CreateWebhookRequest{Tenant: webhookTenant(args[0]), Name: args[1], Url: args[2], EventTypes: ets,
+					Format: w.GetFormat(), Mode: w.GetMode(), Credential: w.GetCredential(), AllowIdentified: w.GetAllowIdentified()})
 			})
 			if err != nil {
 				return err
@@ -170,6 +207,7 @@ A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix)
 	}
 	cmd.Flags().StringArrayVar(&types, "type", nil, "deliver only events of this type; repeat for more types (default: every type)")
 	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
+	body.add(cmd, false)
 	return cmd
 }
 
@@ -196,7 +234,7 @@ answer. A webhook not active delivers nothing until it is resumed.`,
 			defer closeClient()
 			hooks, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]*v1.Webhook, string, error) {
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListWebhooksResponse, error) {
-					return c.Webhooks.ListWebhooks(ctx, &v1.ListWebhooksRequest{Tenant: args[0], PageSize: size, PageToken: token})
+					return c.Webhooks.ListWebhooks(ctx, &v1.ListWebhooksRequest{Tenant: webhookTenant(args[0]), PageSize: size, PageToken: token})
 				})
 				if err != nil {
 					return nil, "", err
@@ -243,7 +281,7 @@ which "webhook skip" names.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetWebhookResponse, error) {
-				return c.Webhooks.GetWebhook(ctx, &v1.GetWebhookRequest{Tenant: args[0], Name: args[1]})
+				return c.Webhooks.GetWebhook(ctx, &v1.GetWebhookRequest{Tenant: webhookTenant(args[0]), Name: args[1]})
 			})
 			if err != nil {
 				return err
@@ -258,15 +296,21 @@ func (a *app) newWebhookUpdate() *cobra.Command {
 	var url string
 	var types []string
 	var allTypes bool
+	var body webhookBodyFlags
 	cmd := &cobra.Command{
-		Use:   "update <tenant> <name> [--url URL] [--type TYPE]... [--all-types]",
-		Short: "Change a webhook's URL or event types",
-		Long: `Change the URL (--url) or the event types (--type, repeated, or --all-types for
-every type) of a webhook, and nothing else; its place in the feed stays. A new
-URL is checked against the installation's settings as at creation.`,
+		Use:   "update <tenant> <name> [--url URL] [--type TYPE]... [--all-types] [--format F] [--fhir-server[=false]] [--credential-file F | --no-credential]",
+		Short: "Change a webhook's URL, event types, body or FHIR server token",
+		Long: `Change the URL (--url), the event types (--type, repeated, or --all-types for
+every type), the body (--format, --fhir-server or --fhir-server=false) or the
+FHIR server's bearer token (a credential flag, or --no-credential) of a
+webhook, and nothing else; its place in the feed stays. A new URL is checked
+against the installation's settings as at creation. A webhook that holds a
+token takes a new URL only with a credential flag or --no-credential, so a
+token is never sent where it was not given.`,
 		Example: `  nopacs webhook update lab1 platform --url https://platform2.lab.example/nopacs
   nopacs webhook update lab1 platform --type session-settled --type job-step
-  nopacs webhook update lab1 platform --all-types`,
+  nopacs webhook update lab1 platform --all-types
+  nopacs webhook update lab1 fhir --credential-file ./fhir.token`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			w := &v1.Webhook{Name: args[1], Url: url}
@@ -285,8 +329,13 @@ URL is checked against the installation's settings as at creation.`,
 				w.EventTypes = ets
 				paths = append(paths, "event_types")
 			}
+			more, err := a.applyWebhookBody(cmd, &body, w)
+			if err != nil {
+				return err
+			}
+			paths = append(paths, more...)
 			if len(paths) == 0 {
-				return fault.New(fault.Invalid, "nothing to change: give --url, --type or --all-types")
+				return errNoWebhookChange
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -294,7 +343,7 @@ URL is checked against the installation's settings as at creation.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.UpdateWebhookResponse, error) {
-				return c.Webhooks.UpdateWebhook(ctx, &v1.UpdateWebhookRequest{Tenant: args[0], Webhook: w, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
+				return c.Webhooks.UpdateWebhook(ctx, &v1.UpdateWebhookRequest{Tenant: webhookTenant(args[0]), Webhook: w, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
 			})
 			if err != nil {
 				return err
@@ -306,6 +355,7 @@ URL is checked against the installation's settings as at creation.`,
 	cmd.Flags().StringArrayVar(&types, "type", nil, "deliver only events of this type; repeat for more types")
 	cmd.Flags().BoolVar(&allTypes, "all-types", false, "deliver every type")
 	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
+	body.add(cmd, true)
 	return cmd
 }
 
@@ -324,7 +374,7 @@ an older secret stops at once.`,
   nopacs webhook rotate lab1 platform --overlap 0s`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			req := &v1.RotateWebhookSecretRequest{Tenant: args[0], Name: args[1]}
+			req := &v1.RotateWebhookSecretRequest{Tenant: webhookTenant(args[0]), Name: args[1]}
 			if cmd.Flags().Changed("overlap") {
 				d, err := parseSpan(overlap)
 				if err != nil {
@@ -367,7 +417,7 @@ as it stands.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.PauseWebhookResponse, error) {
-				return c.Webhooks.PauseWebhook(ctx, &v1.PauseWebhookRequest{Tenant: args[0], Name: args[1]})
+				return c.Webhooks.PauseWebhook(ctx, &v1.PauseWebhookRequest{Tenant: webhookTenant(args[0]), Name: args[1]})
 			})
 			if err != nil {
 				return err
@@ -398,7 +448,7 @@ resumes only --from-now (exit 5 otherwise).`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ResumeWebhookResponse, error) {
-				return c.Webhooks.ResumeWebhook(ctx, &v1.ResumeWebhookRequest{Tenant: args[0], Name: args[1], FromNow: fromNow})
+				return c.Webhooks.ResumeWebhook(ctx, &v1.ResumeWebhookRequest{Tenant: webhookTenant(args[0]), Name: args[1], FromNow: fromNow})
 			})
 			if err != nil {
 				return err
@@ -412,9 +462,9 @@ resumes only --from-now (exit 5 otherwise).`,
 
 // newWebhookSkip builds "webhook skip".
 func (a *app) newWebhookSkip() *cobra.Command {
-	var yes bool
+	var cf confirmFlags
 	cmd := &cobra.Command{
-		Use:   "skip <tenant> <name> --yes",
+		Use:   "skip <tenant> <name> [--yes | --dry-run]",
 		Short: "Move a webhook past the one event its platform refuses",
 		Long: `Move a webhook past the one event it would deliver next. Delivery is in the
 feed's order, so an event the platform refuses whatever it is sent holds back
@@ -423,12 +473,16 @@ reads the webhook's place first and the server skips only from that place, so
 it never passes an event you did not see. Its attempts start again; a paused
 webhook stays paused until resumed.
 
-Without --yes nothing is sent: the command says what it would do and exits 2.`,
-		Example: `  nopacs webhook skip lab1 platform --yes`,
-		Args:    exactArgs(2),
+On a terminal the command asks for the webhook's name to be typed again; --yes
+skips the question, and without a terminal --yes is required (exit 2
+otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
+		Example: `  nopacs webhook skip lab1 platform --dry-run
+  nopacs webhook skip lab1 platform --yes`,
+		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if !yes {
-				return fault.New(fault.Invalid, fmt.Sprintf("nothing was skipped: this would move webhook %q of tenant %q past the event it would deliver next; run it again with --yes to do it", output.Clean(args[1]), output.Clean(args[0])))
+			if ok, err := a.gate(cf, "the name of webhook", args[1], "skipped",
+				fmt.Sprintf("move webhook %q of tenant %q past the event it would deliver next", output.Clean(args[1]), output.Clean(args[0]))); !ok {
+				return err
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -436,13 +490,13 @@ Without --yes nothing is sent: the command says what it would do and exits 2.`,
 			}
 			defer closeClient()
 			got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetWebhookResponse, error) {
-				return c.Webhooks.GetWebhook(ctx, &v1.GetWebhookRequest{Tenant: args[0], Name: args[1]})
+				return c.Webhooks.GetWebhook(ctx, &v1.GetWebhookRequest{Tenant: webhookTenant(args[0]), Name: args[1]})
 			})
 			if err != nil {
 				return err
 			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.SkipWebhookEventResponse, error) {
-				return c.Webhooks.SkipWebhookEvent(ctx, &v1.SkipWebhookEventRequest{Tenant: args[0], Name: args[1], Cursor: got.GetWebhook().GetCursor()})
+				return c.Webhooks.SkipWebhookEvent(ctx, &v1.SkipWebhookEventRequest{Tenant: webhookTenant(args[0]), Name: args[1], Cursor: got.GetWebhook().GetCursor()})
 			})
 			if err != nil {
 				return err
@@ -454,7 +508,7 @@ Without --yes nothing is sent: the command says what it would do and exits 2.`,
 			})
 		}),
 	}
-	cmd.Flags().BoolVar(&yes, "yes", false, "really skip the event; without it the command only says what it would do")
+	cf.add(cmd)
 	return cmd
 }
 
@@ -477,7 +531,7 @@ script sees it.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.TestWebhookResponse, error) {
-				return c.Webhooks.TestWebhook(ctx, &v1.TestWebhookRequest{Tenant: args[0], Name: args[1]})
+				return c.Webhooks.TestWebhook(ctx, &v1.TestWebhookRequest{Tenant: webhookTenant(args[0]), Name: args[1]})
 			})
 			if err != nil {
 				return err
@@ -506,19 +560,23 @@ script sees it.`,
 
 // newWebhookDelete builds "webhook delete".
 func (a *app) newWebhookDelete() *cobra.Command {
-	var yes bool
+	var cf confirmFlags
 	cmd := &cobra.Command{
-		Use:   "delete <tenant> <name> --yes",
+		Use:   "delete <tenant> <name> [--yes | --dry-run]",
 		Short: "Remove a webhook and its secrets",
-		Long: `Remove a webhook and the secrets the server holds for it; nothing is delivered
-after it. A repeated command finds no webhook and exits 4.
+		Long: `Remove a webhook, the secrets the server holds for it and its delivery log;
+nothing is delivered after it. A repeated command finds no webhook and exits 4.
 
-Without --yes nothing is sent: the command says what it would do and exits 2.`,
-		Example: `  nopacs webhook delete lab1 platform --yes`,
-		Args:    exactArgs(2),
+On a terminal the command asks for the webhook's name to be typed again; --yes
+skips the question, and without a terminal --yes is required (exit 2
+otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
+		Example: `  nopacs webhook delete lab1 platform --dry-run
+  nopacs webhook delete lab1 platform --yes`,
+		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if !yes {
-				return fault.New(fault.Invalid, fmt.Sprintf("nothing was removed: this would remove webhook %q of tenant %q and its secrets; run it again with --yes to do it", output.Clean(args[1]), output.Clean(args[0])))
+			if ok, err := a.gate(cf, "the name of webhook", args[1], "removed",
+				fmt.Sprintf("remove webhook %q of tenant %q and its secrets", output.Clean(args[1]), output.Clean(args[0]))); !ok {
+				return err
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -526,7 +584,7 @@ Without --yes nothing is sent: the command says what it would do and exits 2.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DeleteWebhookResponse, error) {
-				return c.Webhooks.DeleteWebhook(ctx, &v1.DeleteWebhookRequest{Tenant: args[0], Name: args[1]})
+				return c.Webhooks.DeleteWebhook(ctx, &v1.DeleteWebhookRequest{Tenant: webhookTenant(args[0]), Name: args[1]})
 			})
 			if err != nil {
 				return err
@@ -537,6 +595,6 @@ Without --yes nothing is sent: the command says what it would do and exits 2.`,
 			})
 		}),
 	}
-	cmd.Flags().BoolVar(&yes, "yes", false, "really remove the webhook; without it the command only says what it would do")
+	cf.add(cmd)
 	return cmd
 }

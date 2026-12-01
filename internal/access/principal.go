@@ -22,6 +22,9 @@ type Principal struct {
 	instRole   master.Role
 	tenantID   string
 	tenantRole master.Role
+	// link is the download link the caller presented in place of its key,
+	// nil for a caller that presented the key itself.
+	link *Link
 }
 
 // IsLocalOperator reports whether the caller is the local operator.
@@ -48,8 +51,19 @@ func (p Principal) Masked() bool { return p.isKey && p.key.Masked }
 
 // Role returns the role the caller holds on scope, or "" for none or for a
 // tenant the check did not read. The local operator holds admin on every
-// scope. A grant on the installation is not a role on a tenant.
+// scope. A grant on the installation is not a role on a tenant. A caller
+// that presented a download link holds at most reader, whatever its key
+// holds: the link lets it fetch, never change.
 func (p Principal) Role(scope master.Scope) master.Role {
+	r := p.role(scope)
+	if p.link != nil && r.Includes(master.RoleReader) {
+		return master.RoleReader
+	}
+	return r
+}
+
+// role is Role before a link's bound.
+func (p Principal) role(scope master.Scope) master.Role {
 	switch {
 	case p.isLoc:
 		return master.RoleAdmin
@@ -121,7 +135,26 @@ type Decision struct {
 	// by every copy, so the server can tell a request that ended without
 	// one (Entered).
 	entered *atomic.Bool
+	// repeats is Request.RepeatedReads: the caller asked that its identical
+	// reads within a minute be recorded once, with a count.
+	repeats bool
+	// requestID is the id the caller gave the request (WithClientRequestID),
+	// carried by every entry made from d.
+	requestID string
 }
+
+// WithClientRequestID returns a copy of d whose every entry carries id as
+// master.DetailClientRequestID, whatever details a handler gives, so the
+// change's entry claims it in the change's transaction and a retry with the
+// same id makes nothing twice. The caller validates id first
+// (master.ValidateClientRequestID); empty carries nothing.
+func (d Decision) WithClientRequestID(id string) Decision {
+	d.requestID = id
+	return d
+}
+
+// ClientRequestID returns the id WithClientRequestID gave d, "" for none.
+func (d Decision) ClientRequestID() string { return d.requestID }
 
 // Entered reports whether an audit entry of the request was made from d or
 // a copy of it: by Entry, so by Record, RecordTo or a change. A request whose
@@ -189,7 +222,11 @@ func (d Decision) Entry(outcome master.Outcome, reason string, facts Facts) mast
 	e.Details = maps.Clone(d.entry.Details)
 	e.Outcome = outcome
 	e.Reason = auditText(reason, master.MaxAuditReasonLength)
-	return d.principal.markMasked(facts.apply(e))
+	e = facts.apply(e)
+	if d.requestID != "" {
+		e = e.WithDetails(master.DetailClientRequestID, d.requestID)
+	}
+	return d.principal.markMasked(e)
 }
 
 // markMasked returns e with DetailMasked set when p is a masked key, so

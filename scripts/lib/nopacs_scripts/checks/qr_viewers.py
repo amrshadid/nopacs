@@ -11,17 +11,33 @@ filter over those files where the viewer's key has one reading; each answer
 must carry QueryRetrieveLevel with its value (Horos drops one without), and
 every refusal an Error Comment (Horos shows it as the reason). A C-MOVE is
 received by a listener of the sender's called AE title on its port, and its
-pending responses must carry the four sub-operation counts. What the archive
-does not do yet is printed as a LIMIT line, with what happened, never as a
-pass: Horos's C-GET without role selection, and a C-GET of an instance
-stored compressed to a peer that takes only uncompressed syntaxes.
+pending responses must carry the four sub-operation counts. Horos's C-GET,
+which proposes no role selection, must bring the study.
+
+Last, a study stored compressed is sent to the tenant: public corpus files
+(spec "corpus") in RLE, JPEG Lossless, JPEG 2000 lossless and JPEG 2000
+lossy, given UIDs of a new study by pydicom with their pixel data untouched.
+A C-GET offering Explicit VR Little Endian only, as Horos does (no role
+selection) and as 3D Slicer does (with it), must bring each instance in
+that syntax with the pixels pydicom decodes from the stored file: the same
+SHA-256 of pixel_array for the lossless ones, within a tolerance for the
+lossy one, decoded by another decoder. An instance in a syntax the archive
+does not decode (JPEG 2000 Part 2, JPEG XL) must be listed failed; the
+corpus has none, which is printed as a SKIP line. What the archive does not
+do is printed as a LIMIT line, with what happened, never as a pass.
 
 Exit status 0 when every check agrees; each difference is printed.
 """
+import hashlib
 import json
+import os
 import re
+import time
 
+import numpy
+import pydicom
 from pydicom.dataset import Dataset
+from pydicom.uid import generate_uid
 from pynetdicom import AE, AllStoragePresentationContexts, evt
 from pynetdicom.pdu_primitives import SOPClassExtendedNegotiation
 from pynetdicom.sop_class import (
@@ -30,13 +46,23 @@ from pynetdicom.sop_class import (
     StudyRootQueryRetrieveInformationModelMove as MOVE,
 )
 
-from nopacs_scripts.checks.qr_scu import build_role, records, text
+from nopacs_scripts.checks.qr_scu import build_role, records, store, text
 
 # The syntaxes Horos proposes in one context per storage class.
 HOROS_SYNTAXES = ["1.2.840.10008.1.2.1", "1.2.840.10008.1.2", "1.2.840.10008.1.2.2", "1.2.840.10008.1.2.4.90",
                   "1.2.840.10008.1.2.4.91", "1.2.840.10008.1.2.4.70", "1.2.840.10008.1.2.4.50", "1.2.840.10008.1.2.4.51",
                   "1.2.840.10008.1.2.5", "1.2.840.10008.1.2.4.100"]
 UNCOMPRESSED = ["1.2.840.10008.1.2.1", "1.2.840.10008.1.2.2", "1.2.840.10008.1.2"]
+EXPLICIT_LE = "1.2.840.10008.1.2.1"
+# The compressed study: corpus files in each syntax, and whether the syntax
+# is lossless (pixels decoded must be equal) or lossy (within LOSSY_TOLERANCE
+# of pydicom's decoding, another decoder's).
+COMPRESSED = [("MR_small_RLE.dcm", True), ("SC_rgb_jpeg_gdcm.dcm", True), ("MR_small_jp2klossless.dcm", True),
+              ("JPEG2000.dcm", False)]
+LOSSY_TOLERANCE = 2
+# The syntaxes the archive does not decode: JPEG 2000 Part 2 and JPEG XL.
+UNDECODED = {"1.2.840.10008.1.2.4.92", "1.2.840.10008.1.2.4.93", "1.2.840.10008.1.2.4.110",
+             "1.2.840.10008.1.2.4.111", "1.2.840.10008.1.2.4.112"}
 
 HOROS_STUDY = dict(SpecificCharacterSet="ISO_IR 100", PatientName="", PatientID="", AccessionNumber="", PatientBirthDate="",
                    StudyDescription="", StudyDate="", StudyTime="", StudyInstanceUID="", StudyID="",
@@ -250,6 +276,9 @@ def main(argv):
     search("radiant name with a caret", ident("STUDY", PatientName="*" + fold(family) + "^" + fold(given[:2]) + "*", StudyInstanceUID=""),
            studies(recs, lambda r: like("*" + family + "^" + given[:2] + "*", r["PatientName"], True)))
 
+    # Last, as it adds a study the searches above do not know.
+    compressed_study(spec, check)
+
     for p in problems:
         print("DIFFER", p)
     print("viewers: %d differ, %d limits" % (len(problems), len(limits)))
@@ -291,13 +320,18 @@ def move(spec, identifier, want, check):
           "got %d of %d, statuses %s, counted %s" % (len(got), len(want), [hex(s) for s in statuses], counted))
 
 
-def get(spec, identifier, contexts, roles):
+def get(spec, identifier, contexts, roles, datasets=None):
     """C-GET with the storage contexts and role items given: the instances
-    received and the final status with its failed list."""
+    received and the final status with its failed list. Each data set
+    received, with the syntax it came in, is put in datasets when given."""
     received = []
 
     def on_store(event):
         received.append(event.request.AffectedSOPInstanceUID)
+        if datasets is not None:
+            ds = event.dataset
+            ds.file_meta = event.file_meta
+            datasets[event.request.AffectedSOPInstanceUID] = (str(event.context.transfer_syntax), ds)
         return 0x0000
 
     ae = AE(ae_title=spec["callers"]["pynetdicom"])
@@ -307,6 +341,14 @@ def get(spec, identifier, contexts, roles):
     assoc = ae.associate(spec["host"], spec["port"], ae_title=spec["aet"], ext_neg=roles, evt_handlers=[(evt.EVT_C_STORE, on_store)])
     if not assoc.is_established:
         return received, None, ""
+    if not roles:
+        # A requestor that proposed no role selection takes a C-STORE on its
+        # storage contexts as Horos (DCMTK) does; pynetdicom alone would
+        # answer it 0122, SOP class not supported, as it holds such a context
+        # as SCU only (PS3.7 D.3.3.4).
+        for cx in assoc.accepted_contexts:
+            if cx.abstract_syntax != GET:
+                cx._as_scp = True
     final, failed = None, ""
     for status, rsp in assoc.send_c_get(identifier, GET):
         if status is None:
@@ -321,34 +363,148 @@ def get(spec, identifier, contexts, roles):
 
 def horos_get(spec, recs, study, check, limit):
     """Horos's C-GET: one context per storage class with every syntax in it,
-    and no role selection item (PS3.7 D.3.3.4). Recorded as it happens."""
+    and no role selection item (PS3.7 D.3.3.4): the archive sends on the
+    contexts it accepted, and the whole study arrives."""
     classes = sorted({r["SOPClassUID"] for r in recs if r["StudyInstanceUID"] == study})
     want = sorted(r["SOPInstanceUID"] for r in recs if r["StudyInstanceUID"] == study)
     received, final, failed = get(spec, ident("STUDY", StudyInstanceUID=study), [(c, HOROS_SYNTAXES) for c in classes], [])
-    if sorted(received) == want and final == 0x0000:
-        check("horos C-GET without role selection brings the study", True)
-    else:
-        limit("horos C-GET without role selection", "%d of %d received, final %s, failed %s" % (len(received), len(want), hex(final or 0), failed))
+    check("horos C-GET without role selection brings the study", sorted(received) == want and final == 0x0000,
+          "%d of %d received, final %s, failed %s" % (len(received), len(want), hex(final or 0), failed))
 
 
 def slicer_get(spec, recs, study, series, patient, check, limit):
     """Slicer's C-GET of a series with its Patient ID: uncompressed contexts
-    with the SCP role. An instance stored uncompressed arrives; one stored
-    compressed cannot be sent in a syntax the peer takes (no transcoding),
-    which is recorded. Another patient's ID is A900."""
+    with the SCP role. Every instance arrives, one stored compressed decoded
+    into a syntax the peer takes. Another patient's ID is A900."""
     rows = [r for r in recs if r["SeriesInstanceUID"] == series]
     classes = sorted({r["SOPClassUID"] for r in rows})
     identifier = ident("SERIES", SeriesInstanceUID=series, StudyInstanceUID=study, PatientID=patient)
-    received, final, failed = get(spec, identifier, [(c, UNCOMPRESSED) for c in classes], [build_role(c) for c in classes])
-    plain = sorted(r["SOPInstanceUID"] for r in rows if r["syntax"] in UNCOMPRESSED)
-    compressed = [r for r in rows if r["syntax"] not in UNCOMPRESSED]
-    check("slicer C-GET of a series with its Patient ID brings what is stored uncompressed", sorted(received) == plain and final is not None,
-          "got %d, want %d, final %s" % (len(received), len(plain), hex(final or 0)))
-    if compressed:
-        limit("slicer C-GET of instances stored compressed", "%d not sent (final %s): no transcoding" % (len(compressed), hex(final or 0)))
-    want_final = 0x0000 if not compressed else (0xB000 if plain else 0xA702)
-    check("slicer C-GET final status: 0000, B000 when some failed, A702 when none went", final == want_final,
-          "final %s, want %s" % (hex(final or 0), hex(want_final)))
+    datasets = {}
+    received, final, failed = get(spec, identifier, [(c, UNCOMPRESSED) for c in classes], [build_role(c) for c in classes], datasets)
+    want = sorted(r["SOPInstanceUID"] for r in rows)
+    check("slicer C-GET of a series with its Patient ID brings every instance, final 0000",
+          sorted(received) == want and final == 0x0000,
+          "got %d, want %d, final %s, failed %s" % (len(received), len(want), hex(final or 0), failed))
+    off = sorted(ts for ts, _ in datasets.values() if ts not in UNCOMPRESSED)
+    check("slicer C-GET instances each arrive in a syntax it offered", not off, str(off))
     _, other, _ = get(spec, ident("SERIES", SeriesInstanceUID=series, StudyInstanceUID=study, PatientID="NOBODY"),
                       [(c, UNCOMPRESSED) for c in classes], [build_role(c) for c in classes])
     check("slicer C-GET with another patient's ID is A900", other == 0xA900, hex(other or 0))
+
+
+def pixel_digest(ds):
+    """The SHA-256 of a data set's pixels as pydicom decodes them."""
+    return hashlib.sha256(numpy.ascontiguousarray(ds.pixel_array).tobytes()).hexdigest()
+
+
+def make_study(spec, files):
+    """Copies corpus files, given as (name, lossless) pairs, into the work
+    directory as one new study: new Study, Series and SOP Instance UIDs
+    written by pydicom, the encapsulated pixel data untouched. Returns the
+    study's UID and, by SOP Instance UID, (the corpus file's name, whether
+    it is lossless, the path of the copy)."""
+    study = generate_uid()
+    made = {}
+    for name, lossless in files:
+        ds = pydicom.dcmread(os.path.join(spec["corpus"], name))
+        uid = generate_uid()
+        ds.StudyInstanceUID, ds.SeriesInstanceUID, ds.SOPInstanceUID = study, generate_uid(), uid
+        ds.file_meta.MediaStorageSOPInstanceUID = uid
+        path = os.path.join(spec["work"], "compressed-" + name)
+        ds.save_as(path)
+        made[uid] = (name, lossless, path)
+    return study, made
+
+
+def undecoded_corpus_file(corpus):
+    """The name of a corpus file in a syntax the archive does not decode, or
+    None when the corpus has none."""
+    for name in sorted(os.listdir(corpus)):
+        if not name.endswith(".dcm"):
+            continue
+        try:
+            ts = str(pydicom.dcmread(os.path.join(corpus, name), stop_before_pixels=True).file_meta.TransferSyntaxUID)
+        except Exception:  # noqa: BLE001 - a corpus file pydicom cannot read is not one to use
+            continue
+        if ts in UNDECODED:
+            return name
+    return None
+
+
+def wait_archived(spec, study, uids, bound=120):
+    """Waits until a C-FIND of the study's images answers every UID; returns
+    whether it did within bound seconds."""
+    deadline = time.monotonic() + bound
+    while time.monotonic() < deadline:
+        got = find(spec, ident("IMAGE", StudyInstanceUID=study, SeriesInstanceUID="", SOPInstanceUID=""))
+        if got is not None and set(uids) <= {text(a, "SOPInstanceUID") for a in got[0]}:
+            return True
+        time.sleep(1)
+    return False
+
+
+def compressed_study(spec, check):
+    """A study stored in RLE, JPEG Lossless and JPEG 2000 (lossless and
+    lossy), retrieved by C-GET offering Explicit VR Little Endian only, as
+    Horos does (no role selection) and 3D Slicer does (with it): every
+    instance arrives in that syntax, its pixels equal to pydicom's decoding
+    of the stored file (within LOSSY_TOLERANCE for the lossy one)."""
+    study, made = make_study(spec, COMPRESSED)
+    if not send_study(spec, study, made, "the compressed study", check):
+        return
+    stored = {uid: pydicom.dcmread(os.path.join(spec["corpus"], name)) for uid, (name, _, _) in made.items()}
+    classes = sorted({str(ds.SOPClassUID) for ds in stored.values()})
+    for style, roles in (("horos", []), ("slicer", [build_role(c) for c in classes])):
+        datasets = {}
+        received, final, failed = get(spec, ident("STUDY", StudyInstanceUID=study), [(c, [EXPLICIT_LE]) for c in classes], roles, datasets)
+        check("%s-style C-GET (explicit little endian only) of a compressed study brings every instance, final 0000" % style,
+              sorted(received) == sorted(made) and final == 0x0000,
+              "got %d of %d, final %s, failed %s" % (len(received), len(made), hex(final or 0), failed))
+        for uid, (name, lossless, _) in sorted(made.items(), key=lambda kv: kv[1][0]):
+            if uid not in datasets:
+                continue
+            ts, ds = datasets[uid]
+            what = "%s-style C-GET of %s (%s)" % (style, name, str(stored[uid].file_meta.TransferSyntaxUID))
+            if ts != EXPLICIT_LE:
+                check(what + " arrives in explicit little endian", False, "it came in " + ts)
+                continue
+            if lossless:
+                got, want = pixel_digest(ds), pixel_digest(stored[uid])
+                check(what + " arrives decoded, pixels equal to pydicom's (sha256)", got == want, "sha256 %s, pydicom's %s" % (got[:16], want[:16]))
+            else:
+                a, b = ds.pixel_array.astype(numpy.int64), stored[uid].pixel_array.astype(numpy.int64)
+                diff = int(numpy.abs(a - b).max()) if a.shape == b.shape else None
+                check(what + " arrives decoded, pixels within %d of pydicom's" % LOSSY_TOLERANCE,
+                      diff is not None and diff <= LOSSY_TOLERANCE, "shapes %s %s, largest difference %s" % (a.shape, b.shape, diff))
+    undecoded_study(spec, check)
+
+
+def send_study(spec, study, made, what, check):
+    """Stores a study made by make_study and waits until it is archived;
+    returns whether both went."""
+    problems = store({**spec, "files": [p for _, _, p in made.values()]})
+    check(what + " is stored", not problems, "; ".join(problems))
+    if problems:
+        return False
+    archived = wait_archived(spec, study, made)
+    check(what + " is archived", archived, "not every instance is answered by a C-FIND")
+    return archived
+
+
+def undecoded_study(spec, check):
+    """An instance in a syntax the archive does not decode (JPEG 2000 Part 2,
+    JPEG XL), got by a C-GET offering Explicit VR Little Endian only, is not
+    sent and is listed failed, the C-GET ending A702. Without such a file in
+    the corpus, a SKIP line says so."""
+    name = undecoded_corpus_file(spec["corpus"])
+    what = "an instance in JPEG 2000 Part 2 or JPEG XL is listed failed"
+    if name is None:
+        print("%-70s SKIP %s" % (what, "the corpus has no file in a syntax the archive does not decode"))
+        return
+    study, made = make_study(spec, [(name, True)])
+    if not send_study(spec, study, made, "the study of " + name, check):
+        return
+    classes = sorted({str(pydicom.dcmread(p, stop_before_pixels=True).SOPClassUID) for _, _, p in made.values()})
+    received, final, failed = get(spec, ident("STUDY", StudyInstanceUID=study), [(c, [EXPLICIT_LE]) for c in classes], [])
+    uid = next(iter(made))
+    check(what, not received and final == 0xA702 and uid in failed, "received %d, final %s, failed %s" % (len(received), hex(final or 0), failed))

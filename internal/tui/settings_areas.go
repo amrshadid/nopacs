@@ -2,7 +2,7 @@ package tui
 
 import (
 	"context"
-	"sort"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,119 +10,114 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
-	"github.com/amrshadid/nopacs/internal/core/settings"
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// settingInfo is one setting a tenant may hold, with what it means in a line.
-type settingInfo struct{ name, meaning string }
+// settingAreaOrder is the order of the headings settings are grouped under,
+// by what a person comes to change.
+var settingAreaOrder = []string{"Receiving", "De-identification", "Storage and space", "Retention", "Sending",
+	"Quotas and warnings", "Query/Retrieve", "Worklist", "Search", "Access and audit", "Other"}
 
-// settingArea is a group of settings a person recognizes, with its heading.
-type settingArea struct {
-	name     string
-	settings []settingInfo
+// settingAreaOf names the heading a setting is shown under, from the first
+// word of its name; what each setting is comes from the server.
+func settingAreaOf(name string) string {
+	first, _, _ := strings.Cut(name, ".")
+	switch first {
+	case "receiver", "import", "incoming", "commitment":
+		return "Receiving"
+	case "deid":
+		return "De-identification"
+	case "storage", "scrub", "replica", "recall":
+		return "Storage and space"
+	case "retention", "delete", "events":
+		return "Retention"
+	case "sender", "transfer", "job", "retrieve", "webhook":
+		return "Sending"
+	case "quota", "quarantine":
+		return "Quotas and warnings"
+	case "qr":
+		return "Query/Retrieve"
+	case "worklist", "mpps":
+		return "Worklist"
+	case "search":
+		return "Search"
+	case "access", "key", "api", "audit", "backup", "read":
+		return "Access and audit"
+	}
+	return "Other"
 }
 
-// settingAreas group the settings a tenant may hold by what a person comes to
-// change. The meanings are the first line of each setting's entry in the
-// settings reference; a setting the server has that this list lacks is shown
-// under "other" without one.
-var settingAreas = []settingArea{
-	{"Receiving", []settingInfo{
-		{"receiver.ports", "the ports this tenant's DICOM receivers may use"},
-		{"receiver.allow-as-received", "whether a receiver may archive what it gets without de-identifying it"},
-		{"receiver.start-limit", "the longest the reception pipeline may take to start"},
-		{"import.max-units", "how many import units this tenant works at once"},
-		{"import.allowed-roots", "the folders this tenant's imports may read"},
-	}},
-	{"De-identification", []settingInfo{
-		{"deid.base-profile", "the profile every receiver and route must be at least as strict as"},
-		{"deid.pixel-limit", "the largest decoded image de-identification works on"},
-		{"deid.change-trial-sessions", "how many recent sessions a new profile version is tried over"},
-	}},
-	{"Storage and space", []settingInfo{
-		{"incoming.limit", "the most unarchived data the tenant may hold; 0 is no limit"},
-		{"scrub.interval", "how often each storage is checked against the catalog"},
-		{"scrub.rate", "the most bytes a second a scrub reads from one storage"},
-		{"scrub.archive-sample", "the share of archive-tier objects a scrub reads"},
-		{"replica.repair", "whether damaged objects are repaired from a replica by themselves"},
-		{"replica.lag-alert", "how far behind a replica may fall before an alert"},
-		{"replica.rate", "the most bytes a second the replicator puts; 0 is no bound"},
-		{"recall.wait", "how long a recall from an archive tier may take"},
-	}},
-	{"Retention", []settingInfo{
-		{"retention.shorten-notice", "how long before a change that makes data due sooner takes effect"},
-		{"retention.max-per-pass", "the most sessions one daily pass disposes of"},
-		{"delete.grace", "how long a deleted file's bytes stay, undoable, before they are purged"},
-		{"events.retention", "how long the tenant's events are kept"},
-	}},
-	{"Sending", []settingInfo{
-		{"sender.tenant-max-associations", "the most DICOM associations the tenant's senders hold open"},
-		{"transfer.wait", "how long a transfer to another tenant may wait on refusals"},
-		{"job.failures-kept", "how many refused instances a job lists"},
-	}},
-	{"Quotas and warnings", []settingInfo{
-		{"quota.bytes", "the most bytes of files the tenant may hold; empty is no bound"},
-		{"quota.instances", "the most files the tenant may hold; empty is no bound"},
-		{"quota.warn", "the share of a quota at which the status warns"},
-		{"quarantine.warn-age", "how old a held file may get before the status warns"},
-		{"quarantine.warn-bytes", "how much held data the status tolerates before it warns"},
-	}},
-	{"Search", []settingInfo{
-		{"search.facet-rows", "the most rows a search counts to answer how many match"},
-	}},
-	{"Other", []settingInfo{
-		{"access.tenant-networks", "the networks every key used on this tenant must come from"},
-		{"correction.batch-max", "the most subjects, sessions or scans one batch delete names"},
-	}},
-}
-
-// settingEntry is one line the areas screen can stand on.
+// settingEntry is one line the areas screen can stand on: a setting as the
+// server defined it, with its values on the screen's scope.
 type settingEntry struct {
-	area, name, meaning string
-	// value is what applies, own whether the tenant's own value is set, and
-	// from says where a value that is not the tenant's comes from; known says
-	// the installation's value could be read at all.
-	value, from string
-	own, known  bool
+	area string
+	def  *v1.SettingDefinition
 }
 
-// areasMsg is the answer of the calls that read a tenant's settings: its own
-// values, and the installation's, which a caller below an installation admin
-// may be refused.
+// name is the setting's name.
+func (e settingEntry) name() string { return e.def.GetName() }
+
+// own reports whether the screen's scope holds a value of its own: the
+// tenant's on a tenant, the installation's on the installation.
+func (e settingEntry) own(tenant string) bool {
+	if tenant != "" {
+		return e.def.GetTenantValueSet()
+	}
+	return e.def.GetInstallationValueSet()
+}
+
+// areasMsg is the answer of the call that reads the settings of the screen's
+// scope.
 type areasMsg struct {
-	gen        int
-	own, inst  map[string]*v1.Setting
-	instDenied bool
+	gen  int
+	defs []*v1.SettingDefinition
 }
 
-// settingsAreasScreen is a tenant's settings in areas: each with its value,
-// whether the tenant's own or inherited, and a line of what it means. Enter
-// changes the one under the cursor, u removes the tenant's own value, and a
-// shows the plain list.
+// settingsAreasScreen is the settings of a tenant, or of the installation,
+// in areas: each with the value that applies and whose it is, a line of what
+// it means and, on the line under the cursor, its own, the installation's and
+// the built-in value. Enter changes the one under the cursor with a form
+// fitted to its form, u goes back one level (a tenant's value to the
+// installation's, the installation's to the built-in default), and a shows
+// the plain list.
 type settingsAreasScreen struct {
 	base
+	// tenant is the tenant whose settings are shown; "" for the installation.
 	tenant  string
 	gen     int
 	loaded  bool
 	entries []settingEntry
 	cursor  int
-	// admin and installation say what the caller may change: a setting is the
-	// tenant admin's, except one only the installation's admin sets for a tenant.
-	// The server checks every change whatever the keys offer.
+	// admin and installation say what the caller may change: a tenant's
+	// setting is the tenant admin's, except one only the installation's admin
+	// sets for a tenant; the installation's are the installation admin's. The
+	// server checks every change whatever the keys offer.
 	admin, installation bool
+	// masked says the caller is a masked key, which is never offered a
+	// setting the server marks refused to one.
+	masked bool
 }
 
-// builtinSettings is the table of the settings the server ships, which says
-// which a tenant's admin may not change.
-var builtinSettings = settings.MustBuiltin()
-
-// mayChange says whether the caller may change, or remove the tenant's own
-// value of, the setting named name.
-func (s settingsAreasScreen) mayChange(name string) bool {
-	if s.installation {
-		return true
+// scope is the screen's scope as the contract writes it.
+func (s settingsAreasScreen) scope() *v1.Scope {
+	if s.tenant == "" {
+		return installationScope()
 	}
-	if def, ok := builtinSettings.Lookup(name); ok && def.TenantSetByInstallation {
+	return tenantScope(s.tenant)
+}
+
+// mayChange says whether the caller may change, or remove the scope's own
+// value of, the setting def.
+func (s settingsAreasScreen) mayChange(def *v1.SettingDefinition) bool {
+	switch {
+	case s.masked && def.GetRefusedToMasked():
+		// The server says which settings hold a person's decision.
+		return false
+	case s.tenant == "":
+		return s.installation
+	case s.installation:
+		return true
+	case def.GetSetByInstallation():
 		return false
 	}
 	return s.admin
@@ -131,82 +126,55 @@ func (s settingsAreasScreen) mayChange(name string) bool {
 // mayChangeCursor says whether the caller may change the setting under the
 // cursor.
 func (s settingsAreasScreen) mayChangeCursor() bool {
-	return s.cursor < len(s.entries) && s.mayChange(s.entries[s.cursor].name)
+	return s.cursor < len(s.entries) && s.mayChange(s.entries[s.cursor].def)
 }
 
-// allSettingAreas reads a tenant's settings with the installation's.
-func allSettingAreas(c *ctx, owner, gen int, tenant string) tea.Cmd {
+// allSettingAreas reads every setting with its values on a scope, in one
+// call: what each is comes from the server, so the program keeps no list of
+// its own.
+func allSettingAreas(c *ctx, owner, gen int, scope *v1.Scope) tea.Cmd {
 	cl := c.client
-	read := func(ctx context.Context, scope *v1.Scope) (map[string]*v1.Setting, error) {
-		out := map[string]*v1.Setting{}
-		token := ""
-		for {
-			res, err := client.Call(ctx, cl, "setting list", func(ctx context.Context) (*v1.ListSettingsResponse, error) {
-				return cl.Settings.ListSettings(ctx, &v1.ListSettingsRequest{Scope: scope, PageSize: 1000, PageToken: token})
-			})
-			if err != nil {
-				return nil, err
-			}
-			for _, s := range res.GetSettings() {
-				out[s.GetName()] = s
-			}
-			if token = res.GetNextPageToken(); token == "" {
-				return out, nil
-			}
-		}
-	}
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		own, err := read(ctx, tenantScope(tenant))
+		res, err := client.Call(ctx, cl, "setting list", func(ctx context.Context) (*v1.ListSettingDefinitionsResponse, error) {
+			return cl.Settings.ListSettingDefinitions(ctx, &v1.ListSettingDefinitionsRequest{Scope: scope})
+		})
 		if err != nil {
 			return failMsg{err}
 		}
-		inst, err := read(ctx, installationScope())
-		return areasMsg{gen: gen, own: own, inst: inst, instDenied: err != nil}
+		return areasMsg{gen: gen, defs: res.GetDefinitions()}
 	})
 }
 
 // newTenantSettings opens the areas of a tenant's settings.
 func newTenantSettings(c *ctx, tenant string) (screen, tea.Cmd) {
 	s := settingsAreasScreen{base: base{c.newID()}, tenant: tenant, gen: 1,
-		admin: c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN), installation: c.acc.onInstallation(v1.Role_ROLE_ADMIN)}
-	return s, allSettingAreas(c, s.id, s.gen, tenant)
+		admin: c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN), installation: c.acc.onInstallation(v1.Role_ROLE_ADMIN), masked: c.acc.maskedKey()}
+	return s, allSettingAreas(c, s.id, s.gen, s.scope())
 }
 
-// entriesOf joins what the server answered with the areas: every setting of the
-// table, in its area, and any other the tenant has a value for under "Other".
-func entriesOf(m areasMsg) []settingEntry {
+// newInstallationSettings opens the areas of the installation's settings.
+func newInstallationSettings(c *ctx) (screen, tea.Cmd) {
+	s := settingsAreasScreen{base: base{c.newID()}, gen: 1, installation: c.acc.onInstallation(v1.Role_ROLE_ADMIN), masked: c.acc.maskedKey()}
+	return s, allSettingAreas(c, s.id, s.gen, s.scope())
+}
+
+// entriesOf groups the settings a scope may hold under their areas, in the
+// areas' order and by name within each: on a tenant, those a tenant may
+// override; on the installation, those with an installation value.
+func entriesOf(defs []*v1.SettingDefinition, tenant string) []settingEntry {
 	var out []settingEntry
-	seen := map[string]bool{}
-	add := func(area string, info settingInfo) {
-		seen[info.name] = true
-		e := settingEntry{area: area, name: info.name, meaning: info.meaning, known: !m.instDenied}
-		switch own, ok := m.own[info.name]; {
-		case ok:
-			e.value, e.own = own.GetValue(), true
-		default:
-			if in, ok := m.inst[info.name]; ok {
-				e.value, e.from = in.GetValue(), output.SettingFrom(in)
-			} else {
-				e.from = "inherited"
-			}
+	for _, d := range defs {
+		if (tenant != "" && !d.GetTenantOverride()) || (tenant == "" && d.GetTenantOnly()) {
+			continue
 		}
-		out = append(out, e)
+		out = append(out, settingEntry{area: settingAreaOf(d.GetName()), def: d})
 	}
-	for _, a := range settingAreas {
-		for _, info := range a.settings {
-			add(a.name, info)
+	slices.SortStableFunc(out, func(a, b settingEntry) int {
+		if d := slices.Index(settingAreaOrder, a.area) - slices.Index(settingAreaOrder, b.area); d != 0 {
+			return d
 		}
-	}
-	var extra []string
-	for name := range m.own {
-		if !seen[name] {
-			extra = append(extra, name)
-		}
-	}
-	sort.Strings(extra)
-	for _, name := range extra {
-		add("Other", settingInfo{name: name})
-	}
+		return strings.Compare(a.name(), b.name())
+	})
 	return out
 }
 
@@ -220,18 +188,18 @@ func (s settingsAreasScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		}
 		keep := ""
 		if s.cursor < len(s.entries) {
-			keep = s.entries[s.cursor].name
+			keep = s.entries[s.cursor].name()
 		}
-		s.entries, s.loaded = entriesOf(msg), true
+		s.entries, s.loaded = entriesOf(msg.defs, s.tenant), true
 		for i, e := range s.entries {
-			if e.name == keep {
+			if e.name() == keep {
 				s.cursor = i
 			}
 		}
 		return s, nil
 	case reloadMsg:
 		s.gen++
-		return s, allSettingAreas(c, s.id, s.gen, s.tenant)
+		return s, allSettingAreas(c, s.id, s.gen, s.scope())
 	case tea.KeyPressMsg:
 		return s.key(c, msg)
 	}
@@ -241,7 +209,6 @@ func (s settingsAreasScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 // key applies a key press.
 func (s settingsAreasScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	n := len(s.entries)
-	scope := tenantScope(s.tenant)
 	switch k.String() {
 	case "up", "k":
 		s.cursor = max(s.cursor-1, 0)
@@ -261,59 +228,117 @@ func (s settingsAreasScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		return s.update(c, reloadMsg{})
 	case "enter":
 		if n > 0 && s.mayChangeCursor() {
-			return s, push(newSetOneSetting(c, scope, s.entries[s.cursor]), nil)
+			return s, push(newSetOneSetting(c, s.scope(), s.entries[s.cursor]), nil)
 		}
 	case "u":
-		if n > 0 && s.entries[s.cursor].own && s.mayChangeCursor() {
-			s2, cmd := newUnsetSetting(c, s.entries[s.cursor].name, scope)
+		if n > 0 && s.entries[s.cursor].own(s.tenant) && s.mayChangeCursor() {
+			s2, cmd := newUnsetSetting(c, s.entries[s.cursor].name(), s.scope())
 			return s, push(s2, cmd)
 		}
 	case "a":
-		s2, cmd := newSettingList(c, scope)
+		s2, cmd := newSettingList(c, s.scope())
 		return s, push(s2, cmd)
 	}
 	return s, nil
 }
 
-// newSetOneSetting asks for the new value of one setting of a tenant, saying
-// what it means and what applies now.
+// newSetOneSetting asks for the new value of one setting on a scope, with a
+// field fitted to its form: a choice of true or false for a bool, of the
+// setting's choices for a choice, and otherwise a line of text with the form
+// and the range said beside it; the value that applies now is shown, and the
+// server checks the value and refuses a wrong one.
 func newSetOneSetting(c *ctx, scope *v1.Scope, e settingEntry) screen {
-	f := formScreen{
-		base:    base{c.newID()},
-		heading: "Change " + clean(e.name),
-		intro:   []string{clean(e.meaning) + ".", "Now: " + clean(valueText(e)) + ". The server checks the value and refuses a wrong one."},
-		fields:  []formField{{label: "New value", hint: "such as " + clean(e.value), in: field{}.set(e.value)}},
-		verb:    "set",
-		cmd:     "nopacs setting set " + clean(e.name) + " VALUE --tenant " + clean(scope.GetTenant()),
+	d := e.def
+	now, from := output.SettingApplies(d)
+	fld := formField{label: "New value"}
+	switch d.GetForm() {
+	case v1.SettingForm_SETTING_FORM_BOOL:
+		fld.choices = []string{"true", "false"}
+	case v1.SettingForm_SETTING_FORM_CHOICE:
+		fld.choices = d.GetChoices()
 	}
+	switch {
+	case len(fld.choices) > 0:
+		fld.sel = max(slices.Index(fld.choices, now), 0)
+	case d.GetForm() == v1.SettingForm_SETTING_FORM_LINES:
+		// One entry a line: the line breaks are the value's, so the field
+		// keeps them.
+		fld = linesField("New value", output.SettingForm(d)+"; ctrl+j starts a new line", now, 6)
+	default:
+		fld.hint = output.SettingForm(d)
+		if r := output.SettingRange(d); r != "" {
+			fld.hint += ", " + r
+		}
+		fld.in = field{}.set(now)
+	}
+	intro := []string{clean(d.GetMeaning()) + ".", "Now: " + clean(shownValue(now)) + " (" + from + "). Built-in default: " + clean(shownValue(d.GetDefaultValue())) + "."}
+	if d.GetForm() == v1.SettingForm_SETTING_FORM_LINES {
+		intro = append(intro, "One entry a line: ctrl+j starts a new line, and a pasted value keeps its own.")
+	}
+	cmd := "nopacs setting set " + clean(d.GetName()) + " VALUE"
+	if t := scope.GetTenant(); t != "" {
+		cmd += " --tenant " + clean(t)
+	}
+	f := formScreen{base: base{c.newID()}, heading: "Change " + clean(d.GetName()), intro: intro, fields: []formField{fld}, verb: "set", cmd: cmd}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		return setSetting(c, f.id, e.name, scope, f.value(0)), nil
+		// The value that applies now, sent again, would turn an inherited
+		// value into the scope's own and stop it following the level above.
+		if f.value(0) == strings.TrimSpace(now) {
+			return nil, fault.New(fault.Invalid, "nothing changed: "+clean(shownValue(now))+" is what applies now ("+from+"); change the value, or esc")
+		}
+		return setSetting(c, f.id, d.GetName(), scope, f.value(0)), nil
 	}
 	return f
 }
 
-// valueText words a setting's value and whose it is.
-func valueText(e settingEntry) string {
-	v := e.value
+// shownValue words a value, "empty" for the empty one.
+func shownValue(v string) string {
 	if v == "" {
-		v = "empty"
+		return "empty"
 	}
-	switch {
-	case e.own:
-		return v + " (the tenant's own)"
-	case e.known:
-		return v + " (" + e.from + ")"
+	return v
+}
+
+// valueText words the value that applies on the screen's scope and whose it
+// is.
+func valueText(e settingEntry) string {
+	v, from := output.SettingApplies(e.def)
+	return shownValue(v) + " (" + from + ")"
+}
+
+// levelsText words the three values of a setting, own, installation and
+// built-in, for the line under the cursor.
+func levelsText(e settingEntry, tenant string) string {
+	d := e.def
+	var parts []string
+	if tenant != "" {
+		own := "none"
+		if d.GetTenantValueSet() {
+			own = shownValue(d.GetTenantValue())
+		}
+		parts = append(parts, "tenant's own: "+own)
 	}
-	return "not read (" + e.from + ")"
+	if !d.GetTenantOnly() {
+		inst := "none"
+		if d.GetInstallationValueSet() {
+			inst = shownValue(d.GetInstallationValue())
+		}
+		parts = append(parts, "installation: "+inst)
+	}
+	parts = append(parts, "built-in: "+shownValue(d.GetDefaultValue()))
+	if r := output.SettingRange(d); r != "" {
+		parts = append(parts, r)
+	}
+	return strings.Join(parts, " · ")
 }
 
 // rowsOf are the lines of the screen and, for each setting, the line it stands
-// on, so the cursor can be kept in view: a heading for each area and two lines
-// for each setting.
+// on, so the cursor can be kept in view: a heading for each area, two lines
+// for each setting, and a third with its levels under the cursor.
 func (s settingsAreasScreen) rowsOf(c *ctx) (lines []string, at []int) {
 	nameW := 0
 	for _, e := range s.entries {
-		nameW = max(nameW, width(e.name))
+		nameW = max(nameW, width(e.name()))
 	}
 	nameW = min(nameW, 30)
 	area := ""
@@ -327,18 +352,20 @@ func (s settingsAreasScreen) rowsOf(c *ctx) (lines []string, at []int) {
 		}
 		at = append(at, len(lines))
 		valW := max(c.w-nameW-8, 10)
-		val := valueText(e)
 		own := c.st.faint
-		if e.own {
+		if e.own(s.tenant) {
 			own = c.st.good
 		}
-		line := "  " + padRight(trunc(clean(e.name), nameW), nameW) + "  " + own(trunc(clean(val), valW))
+		line := "  " + padRight(trunc(clean(e.name()), nameW), nameW) + "  " + own(trunc(clean(valueText(e)), valW))
 		if i == s.cursor {
 			line = c.st.reverse(fit("> "+line[2:], c.w))
 		}
 		lines = append(lines, line)
-		if e.meaning != "" {
-			lines = append(lines, c.st.faint(trunc("    "+e.meaning, c.w)))
+		if m := e.def.GetMeaning(); m != "" {
+			lines = append(lines, c.st.faint(trunc("    "+clean(m), c.w)))
+		}
+		if i == s.cursor {
+			lines = append(lines, c.st.faint(trunc("    "+clean(levelsText(e, s.tenant)), c.w)))
 		}
 	}
 	return lines, at
@@ -354,8 +381,8 @@ func (s settingsAreasScreen) view(c *ctx) []string {
 	room := max(c.bodyHeight()-1, 1)
 	from := 0
 	if s.cursor < len(at) {
-		// The cursor's line and the line of its meaning stay in view.
-		from = max(at[s.cursor]+2-room, 0)
+		// The cursor's line, its meaning and its levels stay in view.
+		from = max(at[s.cursor]+3-room, 0)
 	}
 	end := min(from+room, len(lines))
 	out := append([]string{}, lines[from:end]...)
@@ -367,29 +394,46 @@ func (s settingsAreasScreen) view(c *ctx) []string {
 }
 
 // title is the heading.
-func (s settingsAreasScreen) title(*ctx) string { return "Settings of tenant " + clean(s.tenant) }
+func (s settingsAreasScreen) title(*ctx) string {
+	if s.tenant == "" {
+		return "Settings of the installation"
+	}
+	return "Settings of tenant " + clean(s.tenant)
+}
 
 // crumb names the screen in the path.
 func (settingsAreasScreen) crumb() string { return "settings" }
 
 // command is the command that lists the same settings.
 func (s settingsAreasScreen) command(*ctx) string {
-	return "nopacs setting list --tenant " + clean(s.tenant) + "   (values the tenant sets; the installation's: nopacs setting list)"
+	if s.tenant == "" {
+		return "nopacs setting list --definitions"
+	}
+	return "nopacs setting list --definitions --tenant " + clean(s.tenant)
 }
 
 // editing is false.
 func (settingsAreasScreen) editing() bool { return false }
 
-// helpTopic is the tenant settings' help page.
-func (settingsAreasScreen) helpTopic() topic { return topicTenantSetting }
+// helpTopic is the settings' help page: the tenant's, or the installation's.
+func (s settingsAreasScreen) helpTopic() topic {
+	if s.tenant == "" {
+		return topicSettings
+	}
+	return topicTenantSetting
+}
 
 // keys lists the keys of the screen.
 func (s settingsAreasScreen) keys() []keyHelp {
 	ks := []keyHelp{{"up/down", "move"}}
 	if s.mayChangeCursor() {
 		ks = append(ks, keyHelp{"enter", "change"})
-		if s.entries[s.cursor].own {
-			ks = append(ks, keyHelp{"u", "remove own value"})
+		if s.entries[s.cursor].own(s.tenant) {
+			back := "back to the installation's value"
+			if s.tenant == "" {
+				back = "back to the built-in default"
+			}
+			ks = append(ks, keyHelp{"u", back})
 		}
 	}
 	return append(ks, keyHelp{"a", "plain list"}, keyHelp{"esc", "back"})

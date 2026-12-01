@@ -24,6 +24,9 @@ import (
 const (
 	exportRowsTrailer     = "Nopacs-Rows"
 	exportCompleteTrailer = "Nopacs-Complete"
+	// exportMoreTrailer is "true" when --limit stopped the export before
+	// rows that match.
+	exportMoreTrailer = "Nopacs-More"
 )
 
 // tailWriter passes what it is given to w and keeps the last bytes, which
@@ -47,8 +50,9 @@ func (t *tailWriter) Write(p []byte) (int, error) {
 func (a *app) newExport() *cobra.Command {
 	var level, format, fields, to string
 	var safe bool
+	var limit int
 	cmd := &cobra.Command{
-		Use:   "export <tenant> [<condition>] [--level scan|session|subject] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--to FILE]",
+		Use:   "export <tenant> [<condition>] [--level scan|session|subject] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--to FILE]",
 		Short: "Write the rows of a search, with their values, as CSV or JSON Lines",
 		Long: `Write one row for each subject, session or scan a condition finds (every row
 of the level when there is none), with the labels that place it, its counts
@@ -68,6 +72,9 @@ kept. Without --to the rows go to standard output, which cannot be taken back.
 --spreadsheet-safe writes a CSV cell that starts with =, +, -, @, a tab or a
 carriage return with a leading apostrophe, so a spreadsheet shows it as text
 instead of running it; a negative number starts with - and gets it too.
+
+--limit N has the server stop after N rows; the export is still proved whole,
+and a line on standard error says when rows that match were left out.
 A key that may not see original values is exported what its search finds: no
 row archived as received. Needs the reader role on the tenant.`,
 		Example: `  nopacs export lab1 'Modality == "MR"' --to mr.csv
@@ -103,6 +110,12 @@ row archived as received. Needs the reader role on the tenant.`,
 			if safe {
 				params.Set("spreadsheet_safe", "true")
 			}
+			if cmd.Flags().Changed("limit") {
+				if limit < 1 {
+					return fault.New(fault.Invalid, "--limit is at least 1")
+				}
+				params.Set("limit", strconv.Itoa(limit))
+			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
 				return err
@@ -121,6 +134,9 @@ row archived as received. Needs the reader role on the tenant.`,
 				return err
 			}
 			_, _ = fmt.Fprintf(a.env.Stderr, "nopacs: exported %d rows\n", rows)
+			if res.Trailer.Get(exportMoreTrailer) == "true" {
+				_, _ = fmt.Fprintf(a.env.Stderr, "nopacs: more rows match; --limit %d stopped the export there\n", limit)
+			}
 			return nil
 		}),
 	}
@@ -128,6 +144,7 @@ row archived as received. Needs the reader role on the tenant.`,
 	cmd.Flags().StringVar(&format, "format", "", "csv (default) or jsonl")
 	cmd.Flags().StringVar(&fields, "fields", "", "the search fields to write, comma separated (default: every indexed attribute of the level and above)")
 	cmd.Flags().BoolVar(&safe, "spreadsheet-safe", false, "write a CSV cell that starts with = + - @, a tab or a carriage return with a leading apostrophe")
+	cmd.Flags().IntVar(&limit, "limit", 0, "write at most this many rows; the server stops there and the export is still whole (default: every row that matches)")
 	cmd.Flags().StringVar(&to, "to", "", "write to this file, kept only when the export is whole (default: standard output)")
 	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"scan", "session", "subject"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions([]string{"csv", "jsonl"}, cobra.ShellCompDirectiveNoFileComp))

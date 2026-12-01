@@ -41,6 +41,15 @@ const (
 	// MessageMaskedBulk answers a masked key that asks to delete in bulk.
 	// It says only what the key is.
 	MessageMaskedBulk = "a masked key may not delete in bulk; a person does"
+	// MessageMaskedIdentified answers a masked key that asks to decide
+	// whether or how identified data enters the archive.
+	MessageMaskedIdentified = "a masked key may not decide whether or how identified data enters the archive; a person does"
+	// MessageMaskedDecision answers a masked key that asks for a change only
+	// a person decides (removing a tenant).
+	MessageMaskedDecision = "a masked key may not make this decision; a person does"
+	// MessageMaskedKeys answers a masked key that asks to act on a key that
+	// is not masked, on itself (but to revoke itself), or to give admin.
+	MessageMaskedKeys = "a masked key may change only other masked keys and their grants, never to admin; a person does the rest"
 )
 
 // The reasons a refusal's audit entry records. They are for the admin who
@@ -64,6 +73,13 @@ const (
 	reasonMaskedPlace  = "a masked key asked to choose where archived data goes"
 	reasonMaskedWrite  = "a masked key asked to write values into archived files"
 	reasonMaskedBulk   = "a masked key asked to delete in bulk"
+	// reasonMaskedIdentified is a masked key refused what decides whether
+	// identified data enters the archive.
+	reasonMaskedIdentified = "a masked key asked to decide whether identified data enters the archive"
+	// reasonMaskedDecision is a masked key refused a person's decision.
+	reasonMaskedDecision = "a masked key asked for a change only a person decides"
+	// reasonMaskedKeys is a masked key refused power over another key.
+	reasonMaskedKeys = "a masked key asked to change a key that is not masked, itself, or to give admin"
 )
 
 // maxGrantPages bounds how many pages of a key's grants WhoAmI reads: a
@@ -134,8 +150,14 @@ func (a *Access) Check(ctx context.Context, cred Credential, req Requirement, fa
 		a.record(entry, master.OutcomeRefused, reason)
 		return Decision{}, fault.New(fault.Unauthenticated, MessageUnauthenticated)
 	}
+	if p.link != nil && !p.link.allows(req, facts) {
+		// Before the grants are read: a link names one fetch, and a request
+		// for anything else learns nothing of the tenant it names.
+		a.record(entry, master.OutcomeRefused, reasonLinkScope)
+		return Decision{}, fault.New(fault.Denied, MessageDenied)
+	}
 
-	d := Decision{newID: a.newID, clock: a.clock, entered: new(atomic.Bool)}
+	d := Decision{newID: a.newID, clock: a.clock, entered: new(atomic.Bool), repeats: facts.RepeatedReads}
 	var tenantMissing bool
 	switch {
 	case p.isKey:
@@ -205,6 +227,14 @@ func (a *Access) Check(ctx context.Context, cred Credential, req Requirement, fa
 		// After the grant, as for originals.
 		a.record(entry, master.OutcomeRefused, reasonMaskedBulk)
 		return Decision{}, fault.New(fault.Denied, MessageMaskedBulk)
+	case req.identified && p.Masked():
+		// After the grant, as for originals.
+		a.record(entry, master.OutcomeRefused, reasonMaskedIdentified)
+		return Decision{}, fault.New(fault.Denied, MessageMaskedIdentified)
+	case req.person && p.Masked():
+		// After the grant, as for originals.
+		a.record(entry, master.OutcomeRefused, reasonMaskedDecision)
+		return Decision{}, fault.New(fault.Denied, MessageMaskedDecision)
 	}
 	// A change of grants an installation's admin makes is a change of the
 	// master, judged by the installation's networks alone, as a tenant's
@@ -378,6 +408,9 @@ func (a *Access) authenticate(ctx context.Context, cred Credential, facts Reques
 			return Principal{}, reasonNoLocalUser, nil
 		}
 		return Principal{local: cred.localUser, isLoc: true}, "", nil
+	}
+	if cred.link != "" {
+		return a.authenticateLink(ctx, cred.link, facts, entry)
 	}
 	if cred.key == "" {
 		return Principal{}, reasonNoKey, nil

@@ -63,7 +63,7 @@ func (s *Supervisor) Test(ctx context.Context, tenantName, name string) (TestRes
 		res = result{phrase: phraseBadURL}
 	} else {
 		c := s.client(ep.Host, ep.Port)
-		res = s.attempt(ctx, st, tenantName, w, c, id, body)
+		res = s.attempt(ctx, st, tenantName, w, c, id, testRequest(w, body))
 		c.CloseIdleConnections()
 	}
 	return TestResult{ID: id, Code: res.code, Phrase: res.phrase, Delivered: res.delivered(), Duration: s.cfg.seams.now().Sub(start)}, nil

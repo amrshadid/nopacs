@@ -207,7 +207,10 @@ var receiverKindWords = map[receiverKind]string{
 // type of receiver chosen.
 func newAddReceiverFlow(c *ctx, tenant, name string, kind receiverKind) tea.Cmd {
 	heading := "Add " + receiverKindWords[kind] + " " + clean(name)
-	want := choiceWant{storages: true, profiles: true, asReceived: true, importRoots: kind == kindImport, tenantKeys: kind == kindStow}
+	// Archiving as received is never offered to a masked key: whether
+	// identified data enters the archive is a person's choice, and the server
+	// refuses it one.
+	want := choiceWant{storages: true, profiles: true, asReceived: !c.acc.maskedKey(), importRoots: kind == kindImport, tenantKeys: kind == kindStow}
 	return withChoices(c, tenant, heading, receiverAddCommand(tenant, name, kind), want, func(c *ctx, set choiceSet) screen {
 		return newAddReceiverForm(c, tenant, name, kind, set)
 	})
@@ -328,7 +331,7 @@ func receiverFromAddForm(f formScreen, name string, kind receiverKind) (*v1.Rece
 // changes a receiver.
 func newEditReceiverFlow(c *ctx, tenant string, rc *v1.Receiver) tea.Cmd {
 	return withChoices(c, tenant, "Change receiver "+clean(rc.GetName()), "nopacs receiver set "+clean(tenant)+" "+clean(rc.GetName())+" --FIELD VALUE",
-		choiceWant{storages: true, profiles: true, asReceived: true, senders: true, dimseSenders: rc.GetDimse() != nil, tenantKeys: rc.GetStow() != nil}, func(c *ctx, set choiceSet) screen {
+		choiceWant{storages: true, profiles: true, asReceived: !c.acc.maskedKey(), senders: true, dimseSenders: rc.GetDimse() != nil, tenantKeys: rc.GetStow() != nil}, func(c *ctx, set choiceSet) screen {
 			return newEditReceiverForm(c, tenant, rc, set)
 		})
 }
@@ -352,6 +355,10 @@ func newEditReceiverForm(c *ctx, tenant string, rc *v1.Receiver, set choiceSet) 
 		choiceOrNone(lblDeid, deid, choiceIndex(deid, deidWord(rc)), "the tenant has no profile and does not allow archiving as received"),
 	}
 	if !c.acc.maskedKey() {
+		// Forcing past a profile trial is a person's: a masked key points a
+		// receiver only at a version a person's trial passed. The reason
+		// stands beside the profile it forces.
+		fields = append(fields, formField{label: lblForceWhy, hint: "only to point it at a profile version not tried on it, or whose trial held files; audited"})
 		// Where what arrives is sent on is a person's choice: a masked key
 		// is not offered it, as the server refuses it one.
 		fields = append(fields, forwardField(set.senders, rc.GetForwardTo()))
@@ -368,13 +375,9 @@ func newEditReceiverForm(c *ctx, tenant string, rc *v1.Receiver, set choiceSet) 
 			filled(lblPort, "one of the tenant's allotted ports", strconv.Itoa(int(dm.GetPort()))),
 			formField{label: lblWho, choices: whoChoices, sel: who},
 			filled(lblCallers, "AE titles, address ranges or TITLE@RANGE, separated by commas", callersText(dm.GetAllowedCallers())))
-		if !c.acc.maskedKey() {
-			fields = append(fields, qrFields(c, set, dm.GetQueryRetrieve())...)
-		}
 	case rc.GetStow() != nil:
 		fields = append(fields, stowKeysField(set, rc.GetStow().GetKeyIds(), "key ids separated by commas; empty: nobody may store"))
 	}
-	fields = append(fields, formField{label: lblForceWhy, hint: "only to point it at a profile version not tried on it, or whose trial held files; audited"})
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Change receiver " + clean(rc.GetName()),
@@ -467,6 +470,20 @@ func receiverChanges(f, start formScreen, rc *v1.Receiver) (*v1.Receiver, []stri
 		}
 		if differs {
 			dm.QueryRetrieve, paths = q, append(paths, "dimse.query_retrieve")
+		}
+		w, differs, err := wlChange(f, changed, rc.GetDimse().GetWorklist())
+		if err != nil {
+			return nil, nil, err
+		}
+		if differs {
+			dm.Worklist, paths = w, append(paths, "dimse.worklist")
+		}
+		s, differs, err := commitChange(f, changed, rc.GetDimse().GetCommitment())
+		if err != nil {
+			return nil, nil, err
+		}
+		if differs {
+			dm.Commitment, paths = s, append(paths, "dimse.commitment")
 		}
 	case rc.GetStow() != nil:
 		if changed(lblKeys) {

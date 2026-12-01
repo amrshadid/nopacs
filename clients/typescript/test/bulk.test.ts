@@ -83,6 +83,15 @@ describe.skipIf(!storescu)("export and download against an archived study", () =
     expect(await collect(exportRows({ ...base(), fields: ["Modality"], spreadsheetSafe: true }))).toHaveLength(2);
   });
 
+  it("stops at the limit, still proved whole, and refuses a limit below one", async () => {
+    expect(await collect(exportRows({ ...base(), format: "jsonl", limit: 1 }))).toHaveLength(1);
+    expect(await collect(exportRows({ ...base(), limit: 1 }))).toHaveLength(1);
+    expect(await collect(exportRows({ ...base(), format: "jsonl", limit: 10 }))).toHaveLength(2);
+    for (const bad of [0, -1, 1.5]) {
+      await expect(collect(exportRows({ ...base(), limit: bad }))).rejects.toThrow(TypeError);
+    }
+  });
+
   it("throws the client's error for a refused request, before any row", async () => {
     const bad = await failure(() => collect(exportRows({ ...base(), query: "Modality ===" })));
     expect(bad.code).toBe(Code.InvalidArgument);

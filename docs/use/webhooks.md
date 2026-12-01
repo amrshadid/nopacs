@@ -1,6 +1,6 @@
 # Webhooks: events pushed to a platform
 
-[Documentation index](../README.md) · [Knowing a study has arrived](study-complete.md) · [The command line](command-line.md) · [Events](../reference/events.md) · [Settings](../operate/settings.md)
+[Documentation index](../README.md) · [Knowing a study has arrived](study-complete.md) · [FHIR ImagingStudy](fhir.md) · [The command line](command-line.md) · [Events](../reference/events.md) · [Settings](../operate/settings.md)
 
 A platform built on NoPACs (a pipeline, a viewer's index, a research
 database) wants to hear of what happens in a tenant without holding a stream
@@ -97,6 +97,11 @@ webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 Answer `2xx` once the event is safely kept. Anything else is a failure, a
 redirect included.
 
+A webhook may carry an HL7 FHIR 4.0.1 ImagingStudy of each completed session in
+place of the event (`--format fhir-imagingstudy`), posted as above or put on a
+FHIR server by a conditional update (`--fhir-server`): see
+[FHIR ImagingStudy](fhir.md).
+
 ## Verifying a delivery
 
 With the reference library for Python (`pip install standardwebhooks`), a
@@ -145,7 +150,14 @@ listed on the scheme's site.
 Each change of a webhook's state is an event, `webhook_health`, which `nopacs
 watch` shows and another webhook can deliver. `nopacs webhook show` says the
 attempts at the waiting event, when the next is due and what the last one was
-answered, in fixed words (never what the platform sent).
+answered, in fixed words (never what the platform sent). `nopacs webhook
+deliveries lab1 platform` lists the recent attempts, newest first: when each was
+made, the HTTP status or the words for why no answer came (the host did not
+resolve, the connection or the TLS handshake failed, the destination is not
+allowed), how long it took and the cursor of the event it carried. The server
+keeps the newest 200 attempts of each webhook, and the attempt that adds one
+removes the oldest past them in the same write; a row holds no body, no header
+and no URL. The interactive program shows the same list (`l` on a webhook).
 
 - `nopacs webhook resume lab1 platform` continues from the waiting event.
 - A webhook paused longer than the feed keeps events (`events.retention`, 90
@@ -155,7 +167,9 @@ answered, in fixed words (never what the platform sent).
   holds back the rest. `nopacs webhook skip lab1 platform --yes` moves past
   exactly that one event, audited.
 - `nopacs webhook pause` stops deliveries for a maintenance; `delete --yes`
-  removes the webhook and its secrets.
+  removes the webhook, its secrets and its delivery log. On a terminal,
+  `skip` and `delete` without `--yes` ask for the webhook's name to be typed;
+  `--dry-run` says what they would do.
 
 ## Rotating the secret
 
@@ -169,6 +183,42 @@ carries both signatures and the platform switches without refusing one. An
 older secret stops at once. The server keeps every secret sealed with the
 installation's key and never shows one again: not in `show`, `list`, a log, an
 event or the audit log, which records only the secret's version.
+
+## The installation's webhooks
+
+A platform that caches keys, grants or a tenant's configuration wants to hear
+of a revoked key or a removed grant the moment it commits. The installation
+has a feed of its own, beside the tenants' and with the same cursors and
+retention, and webhooks of its own that deliver it. Name `@installation` in
+place of a tenant; only an admin on the installation makes, changes or reads them:
+
+```sh
+nopacs webhook create @installation platform https://platform.lab.example/nopacs-admin \
+    --type key-changed --type grant-changed > platform-admin.secret
+nopacs watch --installation        # the same feed, followed in a terminal
+```
+
+The feed holds:
+
+- `key-changed`: a key created, revoked, rotated (naming its successor), its
+  rules changed, extended, suspended by a restore, reinstated, expiring (once
+  a day while it expires within `key.expiry-warning`), expired, or blocked;
+- `grant-changed`: a grant set or removed, with the role before and after;
+- `tenant-changed`: a tenant created, removed, or its state changed;
+- `config-changed`: an installation setting or webhook changed, and a copy of
+  every tenant's own `config-changed` (a receiver, a sender, a storage, a node,
+  a webhook, a route, a retention rule, a profile, a pixel template or a
+  setting made, changed or removed), whose body's `data.tenant` names the
+  tenant.
+
+Each event names ids (the key's, the tenant's), the acting key and the audit
+entry that records the change, so the platform can read the entry itself;
+never a key's value, a secret or a setting's value: a change names the fields
+it changed, never what they hold. A change of the master and its event are
+written in one transaction. A tenant's change is written to its own feed with
+its entry, where the tenant's admin sees it, and copied into the
+installation's within a second or two. A restore of the master suspends every
+key and begins a new history of the feed, delivered from its first event.
 
 ## Limits
 

@@ -126,6 +126,9 @@ func (w NewWebhook) Validate() error {
 	if err := ValidateSealedSecret(w.Sealed); err != nil {
 		return err
 	}
+	if err := ValidateWebhookDelivery(w.URL, w.EventTypes, w.Format, w.Mode, w.SealedCredential); err != nil {
+		return err
+	}
 	return master.ValidateTime("time", w.Now)
 }
 
@@ -149,8 +152,11 @@ func (c WebhookChange) Validate() error {
 			if err := ValidateWebhookEventTypes(c.EventTypes); err != nil {
 				return err
 			}
+		case f == WebhookFieldFormat, f == WebhookFieldMode, f == WebhookFieldCredential, f == WebhookFieldAllowIdentified:
+			// Checked as a whole with the webhook's other fields
+			// (WebhookChange.Apply).
 		default:
-			return invalid("a change of a webhook names url or event_types")
+			return invalid("a change of a webhook names url, event_types, format, mode, credential or allow_identified")
 		}
 	}
 	return master.ValidateTime("time", c.Now)
@@ -190,6 +196,9 @@ func (d WebhookDelivery) Validate() error {
 		return invalid("a delivery's HTTP status is 0 or 100 to 999")
 	}
 	if err := validateText("delivery's phrase", d.Phrase, 0, MaxWebhookPhraseLength); err != nil {
+		return err
+	}
+	if err := d.validateAttempt(); err != nil {
 		return err
 	}
 	switch d.Outcome {

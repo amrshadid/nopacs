@@ -107,7 +107,7 @@ func union(a, b []string) []string {
 func (l *Listener) narrow(_ context.Context, req *network.AssociationRequest) []string {
 	d := l.cfg.Receiver.DIMSE
 	q := d.QueryRetrieve
-	if q == nil {
+	if q == nil && d.Commitment == nil && d.Worklist == nil {
 		return nil
 	}
 	addr, _ := hostOf(req.RemoteAddr)
@@ -115,11 +115,21 @@ func (l *Listener) narrow(_ context.Context, req *network.AssociationRequest) []
 	if d.Admits(req.CallingAE, addr) {
 		out = union(out, abstractSyntaxes(d.SOPClasses))
 	}
-	if q.Admits(req.CallingAE, addr, leafSHA256(req.VerifiedChains)) {
+	if q != nil && q.Admits(req.CallingAE, addr, leafSHA256(req.VerifiedChains)) {
 		out = union(out, qrClasses(q))
 		if q.Get {
 			out = union(out, network.AllStorageSOPClassUIDs())
 		}
+	}
+	// The Storage Commitment Push Model only to the callers its block lists
+	// (commitment.go).
+	if d.Commitment.Admits(req.CallingAE, addr, leafSHA256(req.VerifiedChains)) {
+		out = union(out, []string{network.StorageCommitmentPushModelUID})
+	}
+	// The worklist and MPPS classes only to the callers its block lists
+	// (worklist.go).
+	if _, ok := d.Worklist.Admits(req.CallingAE, addr, leafSHA256(req.VerifiedChains)); ok {
+		out = union(out, worklistClasses(d.Worklist))
 	}
 	return out
 }
@@ -132,7 +142,7 @@ func (l *Listener) narrow(_ context.Context, req *network.AssociationRequest) []
 // the handler and is refused here.
 func (l *Listener) storeAllowed(info *network.AssociationInfo, req *network.CStoreRequest, syntax string) (uint16, bool) {
 	d := l.cfg.Receiver.DIMSE
-	if d.QueryRetrieve == nil {
+	if d.QueryRetrieve == nil && d.Commitment == nil && d.Worklist == nil {
 		return 0, true
 	}
 	if info == nil {
@@ -176,11 +186,14 @@ func (l *Listener) request(ctx context.Context, sopClass string, identifier *dat
 }
 
 // StreamCFind answers a C-FIND as its matches are found (PS3.4 C.4.1):
-// each sent pending, FF01 when an optional key was not matched; a C-CANCEL
-// ends ctx and so the search.
+// each sent pending, FF01 when an optional key was not matched; a C-CANCEL,
+// or the caller gone (an A-ABORT, its connection reset or closed), ends ctx
+// and so the search.
 func (h *handler) StreamCFind(ctx context.Context, req *network.CFindRequest, out chan<- *network.CFindResponse) error {
-	ctx, release := h.l.bindOp(ctx, network.AssociationInfoFromContext(ctx))
-	defer release()
+	if req.AffectedSOPClass == network.ModalityWorklistInformationModelFindUID {
+		// A worklist query (worklist.go).
+		return h.streamWorklist(ctx, req, out)
+	}
 	r, err := h.l.request(ctx, req.AffectedSOPClass, req.DataSet)
 	if err != nil {
 		return err
@@ -278,9 +291,10 @@ func (p *plans) take(req any) (*qr.Retrieval, bool) {
 // errNoPlan is a retrieve whose instances are asked for without its plan.
 var errNoPlan = errors.New("the retrieve was not planned")
 
-// retrievePlan returns the library's plan of a retrieval.
+// retrievePlan returns the library's plan of a retrieval, with transcoding
+// as the plan allows it.
 func retrievePlan(rv *qr.Retrieval) *network.RetrievePlan {
-	p := &network.RetrievePlan{Count: rv.Count()}
+	p := &network.RetrievePlan{Count: rv.Count(), Transcode: rv.Transcode}
 	for _, c := range rv.Contexts {
 		p.Contexts = append(p.Contexts, network.RetrieveContext{SOPClassUID: c.SOPClassUID, TransferSyntaxUID: c.TransferSyntaxUID})
 	}
@@ -291,23 +305,34 @@ func retrievePlan(rv *qr.Retrieval) *network.RetrievePlan {
 // library's item.
 func (l *Listener) sendItems(ctx context.Context, rv *qr.Retrieval, out chan<- network.RetrieveItem) error {
 	// The peer's progress is the bytes of the instances the library reads
-	// to send it: the wait for the library to take the next one is bounded
-	// by the time since the last of them (stallBound), not by the size of
-	// one instance.
+	// to send it, and each instance's outcome: the wait for the library to
+	// take the next one is bounded by the time since the last of them
+	// (stallBound), not by the size of one instance. An instance the
+	// library decodes or re-encodes is read whole first and then sent from
+	// memory, its reader closed before its outcome, which no read shows:
+	// while one is, the bound is memoryStall times longer.
 	var last atomic.Int64
+	var fromMemory atomic.Bool
 	touch := func() { last.Store(time.Now().UnixNano()) }
 	touch()
 	return l.qr.Run(ctx, rv, func(it qr.Item) error {
-		open := it.Open
+		open, done := it.Open, it.Done
 		item := network.RetrieveItem{
 			Request: network.StoreStreamRequest{SOPClassUID: it.SOPClassUID, SOPInstanceUID: it.SOPInstanceUID, TransferSyntaxUID: it.TransferSyntaxUID},
 			Open: func(ctx context.Context) (io.ReadCloser, error) {
-				rc, err := open(ctx)
+				rc, err := open(ctx, acceptedAsStored(ctx, it.SOPClassUID, it.TransferSyntaxUID))
 				if err != nil {
 					return nil, err
 				}
 				touch()
-				return progressReader{ReadCloser: rc, touch: touch}, nil
+				return progressReader{ReadCloser: rc, touch: touch, closed: func() { fromMemory.Store(true) }}, nil
+			},
+			Done: func(o network.RetrieveOutcome) {
+				fromMemory.Store(false)
+				touch()
+				if done != nil {
+					done(outcomeOf(o))
+				}
 			},
 		}
 		tick := time.NewTicker(max(l.stall()/4, time.Millisecond))
@@ -320,7 +345,11 @@ func (l *Listener) sendItems(ctx context.Context, rv *qr.Retrieval, out chan<- n
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-tick.C:
-				if time.Since(time.Unix(0, last.Load())) > l.stall() {
+				bound := l.stall()
+				if fromMemory.Load() {
+					bound *= memoryStall
+				}
+				if time.Since(time.Unix(0, last.Load())) > bound {
 					return errStalled
 				}
 			}
@@ -328,14 +357,64 @@ func (l *Listener) sendItems(ctx context.Context, rv *qr.Retrieval, out chan<- n
 	})
 }
 
+// acceptedAsStored reports whether the association ctx carries accepted a
+// presentation context of exactly the class and syntax, the one the
+// library sends an instance stored so on, as stored, streaming it
+// (RetrieveItem, RetrievePlan.Transcode). Without the association's
+// details it cannot be told, and the instance is taken as sent as stored.
+func acceptedAsStored(ctx context.Context, class, syntax string) bool {
+	info := network.AssociationInfoFromContext(ctx)
+	if info == nil {
+		return true
+	}
+	for _, pc := range info.AcceptedContexts {
+		if pc != nil && pc.AbstractSyntax == class && pc.TransferSyntax == syntax {
+			return true
+		}
+	}
+	return false
+}
+
+// outcomeOf reads the library's report of a sub-operation as the outcome
+// package qr counts: the peer's status, or the reason there is none, told
+// apart by the library's errors and never by their text.
+func outcomeOf(o network.RetrieveOutcome) qr.Outcome {
+	out := qr.Outcome{Status: o.Status, TransferSyntaxUID: o.TransferSyntaxUID}
+	switch {
+	case o.Err == nil:
+		out.NotSent = qr.Answered
+	case errors.Is(o.Err, network.ErrRetrieveNoContext):
+		out.NotSent = qr.NoContext
+	case errors.Is(o.Err, dataset.ErrUndecodedSyntax):
+		out.NotSent = qr.Undecodable
+	case errors.Is(o.Err, network.ErrRetrieveDestinationUnavailable):
+		out.NotSent = qr.DestinationUnreachable
+	case errors.Is(o.Err, network.ErrRetrieveCanceled):
+		out.NotSent = qr.Canceled
+	case errors.Is(o.Err, network.ErrRetrieveAssociationEnded):
+		out.NotSent = qr.RequestorGone
+	default:
+		out.NotSent = qr.SendFailed
+	}
+	return out
+}
+
+// memoryStall multiplies the stall bound while the library sends an
+// instance from memory, its reader closed: ten minutes, by default, for an
+// instance of qr.transcode-max-bytes' default on a link of 2 MB/s.
+const memoryStall = 10
+
 // stallBound is how long a Query/Retrieve operation waits for the DICOM
 // library to take its next answer or instance while its peer takes
-// nothing: a peer whose connection was dropped without an A-ABORT (a reset,
-// a FIN, a cable pulled) is never seen gone by the library, which then
-// waits for the handler while the handler waits for it, holding the
-// association, the caller's count and its connection until the listener
-// stops. Sixty seconds is far past a live viewer's pause between reads of
-// answers, and a retrieve counts each byte its peer takes as progress.
+// nothing. A peer gone (an A-ABORT, a reset, a FIN) ends the operation's
+// context in the library; a peer still connected that stops reading does
+// not: the library's write to it waits as long as the peer's buffers are
+// full (it bounds a write only with NetworkConfig.WriteTimeout, which a
+// listener does not set, since a C-STORE response is small and a slow
+// sender is no fault), holding the association, the caller's count and
+// its connection. Sixty seconds is far past a live viewer's pause between
+// reads of answers, and a retrieve counts each byte its peer takes as
+// progress.
 const stallBound = 60 * time.Second
 
 // errStalled ends an operation whose peer took nothing for stallBound.
@@ -350,10 +429,18 @@ func (l *Listener) stall() time.Duration {
 }
 
 // progressReader is an instance's reader that counts each read as its
-// peer's progress.
+// peer's progress, and says when it is closed.
 type progressReader struct {
 	io.ReadCloser
-	touch func()
+	touch  func()
+	closed func()
+}
+
+// Close closes the reader and says so.
+func (p progressReader) Close() error {
+	err := p.ReadCloser.Close()
+	p.closed()
+	return err
 }
 
 // Read reads and counts the read.
@@ -384,10 +471,9 @@ func (h *handler) PlanCMove(ctx context.Context, req *network.CMoveRequest) (*ne
 	return retrievePlan(rv), nil
 }
 
-// SendCMove sends a planned C-MOVE's instances.
+// SendCMove sends a planned C-MOVE's instances; the library ends ctx on a
+// C-CANCEL or when the requestor is gone.
 func (h *handler) SendCMove(ctx context.Context, req *network.CMoveRequest, out chan<- network.RetrieveItem) error {
-	ctx, release := h.l.bindOp(ctx, network.AssociationInfoFromContext(ctx))
-	defer release()
 	rv, ok := h.l.plans.take(req)
 	if !ok {
 		return errNoPlan
@@ -415,8 +501,6 @@ func (h *handler) PlanCGet(ctx context.Context, req *network.CGetRequest) (*netw
 
 // SendCGet sends a planned C-GET's instances.
 func (h *handler) SendCGet(ctx context.Context, req *network.CGetRequest, out chan<- network.RetrieveItem) error {
-	ctx, release := h.l.bindOp(ctx, network.AssociationInfoFromContext(ctx))
-	defer release()
 	rv, ok := h.l.plans.take(req)
 	if !ok {
 		return errNoPlan

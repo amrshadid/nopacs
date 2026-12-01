@@ -30,6 +30,11 @@ export interface ExportOptions {
    * program.
    */
   spreadsheetSafe?: boolean;
+  /**
+   * The most rows to answer; the server stops there and the export is still
+   * proved whole. Absent for every row that matches.
+   */
+  limit?: number;
   /** Node's own options for the connection, such as `{ ca }` for a private certificate authority. */
   nodeOptions?: RequestOptions;
   /** Send the key over plain `http:` to a host that is not this machine; off by default. */
@@ -226,11 +231,15 @@ export async function* exportRows(options: ExportOptions): AsyncGenerator<Record
   const format = options.format ?? "csv";
   if (format !== "csv" && format !== "jsonl") throw new TypeError("format is 'csv' or 'jsonl'");
   if (!options.key) throw new TypeError("a key is required");
+  if (options.limit !== undefined && (!Number.isSafeInteger(options.limit) || options.limit < 1)) {
+    throw new TypeError("limit is a whole number of at least 1, or absent for every row");
+  }
   assertSecure(options.baseUrl, options.allowInsecure);
   const params = new URLSearchParams({ format, level: options.level ?? "scan" });
   if (options.query) params.set("q", options.query);
   if (options.fields?.length) params.set("fields", options.fields.join(","));
   if (options.spreadsheetSafe) params.set("spreadsheet_safe", "true");
+  if (options.limit !== undefined) params.set("limit", String(options.limit));
   const url = new URL(`/tenants/${encodeURIComponent(options.tenant)}/export?${params}`, options.baseUrl);
 
   let res: IncomingMessage;

@@ -15,10 +15,12 @@ import (
 
 	"github.com/amrshadid/go-dicom/network"
 
+	"github.com/amrshadid/nopacs/internal/commitment"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/qr"
 	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/worklist"
 )
 
 // The defaults of a Config.
@@ -88,6 +90,13 @@ type Config struct {
 	// tenant's DIMSE senders, as that sender connects; nil, or a nil
 	// answer, refuses every move destination.
 	Senders func() Outbounds
+	// Commitment is what the receiver's storage commitment service is made
+	// from (its Send is the listener's own, through Senders); nil answers
+	// no commitment request, whatever the receiver's block says.
+	Commitment *commitment.Config
+	// Worklist is what the receiver's worklist and MPPS service is made
+	// from; nil answers neither, whatever the receiver's block says.
+	Worklist *worklist.Config
 }
 
 // Outbounds makes the association of a C-MOVE as one of a tenant's DIMSE
@@ -130,6 +139,16 @@ type Listener struct {
 	plans plans
 	// conns are the open connections of Query/Retrieve callers (conns.go).
 	conns conns
+	// commit answers the receiver's storage commitment block, nil when the
+	// listener is given none or the receiver has no block; passes is its
+	// loop of decisions and reports (commitment.go).
+	commit *commitment.Service
+	passes passLoop
+	// wl answers the receiver's worklist block, nil when the listener is
+	// given none or the receiver has no block; wlPasses is its loop of
+	// completion checks (worklist.go).
+	wl       *worklist.Service
+	wlPasses passLoop
 
 	seams seams
 }
@@ -202,6 +221,12 @@ func New(cfg Config) (*Listener, error) {
 		}
 		l.qr = svc
 	}
+	if err := l.newCommitment(); err != nil {
+		return nil, err
+	}
+	if err := l.newWorklist(); err != nil {
+		return nil, err
+	}
 	return l, nil
 }
 
@@ -232,6 +257,8 @@ func (l *Listener) Start(ctx context.Context) error {
 		l.qr.FailStale(ctx, r.Name)
 	}
 	abstract, transfer := listenSyntaxes(r.DIMSE)
+	abstract = commitmentSyntaxes(r.DIMSE, abstract)
+	abstract = worklistSyntaxes(r.DIMSE, abstract)
 	scfg := network.SCPConfig{
 		AETitle:     r.DIMSE.AETitle,
 		Port:        r.DIMSE.Port,
@@ -278,6 +305,8 @@ func (l *Listener) Start(ctx context.Context) error {
 		return listenError(err)
 	}
 	l.srv = srv
+	l.startPasses(ctx)
+	l.startWorklistPasses(ctx)
 	l.log.Info("receiver: listening", "port", r.DIMSE.Port, "tls", tlsCfg != nil)
 	return nil
 }
@@ -356,6 +385,8 @@ func (l *Listener) Stop(ctx context.Context) error {
 	// bound included; the stores' own count then has nothing left to wait
 	// for but a Sink that is still writing.
 	l.srv.Stop()
+	l.stopPasses()
+	l.wlPasses.stop()
 	l.stores.Wait()
 	l.log.Info("receiver: stopped", "stores_cut_short", cut != nil)
 	return nil

@@ -79,7 +79,8 @@ func TestCorrectionDeleteBatch(t *testing.T) {
 }
 
 // TestJobPauseResume guards job pause and resume: a batch job answered
-// paused, then running again; a job of another kind is refused (exit 5).
+// paused, then running again; a send job paused and resumed too; a job of
+// another kind is refused (exit 5).
 func TestJobPauseResume(t *testing.T) {
 	r := newRig(t)
 	r.must("tenant", "create", "lab1")
@@ -93,7 +94,14 @@ func TestJobPauseResume(t *testing.T) {
 	}
 	r.fake.AddJob("lab1", &v1.Job{Id: "send_1", Kind: &v1.Job_Send{Send: &v1.SendJob{Sender: "peer", SubjectLabel: "sub-a"}},
 		State: v1.JobState_JOB_STATE_RUNNING, Counts: &v1.JobCounts{}})
-	if res := r.run("job", "pause", "lab1", "send_1"); res.code != 5 || !strings.Contains(res.stderr, "only a batch delete job pauses") {
-		t.Errorf("a pause of a send job: %+v, want exit 5", res)
+	if out := mustOut(r, "job", "pause", "lab1", "send_1"); !strings.Contains(out, "job send_1 is running (paused)") || field(out, "Reason") != "paused" {
+		t.Errorf("a pause of a send job said %q", out)
+	}
+	if out := mustOut(r, "job", "resume", "lab1", "send_1"); !strings.Contains(out, "(running again)") {
+		t.Errorf("a resume of a send job said %q", out)
+	}
+	r.fake.AddJob("lab1", &v1.Job{Id: "scrub_1", Kind: &v1.Job_Scrub{Scrub: &v1.ScrubJob{}}, State: v1.JobState_JOB_STATE_RUNNING, Counts: &v1.JobCounts{}})
+	if res := r.run("job", "pause", "lab1", "scrub_1"); res.code != 5 || !strings.Contains(res.stderr, "only a send job or a batch delete job pauses") {
+		t.Errorf("a pause of a scrub job: %+v, want exit 5", res)
 	}
 }

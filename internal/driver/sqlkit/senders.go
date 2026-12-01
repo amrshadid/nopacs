@@ -315,6 +315,10 @@ func (k Sending) SetSender(ctx context.Context, s tenant.Sender, fields []tenant
 			if err := checkMovesAfterSenderChange(ctx, tx, next); err != nil {
 				return err
 			}
+			// A commitment report finds its sender by this title too.
+			if err := checkCommitmentsAfterSenderChange(ctx, tx, next); err != nil {
+				return err
+			}
 		}
 		args, err := k.D.senderArgs(next)
 		if err != nil {
@@ -390,6 +394,12 @@ func (k Sending) RemoveSender(ctx context.Context, name string, cancelJobs bool,
 				return err
 			}
 			return tenant.Precondition("the receiver " + receiver + " lists this sender as a C-MOVE destination of its query_retrieve block; remove it from the block first")
+		}
+		if receiver, err := receiverCommittingTo(ctx, tx, name); err != nil || receiver != "" {
+			if err != nil {
+				return err
+			}
+			return tenant.Precondition("the receiver " + receiver + " lists this sender as a destination of its commitment block; remove it from the block first")
 		}
 		var ids []string
 		if err := tx.Query(ctx, k.D.SenderJobsInProgressSQL(), []any{name}, func(r Row) error {

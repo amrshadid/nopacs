@@ -37,6 +37,22 @@ func (s accessService) CreateKey(ctx context.Context, req *v1.CreateKeyRequest) 
 	if err := text("holder", req.GetHolder(), 1, MaxHolderLength); err != nil {
 		return nil, c.failWith(d, nil, facts, err)
 	}
+	// A request sent again with its id makes no second key: it is answered
+	// the first, without its secret, which was shown once and is not kept.
+	if d, err = withRequestID(d, "request_id", req.GetRequestId()); err != nil {
+		return nil, c.failWith(d, nil, facts, err)
+	}
+	if first, err := c.repeatOf(ctx, d, nil); err != nil {
+		return nil, c.failWith(d, nil, facts, err)
+	} else if first != "" {
+		k, err := c.master.Key(ctx, first)
+		if err != nil {
+			return nil, c.failWith(d, nil, facts, err)
+		}
+		k.Hash = nil
+		c.record(d, nil, master.OutcomeDone, "", repeatFacts(first))
+		return &v1.CreateKeyResponse{Key: keyMessage(k)}, nil
+	}
 	rules, err := keyRulesOf("", req.GetNetworks(), req.GetClientCertSha256())
 	if err != nil {
 		return nil, c.failWith(d, nil, facts, err)

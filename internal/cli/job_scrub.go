@@ -219,8 +219,10 @@ func countLabels(j *v1.Job) (sent, refused string) {
 	case *v1.Job_DeidCoverage:
 		return "Read", "Unreadable"
 	case *v1.Job_QrMove, *v1.Job_QrGet:
-		// Read whole and handed over, which is not the peer's acceptance.
-		return "Handed over", "Refused"
+		// Sent is the peer's acceptance: its C-STORE status Success.
+		return "Sent", "Refused"
+	case *v1.Job_Retrieve:
+		return "Arrived", "Quarantined"
 	}
 	return "Sent", "Refused"
 }

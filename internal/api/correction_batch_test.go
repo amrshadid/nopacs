@@ -250,7 +250,7 @@ func testPauseJob(t *testing.T) {
 	scrub := mustCall[*v1.CreateJobResponse](t, "CreateJob", call(c.as(c.lab1Operator).jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1",
 		Kind: &v1.CreateJobRequest_Scrub{Scrub: &v1.ScrubJob{}}})).GetJob().GetId()
 	c.run(t, []tcase{
-		{name: "a job of another kind", as: c.lab1Operator, call: pauseCall(scrub), code: connect.CodeFailedPrecondition, msg: "only a batch delete job"},
+		{name: "a job of another kind", as: c.lab1Operator, call: pauseCall(scrub), code: connect.CodeFailedPrecondition, msg: "only a send job or a batch delete job"},
 	})
 }
 

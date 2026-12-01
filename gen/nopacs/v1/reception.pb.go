@@ -123,6 +123,68 @@ func (ReceptionStep) EnumDescriptor() ([]byte, []int) {
 	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{0}
 }
 
+// MppsState is what the latest MPPS of a study says. A value added in a
+// later version is a new value.
+type MppsState int32
+
+const (
+	// Not known: a summary written before MPPS were kept.
+	MppsState_MPPS_STATE_UNSPECIFIED MppsState = 0
+	// No MPPS names the study.
+	MppsState_MPPS_STATE_NONE MppsState = 1
+	// Its latest MPPS is IN PROGRESS.
+	MppsState_MPPS_STATE_IN_PROGRESS MppsState = 2
+	// Its latest MPPS is COMPLETED.
+	MppsState_MPPS_STATE_COMPLETED MppsState = 3
+	// Its latest MPPS is DISCONTINUED.
+	MppsState_MPPS_STATE_DISCONTINUED MppsState = 4
+)
+
+// Enum value maps for MppsState.
+var (
+	MppsState_name = map[int32]string{
+		0: "MPPS_STATE_UNSPECIFIED",
+		1: "MPPS_STATE_NONE",
+		2: "MPPS_STATE_IN_PROGRESS",
+		3: "MPPS_STATE_COMPLETED",
+		4: "MPPS_STATE_DISCONTINUED",
+	}
+	MppsState_value = map[string]int32{
+		"MPPS_STATE_UNSPECIFIED":  0,
+		"MPPS_STATE_NONE":         1,
+		"MPPS_STATE_IN_PROGRESS":  2,
+		"MPPS_STATE_COMPLETED":    3,
+		"MPPS_STATE_DISCONTINUED": 4,
+	}
+)
+
+func (x MppsState) Enum() *MppsState {
+	p := new(MppsState)
+	*p = x
+	return p
+}
+
+func (x MppsState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MppsState) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_reception_proto_enumTypes[1].Descriptor()
+}
+
+func (MppsState) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_reception_proto_enumTypes[1]
+}
+
+func (x MppsState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MppsState.Descriptor instead.
+func (MppsState) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{1}
+}
+
 // ReceptionCounts are the files and bytes of one reception so far. Each pair
 // counts files and their bytes as written to the incoming area: the DICOM
 // file header and the data set. A file is one instance, so a count of files
@@ -1120,8 +1182,12 @@ type IngestSummary struct {
 	Profile string `protobuf:"bytes,5,opt,name=profile,proto3" json:"profile,omitempty"`
 	// The version of profile.
 	ProfileVersion int32 `protobuf:"varint,6,opt,name=profile_version,json=profileVersion,proto3" json:"profile_version,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// What the study's latest MPPS said when it was read: a platform that
+	// receives MPPS waits for its SessionCompleted, one without keeps to the
+	// quiet period.
+	Mpps          *MppsSummary `protobuf:"bytes,7,opt,name=mpps,proto3" json:"mpps,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *IngestSummary) Reset() {
@@ -1196,6 +1262,78 @@ func (x *IngestSummary) GetProfileVersion() int32 {
 	return 0
 }
 
+func (x *IngestSummary) GetMpps() *MppsSummary {
+	if x != nil {
+		return x.Mpps
+	}
+	return nil
+}
+
+// MppsSummary is what a study's latest MPPS says, and how much of it has
+// arrived.
+type MppsSummary struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Its state.
+	State MppsState `protobuf:"varint,1,opt,name=state,proto3,enum=nopacs.v1.MppsState" json:"state,omitempty"`
+	// How many instances it names.
+	Expected int64 `protobuf:"varint,2,opt,name=expected,proto3" json:"expected,omitempty"`
+	// How many of them the catalog holds.
+	Arrived       int64 `protobuf:"varint,3,opt,name=arrived,proto3" json:"arrived,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MppsSummary) Reset() {
+	*x = MppsSummary{}
+	mi := &file_nopacs_v1_reception_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MppsSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MppsSummary) ProtoMessage() {}
+
+func (x *MppsSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_reception_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MppsSummary.ProtoReflect.Descriptor instead.
+func (*MppsSummary) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *MppsSummary) GetState() MppsState {
+	if x != nil {
+		return x.State
+	}
+	return MppsState_MPPS_STATE_UNSPECIFIED
+}
+
+func (x *MppsSummary) GetExpected() int64 {
+	if x != nil {
+		return x.Expected
+	}
+	return 0
+}
+
+func (x *MppsSummary) GetArrived() int64 {
+	if x != nil {
+		return x.Arrived
+	}
+	return 0
+}
+
 // SessionArrival is one arrival of a session, as GetSessionIngest lists it.
 type SessionArrival struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1227,7 +1365,7 @@ type SessionArrival struct {
 
 func (x *SessionArrival) Reset() {
 	*x = SessionArrival{}
-	mi := &file_nopacs_v1_reception_proto_msgTypes[11]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1239,7 +1377,7 @@ func (x *SessionArrival) String() string {
 func (*SessionArrival) ProtoMessage() {}
 
 func (x *SessionArrival) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_reception_proto_msgTypes[11]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1252,7 +1390,7 @@ func (x *SessionArrival) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionArrival.ProtoReflect.Descriptor instead.
 func (*SessionArrival) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{11}
+	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SessionArrival) GetReception() string {
@@ -1347,7 +1485,7 @@ type GetSessionIngestRequest struct {
 
 func (x *GetSessionIngestRequest) Reset() {
 	*x = GetSessionIngestRequest{}
-	mi := &file_nopacs_v1_reception_proto_msgTypes[12]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1359,7 +1497,7 @@ func (x *GetSessionIngestRequest) String() string {
 func (*GetSessionIngestRequest) ProtoMessage() {}
 
 func (x *GetSessionIngestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_reception_proto_msgTypes[12]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1372,7 +1510,7 @@ func (x *GetSessionIngestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionIngestRequest.ProtoReflect.Descriptor instead.
 func (*GetSessionIngestRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{12}
+	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetSessionIngestRequest) GetTenant() string {
@@ -1413,7 +1551,7 @@ type GetSessionIngestResponse struct {
 
 func (x *GetSessionIngestResponse) Reset() {
 	*x = GetSessionIngestResponse{}
-	mi := &file_nopacs_v1_reception_proto_msgTypes[13]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1425,7 +1563,7 @@ func (x *GetSessionIngestResponse) String() string {
 func (*GetSessionIngestResponse) ProtoMessage() {}
 
 func (x *GetSessionIngestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_reception_proto_msgTypes[13]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1438,7 +1576,7 @@ func (x *GetSessionIngestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionIngestResponse.ProtoReflect.Descriptor instead.
 func (*GetSessionIngestResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{13}
+	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetSessionIngestResponse) GetArrivals() []*SessionArrival {
@@ -1479,7 +1617,7 @@ type RetryReceptionRequest struct {
 
 func (x *RetryReceptionRequest) Reset() {
 	*x = RetryReceptionRequest{}
-	mi := &file_nopacs_v1_reception_proto_msgTypes[14]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1491,7 +1629,7 @@ func (x *RetryReceptionRequest) String() string {
 func (*RetryReceptionRequest) ProtoMessage() {}
 
 func (x *RetryReceptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_reception_proto_msgTypes[14]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1504,7 +1642,7 @@ func (x *RetryReceptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryReceptionRequest.ProtoReflect.Descriptor instead.
 func (*RetryReceptionRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{14}
+	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RetryReceptionRequest) GetTenant() string {
@@ -1542,7 +1680,7 @@ type RetryReceptionResponse struct {
 
 func (x *RetryReceptionResponse) Reset() {
 	*x = RetryReceptionResponse{}
-	mi := &file_nopacs_v1_reception_proto_msgTypes[15]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1554,7 +1692,7 @@ func (x *RetryReceptionResponse) String() string {
 func (*RetryReceptionResponse) ProtoMessage() {}
 
 func (x *RetryReceptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_reception_proto_msgTypes[15]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1567,7 +1705,7 @@ func (x *RetryReceptionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryReceptionResponse.ProtoReflect.Descriptor instead.
 func (*RetryReceptionResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{15}
+	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RetryReceptionResponse) GetReception() *Reception {
@@ -1601,7 +1739,7 @@ type DiscardReceptionRequest struct {
 
 func (x *DiscardReceptionRequest) Reset() {
 	*x = DiscardReceptionRequest{}
-	mi := &file_nopacs_v1_reception_proto_msgTypes[16]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1613,7 +1751,7 @@ func (x *DiscardReceptionRequest) String() string {
 func (*DiscardReceptionRequest) ProtoMessage() {}
 
 func (x *DiscardReceptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_reception_proto_msgTypes[16]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1626,7 +1764,7 @@ func (x *DiscardReceptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiscardReceptionRequest.ProtoReflect.Descriptor instead.
 func (*DiscardReceptionRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{16}
+	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DiscardReceptionRequest) GetTenant() string {
@@ -1661,7 +1799,7 @@ type DiscardReceptionResponse struct {
 
 func (x *DiscardReceptionResponse) Reset() {
 	*x = DiscardReceptionResponse{}
-	mi := &file_nopacs_v1_reception_proto_msgTypes[17]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1673,7 +1811,7 @@ func (x *DiscardReceptionResponse) String() string {
 func (*DiscardReceptionResponse) ProtoMessage() {}
 
 func (x *DiscardReceptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_reception_proto_msgTypes[17]
+	mi := &file_nopacs_v1_reception_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1686,7 +1824,7 @@ func (x *DiscardReceptionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiscardReceptionResponse.ProtoReflect.Descriptor instead.
 func (*DiscardReceptionResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{17}
+	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DiscardReceptionResponse) GetReception() *Reception {
@@ -1780,14 +1918,19 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\x05bytes\x18\x04 \x01(\x03R\x05bytes\"Y\n" +
 	"\x10IngestQuarantine\x12/\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x1b.nopacs.v1.QuarantineReasonR\x04code\x12\x14\n" +
-	"\x05files\x18\x02 \x01(\x03R\x05files\"\x82\x02\n" +
+	"\x05files\x18\x02 \x01(\x03R\x05files\"\xae\x02\n" +
 	"\rIngestSummary\x12+\n" +
 	"\x05scans\x18\x01 \x03(\v2\x15.nopacs.v1.IngestScanR\x05scans\x12'\n" +
 	"\x0fscans_truncated\x18\x02 \x01(\bR\x0escansTruncated\x12=\n" +
 	"\vquarantined\x18\x03 \x03(\v2\x1b.nopacs.v1.IngestQuarantineR\vquarantined\x12\x19\n" +
 	"\brule_set\x18\x04 \x01(\x05R\aruleSet\x12\x18\n" +
 	"\aprofile\x18\x05 \x01(\tR\aprofile\x12'\n" +
-	"\x0fprofile_version\x18\x06 \x01(\x05R\x0eprofileVersion\"\xc6\x03\n" +
+	"\x0fprofile_version\x18\x06 \x01(\x05R\x0eprofileVersion\x12*\n" +
+	"\x04mpps\x18\a \x01(\v2\x16.nopacs.v1.MppsSummaryR\x04mpps\"o\n" +
+	"\vMppsSummary\x12*\n" +
+	"\x05state\x18\x01 \x01(\x0e2\x14.nopacs.v1.MppsStateR\x05state\x12\x1a\n" +
+	"\bexpected\x18\x02 \x01(\x03R\bexpected\x12\x18\n" +
+	"\aarrived\x18\x03 \x01(\x03R\aarrived\"\xc6\x03\n" +
 	"\x0eSessionArrival\x12\x1c\n" +
 	"\treception\x18\x01 \x01(\tR\treception\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +
@@ -1832,7 +1975,13 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\x17RECEPTION_STEP_VERIFIED\x10\x05\x12\x17\n" +
 	"\x13RECEPTION_STEP_DONE\x10\x06\x12\x1e\n" +
 	"\x1aRECEPTION_STEP_QUARANTINED\x10\a\x12\x19\n" +
-	"\x15RECEPTION_STEP_FAILED\x10\b2\xe4\x03\n" +
+	"\x15RECEPTION_STEP_FAILED\x10\b*\x8f\x01\n" +
+	"\tMppsState\x12\x1a\n" +
+	"\x16MPPS_STATE_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fMPPS_STATE_NONE\x10\x01\x12\x1a\n" +
+	"\x16MPPS_STATE_IN_PROGRESS\x10\x02\x12\x18\n" +
+	"\x14MPPS_STATE_COMPLETED\x10\x03\x12\x1b\n" +
+	"\x17MPPS_STATE_DISCONTINUED\x10\x042\xe4\x03\n" +
 	"\x10ReceptionService\x12Z\n" +
 	"\x0eListReceptions\x12 .nopacs.v1.ListReceptionsRequest\x1a!.nopacs.v1.ListReceptionsResponse\"\x03\x90\x02\x01\x12T\n" +
 	"\fGetReception\x12\x1e.nopacs.v1.GetReceptionRequest\x1a\x1f.nopacs.v1.GetReceptionResponse\"\x03\x90\x02\x01\x12`\n" +
@@ -1854,75 +2003,79 @@ func file_nopacs_v1_reception_proto_rawDescGZIP() []byte {
 	return file_nopacs_v1_reception_proto_rawDescData
 }
 
-var file_nopacs_v1_reception_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_nopacs_v1_reception_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_nopacs_v1_reception_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_nopacs_v1_reception_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_nopacs_v1_reception_proto_goTypes = []any{
 	(ReceptionStep)(0),               // 0: nopacs.v1.ReceptionStep
-	(*ReceptionCounts)(nil),          // 1: nopacs.v1.ReceptionCounts
-	(*Reception)(nil),                // 2: nopacs.v1.Reception
-	(*ReceptionScan)(nil),            // 3: nopacs.v1.ReceptionScan
-	(*ReceptionArrival)(nil),         // 4: nopacs.v1.ReceptionArrival
-	(*ListReceptionsRequest)(nil),    // 5: nopacs.v1.ListReceptionsRequest
-	(*ListReceptionsResponse)(nil),   // 6: nopacs.v1.ListReceptionsResponse
-	(*GetReceptionRequest)(nil),      // 7: nopacs.v1.GetReceptionRequest
-	(*GetReceptionResponse)(nil),     // 8: nopacs.v1.GetReceptionResponse
-	(*IngestScan)(nil),               // 9: nopacs.v1.IngestScan
-	(*IngestQuarantine)(nil),         // 10: nopacs.v1.IngestQuarantine
-	(*IngestSummary)(nil),            // 11: nopacs.v1.IngestSummary
-	(*SessionArrival)(nil),           // 12: nopacs.v1.SessionArrival
-	(*GetSessionIngestRequest)(nil),  // 13: nopacs.v1.GetSessionIngestRequest
-	(*GetSessionIngestResponse)(nil), // 14: nopacs.v1.GetSessionIngestResponse
-	(*RetryReceptionRequest)(nil),    // 15: nopacs.v1.RetryReceptionRequest
-	(*RetryReceptionResponse)(nil),   // 16: nopacs.v1.RetryReceptionResponse
-	(*DiscardReceptionRequest)(nil),  // 17: nopacs.v1.DiscardReceptionRequest
-	(*DiscardReceptionResponse)(nil), // 18: nopacs.v1.DiscardReceptionResponse
-	(*timestamppb.Timestamp)(nil),    // 19: google.protobuf.Timestamp
-	(QuarantineReason)(0),            // 20: nopacs.v1.QuarantineReason
+	(MppsState)(0),                   // 1: nopacs.v1.MppsState
+	(*ReceptionCounts)(nil),          // 2: nopacs.v1.ReceptionCounts
+	(*Reception)(nil),                // 3: nopacs.v1.Reception
+	(*ReceptionScan)(nil),            // 4: nopacs.v1.ReceptionScan
+	(*ReceptionArrival)(nil),         // 5: nopacs.v1.ReceptionArrival
+	(*ListReceptionsRequest)(nil),    // 6: nopacs.v1.ListReceptionsRequest
+	(*ListReceptionsResponse)(nil),   // 7: nopacs.v1.ListReceptionsResponse
+	(*GetReceptionRequest)(nil),      // 8: nopacs.v1.GetReceptionRequest
+	(*GetReceptionResponse)(nil),     // 9: nopacs.v1.GetReceptionResponse
+	(*IngestScan)(nil),               // 10: nopacs.v1.IngestScan
+	(*IngestQuarantine)(nil),         // 11: nopacs.v1.IngestQuarantine
+	(*IngestSummary)(nil),            // 12: nopacs.v1.IngestSummary
+	(*MppsSummary)(nil),              // 13: nopacs.v1.MppsSummary
+	(*SessionArrival)(nil),           // 14: nopacs.v1.SessionArrival
+	(*GetSessionIngestRequest)(nil),  // 15: nopacs.v1.GetSessionIngestRequest
+	(*GetSessionIngestResponse)(nil), // 16: nopacs.v1.GetSessionIngestResponse
+	(*RetryReceptionRequest)(nil),    // 17: nopacs.v1.RetryReceptionRequest
+	(*RetryReceptionResponse)(nil),   // 18: nopacs.v1.RetryReceptionResponse
+	(*DiscardReceptionRequest)(nil),  // 19: nopacs.v1.DiscardReceptionRequest
+	(*DiscardReceptionResponse)(nil), // 20: nopacs.v1.DiscardReceptionResponse
+	(*timestamppb.Timestamp)(nil),    // 21: google.protobuf.Timestamp
+	(QuarantineReason)(0),            // 22: nopacs.v1.QuarantineReason
 }
 var file_nopacs_v1_reception_proto_depIdxs = []int32{
 	0,  // 0: nopacs.v1.Reception.step:type_name -> nopacs.v1.ReceptionStep
-	1,  // 1: nopacs.v1.Reception.counts:type_name -> nopacs.v1.ReceptionCounts
-	19, // 2: nopacs.v1.Reception.start_time:type_name -> google.protobuf.Timestamp
-	19, // 3: nopacs.v1.Reception.last_file_time:type_name -> google.protobuf.Timestamp
-	19, // 4: nopacs.v1.Reception.step_time:type_name -> google.protobuf.Timestamp
-	19, // 5: nopacs.v1.Reception.end_time:type_name -> google.protobuf.Timestamp
-	19, // 6: nopacs.v1.Reception.discard_time:type_name -> google.protobuf.Timestamp
+	2,  // 1: nopacs.v1.Reception.counts:type_name -> nopacs.v1.ReceptionCounts
+	21, // 2: nopacs.v1.Reception.start_time:type_name -> google.protobuf.Timestamp
+	21, // 3: nopacs.v1.Reception.last_file_time:type_name -> google.protobuf.Timestamp
+	21, // 4: nopacs.v1.Reception.step_time:type_name -> google.protobuf.Timestamp
+	21, // 5: nopacs.v1.Reception.end_time:type_name -> google.protobuf.Timestamp
+	21, // 6: nopacs.v1.Reception.discard_time:type_name -> google.protobuf.Timestamp
 	0,  // 7: nopacs.v1.ReceptionArrival.step:type_name -> nopacs.v1.ReceptionStep
-	19, // 8: nopacs.v1.ReceptionArrival.start_time:type_name -> google.protobuf.Timestamp
+	21, // 8: nopacs.v1.ReceptionArrival.start_time:type_name -> google.protobuf.Timestamp
 	0,  // 9: nopacs.v1.ListReceptionsRequest.steps:type_name -> nopacs.v1.ReceptionStep
-	19, // 10: nopacs.v1.ListReceptionsRequest.start_time:type_name -> google.protobuf.Timestamp
-	19, // 11: nopacs.v1.ListReceptionsRequest.end_time:type_name -> google.protobuf.Timestamp
-	2,  // 12: nopacs.v1.ListReceptionsResponse.receptions:type_name -> nopacs.v1.Reception
-	2,  // 13: nopacs.v1.GetReceptionResponse.reception:type_name -> nopacs.v1.Reception
-	3,  // 14: nopacs.v1.GetReceptionResponse.scans:type_name -> nopacs.v1.ReceptionScan
-	4,  // 15: nopacs.v1.GetReceptionResponse.arrivals:type_name -> nopacs.v1.ReceptionArrival
-	20, // 16: nopacs.v1.IngestQuarantine.code:type_name -> nopacs.v1.QuarantineReason
-	9,  // 17: nopacs.v1.IngestSummary.scans:type_name -> nopacs.v1.IngestScan
-	10, // 18: nopacs.v1.IngestSummary.quarantined:type_name -> nopacs.v1.IngestQuarantine
-	0,  // 19: nopacs.v1.SessionArrival.step:type_name -> nopacs.v1.ReceptionStep
-	1,  // 20: nopacs.v1.SessionArrival.counts:type_name -> nopacs.v1.ReceptionCounts
-	19, // 21: nopacs.v1.SessionArrival.start_time:type_name -> google.protobuf.Timestamp
-	19, // 22: nopacs.v1.SessionArrival.end_time:type_name -> google.protobuf.Timestamp
-	11, // 23: nopacs.v1.SessionArrival.summary:type_name -> nopacs.v1.IngestSummary
-	12, // 24: nopacs.v1.GetSessionIngestResponse.arrivals:type_name -> nopacs.v1.SessionArrival
-	2,  // 25: nopacs.v1.RetryReceptionResponse.reception:type_name -> nopacs.v1.Reception
-	2,  // 26: nopacs.v1.RetryReceptionResponse.retry:type_name -> nopacs.v1.Reception
-	2,  // 27: nopacs.v1.DiscardReceptionResponse.reception:type_name -> nopacs.v1.Reception
-	5,  // 28: nopacs.v1.ReceptionService.ListReceptions:input_type -> nopacs.v1.ListReceptionsRequest
-	7,  // 29: nopacs.v1.ReceptionService.GetReception:input_type -> nopacs.v1.GetReceptionRequest
-	13, // 30: nopacs.v1.ReceptionService.GetSessionIngest:input_type -> nopacs.v1.GetSessionIngestRequest
-	15, // 31: nopacs.v1.ReceptionService.RetryReception:input_type -> nopacs.v1.RetryReceptionRequest
-	17, // 32: nopacs.v1.ReceptionService.DiscardReception:input_type -> nopacs.v1.DiscardReceptionRequest
-	6,  // 33: nopacs.v1.ReceptionService.ListReceptions:output_type -> nopacs.v1.ListReceptionsResponse
-	8,  // 34: nopacs.v1.ReceptionService.GetReception:output_type -> nopacs.v1.GetReceptionResponse
-	14, // 35: nopacs.v1.ReceptionService.GetSessionIngest:output_type -> nopacs.v1.GetSessionIngestResponse
-	16, // 36: nopacs.v1.ReceptionService.RetryReception:output_type -> nopacs.v1.RetryReceptionResponse
-	18, // 37: nopacs.v1.ReceptionService.DiscardReception:output_type -> nopacs.v1.DiscardReceptionResponse
-	33, // [33:38] is the sub-list for method output_type
-	28, // [28:33] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	21, // 10: nopacs.v1.ListReceptionsRequest.start_time:type_name -> google.protobuf.Timestamp
+	21, // 11: nopacs.v1.ListReceptionsRequest.end_time:type_name -> google.protobuf.Timestamp
+	3,  // 12: nopacs.v1.ListReceptionsResponse.receptions:type_name -> nopacs.v1.Reception
+	3,  // 13: nopacs.v1.GetReceptionResponse.reception:type_name -> nopacs.v1.Reception
+	4,  // 14: nopacs.v1.GetReceptionResponse.scans:type_name -> nopacs.v1.ReceptionScan
+	5,  // 15: nopacs.v1.GetReceptionResponse.arrivals:type_name -> nopacs.v1.ReceptionArrival
+	22, // 16: nopacs.v1.IngestQuarantine.code:type_name -> nopacs.v1.QuarantineReason
+	10, // 17: nopacs.v1.IngestSummary.scans:type_name -> nopacs.v1.IngestScan
+	11, // 18: nopacs.v1.IngestSummary.quarantined:type_name -> nopacs.v1.IngestQuarantine
+	13, // 19: nopacs.v1.IngestSummary.mpps:type_name -> nopacs.v1.MppsSummary
+	1,  // 20: nopacs.v1.MppsSummary.state:type_name -> nopacs.v1.MppsState
+	0,  // 21: nopacs.v1.SessionArrival.step:type_name -> nopacs.v1.ReceptionStep
+	2,  // 22: nopacs.v1.SessionArrival.counts:type_name -> nopacs.v1.ReceptionCounts
+	21, // 23: nopacs.v1.SessionArrival.start_time:type_name -> google.protobuf.Timestamp
+	21, // 24: nopacs.v1.SessionArrival.end_time:type_name -> google.protobuf.Timestamp
+	12, // 25: nopacs.v1.SessionArrival.summary:type_name -> nopacs.v1.IngestSummary
+	14, // 26: nopacs.v1.GetSessionIngestResponse.arrivals:type_name -> nopacs.v1.SessionArrival
+	3,  // 27: nopacs.v1.RetryReceptionResponse.reception:type_name -> nopacs.v1.Reception
+	3,  // 28: nopacs.v1.RetryReceptionResponse.retry:type_name -> nopacs.v1.Reception
+	3,  // 29: nopacs.v1.DiscardReceptionResponse.reception:type_name -> nopacs.v1.Reception
+	6,  // 30: nopacs.v1.ReceptionService.ListReceptions:input_type -> nopacs.v1.ListReceptionsRequest
+	8,  // 31: nopacs.v1.ReceptionService.GetReception:input_type -> nopacs.v1.GetReceptionRequest
+	15, // 32: nopacs.v1.ReceptionService.GetSessionIngest:input_type -> nopacs.v1.GetSessionIngestRequest
+	17, // 33: nopacs.v1.ReceptionService.RetryReception:input_type -> nopacs.v1.RetryReceptionRequest
+	19, // 34: nopacs.v1.ReceptionService.DiscardReception:input_type -> nopacs.v1.DiscardReceptionRequest
+	7,  // 35: nopacs.v1.ReceptionService.ListReceptions:output_type -> nopacs.v1.ListReceptionsResponse
+	9,  // 36: nopacs.v1.ReceptionService.GetReception:output_type -> nopacs.v1.GetReceptionResponse
+	16, // 37: nopacs.v1.ReceptionService.GetSessionIngest:output_type -> nopacs.v1.GetSessionIngestResponse
+	18, // 38: nopacs.v1.ReceptionService.RetryReception:output_type -> nopacs.v1.RetryReceptionResponse
+	20, // 39: nopacs.v1.ReceptionService.DiscardReception:output_type -> nopacs.v1.DiscardReceptionResponse
+	35, // [35:40] is the sub-list for method output_type
+	30, // [30:35] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_reception_proto_init() }
@@ -1936,8 +2089,8 @@ func file_nopacs_v1_reception_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_reception_proto_rawDesc), len(file_nopacs_v1_reception_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   18,
+			NumEnums:      2,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

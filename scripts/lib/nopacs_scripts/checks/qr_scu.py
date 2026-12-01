@@ -24,8 +24,8 @@ and the matched UIDs, and each answer's values, must be the reference's. A
 C-MOVE by movescu, receiving the sub-operations itself, and a C-GET by
 pynetdicom proposing a context for each stored class and syntax, must bring
 back every instance of a study with its data set byte for byte as the file
-sent. dcmtk's getscu, which proposes one context per class, brings back what
-its contexts' syntaxes allow and the rest is listed failed. Refusals are
+sent. dcmtk's getscu, which proposes one context per class of uncompressed
+syntaxes, brings back every instance, one stored compressed decoded. Refusals are
 checked too: a caller admitted only to store negotiates no query context, a
 move to an unknown destination is A801, a series query without its study is
 C000, and movescu --cancel ends a move of a study with Cancel (FE00).
@@ -365,8 +365,8 @@ def main(argv):
     # C-GET by pynetdicom, a context for each stored class and syntax.
     problems += pynetdicom_get(spec, recs, check)
 
-    # dcmtk's getscu proposes one context per class: what its syntaxes allow
-    # arrives, the rest is listed failed.
+    # dcmtk's getscu proposes one context per class, of uncompressed
+    # syntaxes: every instance arrives, one stored in another syntax decoded.
     get_dir = tempfile.mkdtemp(dir=spec["work"])
     every = sorted({r["StudyInstanceUID"] for r in recs})
     for st in every:
@@ -376,9 +376,9 @@ def main(argv):
     got = set()
     for f in glob.glob(os.path.join(get_dir, "*")):
         got.add(text(pydicom.dcmread(f, stop_before_pixels=True), "SOPInstanceUID"))
-    explicit = {r["SOPInstanceUID"] for r in recs if r["syntax"] == "1.2.840.10008.1.2.1"}
-    check("getscu brings each instance stored in the syntax its context took", explicit <= got and got <= {r["SOPInstanceUID"] for r in recs},
-          "got %d, the explicit little endian ones %d" % (len(got), len(explicit)))
+    every_instance = {r["SOPInstanceUID"] for r in recs}
+    check("getscu brings every instance, those in another syntax decoded", got == every_instance,
+          "got %d of %d" % (len(got), len(every_instance)))
 
     for p in problems:
         print("DIFFER", p)

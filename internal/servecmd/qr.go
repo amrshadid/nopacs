@@ -59,6 +59,8 @@ func (w qrWiring) config(tenantName string) *qr.Config {
 		},
 		Reads:    w.reads,
 		Settings: func(p tenant.Pipeline) qr.Settings { return values.OnTenant(p) },
+		// qr.transcode-max-bytes, the installation's, read at each retrieve.
+		TranscodeMaxBytes: values.QRTranscodeMaxBytes,
 		Audit: func(p tenant.Pipeline, e master.AuditEntry) {
 			if w.d.Access != nil {
 				w.d.Access.RecordEntryTo(p, e)

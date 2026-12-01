@@ -22,6 +22,14 @@ class ReceptionStep(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     RECEPTION_STEP_DONE: _ClassVar[ReceptionStep]
     RECEPTION_STEP_QUARANTINED: _ClassVar[ReceptionStep]
     RECEPTION_STEP_FAILED: _ClassVar[ReceptionStep]
+
+class MppsState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    MPPS_STATE_UNSPECIFIED: _ClassVar[MppsState]
+    MPPS_STATE_NONE: _ClassVar[MppsState]
+    MPPS_STATE_IN_PROGRESS: _ClassVar[MppsState]
+    MPPS_STATE_COMPLETED: _ClassVar[MppsState]
+    MPPS_STATE_DISCONTINUED: _ClassVar[MppsState]
 RECEPTION_STEP_UNSPECIFIED: ReceptionStep
 RECEPTION_STEP_RECEIVING: ReceptionStep
 RECEPTION_STEP_COMPLETE: ReceptionStep
@@ -31,6 +39,11 @@ RECEPTION_STEP_VERIFIED: ReceptionStep
 RECEPTION_STEP_DONE: ReceptionStep
 RECEPTION_STEP_QUARANTINED: ReceptionStep
 RECEPTION_STEP_FAILED: ReceptionStep
+MPPS_STATE_UNSPECIFIED: MppsState
+MPPS_STATE_NONE: MppsState
+MPPS_STATE_IN_PROGRESS: MppsState
+MPPS_STATE_COMPLETED: MppsState
+MPPS_STATE_DISCONTINUED: MppsState
 
 class ReceptionCounts(_message.Message):
     __slots__ = ("files_received", "bytes_received", "files_archived", "bytes_archived", "files_duplicate", "bytes_duplicate", "files_quarantined", "bytes_quarantined", "files_released")
@@ -195,20 +208,32 @@ class IngestQuarantine(_message.Message):
     def __init__(self, code: _Optional[_Union[_quarantine_pb2.QuarantineReason, str]] = ..., files: _Optional[int] = ...) -> None: ...
 
 class IngestSummary(_message.Message):
-    __slots__ = ("scans", "scans_truncated", "quarantined", "rule_set", "profile", "profile_version")
+    __slots__ = ("scans", "scans_truncated", "quarantined", "rule_set", "profile", "profile_version", "mpps")
     SCANS_FIELD_NUMBER: _ClassVar[int]
     SCANS_TRUNCATED_FIELD_NUMBER: _ClassVar[int]
     QUARANTINED_FIELD_NUMBER: _ClassVar[int]
     RULE_SET_FIELD_NUMBER: _ClassVar[int]
     PROFILE_FIELD_NUMBER: _ClassVar[int]
     PROFILE_VERSION_FIELD_NUMBER: _ClassVar[int]
+    MPPS_FIELD_NUMBER: _ClassVar[int]
     scans: _containers.RepeatedCompositeFieldContainer[IngestScan]
     scans_truncated: bool
     quarantined: _containers.RepeatedCompositeFieldContainer[IngestQuarantine]
     rule_set: int
     profile: str
     profile_version: int
-    def __init__(self, scans: _Optional[_Iterable[_Union[IngestScan, _Mapping]]] = ..., scans_truncated: _Optional[bool] = ..., quarantined: _Optional[_Iterable[_Union[IngestQuarantine, _Mapping]]] = ..., rule_set: _Optional[int] = ..., profile: _Optional[str] = ..., profile_version: _Optional[int] = ...) -> None: ...
+    mpps: MppsSummary
+    def __init__(self, scans: _Optional[_Iterable[_Union[IngestScan, _Mapping]]] = ..., scans_truncated: _Optional[bool] = ..., quarantined: _Optional[_Iterable[_Union[IngestQuarantine, _Mapping]]] = ..., rule_set: _Optional[int] = ..., profile: _Optional[str] = ..., profile_version: _Optional[int] = ..., mpps: _Optional[_Union[MppsSummary, _Mapping]] = ...) -> None: ...
+
+class MppsSummary(_message.Message):
+    __slots__ = ("state", "expected", "arrived")
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    EXPECTED_FIELD_NUMBER: _ClassVar[int]
+    ARRIVED_FIELD_NUMBER: _ClassVar[int]
+    state: MppsState
+    expected: int
+    arrived: int
+    def __init__(self, state: _Optional[_Union[MppsState, str]] = ..., expected: _Optional[int] = ..., arrived: _Optional[int] = ...) -> None: ...
 
 class SessionArrival(_message.Message):
     __slots__ = ("reception", "receiver", "arrival", "first_arrival", "step", "counts", "start_time", "end_time", "failure", "retry_of", "summary")

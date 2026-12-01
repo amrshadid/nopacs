@@ -36,6 +36,9 @@ const (
 	// SettingsServiceListSettingsProcedure is the procedure name of the SettingsService's ListSettings
 	// RPC.
 	SettingsServiceListSettingsProcedure = "/nopacs.v1.SettingsService/ListSettings"
+	// SettingsServiceListSettingDefinitionsProcedure is the procedure name of the SettingsService's
+	// ListSettingDefinitions RPC.
+	SettingsServiceListSettingDefinitionsProcedure = "/nopacs.v1.SettingsService/ListSettingDefinitions"
 )
 
 var (
@@ -71,6 +74,14 @@ var (
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
+	settingsServiceListSettingDefinitionsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_settings_proto.Services().ByName("SettingsService").Methods().ByName("ListSettingDefinitions"),
+			Procedure:        SettingsServiceListSettingDefinitionsProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
 )
 
 // SettingsServiceClient is a client for the nopacs.v1.SettingsService service.
@@ -103,7 +114,12 @@ type SettingsServiceClient interface {
 	// installation's admin only, admin on the installation, whatever the
 	// scope.
 	// Audit: one entry in the log of the scope set, with the setting's name as
-	// its object; the value is not recorded.
+	// its object, and the value set on that scope before and after (details
+	// value_before and value_after; value_before_set "false" when none was
+	// set there; a value longer than one detail is recorded by its count of
+	// lines, its SHA-256 and numbered pieces). A setting whose value is shown
+	// only to whoever sets it (SettingDefinition.secret) is recorded only as
+	// the detail value "changed".
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a value the setting does not accept, and a scope the setting does
@@ -123,7 +139,8 @@ type SettingsServiceClient interface {
 	// installation's admin only, admin on the installation, whatever the
 	// scope.
 	// Audit: one entry in the log of the scope, with the setting's name as its
-	// object.
+	// object, and the value removed, as SetSetting records a value before
+	// (value_after_set "false").
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a scope the setting does not take), not found
@@ -147,6 +164,24 @@ type SettingsServiceClient interface {
 	// tenant), unavailable (the database of the scope does not answer, or the
 	// tenant is not ready).
 	ListSettings(context.Context, *v1.ListSettingsRequest) (*v1.ListSettingsResponse, error)
+	// ListSettingDefinitions answers every setting the server knows, ordered
+	// by name, in one answer (the list is the server's, about seventy): what
+	// each is (its form, range or choices, built-in default, who may set it,
+	// whether its value is secret, a line of meaning) and the values that
+	// apply on the scope asked: the installation's value, and on a tenant
+	// scope the tenant's own, so a program shows which applies and offers a
+	// field fitted to the form without a list of its own. The paths of
+	// storage.directory-roots and import.roots are answered as GetSetting
+	// answers them.
+	//
+	// Role: reader on the scope asked for.
+	// Audit: one entry in the log of the scope asked for.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid,
+	// not found (a tenant that does not exist, for a caller who may list every
+	// tenant), unavailable (the database of the scope does not answer, or the
+	// tenant is not ready).
+	ListSettingDefinitions(context.Context, *v1.ListSettingDefinitionsRequest) (*v1.ListSettingDefinitionsResponse, error)
 }
 
 // NewSettingsServiceClient constructs a client for the nopacs.v1.SettingsService service. Multiple
@@ -185,7 +220,12 @@ type SettingsServiceHandler interface {
 	// installation's admin only, admin on the installation, whatever the
 	// scope.
 	// Audit: one entry in the log of the scope set, with the setting's name as
-	// its object; the value is not recorded.
+	// its object, and the value set on that scope before and after (details
+	// value_before and value_after; value_before_set "false" when none was
+	// set there; a value longer than one detail is recorded by its count of
+	// lines, its SHA-256 and numbered pieces). A setting whose value is shown
+	// only to whoever sets it (SettingDefinition.secret) is recorded only as
+	// the detail value "changed".
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a value the setting does not accept, and a scope the setting does
@@ -205,7 +245,8 @@ type SettingsServiceHandler interface {
 	// installation's admin only, admin on the installation, whatever the
 	// scope.
 	// Audit: one entry in the log of the scope, with the setting's name as its
-	// object.
+	// object, and the value removed, as SetSetting records a value before
+	// (value_after_set "false").
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a scope the setting does not take), not found
@@ -229,6 +270,24 @@ type SettingsServiceHandler interface {
 	// tenant), unavailable (the database of the scope does not answer, or the
 	// tenant is not ready).
 	ListSettings(context.Context, *v1.ListSettingsRequest) (*v1.ListSettingsResponse, error)
+	// ListSettingDefinitions answers every setting the server knows, ordered
+	// by name, in one answer (the list is the server's, about seventy): what
+	// each is (its form, range or choices, built-in default, who may set it,
+	// whether its value is secret, a line of meaning) and the values that
+	// apply on the scope asked: the installation's value, and on a tenant
+	// scope the tenant's own, so a program shows which applies and offers a
+	// field fitted to the form without a list of its own. The paths of
+	// storage.directory-roots and import.roots are answered as GetSetting
+	// answers them.
+	//
+	// Role: reader on the scope asked for.
+	// Audit: one entry in the log of the scope asked for.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid,
+	// not found (a tenant that does not exist, for a caller who may list every
+	// tenant), unavailable (the database of the scope does not answer, or the
+	// tenant is not ready).
+	ListSettingDefinitions(context.Context, *v1.ListSettingDefinitionsRequest) (*v1.ListSettingDefinitionsResponse, error)
 }
 
 // RegisterSettingsServiceHandler registers svc as the nopacs.v1.SettingsService implementation on
@@ -240,6 +299,7 @@ func RegisterSettingsServiceHandler(server *connect.Server, svc SettingsServiceH
 		connect.Method{Spec: settingsServiceSetSettingSpec(), Handler: adapter.setSetting},
 		connect.Method{Spec: settingsServiceUnsetSettingSpec(), Handler: adapter.unsetSetting},
 		connect.Method{Spec: settingsServiceListSettingsSpec(), Handler: adapter.listSettings},
+		connect.Method{Spec: settingsServiceListSettingDefinitionsSpec(), Handler: adapter.listSettingDefinitions},
 	)
 }
 
@@ -260,6 +320,10 @@ func (UnimplementedSettingsServiceHandler) UnsetSetting(context.Context, *v1.Uns
 
 func (UnimplementedSettingsServiceHandler) ListSettings(context.Context, *v1.ListSettingsRequest) (*v1.ListSettingsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SettingsService.ListSettings is not implemented")
+}
+
+func (UnimplementedSettingsServiceHandler) ListSettingDefinitions(context.Context, *v1.ListSettingDefinitionsRequest) (*v1.ListSettingDefinitionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SettingsService.ListSettingDefinitions is not implemented")
 }
 
 type settingsServiceClient struct {
@@ -293,6 +357,14 @@ func (c *settingsServiceClient) UnsetSetting(ctx context.Context, req *v1.UnsetS
 func (c *settingsServiceClient) ListSettings(ctx context.Context, req *v1.ListSettingsRequest) (*v1.ListSettingsResponse, error) {
 	var res v1.ListSettingsResponse
 	if err := c.client.CallUnary(ctx, settingsServiceListSettingsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *settingsServiceClient) ListSettingDefinitions(ctx context.Context, req *v1.ListSettingDefinitionsRequest) (*v1.ListSettingDefinitionsResponse, error) {
+	var res v1.ListSettingDefinitionsResponse
+	if err := c.client.CallUnary(ctx, settingsServiceListSettingDefinitionsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -342,6 +414,18 @@ func (h settingsServiceHandler) listSettings(ctx context.Context, _ connect.Spec
 		return err
 	}
 	res, err := h.svc.ListSettings(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h settingsServiceHandler) listSettingDefinitions(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListSettingDefinitionsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListSettingDefinitions(ctx, &req)
 	if err != nil {
 		return err
 	}

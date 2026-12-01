@@ -16,24 +16,32 @@ import (
 )
 
 // nodeRef is what a row of the nodes list stands for: a receiver, a DICOM node
-// that may send in, or a sender, one it sends out to.
+// that may send in, a sender, one it sends out to, or a node, an archive it
+// queries and pulls studies in from.
 type nodeRef struct {
 	receiver *v1.Receiver
 	sender   *v1.Sender
+	node     *v1.Node
 }
 
 // name is the node's name.
 func (n nodeRef) name() string {
-	if n.receiver != nil {
+	switch {
+	case n.receiver != nil:
 		return n.receiver.GetName()
+	case n.node != nil:
+		return n.node.GetName()
 	}
 	return n.sender.GetName()
 }
 
-// enabled says whether the node is switched on.
+// enabled says whether the node is switched on; a node to query has no switch.
 func (n nodeRef) enabled() bool {
-	if n.receiver != nil {
+	switch {
+	case n.receiver != nil:
 		return n.receiver.GetEnabled()
+	case n.node != nil:
+		return true
 	}
 	return n.sender.GetEnabled()
 }
@@ -47,6 +55,8 @@ func nodeHealth(n nodeRef) string {
 		return "disabled"
 	case n.receiver != nil:
 		return output.ReceiverHealth(n.receiver.GetHealth())
+	case n.node != nil:
+		return "not tried"
 	}
 	return output.SenderHealth(n.sender.GetHealth())
 }
@@ -99,7 +109,7 @@ const nodePages = 10
 // nodesPage reads a tenant's receivers and senders together, as one table,
 // following each list's pages up to nodePages.
 func nodesPage(c *ctx, owner, gen int, tenant string) tea.Cmd {
-	cl, loc := c.client, c.loc
+	cl, loc, book := c.client, c.loc, &c.echoes
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		var rows []row
 		token := ""
@@ -133,18 +143,37 @@ func nodesPage(c *ctx, owner, gen int, tenant string) tea.Cmd {
 				break
 			}
 		}
+		capped = capped || token != ""
+		token = ""
+		for range nodePages {
+			ns, err := client.Call(ctx, cl, "node list", func(ctx context.Context) (*v1.ListNodesResponse, error) {
+				return cl.Nodes.ListNodes(ctx, &v1.ListNodesRequest{Tenant: tenant, PageSize: pageSize, PageToken: token})
+			})
+			if err != nil {
+				return failMsg{err}
+			}
+			for _, n := range ns.GetNodes() {
+				rows = append(rows, row{cells: nodeCellsFrom(book, tenant, n), ref: nodeRef{node: n}})
+			}
+			if token = ns.GetNextPageToken(); token == "" {
+				break
+			}
+		}
 		return pageMsg{gen: gen, rows: rows, whole: true, capped: capped || token != ""}
 	})
 }
 
 // nodePane says under the table what the selected node is for: for a receiver
-// who may send to it, for a sender where it sends, and what to do when it is
-// not up.
-func nodePane(c *ctx, l listScreen, sel *row) []string {
+// who may send to it, for a sender where it sends, for a node what it is asked
+// and pulled through, and what to do when it is not up.
+func nodePane(c *ctx, l listScreen, sel *row, tenant string) []string {
 	if sel == nil {
 		return nil
 	}
 	n, _ := sel.ref.(nodeRef)
+	if n.node != nil {
+		return pullNodePane(c, l, tenant, n.node)
+	}
 	// The receivers' and senders' own panes read the receiver or sender itself.
 	inner := row{cells: sel.cells}
 	if n.receiver != nil {
@@ -168,13 +197,14 @@ func nodePane(c *ctx, l listScreen, sel *row) []string {
 }
 
 // newNodeList makes the nodes screen of a tenant: its receivers (who may send
-// in) and its senders (where it sends out) as one table, with a key to test a
-// connection, to switch a node on or off, to see its receptions or jobs, and
-// to add a node.
+// in), its senders (where it sends out) and its nodes (the archives it queries
+// and pulls studies in from) as one table, with a key to test a connection, to
+// switch a receiver or sender on or off, to see its receptions or jobs, to
+// query or retrieve from a node, and to add one.
 func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l := newList(c, topicNodes, "DICOM nodes of "+clean(tenant), []column{{"DIRECTION", 9, 9}, {"NAME", 8, 30}, {"AE TITLE", 8, 16},
 		{"ADDRESS", 10, 40}, {"HEALTH", 6, 40}, {"ACTIVITY", 8, 24}},
-		"no node yet: press a to add a receiver (who may send in) or a sender (where it sends out)")
+		"no node yet: press a to add a receiver (who may send in), a sender (where it sends out) or a node (an archive to query and pull studies from)")
 	l.live = true
 	// Each refresh reads every page of receivers and senders, so the list
 	// follows only the events that change a node's health, and its timer
@@ -183,28 +213,44 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l.watch = tenant
 	l.watchTypes = []v1.EventType{v1.EventType_EVENT_TYPE_RECEIVER_HEALTH, v1.EventType_EVENT_TYPE_SENDER_HEALTH}
 	l.crumbText = "nodes"
-	l.cmd = "nopacs receiver list " + clean(tenant) + "   (senders: nopacs sender list " + clean(tenant) + ")"
-	l.paneRows, l.pane = 8, nodePane
+	l.cmd = "nopacs receiver list " + clean(tenant) + "   (senders: nopacs sender list " + clean(tenant) + ", nodes: nopacs node list " + clean(tenant) + ")"
+	l.paneRows = 8
+	l.pane = func(c *ctx, l listScreen, sel *row) []string { return nodePane(c, l, sel, tenant) }
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd { return nodesPage(c, l.id, l.gen, tenant) }
 	l.openWhat = "open node"
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		n, _ := r.ref.(nodeRef)
-		if n.receiver != nil {
+		switch {
+		case n.node != nil:
+			return push(newNodeDetail(c, tenant, n.node, nil), nil)
+		case n.receiver != nil:
 			return push(newReceiverDetail(c, tenant, n.receiver))
 		}
 		return push(newSenderDetail(c, tenant, n.sender), nil)
 	}
 	l.actions = []action{
-		{key: "t", help: "test", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		// Trying a node is an operator's (EchoNode); testing a sender, which
+		// connects to its peer, an admin's (TestSender).
+		{key: "t", help: "test", needsRow: true, need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			n, _ := ref.(nodeRef)
+			if n.node != nil {
+				s, cmd := newNodeEcho(c, tenant, n.node)
+				return push(s, cmd)
+			}
 			if n.sender == nil {
 				return say("a receiver is tried by sending it a study: send one to its port, for example with storescu")
+			}
+			if !c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
+				return say("testing a sender is an admin's on the tenant; an operator tries a node")
 			}
 			s, cmd := newSenderTest(c, tenant, n.sender)
 			return push(s, cmd)
 		}},
 		{key: "e", help: "on/off", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			n, _ := ref.(nodeRef)
+			if n.node != nil {
+				return say("a node has no switch: it is asked only when you press Q or R; remove it with d to stop using it")
+			}
 			// A masked key may switch a receiver but not a sender: where the
 			// archive sends is a person's choice.
 			if n.sender != nil && c.acc.maskedKey() {
@@ -214,6 +260,10 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 		}},
 		{key: "w", help: "receptions/jobs", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			n, _ := ref.(nodeRef)
+			if n.node != nil {
+				s, cmd := newJobList(c, tenant)
+				return push(s, cmd)
+			}
 			// The server answers this node's rows alone, however many others
 			// the tenant has.
 			if n.receiver != nil {
@@ -226,8 +276,28 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 		{key: "a", help: "add a node", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, _ any) tea.Cmd {
 			return push(newAddNode(c, tenant), nil)
 		}},
+		{key: "Q", help: "query", needsRow: true, need: v1.Role_ROLE_OPERATOR, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			n, _ := ref.(nodeRef)
+			if n.node == nil {
+				return say("Q asks a node (a row marked pull) which studies it holds; this row is not one")
+			}
+			return newQueryFlow(c, tenant, n.name())
+		}},
+		{key: "R", help: "retrieve", needsRow: true, need: v1.Role_ROLE_OPERATOR, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			n, _ := ref.(nodeRef)
+			if n.node == nil {
+				return say("R pulls studies in from a node (a row marked pull); this row is not one")
+			}
+			return newRetrieveFlow(c, tenant, n.name(), nil)
+		}},
 		{key: "c", help: "change", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			n, _ := ref.(nodeRef)
+			if n.node != nil {
+				if c.acc.maskedKey() {
+					return say("a masked key may not change a node: where data comes from is chosen by a person")
+				}
+				return newEditNodeFlow(c, tenant, n.node, 1)
+			}
 			if n.sender != nil {
 				if c.acc.maskedKey() {
 					return say("a masked key may not change a sender: where data is sent is chosen by a person")
@@ -238,6 +308,12 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 		}},
 		{key: "d", help: "remove", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			n, _ := ref.(nodeRef)
+			if n.node != nil {
+				if c.acc.maskedKey() {
+					return say("a masked key may not change a node: where data comes from is chosen by a person")
+				}
+				return push(newRemoveNode(c, tenant, n.name(), 1), nil)
+			}
 			if n.sender != nil {
 				if c.acc.maskedKey() {
 					return say("a masked key may not change a sender: where data is sent is chosen by a person")
@@ -333,10 +409,21 @@ var directions = []string{
 	"an import: files from a folder",
 	"a DICOMweb sender: it sends by STOW-RS",
 	"a sender: it sends to a DICOM peer",
+	"a node: a DICOM peer it queries and pulls studies from",
+	"a DICOMweb node: it queries and pulls studies by QIDO-RS and WADO-RS",
 }
 
+// The positions of the directions that are not receivers.
+const (
+	dirStowSender = 3
+	dirSender     = 4
+	dirNode       = 5
+	dirWebNode    = 6
+)
+
 // directionsFor is the kinds of node the caller may add: a masked key may add
-// a receiver and not a sender, which chooses where data goes.
+// a receiver and not a sender or a node, which choose where data goes or
+// comes from.
 func directionsFor(c *ctx) []string {
 	if c.acc.maskedKey() {
 		return directions[:3]
@@ -354,6 +441,7 @@ func newAddNode(c *ctx, tenant string) screen {
 		intro: []string{
 			"A receiver lets a scanner or a PACS send studies in: a DICOM listener on a port, a DICOMweb (STOW-RS) endpoint for a key, or an import from a folder. It admits only the callers you list.",
 			"A sender is a peer this tenant sends studies to. Either is added switched off: press e on it to switch it on.",
+			"A node is another archive this tenant asks which studies it holds (a query) and pulls whole studies in from (a retrieve); it has no switch.",
 		},
 		fields: []formField{{label: "It is", choices: directionsFor(c)}, {label: "Name", hint: "1 to 63 lowercase letters, digits and hyphens, such as scanner-1"}},
 		verb:   "next",
@@ -365,12 +453,14 @@ func newAddNode(c *ctx, tenant string) screen {
 			return nil, fault.New(fault.Invalid, "give the node a name")
 		}
 		switch f.fields[0].sel {
-		case len(directions) - 1:
+		case dirSender:
 			next := newAddSender(c, tenant, name)
 			return func() tea.Msg { return replaceMsg{s: next} }, nil
-		case len(directions) - 2:
+		case dirStowSender:
 			next := newAddStowSender(c, tenant, name)
 			return func() tea.Msg { return replaceMsg{s: next} }, nil
+		case dirNode, dirWebNode:
+			return backThen(1, "", newAddNodeFlow(c, tenant, name, f.fields[0].sel == dirWebNode)), nil
 		}
 		// The form of the receiver opens over the nodes list once its
 		// choices are read; this step is left first.

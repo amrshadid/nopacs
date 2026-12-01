@@ -49,6 +49,7 @@ func Run(t *testing.T, open Open) {
 		{"SettingsListed", testSettingsListed},
 		{"Audit", testAudit},
 		{"AuditFilters", testAuditFilters},
+		{"RequestRepeats", testRequestRepeats},
 		{"AuditPaging10000", testAuditPaging10000},
 		{"PageLimits", testPageLimits},
 		{"BothOrNeither", testBothOrNeither},
@@ -84,6 +85,13 @@ func Run(t *testing.T, open Open) {
 		{"ReinstateRevoked", testReinstateRevoked},
 		{"ReinstateRefused", testReinstateRefused},
 		{"ReinstateDuplicateAudit", testReinstateDuplicateAudit},
+		{"InstallationEvents", testInstallationEvents},
+		{"InstallationAppends", testInstallationAppends},
+		{"InstallationRotatedGrants", testInstallationRotatedGrants},
+		{"InstallationExpired", testInstallationExpired},
+		{"InstallationRelay", testInstallationRelay},
+		{"InstallationSuspended", testInstallationSuspended},
+		{"InstallationWebhooks", testInstallationWebhooks},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -287,6 +295,9 @@ func DiffAudit(got, want master.AuditEntry) string {
 	got.Time, want.Time = time.Time{}, time.Time{}
 	gd, wd := got.Details, want.Details
 	got.Details, want.Details = nil, nil
+	// Seq and Sealed are where the chain has the entry, which a listing
+	// reads and no caller writes.
+	got.Seq, got.Sealed, want.Seq, want.Sealed = 0, false, 0, false
 	if !reflect.DeepEqual(got, want) {
 		d = append(d, fmt.Sprintf("%+v, want %+v", got, want))
 	}

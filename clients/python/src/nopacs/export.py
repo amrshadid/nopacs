@@ -114,10 +114,13 @@ def export_rows(
     fields: Optional[Sequence[str]] = None,
     format: str = "csv",
     spreadsheet_safe: bool = False,
+    limit: Optional[int] = None,
 ) -> Iterator[dict]:
     """Stream the rows of ``GET /tenants/<tenant>/export``; see Client.export."""
     if format not in ("csv", "jsonl"):
         raise ValueError("format is 'csv' or 'jsonl'")
+    if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit < 1):
+        raise ValueError("limit is a whole number of at least 1, or None for every row")
     if target.key is None:
         raise Error(grpc.StatusCode.UNAUTHENTICATED, "this client was made without a key: only health() can be called")
     params: dict[str, str] = {"format": format, "level": level}
@@ -127,6 +130,8 @@ def export_rows(
         params["fields"] = ",".join(fields)
     if spreadsheet_safe:
         params["spreadsheet_safe"] = "true"
+    if limit is not None:
+        params["limit"] = str(limit)
     path = "/tenants/" + urllib.parse.quote(tenant, safe="") + "/export?" + urllib.parse.urlencode(params)
     return _stream(target, path, format)
 

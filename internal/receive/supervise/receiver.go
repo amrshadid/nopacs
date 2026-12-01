@@ -250,9 +250,11 @@ func sameListener(a, b tenant.Receiver) bool {
 	// The Query/Retrieve block decides what the listener negotiates and who
 	// it answers, both fixed when it starts: a block changed, added or
 	// removed restarts it, so a caller taken off the block is refused at
-	// once.
+	// once. So do the storage commitment and worklist blocks, for the same
+	// reasons.
 	return slices.Equal(da.Callers, db.Callers) && slices.Equal(da.SOPClasses, db.SOPClasses) &&
-		slices.Equal(da.TransferSyntaxes, db.TransferSyntaxes) && da.QueryRetrieve.Equal(db.QueryRetrieve)
+		slices.Equal(da.TransferSyntaxes, db.TransferSyntaxes) && da.QueryRetrieve.Equal(db.QueryRetrieve) &&
+		da.Commitment.Equal(db.Commitment) && da.Worklist.Equal(db.Worklist)
 }
 
 // sameStore reports whether a and b are one open database. A store whose

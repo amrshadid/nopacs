@@ -1,0 +1,34 @@
+// Package mcp serves the Model Context Protocol (modelcontextprotocol.io) over
+// one byte stream: the stdio transport, one JSON-RPC 2.0 message per line, by
+// which an AI assistant's host runs a program and asks it for tools and
+// resources.
+//
+// It speaks both eras of the protocol, so a host of either kind can use it.
+// Revision 2026-07-28 is stateless: every request carries its protocol
+// version and the client's capabilities in params._meta, and server/discover
+// answers what the server supports. Revisions 2025-11-25 and earlier open
+// with an initialize handshake whose answer fixes the version for the life of
+// the process. A request with the modern metadata is served by the modern
+// rules whatever came before it; an initialize selects the earlier rules for
+// the requests without it (MCP 2026-07-28, "Versioning and Compatibility",
+// dual-era server).
+//
+// What the package serves is only what its caller gives it: tools, each with
+// a JSON Schema for its arguments and a function that answers, and text
+// resources. It knows nothing of the archive, opens no file and no
+// connection, and holds no secret of anyone's: the one key it has, which
+// signs the confirm tokens of two-step changes (Confirmations), is drawn at
+// random for each process and never written down.
+//
+// Input is hostile. A line is bounded (Server.MaxLine) and a longer one is
+// refused without being kept; the envelope and a tool's arguments are read
+// with exact names and refused when a name repeats, so the field a host
+// showed a person is the field acted on (encoding/json alone matches names
+// without regard to case and keeps the last of a repeated name); a tool's
+// argument the schema does not name is refused. Work is bounded too: at most
+// Server.MaxInFlight requests run at once, others wait up to Server.MaxQueued
+// in all and one past that is refused at once, so reading never stops and a
+// cancellation is always read; each request has Server.Timeout, a client's
+// cancellation notification stops the one it names, and an answer longer than
+// Server.MaxResult is replaced by a tool error that says so.
+package mcp

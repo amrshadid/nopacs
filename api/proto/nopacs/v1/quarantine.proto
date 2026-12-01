@@ -138,6 +138,110 @@ service QuarantineService {
   rpc RejectQuarantinedFile(RejectQuarantinedFileRequest) returns (RejectQuarantinedFileResponse) {
     option idempotency_level = IDEMPOTENT;
   }
+
+  // DecideQuarantinedFiles releases, or rejects, the held files a filter
+  // matches, with the filters of ListQuarantinedFiles, in two calls: a
+  // preview (validate_only) answers how many held files match, at most
+  // 1000 a call, newest first, and a confirm token, the keyed digest of
+  // exactly those files and the decision; the same request with that token
+  // then decides them, each as ReleaseQuarantinedFile (as it is, through
+  // the receiver it came to) or RejectQuarantinedFile would. When the held
+  // files the filter matches have changed since the preview (one decided
+  // by another, one quarantined since among the first 1000), the token is
+  // refused and nothing is decided, so what is decided is what the person
+  // saw counted. more says held files beyond those 1000 match: a next
+  // preview and confirm decide the next ones. A file one decision refuses
+  // (a release whose receiver was removed, say) is listed in failures and
+  // the others go on.
+  //
+  // Role: operator on the tenant, never a masked key: a person decides how much of the archive goes at once, and where.
+  // Audit: a preview, one entry in the tenant's log with the filters and
+  // the count in details; a confirm, one entry per file decided, in the
+  // change's transaction, with the file's id as its object and in details
+  // the decision, the number of files of the call and the SHA-256 of their
+  // ids, sorted and joined by commas; a confirm that decides nothing, one
+  // entry with the count.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant
+  // that does not exist, for a caller who may not list every tenant; a
+  // masked key), invalid (no decision; a reject without a reason or a
+  // reason too long; a filter's state, page size or page token given; a
+  // filter refused as ListQuarantinedFiles refuses it; a confirm with
+  // validate_only, or none without), not found (a tenant that does not
+  // exist, for a caller who may list every tenant), precondition (a confirm
+  // token this server's preview of this decision did not give, or the held
+  // files the filter matches changed since), unavailable (the tenant's
+  // database does not answer, or the tenant is not ready).
+  rpc DecideQuarantinedFiles(DecideQuarantinedFilesRequest) returns (DecideQuarantinedFilesResponse);
+}
+
+// QuarantineDecision is what DecideQuarantinedFiles does with each held
+// file it matches.
+enum QuarantineDecision {
+  // Refused as invalid.
+  QUARANTINE_DECISION_UNSPECIFIED = 0;
+
+  // Release each, as it is, through the receiver it came to.
+  QUARANTINE_DECISION_RELEASE = 1;
+
+  // Reject each, its bytes removed for good, with the reason given.
+  QUARANTINE_DECISION_REJECT = 2;
+}
+
+// DecideQuarantinedFilesRequest is a preview or a confirm of a decision on
+// the held files a filter matches.
+message DecideQuarantinedFilesRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The filters, as ListQuarantinedFiles takes them; its tenant, state,
+  // page_size and page_token are empty, since only held files are decided
+  // and the server pages itself. Absent for every held file.
+  ListQuarantinedFilesRequest filter = 2;
+
+  // What is done with each file. Required.
+  QuarantineDecision decision = 3;
+
+  // For a reject, why, kept on each record: required, as
+  // RejectQuarantinedFile's. For a release, kept with each release, as
+  // ReleaseQuarantinedFile's reason; optional.
+  string reason = 4;
+
+  // Asks for the preview only: the count and a confirm token; nothing is
+  // decided.
+  bool validate_only = 5;
+
+  // The confirm token of a preview of the same filter, decision and
+  // reason. Required unless validate_only; at most 256 bytes.
+  string confirm = 6;
+}
+
+// QuarantineDecideFailure is a file a decision did not decide, and why.
+message QuarantineDecideFailure {
+  // The quarantined file's id.
+  string id = 1;
+
+  // Why, in words for a person, from the server's fixed phrases; never a
+  // value read from the file.
+  string message = 2;
+}
+
+// DecideQuarantinedFilesResponse answers a preview or a confirm.
+message DecideQuarantinedFilesResponse {
+  // The held files matched: for a preview, those the confirm would decide;
+  // for a confirm, those decided or listed in failures. At most 1000.
+  int64 files = 1;
+
+  // Whether held files beyond those match the filter.
+  bool more = 2;
+
+  // For a preview, the token its confirm takes; empty for a confirm.
+  string confirm = 3;
+
+  // For a confirm, the files decided.
+  int64 decided = 4;
+
+  // For a confirm, the files not decided, each with why.
+  repeated QuarantineDecideFailure failures = 5;
 }
 
 // QuarantineReason is why a file was quarantined. A reason added in a later

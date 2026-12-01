@@ -129,11 +129,11 @@ func wordTone(text string) (word string, t tone) {
 		"active", "idle", "serving", "running", "yes", "enabled", "passed":
 		return word, toneGood
 	case "starting", "warned", "partial", "pending", "waiting", "switching", "held", "importing", "receiving", "storing", "checking",
-		"degraded", "suspended", "nearly":
+		"degraded", "suspended", "nearly", "differs", "retrieving", "arriving", "scheduled", "in":
 		return word, toneWarn
 	case "disabled", "paused", "off", "no", "queued":
 		return word, toneOff
-	case "down", "failed", "unreachable", "quarantined", "refused", "reached", "revoked", "expired", "damaged", "missing", "unhealthy", "error", "rejected", "canceled":
+	case "down", "failed", "unreachable", "quarantined", "refused", "reached", "revoked", "expired", "damaged", "missing", "unhealthy", "error", "rejected", "canceled", "discontinued":
 		return word, toneBad
 	}
 	return word, toneNone

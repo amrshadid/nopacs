@@ -117,6 +117,25 @@ CREATE INDEX audit_by_time    ON audit (at, id);
 CREATE INDEX audit_by_tenant  ON audit (tenant_name, at, id);
 CREATE INDEX audit_by_key     ON audit (key_id, at, id);
 CREATE INDEX audit_by_outcome ON audit (outcome, at, id);
+-- The entries of one request, found by its id (a request writes one entry,
+-- a few when it reinstates keys), so a person who holds a request id from an
+-- error reads what it did without reading the log.
+CREATE INDEX audit_by_request ON audit (request_id) WHERE request_id <> '';
+
+-- The request ids callers gave changes they may send again: one claim per
+-- caller, method and id, taken in the change's transaction with its entry,
+-- so a retry within a day answers what the first made instead of making it
+-- twice; result is the first change's object. Claims older than a day are
+-- let go at the next claim, by created.
+CREATE TABLE request_repeats (
+    caller     text        NOT NULL,
+    method     text        NOT NULL,
+    request_id text        NOT NULL,
+    result     text        NOT NULL,
+    created    timestamptz NOT NULL,
+    PRIMARY KEY (caller, method, request_id)
+);
+CREATE INDEX request_repeats_by_age ON request_repeats (created);
 
 -- One entry per place in the chain. NULLs are distinct in a unique index,
 -- so every unsealed entry fits.
@@ -1038,7 +1057,7 @@ CREATE TABLE jobs (
     profile_version     integer     NOT NULL DEFAULT 0,
     CONSTRAINT jobs_pkey PRIMARY KEY (id),
     CONSTRAINT jobs_key UNIQUE (unique_key),
-    CONSTRAINT jobs_kind_check CHECK (kind IN ('send', 'deid', 'import', 'scrub', 'rebuild', 'replicate', 'repair', 'dispose', 'delete_batch', 'transfer', 'search_backfill', 'deid_coverage', 'qr_move', 'qr_get')),
+    CONSTRAINT jobs_kind_check CHECK (kind IN ('send', 'deid', 'import', 'scrub', 'rebuild', 'replicate', 'repair', 'dispose', 'delete_batch', 'transfer', 'search_backfill', 'deid_coverage', 'qr_move', 'qr_get', 'retrieve')),
     CONSTRAINT jobs_state_check CHECK (state IN ('queued', 'running', 'done', 'partial', 'failed', 'canceled')),
     CONSTRAINT jobs_scans_check CHECK (scans >= 0 AND scans_done >= 0 AND scans_done <= scans),
     CONSTRAINT jobs_counts_check CHECK (sent >= 0 AND warned >= 0 AND refused >= 0 AND sent + warned + refused <= instances),
@@ -2216,6 +2235,7 @@ CREATE TABLE retention_sessions (
     rule        text        COLLATE "C" NOT NULL,
     action      text        COLLATE "C" NOT NULL,
     exempt_rule text        COLLATE "C" NOT NULL,
+    due_noted   text        COLLATE "C" NOT NULL DEFAULT '',
     CONSTRAINT retention_sessions_pkey PRIMARY KEY (study_uid),
     CONSTRAINT retention_sessions_action_check CHECK (action IN ('', 'review', 'delete')),
     CONSTRAINT retention_sessions_due_check CHECK ((due_at IS NULL) = (rule = ''))
@@ -2223,9 +2243,12 @@ CREATE TABLE retention_sessions (
 
 -- The sessions due now under a rule, oldest due first, read as a range of
 -- one index (a held or exempt session is passed over as it is read); and
--- those due under every rule, and the next to become due.
+-- those due under every rule, and the next to become due; and those not yet
+-- noted as due under their rule (due_noted names the rule a retention_due
+-- event was written for), so the hourly note reads only those.
 CREATE INDEX retention_sessions_due  ON retention_sessions (rule, due_at, study_uid) WHERE due_at IS NOT NULL;
 CREATE INDEX retention_sessions_next ON retention_sessions (due_at, study_uid) WHERE due_at IS NOT NULL;
+CREATE INDEX retention_sessions_unnoted ON retention_sessions (due_at, study_uid) WHERE due_at IS NOT NULL AND due_noted <> rule;
 
 -- Where retention's clock stands: the last time the server's clock was
 -- trusted, the daily pass's last time, whether retention is paused (and
@@ -2358,6 +2381,14 @@ CREATE TABLE delete_batch_jobs (
 );
 
 CREATE UNIQUE INDEX delete_batch_jobs_by_confirm ON delete_batch_jobs (confirm_token);
+
+-- The send jobs a person paused, and since when: a row while paused, none
+-- otherwise, so a send job's own row is not widened for a state few have.
+CREATE TABLE send_job_pauses (
+    job_id    text    COLLATE "C" NOT NULL,
+    paused_at timestamptz NOT NULL,
+    CONSTRAINT send_job_pauses_pkey PRIMARY KEY (job_id)
+);
 
 -- The targets of a batch delete job, in the order given: each one's
 -- labels, the digest of its delete preview when the job was made, what it
@@ -2852,11 +2883,21 @@ CREATE TABLE pixel_templates (
 -- (NULL for at once), last_attempt (NULL for never), last_code (0 for no
 -- answer) and last_phrase (the server's fixed words) say where its delivery
 -- stands, so a restart resumes it. paused_reason is '' exactly when it is
--- active. Its secrets are in webhook_secrets.
+-- active. format is what a delivery's body holds (the event's JSON, or an
+-- HL7 FHIR 4.0.1 ImagingStudy of the session), mode how it is sent (a signed
+-- notification, or a conditional update on a FHIR server); credential is
+-- the bearer credential of a FHIR server, sealed by the server with the
+-- installation key, NULL for none. allow_identified is true when the
+-- installation's admin let a FHIR body carry the values of sessions archived
+-- as received. Its secrets are in webhook_secrets.
 CREATE TABLE webhooks (
     name                 text        COLLATE "C" NOT NULL,
     url                  text        COLLATE "C" NOT NULL,
     event_types          text        COLLATE "C" NOT NULL,
+    format               text        COLLATE "C" NOT NULL DEFAULT 'event_json',
+    mode                 text        COLLATE "C" NOT NULL DEFAULT 'notify',
+    credential           bytea,
+    allow_identified     boolean     NOT NULL DEFAULT false,
     state                text        COLLATE "C" NOT NULL,
     paused_reason        text        COLLATE "C" NOT NULL,
     history              text        COLLATE "C" NOT NULL,
@@ -2872,7 +2913,8 @@ CREATE TABLE webhooks (
     CONSTRAINT webhooks_pkey PRIMARY KEY (name),
     CONSTRAINT webhooks_state_check CHECK (state IN ('active', 'paused', 'expired', 'disabled')
         AND (state = 'active') = (paused_reason = '')),
-    CONSTRAINT webhooks_counts_check CHECK (attempt >= 0 AND last_code BETWEEN 0 AND 999 AND consecutive_failures >= 0)
+    CONSTRAINT webhooks_counts_check CHECK (attempt >= 0 AND last_code BETWEEN 0 AND 999 AND consecutive_failures >= 0),
+    CONSTRAINT webhooks_format_check CHECK (format IN ('event_json', 'fhir_imagingstudy') AND mode IN ('notify', 'fhir_server'))
 );
 
 -- A webhook's signing secrets, one row per version, each sealed by the
@@ -2888,4 +2930,310 @@ CREATE TABLE webhook_secrets (
     not_after timestamptz,
     CONSTRAINT webhook_secrets_pkey PRIMARY KEY (name, version),
     CONSTRAINT webhook_secrets_check CHECK (version >= 1 AND length(sealed) > 0)
+);
+
+-- A webhook's delivery log: one row per request made to its endpoint,
+-- written with the delivery's own update, which also deletes the rows past
+-- the newest 200 of that webhook, so the log stays bounded however long an
+-- endpoint fails. code is the HTTP status (0 for no answer), phrase the
+-- server's fixed words, latency_us the attempt's time in microseconds, event
+-- the cursor of the event it carried. No body, header value or URL is kept.
+CREATE TABLE webhook_attempts (
+    seq        bigint      GENERATED ALWAYS AS IDENTITY,
+    name       text        COLLATE "C" NOT NULL,
+    at         timestamptz NOT NULL,
+    code       integer     NOT NULL,
+    phrase     text        NOT NULL,
+    latency_us bigint      NOT NULL,
+    event      text        COLLATE "C" NOT NULL,
+    CONSTRAINT webhook_attempts_pkey PRIMARY KEY (seq),
+    CONSTRAINT webhook_attempts_check CHECK (code BETWEEN 0 AND 999 AND latency_us >= 0)
+);
+CREATE INDEX webhook_attempts_by_name ON webhook_attempts (name, seq);
+
+-- A node: another archive the tenant queries and pulls studies in from. Its
+-- protocol's configuration (a DIMSE peer's host, port, AE titles, TLS files,
+-- model, retrieve method and store AE title; a DICOMweb service's URL,
+-- authentication and TLS files) is JSON, stored and returned whole. The
+-- credential is sealed by the caller and never read back by a read: it is
+-- selected only as whether it is set. receiver names the tenant's receiver
+-- its files come in through, checked when the node is written; a receiver
+-- is not removed while a node names it. allow_identified is 1 when the
+-- installation's admin let the node land files through a receiver that
+-- archives as received.
+CREATE TABLE nodes (
+    name             text        COLLATE "C" NOT NULL,
+    type             text        COLLATE "C" NOT NULL,
+    config           text        NOT NULL,
+    credential       bytea,
+    receiver         text        COLLATE "C" NOT NULL,
+    max_associations integer     NOT NULL,
+    connect_us       bigint      NOT NULL,
+    response_us      bigint      NOT NULL,
+    allow_identified boolean     NOT NULL,
+    created          timestamptz NOT NULL,
+    updated          timestamptz NOT NULL,
+    CONSTRAINT nodes_pkey PRIMARY KEY (name),
+    CONSTRAINT nodes_type_check CHECK (type IN ('dimse', 'dicomweb')),
+    CONSTRAINT nodes_bounds_check CHECK (max_associations BETWEEN 1 AND 16)
+);
+
+-- A retrieve job's own part: the node it pulls from and, as they were when
+-- it was made, the node's receiver and method; whether it verifies each
+-- study instance by instance; the reason. selection is the original Study
+-- Instance UIDs it asks for, in unit order, sealed by the server with the
+-- installation key under a context naming the tenant and the job; it is
+-- never answered but to the job's runner, and set NULL in the transaction
+-- that ends the job. as_received says its receiver archived as received
+-- when it was made, so its studies' archived UIDs are originals, which a
+-- masked key is not answered.
+CREATE TABLE retrieve_jobs (
+    job_id    text    COLLATE "C" NOT NULL,
+    node      text    COLLATE "C" NOT NULL,
+    receiver  text    COLLATE "C" NOT NULL,
+    method    text    COLLATE "C" NOT NULL,
+    verify    boolean NOT NULL,
+    reason      text    NOT NULL,
+    as_received boolean NOT NULL,
+    selection   bytea,
+    CONSTRAINT retrieve_jobs_pkey PRIMARY KEY (job_id),
+    CONSTRAINT retrieve_jobs_method_check CHECK (method IN ('move', 'get', 'wado'))
+);
+
+-- The studies of a retrieve job, one per unit, in the order of its
+-- selection: where each is, its Study Instance UID as the receiver archives
+-- it ('' until something of it arrived; the original only at a receiver that
+-- archives as received), study_key, a keyed digest of the original under
+-- the installation key that refuses a second retrieve of the study while
+-- one has not ended, what the node said it
+-- holds (-1 for not said), when its retrieve began and when the node
+-- answered, the node's final counts and status, and what arrived over the
+-- receptions its files opened, the files of another study a C-GET or
+-- WADO-RS refused, with the labels it was archived under.
+CREATE TABLE retrieve_studies (
+    job_id             text        COLLATE "C" NOT NULL,
+    unit               integer     NOT NULL,
+    state              text        COLLATE "C" NOT NULL,
+    archived_study_uid text        COLLATE "C" NOT NULL,
+    study_key          text        COLLATE "C" NOT NULL,
+    expected           bigint      NOT NULL,
+    started            timestamptz,
+    answered           timestamptz,
+    node_completed     bigint      NOT NULL,
+    node_failed        bigint      NOT NULL,
+    node_warning       bigint      NOT NULL,
+    node_failed_uids   bigint      NOT NULL,
+    node_status        integer     NOT NULL,
+    received           bigint      NOT NULL,
+    archived           bigint      NOT NULL,
+    duplicate          bigint      NOT NULL,
+    quarantined        bigint      NOT NULL,
+    receptions         bigint      NOT NULL,
+    foreign_files      bigint      NOT NULL,
+    subject_label      text        COLLATE "C" NOT NULL,
+    session_label      text        COLLATE "C" NOT NULL,
+    missing_not_listed bigint      NOT NULL,
+    differs            boolean     NOT NULL,
+    detail             text        NOT NULL,
+    CONSTRAINT retrieve_studies_pkey PRIMARY KEY (job_id, unit),
+    CONSTRAINT retrieve_studies_check CHECK (unit >= 0 AND expected >= -1
+        AND state IN ('queued', 'retrieving', 'arriving', 'done', 'failed')
+        AND node_completed >= 0 AND node_failed >= 0 AND node_warning >= 0 AND node_failed_uids >= 0
+        AND received >= 0 AND archived >= 0 AND duplicate >= 0 AND quarantined >= 0 AND receptions >= 0
+        AND missing_not_listed >= 0 AND foreign_files >= 0)
+);
+
+CREATE INDEX retrieve_studies_by_key ON retrieve_studies (study_key);
+
+-- A retrieve study's quarantined files by the quarantine's reason.
+CREATE TABLE retrieve_quarantine (
+    job_id text    COLLATE "C" NOT NULL,
+    unit   integer NOT NULL,
+    reason text    COLLATE "C" NOT NULL,
+    files  bigint  NOT NULL,
+    CONSTRAINT retrieve_quarantine_pkey PRIMARY KEY (job_id, unit, reason),
+    CONSTRAINT retrieve_quarantine_check CHECK (files >= 1)
+);
+
+-- The instances a retrieve's verification found the node holds and the
+-- catalog does not, by their archived SOP Instance UID (the keyed remapping
+-- of the node's UID when the receiver de-identifies), at most 1000 per
+-- study.
+CREATE TABLE retrieve_missing (
+    job_id                text    COLLATE "C" NOT NULL,
+    unit                  integer NOT NULL,
+    archived_instance_uid text    COLLATE "C" NOT NULL,
+    CONSTRAINT retrieve_missing_pkey PRIMARY KEY (job_id, unit, archived_instance_uid)
+);
+
+-- A storage commitment request a DIMSE receiver took (PS3.4 J.3.2), kept
+-- until its report is sent and CommitmentKeep after. transaction_key is an
+-- HMAC of its Transaction UID under the tenant's UID key, which refuses a
+-- second request of the same UID while one has not ended without keeping
+-- the UID, and is set to '' when it ends; calling_ae and
+-- address are the requestor's; sender the sender its report goes to on a new
+-- association ('' on its own association only). request holds the
+-- Transaction UID and the references as received, sealed by the server with
+-- the installation key under a context naming the tenant, receiver and
+-- commitment, and is set NULL in the transaction that ends it: at a receiver
+-- that de-identifies those UIDs are originals.
+CREATE TABLE commitments (
+    id              text        COLLATE "C" NOT NULL,
+    receiver        text        COLLATE "C" NOT NULL,
+    transaction_key text        COLLATE "C" NOT NULL,
+    calling_ae      text        COLLATE "C" NOT NULL,
+    address         text        COLLATE "C" NOT NULL,
+    sender          text        COLLATE "C" NOT NULL,
+    protected       boolean     NOT NULL,
+    state           text        COLLATE "C" NOT NULL,
+    instances       bigint      NOT NULL,
+    committed       bigint      NOT NULL,
+    failed          bigint      NOT NULL,
+    requested_at    timestamptz NOT NULL,
+    deadline        timestamptz NOT NULL,
+    decided_at      timestamptz,
+    ended_at        timestamptz,
+    attempts        integer     NOT NULL,
+    next_attempt    timestamptz,
+    last_error      text        NOT NULL,
+    request         bytea,
+    CONSTRAINT commitments_pkey PRIMARY KEY (id),
+    CONSTRAINT commitments_check CHECK (state IN ('pending', 'reporting', 'reported', 'undelivered')
+        AND instances >= 1 AND committed >= 0 AND failed >= 0 AND attempts >= 0
+        AND (state IN ('reported', 'undelivered')) = (request IS NULL))
+);
+
+-- A receiver's commitments not ended, by transaction (one at a time), and
+-- those whose report is due, earliest first; the old ones ended, to remove.
+CREATE UNIQUE INDEX commitments_open_transaction ON commitments (receiver, transaction_key) WHERE state IN ('pending', 'reporting');
+CREATE INDEX commitments_pending ON commitments (receiver, requested_at) WHERE state = 'pending';
+CREATE INDEX commitments_due ON commitments (receiver, next_attempt) WHERE state = 'reporting';
+CREATE INDEX commitments_ended ON commitments (ended_at) WHERE state IN ('reported', 'undelivered');
+
+-- The instances of a commitment, in the order of its request, by the SOP
+-- Instance UID the receiver archives them under (the keyed remapping of the
+-- UID as received at a receiver that de-identifies): state is what was
+-- decided of each, reason the Failure Reason (0008,1197) of one failed (0
+-- otherwise). Removed with the commitment's sealed request.
+CREATE TABLE commitment_instances (
+    commitment_id    text    COLLATE "C" NOT NULL,
+    seq              integer NOT NULL,
+    sop_instance_uid text    COLLATE "C" NOT NULL,
+    state            text    COLLATE "C" NOT NULL,
+    reason           integer NOT NULL,
+    CONSTRAINT commitment_instances_pkey PRIMARY KEY (commitment_id, seq),
+    CONSTRAINT commitment_instances_check CHECK (seq >= 0 AND reason >= 0 AND state IN ('pending', 'committed', 'failed'))
+);
+
+-- A scheduled procedure step of the tenant's worklist (PS3.4 Annex K),
+-- made by its platform through the API. The clear columns are what a query
+-- is prefiltered by and the step's lifecycle: status, modality, the
+-- scheduled stations (a JSON array, and a row each in
+-- worklist_step_stations), the scheduled start as given (DA, TM), and the
+-- join keys, HMAC-SHA-256 under the tenant's UID key of the Study Instance
+-- UID as a receiver that de-identifies archives it and as received, which a
+-- copy of this database alone cannot link to a session. Every value that
+-- names a patient or an order is in sealed: the step's DICOM JSON sealed by
+-- the server with the installation key under a context naming the tenant
+-- and the step, removed with the row. remove_at is when retention removes
+-- it (worklist.expire after its start, worklist.keep after its study
+-- arrives, its MPPS ends or it is canceled); arrived when its study was
+-- first seen settled.
+CREATE TABLE worklist_steps (
+    id                   text        COLLATE "C" NOT NULL,
+    status               text        COLLATE "C" NOT NULL,
+    modality             text        COLLATE "C" NOT NULL,
+    stations             text        COLLATE "C" NOT NULL,
+    start_date           text        COLLATE "C" NOT NULL,
+    start_time           text        COLLATE "C" NOT NULL,
+    join_key             text        COLLATE "C" NOT NULL,
+    join_key_as_received text        COLLATE "C" NOT NULL,
+    sealed               bytea       NOT NULL,
+    created              timestamptz NOT NULL,
+    updated              timestamptz NOT NULL,
+    arrived              timestamptz,
+    remove_at            timestamptz NOT NULL,
+    CONSTRAINT worklist_steps_pkey PRIMARY KEY (id),
+    CONSTRAINT worklist_steps_check CHECK (status IN ('scheduled', 'in_progress', 'completed', 'discontinued', 'canceled'))
+);
+
+-- A step found by its study, those due for removal, the list by status,
+-- and a query's steps by start date.
+CREATE INDEX worklist_steps_join ON worklist_steps (join_key);
+CREATE INDEX worklist_steps_join_as_received ON worklist_steps (join_key_as_received);
+CREATE INDEX worklist_steps_remove ON worklist_steps (remove_at);
+CREATE INDEX worklist_steps_by_status ON worklist_steps (status, id);
+CREATE INDEX worklist_steps_by_start ON worklist_steps (start_date, id);
+
+-- The receptions that settled done or quarantined, in the order they
+-- ended, which the worklist's retention reads from where it read last to
+-- find the steps whose study arrived.
+CREATE INDEX receptions_settled ON receptions (ended_at, id) WHERE state IN ('done', 'quarantined');
+
+-- The scheduled stations of each step, by station, so a caller's query
+-- reads only the steps of the stations it may see.
+CREATE TABLE worklist_step_stations (
+    station text COLLATE "C" NOT NULL,
+    step_id text COLLATE "C" NOT NULL,
+    CONSTRAINT worklist_step_stations_pkey PRIMARY KEY (station, step_id)
+);
+CREATE INDEX worklist_step_stations_by_step ON worklist_step_stations (step_id);
+
+-- A Modality Performed Procedure Step a DIMSE receiver took (PS3.4 Annex
+-- F). No value of its data set is kept: uid is its SOP Instance UID as the
+-- receiver archives it (the keyed remapping at a receiver that
+-- de-identifies), its studies and instances are in mpps_studies and
+-- mpps_instances by archived UIDs, and its times are the server's receive
+-- times, never the modality's dates, which a date-shifting profile would
+-- otherwise leak. reason_code is the code value of its discontinuation
+-- reason; step_id the worklist step it performs ('' for none found);
+-- completed is true once its session_completed events were written;
+-- next_check is when a completed one whose events are owed is checked next,
+-- moved later after each check that finds an instance missing and made now
+-- when a reception of one of its studies settles.
+CREATE TABLE mpps (
+    id          text        COLLATE "C" NOT NULL,
+    uid         text        COLLATE "C" NOT NULL,
+    receiver    text        COLLATE "C" NOT NULL,
+    calling_ae  text        COLLATE "C" NOT NULL,
+    address     text        COLLATE "C" NOT NULL,
+    status      text        COLLATE "C" NOT NULL,
+    modality    text        COLLATE "C" NOT NULL,
+    reason_code text        COLLATE "C" NOT NULL,
+    step_id     text        COLLATE "C" NOT NULL,
+    instances   bigint      NOT NULL,
+    series      bigint      NOT NULL,
+    created     timestamptz NOT NULL,
+    updated     timestamptz NOT NULL,
+    ended_at    timestamptz,
+    completed   boolean     NOT NULL,
+    remove_at   timestamptz NOT NULL,
+    next_check  timestamptz,
+    CONSTRAINT mpps_pkey PRIMARY KEY (id),
+    CONSTRAINT mpps_uid_key UNIQUE (uid),
+    CONSTRAINT mpps_check CHECK (status IN ('in_progress', 'completed', 'discontinued') AND instances >= 0 AND series >= 0)
+);
+
+-- The completed MPPS of a receiver whose events are owed, by when each is
+-- checked next, and those due for removal.
+CREATE INDEX mpps_owed ON mpps (receiver, next_check) WHERE status = 'completed' AND NOT completed;
+CREATE INDEX mpps_remove ON mpps (remove_at);
+
+-- The studies an MPPS names, by archived Study Instance UID, found from a
+-- study for the summary of its settled reception.
+CREATE TABLE mpps_studies (
+    mpps_id   text COLLATE "C" NOT NULL,
+    study_uid text COLLATE "C" NOT NULL,
+    CONSTRAINT mpps_studies_pkey PRIMARY KEY (mpps_id, study_uid)
+);
+CREATE INDEX mpps_studies_by_study ON mpps_studies (study_uid);
+
+-- The instances an MPPS's Performed Series Sequence names, by archived
+-- UIDs; a series named without instances has one row with no SOP Instance
+-- UID ('').
+CREATE TABLE mpps_instances (
+    mpps_id          text COLLATE "C" NOT NULL,
+    series_uid       text COLLATE "C" NOT NULL,
+    sop_instance_uid text COLLATE "C" NOT NULL,
+    CONSTRAINT mpps_instances_pkey PRIMARY KEY (mpps_id, series_uid, sop_instance_uid)
 );

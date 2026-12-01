@@ -12,7 +12,9 @@ a crash safe), [incoming](../../internal/receive/incoming/doc.go),
 
 A DIMSE receiver may also answer C-FIND, C-MOVE and C-GET for the tenant, on
 the same AE title and port, for callers of its own list:
-[Query/Retrieve](query-retrieve.md).
+[Query/Retrieve](query-retrieve.md). It may also tell a modality which of the
+instances it sent the archive has taken responsibility for:
+[Storage commitment](commitment.md).
 
 ## The flow
 
@@ -114,8 +116,13 @@ moved by two offsets; a release holds it again unless it now agrees
   ingest` for any session, in [Knowing a study has arrived](study-complete.md).
 - A quarantined file: `nopacs quarantine show --header`, then `release` or
   `reject` with a reason; many files at once with `release --all` or
-  `reject --all`, over the filters of `quarantine list`, each file decided by
-  the one-file call and a summary of what was done, refused and failed. After a
+  `reject --all`, over the filters of `quarantine list`: the server decides the
+  held files a thousand a call (`QuarantineService.DecideQuarantinedFiles`, a
+  preview counting them and a confirm token that decides exactly those), each
+  with its own audit entry, and a summary says what was done, refused and
+  failed; the interactive program's quarantine list has `a` (decide all shown)
+  for the same. A release naming a storage or a profile version stays one call
+  a file. After a
   reused receiver name, `--reception ID` keeps the files of an earlier reception
   apart from a later one's.
 - A failed reception: `nopacs reception retry`, or `discard` with a reason.

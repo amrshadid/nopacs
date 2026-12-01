@@ -231,8 +231,10 @@ var rules = map[string]rule{
 		return access.TenantRegistration(r.GetName()), access.Request{}
 	}),
 	// "Role: none beyond an authenticated caller."
-	nopacsv1connect.TenantServiceListTenantsProcedure:  fixed(access.Authenticated()),
-	nopacsv1connect.TenantServiceRemoveTenantProcedure: fixed(installationAdmin),
+	nopacsv1connect.TenantServiceListTenantsProcedure: fixed(access.Authenticated()),
+	// Removing a tenant is a loss only the host's operator can take back:
+	// a person's decision, never a masked key's.
+	nopacsv1connect.TenantServiceRemoveTenantProcedure: fixed(installationAdmin.PersonsDecision()),
 	// Admin on the installation by the table; the handler then refuses
 	// every caller but the local operator, as the contract says, and
 	// names the tenant in its entries.
@@ -263,6 +265,9 @@ var rules = map[string]rule{
 	nopacsv1connect.SettingsServiceListSettingsProcedure: byMessage(func(r *v1.ListSettingsRequest) (access.Requirement, access.Request) {
 		return onScope(r.GetScope(), master.RoleReader), access.Request{Details: map[string]string{detailScope: scopeDetail(r.GetScope())}}
 	}),
+	nopacsv1connect.SettingsServiceListSettingDefinitionsProcedure: byMessage(func(r *v1.ListSettingDefinitionsRequest) (access.Requirement, access.Request) {
+		return onScope(r.GetScope(), master.RoleReader), access.Request{Details: map[string]string{detailScope: scopeDetail(r.GetScope())}}
+	}),
 
 	// AuditService: admin on the scope asked for.
 	nopacsv1connect.AuditServiceListAuditEntriesProcedure: byMessage(func(r *v1.ListAuditEntriesRequest) (access.Requirement, access.Request) {
@@ -291,6 +296,11 @@ var rules = map[string]rule{
 		return onMonitorScope(r.GetScope()), access.Request{Details: map[string]string{detailScope: scopeDetail(r.GetScope())}}
 	}),
 	nopacsv1connect.MonitorServiceWatchProcedure: byMessage(func(r *v1.WatchRequest) (access.Requirement, access.Request) {
+		if r.GetInstallationFeed() {
+			// The installation's own feed tells of keys and grants: its
+			// admin's alone, whatever scope the request names.
+			return installationAdmin, access.Request{Details: watchDetails(r)}
+		}
 		return onMonitorScope(r.GetScope()), access.Request{Details: watchDetails(r)}
 	}),
 
@@ -332,7 +342,13 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
 	}),
 	nopacsv1connect.ReceiverServiceSetReceiverProcedure: byMessage(func(r *v1.SetReceiverRequest) (access.Requirement, access.Request) {
-		return receiverChangeNeed(r.GetTenant(), r.GetReceiver(), r.GetUpdateMask().GetPaths()), access.Request{Object: r.GetReceiver().GetName(), Details: maskDetails(r.GetUpdateMask().GetPaths())}
+		need := receiverChangeNeed(r.GetTenant(), r.GetReceiver(), r.GetUpdateMask().GetPaths())
+		if r.GetForce() {
+			// Past a profile's trial: what the version does to files was not
+			// seen by a person, so a masked key may not force it.
+			need = need.KeepsIdentified()
+		}
+		return need, access.Request{Object: r.GetReceiver().GetName(), Details: maskDetails(r.GetUpdateMask().GetPaths())}
 	}),
 	// TryReceiverProfile reads archived files and records a trial that gates
 	// a change of the receiver's profile: admin, never a masked key.
@@ -354,6 +370,11 @@ var rules = map[string]rule{
 		need := onTenantNamed(r.GetTenant(), master.RoleAdmin)
 		if len(r.GetRuleSet().GetForwardRules()) > 0 {
 			need = need.ChoosesDestination()
+		}
+		if r.GetActivate() && r.GetForce() {
+			// An archive rule's profile run past its trial, unseen by a
+			// person: refused to a masked key.
+			need = need.KeepsIdentified()
 		}
 		return need, access.Request{Details: map[string]string{detailActivate: strconv.FormatBool(r.GetActivate())}}
 	}),
@@ -423,10 +444,21 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleReader), facts
 	}),
 	nopacsv1connect.QuarantineServiceReleaseQuarantinedFileProcedure: byMessage(func(r *v1.ReleaseQuarantinedFileRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), releaseRole(r)), access.Request{Object: r.GetId(), Details: releaseDetails(r, "")}
+		need := onTenantNamed(r.GetTenant(), releaseRole(r))
+		if r.GetProfile() != nil {
+			// The profile a held file is de-identified by, chosen by the
+			// request rather than a person's receiver or route.
+			need = need.KeepsIdentified()
+		}
+		return need, access.Request{Object: r.GetId(), Details: releaseDetails(r, "")}
 	}),
 	nopacsv1connect.QuarantineServiceRejectQuarantinedFileProcedure: byMessage(func(r *v1.RejectQuarantinedFileRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: r.GetId()}
+	}),
+	// A decision on many held files at once: how much is let in or removed
+	// at once is a person's choice, never a masked key's.
+	nopacsv1connect.QuarantineServiceDecideQuarantinedFilesProcedure: byMessage(func(r *v1.DecideQuarantinedFilesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleOperator).DeletesInBulk(), access.Request{Details: decideDetails(r)}
 	}),
 
 	// MetadataService: reader on the tenant. The object is the scan's path
@@ -487,6 +519,11 @@ var rules = map[string]rule{
 	nopacsv1connect.DataServiceReadFilesProcedure: byMessage(func(r *v1.ReadFilesRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), Details: readFilesDetails(r)}
 	}),
+	// A download link lets its holder fetch what the key that made it may
+	// read, so making one needs what the fetch does: reader on the tenant.
+	nopacsv1connect.DataServiceMakeLinksProcedure: byMessage(func(r *v1.MakeLinksRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), Details: makeLinksDetails(r)}
+	}),
 
 	// SenderService: admin on the tenant to change or test a sender, reader
 	// to read one; the object is the sender's name, recorded only when it
@@ -516,6 +553,8 @@ var rules = map[string]rule{
 	}),
 
 	// WebhookService: admin on the tenant to make, change or test a webhook,
+	// reader to read one (webhookReader: the installation's are its
+	// admin's alone to read, since they deliver every change of keys);
 	// reader to read one; the object is the webhook's name, recorded only
 	// when it passes the rule of a name. Where the archive's events go is a
 	// person's choice, never a masked key's (ChoosesDestination), and so are
@@ -526,10 +565,13 @@ var rules = map[string]rule{
 			access.Request{Object: webhookObject(r.GetName()), Details: map[string]string{detailEventTypes: webhookTypesDetail(r.GetEventTypes())}}
 	}),
 	nopacsv1connect.WebhookServiceGetWebhookProcedure: byMessage(func(r *v1.GetWebhookRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: webhookObject(r.GetName())}
+		return webhookReader(r.GetTenant()), access.Request{Object: webhookObject(r.GetName())}
 	}),
 	nopacsv1connect.WebhookServiceListWebhooksProcedure: byMessage(func(r *v1.ListWebhooksRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+		return webhookReader(r.GetTenant()), access.Request{}
+	}),
+	nopacsv1connect.WebhookServiceListWebhookDeliveriesProcedure: byMessage(func(r *v1.ListWebhookDeliveriesRequest) (access.Requirement, access.Request) {
+		return webhookReader(r.GetTenant()), access.Request{Object: webhookObject(r.GetName())}
 	}),
 	nopacsv1connect.WebhookServiceUpdateWebhookProcedure: byMessage(func(r *v1.UpdateWebhookRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(),
@@ -557,7 +599,7 @@ var rules = map[string]rule{
 
 	nopacsv1connect.JobServiceCreateJobProcedure: byMessage(func(r *v1.CreateJobRequest) (access.Requirement, access.Request) {
 		need := onTenantNamed(r.GetTenant(), master.RoleOperator)
-		if r.GetSend() != nil {
+		if r.GetSend() != nil || r.GetSendBatch() != nil {
 			need = need.ChoosesDestination()
 		}
 		// A profile re-run rewrites what the archive's files say, by a rule
@@ -584,7 +626,9 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: jobObject(r.GetId())}
 	}),
 	nopacsv1connect.JobServiceResumeJobProcedure: byMessage(func(r *v1.ResumeJobRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleAdmin).DeletesInBulk(), access.Request{Object: jobObject(r.GetId())}
+		// Operator here, as a send job resumes for an operator; the
+		// handler asks admin of a batch delete before it changes anything.
+		return onTenantNamed(r.GetTenant(), master.RoleOperator).DeletesInBulk(), access.Request{Object: jobObject(r.GetId())}
 	}),
 	nopacsv1connect.JobServiceRetryJobProcedure: byMessage(func(r *v1.RetryJobRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: jobObject(r.GetId())}
@@ -601,6 +645,67 @@ var rules = map[string]rule{
 	}),
 	nopacsv1connect.JobServiceListImportUnitsProcedure: byMessage(func(r *v1.ListImportUnitsRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleOperator).AnswersOriginals(), access.Request{Object: jobObject(r.GetId())}
+	}),
+	// A report names studies by archived UID and sessions by label only, so
+	// a reader reads it, as a job's failures.
+	nopacsv1connect.JobServiceGetJobReportProcedure: byMessage(func(r *v1.GetJobReportRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+
+	// NodeService: admin on the tenant to make, change or remove a node,
+	// which names where outbound connections go and where pulled data
+	// lands, never a masked key's choice (ChoosesDestination); reader to
+	// read one; operator to try one. A query's answers and a retrieve's
+	// selection are original identifiers, so both need operator and are
+	// refused to a masked key (AnswersOriginals); the object is the node's
+	// name, recorded only when it passes the rule of a name.
+	nopacsv1connect.NodeServiceCreateNodeProcedure: byMessage(func(r *v1.CreateNodeRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(), access.Request{Object: webhookObject(r.GetNode().GetName())}
+	}),
+	nopacsv1connect.NodeServiceGetNodeProcedure: byMessage(func(r *v1.GetNodeRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: webhookObject(r.GetName())}
+	}),
+	nopacsv1connect.NodeServiceListNodesProcedure: byMessage(func(r *v1.ListNodesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.NodeServiceUpdateNodeProcedure: byMessage(func(r *v1.UpdateNodeRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(),
+			access.Request{Object: webhookObject(r.GetNode().GetName()), Details: maskDetails(r.GetUpdateMask().GetPaths())}
+	}),
+	nopacsv1connect.NodeServiceDeleteNodeProcedure: byMessage(func(r *v1.DeleteNodeRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(), access.Request{Object: webhookObject(r.GetName())}
+	}),
+	nopacsv1connect.NodeServiceEchoNodeProcedure: byMessage(func(r *v1.EchoNodeRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: webhookObject(r.GetName())}
+	}),
+	nopacsv1connect.NodeServiceQueryProcedure: byMessage(func(r *v1.QueryRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleOperator).AnswersOriginals(), access.Request{Object: webhookObject(r.GetNode())}
+	}),
+	nopacsv1connect.NodeServiceRetrieveProcedure: byMessage(func(r *v1.RetrieveRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleOperator).AnswersOriginals(),
+			access.Request{Details: map[string]string{detailNode: webhookObject(r.GetNode())}}
+	}),
+
+	// WorklistService: writer on the tenant to make, change or cancel a
+	// step, which sends an order's values in and answers none back; reader
+	// to list steps without their values; operator to read one with its
+	// values, which are originals, so refused to a masked key
+	// (AnswersOriginals). The object is the step's id, recorded only when
+	// it is one the server could have given.
+	nopacsv1connect.WorklistServiceCreateStepProcedure: byMessage(func(r *v1.CreateStepRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{}
+	}),
+	nopacsv1connect.WorklistServiceUpdateStepProcedure: byMessage(func(r *v1.UpdateStepRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: stepObject(r.GetId())}
+	}),
+	nopacsv1connect.WorklistServiceCancelStepProcedure: byMessage(func(r *v1.CancelStepRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: stepObject(r.GetId())}
+	}),
+	nopacsv1connect.WorklistServiceGetStepProcedure: byMessage(func(r *v1.GetStepRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleOperator).AnswersOriginals(), access.Request{Object: stepObject(r.GetId())}
+	}),
+	nopacsv1connect.WorklistServiceListStepsProcedure: byMessage(func(r *v1.ListStepsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
 	}),
 
 	// ProfileService: operator on the tenant to read profiles, to check a
@@ -1141,6 +1246,12 @@ func auditFilterDetails(r *v1.ListAuditEntriesRequest) map[string]string {
 	if r.GetEndTime() != nil {
 		d[detailEnd] = r.GetEndTime().AsTime().UTC().Format(time.RFC3339Nano)
 	}
+	if r.GetExcludeReads() {
+		d[detailExcludeReads] = "true"
+	}
+	if r.GetRequestId() != "" {
+		d[detailRequestID] = clip(r.GetRequestId(), 64)
+	}
 	return d
 }
 
@@ -1153,4 +1264,14 @@ func attributeObject(attr string) string {
 		return invalidValue
 	}
 	return fmt.Sprintf("%08X", t)
+}
+
+// webhookReader is the requirement of reading webhooks of the tenant named
+// name: reader on that tenant; for the installation's (no tenant), admin on
+// the installation, since they deliver the changes of every key and grant.
+func webhookReader(name string) access.Requirement {
+	if name == "" {
+		return installationAdmin
+	}
+	return onTenantNamed(name, master.RoleReader)
 }

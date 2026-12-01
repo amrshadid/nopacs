@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -248,8 +249,16 @@ func jobActions(c *ctx, tenant string, j *v1.Job) []action {
 			return push(newRetryJob(c, tenant, j.GetId()), nil)
 		}},
 	}
+	if j.GetRetrieve() != nil {
+		// A retrieve is never retried: its original UIDs are deleted when it
+		// ends, so a new one asks again.
+		acts = slices.DeleteFunc(acts, func(a action) bool { return a.key == "r" })
+	}
 	if j.GetImportJob() != nil {
 		acts = append(acts, importActions(tenant)...)
+	}
+	if j.GetRetrieve() != nil {
+		acts = append(acts, retrieveActions(tenant)...)
 	}
 	if j.GetDeleteBatch() != nil {
 		acts = append(acts,
@@ -266,6 +275,21 @@ func jobActions(c *ctx, tenant string, j *v1.Job) []action {
 				j, _ := ref.(*v1.Job)
 				return pauseJob(c, self.sid(), tenant, j.GetId(), true)
 			}})
+	}
+	if j.GetSend() != nil && !output.JobEnded(j.GetState()) {
+		// A send job pauses and resumes for an operator; the key shown is
+		// the one that applies now.
+		pause := action{key: "p", help: "pause", group: "Change", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, self screen, ref any) tea.Cmd {
+			j, _ := ref.(*v1.Job)
+			return pauseJob(c, self.sid(), tenant, j.GetId(), false)
+		}}
+		if j.GetPaused() {
+			pause = action{key: "u", help: "resume", group: "Change", need: v1.Role_ROLE_OPERATOR, plain: true, do: func(c *ctx, self screen, ref any) tea.Cmd {
+				j, _ := ref.(*v1.Job)
+				return pauseJob(c, self.sid(), tenant, j.GetId(), true)
+			}}
+		}
+		acts = append(acts, pause)
 	}
 	return allowed(c, tenant, acts)
 }

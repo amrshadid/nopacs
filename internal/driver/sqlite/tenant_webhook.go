@@ -75,3 +75,8 @@ func (t *Tenant) WebhookSecrets(ctx context.Context, name string, now time.Time)
 func (t *Tenant) RecordWebhookDelivery(ctx context.Context, d tenant.WebhookDelivery) (tenant.Webhook, error) {
 	return t.webhooks().RecordWebhookDelivery(ctx, d)
 }
+
+// ListWebhookAttempts implements tenant.WebhookDeliveries.
+func (t *Tenant) ListWebhookAttempts(ctx context.Context, name string, page master.Page) ([]tenant.WebhookAttempt, string, error) {
+	return t.webhooks().ListWebhookAttempts(ctx, name, page)
+}

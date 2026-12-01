@@ -319,6 +319,8 @@ var contractFiles = []protoreflect.FileDescriptor{
 	nopacsv1.File_nopacs_v1_transfer_proto,
 	nopacsv1.File_nopacs_v1_search_proto,
 	nopacsv1.File_nopacs_v1_webhook_proto,
+	nopacsv1.File_nopacs_v1_node_proto,
+	nopacsv1.File_nopacs_v1_worklist_proto,
 }
 
 // contractMethods returns every served method of the contract by procedure
@@ -484,7 +486,18 @@ func checkRole(t *testing.T, proc, role string, md protoreflect.MethodDescriptor
 		expectSettingChange(t, proc, md)
 	case "reader on the tenant.":
 		expectTenant(t, proc, md, master.RoleReader, nil)
-	case "operator on the tenant.":
+	case "reader on the tenant; with no tenant, admin on the installation.":
+		named := newRequest(md)
+		setString(named, "tenant", "lab")
+		if _, got, _ := ruleFor(proc, named); got != access.OnTenant("lab", master.RoleReader) {
+			t.Errorf("%s: the requirement on a tenant is not reader there", proc)
+		}
+		if _, got, _ := ruleFor(proc, newRequest(md)); got != access.OnInstallation(master.RoleAdmin) {
+			t.Errorf("%s: the requirement with no tenant is not admin on the installation", proc)
+		}
+	case "writer on the tenant.":
+		expectTenant(t, proc, md, master.RoleWriter, nil)
+	case "operator on the tenant.", "operator on the tenant, never a masked key: a person decides how much of the archive goes at once, and where.":
 		expectTenant(t, proc, md, master.RoleOperator, nil)
 	case "admin on the tenant.", "admin on the tenant, never a masked key: a person decides how much of the archive goes at once.",
 		"admin on the tenant, never a masked key: where archived data is filed is a person's choice.",
@@ -509,6 +522,17 @@ func checkRole(t *testing.T, proc, role string, md protoreflect.MethodDescriptor
 		}
 	case "reader on the tenant asked for; operator on the installation for every tenant.":
 		expectMonitorScope(t, proc, md)
+	case "reader on the tenant asked for; operator on the installation for every tenant; admin on the installation for the installation's feed.":
+		expectMonitorScope(t, proc, md)
+		for _, s := range []*nopacsv1.Scope{installation(), {Kind: &nopacsv1.Scope_Tenant{Tenant: "lab"}}} {
+			m := newRequest(md)
+			setScope(m.ProtoReflect(), s, 2)
+			r := m.ProtoReflect()
+			r.Set(r.Descriptor().Fields().ByName("installation_feed"), protoreflect.ValueOfBool(true))
+			if _, got, _ := ruleFor(proc, m); got != access.OnInstallation(master.RoleAdmin) {
+				t.Errorf("%s with installation_feed on %v: the requirement is not admin on the installation", proc, s)
+			}
+		}
 	default:
 		t.Errorf("%s: the Role line %q is a phrase this test does not know; add what it means", proc, role)
 	}

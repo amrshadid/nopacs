@@ -156,7 +156,7 @@ func JobProgressEvent(j Job, at time.Time) (EventRecord, error) {
 func eventSender(j Job) error {
 	noSender := j.Kind == JobDeid || j.Kind == JobImport || j.Kind == JobScrub || j.Kind == JobRebuild || j.Kind == JobReplicate ||
 		j.Kind == JobRepair || j.Kind == JobDispose || j.Kind == JobDeleteBatch || j.Kind == JobTransfer || j.Kind == JobSearchBackfill || j.Kind == JobDeidCoverage ||
-		j.Kind.IsQR()
+		j.Kind.IsQR() || j.Kind == JobRetrieve
 	switch {
 	case noSender && j.Sender != "":
 		return invalid("only a send job's event names a sender")

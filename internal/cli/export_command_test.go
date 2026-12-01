@@ -62,6 +62,29 @@ func TestExportWritesAWholeStreamAndSendsItsParameters(t *testing.T) {
 	}
 }
 
+// TestExportLimitReachesTheRouteAndSaysMore guards --limit: it reaches the
+// route as the limit parameter, and when the server's Nopacs-More trailer
+// says rows were left, a line on standard error says so; a limit below one
+// is refused before any request.
+func TestExportLimitReachesTheRouteAndSaysMore(t *testing.T) {
+	var got string
+	r := exportRig(t, func(w http.ResponseWriter, req *http.Request) {
+		got = req.URL.RawQuery
+		w.Header().Set("Trailer", "Nopacs-Rows, Nopacs-Complete, Nopacs-More")
+		_, _ = w.Write([]byte("subject\r\nsub-1\r\n"))
+		w.Header().Set("Nopacs-Rows", "1")
+		w.Header().Set("Nopacs-Complete", "true")
+		w.Header().Set("Nopacs-More", "true")
+	})
+	res := r.run("export", "lab1", "--limit", "1")
+	if res.code != 0 || !strings.Contains(got, "limit=1") || !strings.Contains(res.stderr, "more rows match; --limit 1 stopped the export there") {
+		t.Errorf("exit %d, query %q, stderr %q", res.code, got, res.stderr)
+	}
+	if res := r.run("export", "lab1", "--limit", "0"); res.code != 2 {
+		t.Errorf("--limit 0: exit %d, %q", res.code, res.stderr)
+	}
+}
+
 // TestExportRefusesAStreamWithoutProofOfItsEnd guards the command against an
 // export that stops short: a body with no trailers, one with only the rows
 // trailer, a connection aborted after some rows (what a server that was

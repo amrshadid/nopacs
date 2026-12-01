@@ -9,7 +9,7 @@ make_key nogrant --no-expiry || fail "4.0 the keys of the refusals" "key create 
 make_key reader --no-expiry || fail "4.0 the keys of the refusals" "key create reader failed" "$(cat "$work/cli.err")"
 cli "$data" /nopacs.v1.AccessService/SetGrant "*" grant set "$(cat "$work/keys/reader.id")" --role reader --tenant lite
 make_key revoked --no-expiry || fail "4.0 the keys of the refusals" "key create revoked failed" "$(cat "$work/cli.err")"
-cli "$data" /nopacs.v1.AccessService/RevokeKey "*" key revoke "$(cat "$work/keys/revoked.id")"
+cli "$data" /nopacs.v1.AccessService/RevokeKey "*" key revoke "$(cat "$work/keys/revoked.id")" --yes
 revoke_status=$CLI_STATUS
 # The shortest expiry the command takes: its lengths are a whole number of
 # s, m, h, d or w, so one second (the server takes any positive duration).

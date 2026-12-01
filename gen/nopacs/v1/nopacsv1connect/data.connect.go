@@ -29,6 +29,8 @@ const (
 const (
 	// DataServiceReadFilesProcedure is the procedure name of the DataService's ReadFiles RPC.
 	DataServiceReadFilesProcedure = "/nopacs.v1.DataService/ReadFiles"
+	// DataServiceMakeLinksProcedure is the procedure name of the DataService's MakeLinks RPC.
+	DataServiceMakeLinksProcedure = "/nopacs.v1.DataService/MakeLinks"
 )
 
 var (
@@ -38,6 +40,13 @@ var (
 			Schema:           v1.File_nopacs_v1_data_proto.Services().ByName("DataService").Methods().ByName("ReadFiles"),
 			Procedure:        DataServiceReadFilesProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	dataServiceMakeLinksSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_data_proto.Services().ByName("DataService").Methods().ByName("MakeLinks"),
+			Procedure:  DataServiceMakeLinksProcedure,
 		}
 	})
 )
@@ -111,6 +120,83 @@ type DataServiceClient interface {
 	// nothing for 5 minutes is ended as deadline exceeded, so a client that
 	// stalls does not hold a storage's connection for ever.
 	ReadFiles(context.Context, *v1.ReadFilesRequest) (DataServiceReadFilesClientStream, error)
+	// MakeLinks makes download links: for one instance, or for each instance
+	// of a scan, a URL that any HTTP client fetches without a key (a
+	// browser, a tool, a pipeline's node) for a short time. A link is the
+	// plain HTTP download above with a signed token in its query,
+	//
+	//	GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?link=<token>
+	//
+	// fetched on the API's port with no Authorization header (a request that
+	// carries both a link and a key is refused as a malformed key). The token
+	// is signed with a key derived from the installation key file, names the
+	// key that made it, the tenant, the scan, the instance, the SHA-256 of the
+	// instance's bytes and the moment it ends, and holds nothing secret beyond
+	// what the path and the answer already say; it is kept nowhere, so a link
+	// cannot be withdrawn on its own. The parameter is read only when its key
+	// is "link" as sent: a key that only decodes to it (such as "%6Cink") is
+	// refused as a malformed key.
+	//
+	// A fetch is the download of the key that made the link, checked and
+	// answered as that key's: its state, its own rules and its grant are
+	// read again at every fetch, so a key revoked, suspended or expired, or a
+	// grant removed, after a link was made refuses the link at once (401, or
+	// 403 for the grant), and a download in progress is ended as a
+	// download's is. The link lets its holder fetch the one instance it
+	// names, as a reader, and nothing else: its token on another instance,
+	// scan or tenant is refused (403), and on any other route it is not read,
+	// so such a request carries no key (401). Past its end it is refused
+	// (401). A masked key's link to an instance archived as received is
+	// refused, as the masked key's own download is. An instance deleted, or
+	// replaced or edited by a correction (its bytes no longer those the link
+	// names), after its link was made is not found (404). Ranges, If-Range,
+	// HEAD, the strong ETag, the check of the SHA-256 as the bytes are sent,
+	// the turn to a replica in step, the refusal of a damaged instance, the
+	// 16 open reads of the key and the stall bound are the download's,
+	// unchanged; the answer also carries "Content-Disposition: attachment"
+	// with the file name "<instance id>.dcm" (RFC 6266), so a browser saves
+	// it, and every answer to a link (200, 206, 304, 307) carries
+	// "Cache-Control: private, no-store" (RFC 9111 5.2.2). Each fetch is
+	// audited as a download of the key that made the link, in the tenant's
+	// log, with the detail link=present.
+	//
+	// Direct from the storage. When the tenant's setting download.direct is
+	// "true" (off by default, set by the installation's admin), a fetch of
+	// a whole instance (a GET with no Range, If-Range, If-None-Match or
+	// window; a HEAD always goes through the server) that was archived
+	// de-identified, is not marked damaged, and is held whole in its object,
+	// online and with the instance's SHA-256 when the storage keeps one, on a
+	// storage that can sign a URL of its own (an S3 storage) that serves it
+	// now rather than a replica, is answered 307 Temporary Redirect (RFC 9110
+	// 15.4.8) to a signed URL of the storage itself, valid for one minute,
+	// with the instance's SHA-256 in Repr-Digest (RFC 9530) and its ETag;
+	// the client checks what it receives against them. Everything above is
+	// checked before the redirect, but the bytes then come from the storage:
+	// the server does not check their SHA-256 as it sends, turns to no
+	// replica, counts no open read and cannot end the transfer when the key
+	// is revoked. The URL names the storage's endpoint as the server reaches
+	// it, which the client must reach too. A storage that cannot sign (a
+	// directory) is always served through the server.
+	//
+	// The URLs in the answer are relative to the API's address: the path
+	// and query only, to be joined to the address the client called; the
+	// clients do so. Each instance's link ends at expire_time; a scan's
+	// instances are answered a page at a time, each page made when it is
+	// asked for.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the scan's path
+	// ("<subject>/<session>/<scan>") as its object, and in details whether
+	// an instance was named, how many links were made, and their lifetime
+	// in seconds; never a token.
+	// Errors: unauthenticated, permission denied (no grant; a masked key and
+	// an instance, or a scan, archived as received), invalid (a label or an
+	// id that is not one; a lifetime below 1 second or over the setting
+	// download.link-lifetime, at most 15 minutes; a page_token not from this
+	// request), not found (the tenant has no such scan, or the scan no such
+	// instance), failed precondition (the local socket's operator, which
+	// holds no key to revoke: it makes links with a key), unavailable.
+	MakeLinks(context.Context, *v1.MakeLinksRequest) (*v1.MakeLinksResponse, error)
 }
 
 // NewDataServiceClient constructs a client for the nopacs.v1.DataService service. Multiple service
@@ -208,6 +294,83 @@ type DataServiceHandler interface {
 	// nothing for 5 minutes is ended as deadline exceeded, so a client that
 	// stalls does not hold a storage's connection for ever.
 	ReadFiles(context.Context, *v1.ReadFilesRequest, DataServiceReadFilesServerStream) error
+	// MakeLinks makes download links: for one instance, or for each instance
+	// of a scan, a URL that any HTTP client fetches without a key (a
+	// browser, a tool, a pipeline's node) for a short time. A link is the
+	// plain HTTP download above with a signed token in its query,
+	//
+	//	GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?link=<token>
+	//
+	// fetched on the API's port with no Authorization header (a request that
+	// carries both a link and a key is refused as a malformed key). The token
+	// is signed with a key derived from the installation key file, names the
+	// key that made it, the tenant, the scan, the instance, the SHA-256 of the
+	// instance's bytes and the moment it ends, and holds nothing secret beyond
+	// what the path and the answer already say; it is kept nowhere, so a link
+	// cannot be withdrawn on its own. The parameter is read only when its key
+	// is "link" as sent: a key that only decodes to it (such as "%6Cink") is
+	// refused as a malformed key.
+	//
+	// A fetch is the download of the key that made the link, checked and
+	// answered as that key's: its state, its own rules and its grant are
+	// read again at every fetch, so a key revoked, suspended or expired, or a
+	// grant removed, after a link was made refuses the link at once (401, or
+	// 403 for the grant), and a download in progress is ended as a
+	// download's is. The link lets its holder fetch the one instance it
+	// names, as a reader, and nothing else: its token on another instance,
+	// scan or tenant is refused (403), and on any other route it is not read,
+	// so such a request carries no key (401). Past its end it is refused
+	// (401). A masked key's link to an instance archived as received is
+	// refused, as the masked key's own download is. An instance deleted, or
+	// replaced or edited by a correction (its bytes no longer those the link
+	// names), after its link was made is not found (404). Ranges, If-Range,
+	// HEAD, the strong ETag, the check of the SHA-256 as the bytes are sent,
+	// the turn to a replica in step, the refusal of a damaged instance, the
+	// 16 open reads of the key and the stall bound are the download's,
+	// unchanged; the answer also carries "Content-Disposition: attachment"
+	// with the file name "<instance id>.dcm" (RFC 6266), so a browser saves
+	// it, and every answer to a link (200, 206, 304, 307) carries
+	// "Cache-Control: private, no-store" (RFC 9111 5.2.2). Each fetch is
+	// audited as a download of the key that made the link, in the tenant's
+	// log, with the detail link=present.
+	//
+	// Direct from the storage. When the tenant's setting download.direct is
+	// "true" (off by default, set by the installation's admin), a fetch of
+	// a whole instance (a GET with no Range, If-Range, If-None-Match or
+	// window; a HEAD always goes through the server) that was archived
+	// de-identified, is not marked damaged, and is held whole in its object,
+	// online and with the instance's SHA-256 when the storage keeps one, on a
+	// storage that can sign a URL of its own (an S3 storage) that serves it
+	// now rather than a replica, is answered 307 Temporary Redirect (RFC 9110
+	// 15.4.8) to a signed URL of the storage itself, valid for one minute,
+	// with the instance's SHA-256 in Repr-Digest (RFC 9530) and its ETag;
+	// the client checks what it receives against them. Everything above is
+	// checked before the redirect, but the bytes then come from the storage:
+	// the server does not check their SHA-256 as it sends, turns to no
+	// replica, counts no open read and cannot end the transfer when the key
+	// is revoked. The URL names the storage's endpoint as the server reaches
+	// it, which the client must reach too. A storage that cannot sign (a
+	// directory) is always served through the server.
+	//
+	// The URLs in the answer are relative to the API's address: the path
+	// and query only, to be joined to the address the client called; the
+	// clients do so. Each instance's link ends at expire_time; a scan's
+	// instances are answered a page at a time, each page made when it is
+	// asked for.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the scan's path
+	// ("<subject>/<session>/<scan>") as its object, and in details whether
+	// an instance was named, how many links were made, and their lifetime
+	// in seconds; never a token.
+	// Errors: unauthenticated, permission denied (no grant; a masked key and
+	// an instance, or a scan, archived as received), invalid (a label or an
+	// id that is not one; a lifetime below 1 second or over the setting
+	// download.link-lifetime, at most 15 minutes; a page_token not from this
+	// request), not found (the tenant has no such scan, or the scan no such
+	// instance), failed precondition (the local socket's operator, which
+	// holds no key to revoke: it makes links with a key), unavailable.
+	MakeLinks(context.Context, *v1.MakeLinksRequest) (*v1.MakeLinksResponse, error)
 }
 
 // RegisterDataServiceHandler registers svc as the nopacs.v1.DataService implementation on server.
@@ -215,6 +378,7 @@ func RegisterDataServiceHandler(server *connect.Server, svc DataServiceHandler) 
 	adapter := dataServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: dataServiceReadFilesSpec(), Handler: adapter.readFiles},
+		connect.Method{Spec: dataServiceMakeLinksSpec(), Handler: adapter.makeLinks},
 	)
 }
 
@@ -240,6 +404,10 @@ func (UnimplementedDataServiceHandler) ReadFiles(context.Context, *v1.ReadFilesR
 	return connect.NewError(connect.CodeUnimplemented, "nopacs.v1.DataService.ReadFiles is not implemented")
 }
 
+func (UnimplementedDataServiceHandler) MakeLinks(context.Context, *v1.MakeLinksRequest) (*v1.MakeLinksResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.DataService.MakeLinks is not implemented")
+}
+
 type dataServiceClient struct {
 	client *connect.Client
 }
@@ -252,6 +420,14 @@ func (c *dataServiceClient) ReadFiles(ctx context.Context, req *v1.ReadFilesRequ
 	return DataServiceReadFilesClientStream{stream: stream}, nil
 }
 
+func (c *dataServiceClient) MakeLinks(ctx context.Context, req *v1.MakeLinksRequest) (*v1.MakeLinksResponse, error) {
+	var res v1.MakeLinksResponse
+	if err := c.client.CallUnary(ctx, dataServiceMakeLinksSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 type dataServiceHandler struct{ svc DataServiceHandler }
 
 func (h dataServiceHandler) readFiles(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -260,4 +436,16 @@ func (h dataServiceHandler) readFiles(ctx context.Context, _ connect.Spec, strea
 		return err
 	}
 	return h.svc.ReadFiles(ctx, &req, DataServiceReadFilesServerStream{stream: stream})
+}
+
+func (h dataServiceHandler) makeLinks(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.MakeLinksRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.MakeLinks(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
 }

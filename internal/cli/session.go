@@ -17,14 +17,15 @@ import (
 
 // newSession builds the session noun.
 func (a *app) newSession() *cobra.Command {
-	return group("session", "Show how a session's study arrived",
-		`A session is one study of one subject. Its study arrives in one or more
+	return group("session", "Show a session, and how its study arrived",
+		`A session is one study of one subject; "session show" shows its catalog row
+with its counts. Its study arrives in one or more
 arrivals: the files that came together, ended when the sender went quiet for the
 receiver's quiet period. A later file of the same study starts another arrival.
 Every command takes the tenant first and needs the reader role on the tenant; a
 key that sees only masked values may use them, since they show labels and counts
 only.`,
-		a.newSessionIngest())
+		a.newSessionShow(), a.newSessionIngest())
 }
 
 // sessionPath reads a session given as <subject>/<session>.

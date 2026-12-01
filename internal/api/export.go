@@ -36,6 +36,9 @@ const (
 	// ExportCompleteTrailer is the trailer that says the export reached its
 	// last row: "true", sent after the last byte of the body.
 	ExportCompleteTrailer = "Nopacs-Complete"
+	// ExportMoreTrailer says whether rows that match were left out because
+	// the request's limit was reached: "true" or "false".
+	ExportMoreTrailer = "Nopacs-More"
 )
 
 // exportPage is how many rows one page of an export reads: one search page,
@@ -56,7 +59,11 @@ const (
 
 // exportParams are the query parameters of an export, as the route reads
 // them; a parameter named twice or not named here is refused.
-var exportParams = map[string]bool{"q": true, "level": true, "format": true, "fields": true, "spreadsheet_safe": true}
+var exportParams = map[string]bool{"q": true, "level": true, "format": true, "fields": true, "spreadsheet_safe": true, "limit": true}
+
+// maxExportLimit bounds the limit parameter; an export without one has no
+// bound but the rows that match.
+const maxExportLimit = 1_000_000_000
 
 // exportRequest is a checked request to ExportPattern.
 type exportRequest struct {
@@ -68,6 +75,8 @@ type exportRequest struct {
 	safe bool
 	// columns are the fields written after the fixed columns of the level.
 	columns []exportField
+	// limit is the most rows written; zero for every row that matches.
+	limit int
 }
 
 // exportField is one search field of an export's rows.
@@ -148,7 +157,7 @@ func parseExport(r *http.Request) (exportRequest, error) {
 	}
 	for k, v := range vals {
 		if !exportParams[k] {
-			return x, invalid(k, "is not a parameter of an export: q, level, format, fields, spreadsheet_safe")
+			return x, invalid(k, "is not a parameter of an export: q, level, format, fields, spreadsheet_safe, limit")
 		}
 		if len(v) > 1 {
 			return x, invalid(k, "is given once")
@@ -176,6 +185,13 @@ func parseExport(r *http.Request) (exportRequest, error) {
 		x.safe = true
 	default:
 		return x, invalid("spreadsheet_safe", "is true or false")
+	}
+	if text := vals.Get("limit"); text != "" {
+		n, err := strconv.Atoi(text)
+		if err != nil || n < 1 || n > maxExportLimit {
+			return x, invalid("limit", "is a whole number from 1 to "+strconv.Itoa(maxExportLimit))
+		}
+		x.limit = n
 	}
 	names := defaultExportFields(x.level)
 	if text := vals.Get("fields"); text != "" {
@@ -243,6 +259,13 @@ func ExportNeed(r *http.Request) (access.Requirement, access.Request) {
 		details[detailFormat] = invalidValue
 	}
 	details[detailSafe] = strconv.FormatBool(vals.Get("spreadsheet_safe") == "true")
+	if text := vals.Get("limit"); text != "" {
+		if n, err := strconv.Atoi(text); err == nil && n >= 1 && n <= maxExportLimit {
+			details["limit"] = strconv.Itoa(n)
+		} else {
+			details["limit"] = invalidValue
+		}
+	}
 	if node, cerr := searchCondition(&v1.SearchRequest{Query: vals.Get("q")}); cerr != nil {
 		details["query"] = "invalid"
 	} else if fields := query.Fields(node); len(fields) > 0 {
@@ -300,6 +323,15 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 	if c.seams.exportPage > 0 {
 		q.Page.Limit = c.seams.exportPage
 	}
+	pageLimit := q.Page.Limit
+	// With a limit, a page asks for one row past what is still wanted, so
+	// whether rows are left is known, not guessed from a full page.
+	sized := func(rows int) {
+		if req.limit > 0 {
+			q.Page.Limit = min(pageLimit, req.limit-rows+1)
+		}
+	}
+	sized(0)
 	// The first page is read before the answer begins, so a condition that
 	// is refused, or an attribute still being filled, is answered with its
 	// error and not with a stream that stops.
@@ -319,7 +351,7 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", "no-store")
-	h.Set("Trailer", ExportRowsTrailer+", "+ExportCompleteTrailer)
+	h.Set("Trailer", ExportRowsTrailer+", "+ExportCompleteTrailer+", "+ExportMoreTrailer)
 	w.WriteHeader(http.StatusOK)
 
 	rc := http.NewResponseController(w)
@@ -350,14 +382,24 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 	if err := out.begin(); err != nil {
 		return cut(err)
 	}
+	more := false
 	for {
-		n, err := out.page(page, req.level)
+		most := -1
+		if req.limit > 0 {
+			most = req.limit - rows
+		}
+		n, err := out.page(page, req.level, most)
 		rows += n
 		if err == nil {
 			err = flush()
 		}
 		if err != nil {
 			return cut(err)
+		}
+		if req.limit > 0 && rows >= req.limit {
+			// The page held the extra row asked for, or a cursor past it.
+			more = exportRows(req.level, page) > n || page.Next != ""
+			break
 		}
 		if page.Next == "" {
 			break
@@ -366,11 +408,12 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 			return cut(context.Cause(ctx))
 		}
 		q.Page.Cursor = page.Next
+		sized(rows)
 		if page, err = p.Search(ctx, q); err != nil {
 			return cut(listError(err, q.Page.Cursor))
 		}
 	}
-	if err := out.end(rows); err != nil {
+	if err := out.end(rows, more); err != nil {
 		return cut(err)
 	}
 	if err := flush(); err != nil {
@@ -378,6 +421,7 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 	}
 	h.Set(ExportRowsTrailer, strconv.Itoa(rows))
 	h.Set(ExportCompleteTrailer, "true")
+	h.Set(ExportMoreTrailer, strconv.FormatBool(more))
 	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: withDetails(details, map[string]string{detailResults: strconv.Itoa(rows)})})
 	return nil
 }

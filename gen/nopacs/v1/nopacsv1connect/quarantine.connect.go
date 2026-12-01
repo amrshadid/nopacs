@@ -39,6 +39,9 @@ const (
 	// QuarantineServiceRejectQuarantinedFileProcedure is the procedure name of the QuarantineService's
 	// RejectQuarantinedFile RPC.
 	QuarantineServiceRejectQuarantinedFileProcedure = "/nopacs.v1.QuarantineService/RejectQuarantinedFile"
+	// QuarantineServiceDecideQuarantinedFilesProcedure is the procedure name of the QuarantineService's
+	// DecideQuarantinedFiles RPC.
+	QuarantineServiceDecideQuarantinedFilesProcedure = "/nopacs.v1.QuarantineService/DecideQuarantinedFiles"
 )
 
 var (
@@ -72,6 +75,13 @@ var (
 			Schema:           v1.File_nopacs_v1_quarantine_proto.Services().ByName("QuarantineService").Methods().ByName("RejectQuarantinedFile"),
 			Procedure:        QuarantineServiceRejectQuarantinedFileProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
+		}
+	})
+	quarantineServiceDecideQuarantinedFilesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_quarantine_proto.Services().ByName("QuarantineService").Methods().ByName("DecideQuarantinedFiles"),
+			Procedure:  QuarantineServiceDecideQuarantinedFilesProcedure,
 		}
 	})
 )
@@ -178,6 +188,39 @@ type QuarantineServiceClient interface {
 	// unavailable (the tenant's database does not answer, or the tenant is
 	// not ready).
 	RejectQuarantinedFile(context.Context, *v1.RejectQuarantinedFileRequest) (*v1.RejectQuarantinedFileResponse, error)
+	// DecideQuarantinedFiles releases, or rejects, the held files a filter
+	// matches, with the filters of ListQuarantinedFiles, in two calls: a
+	// preview (validate_only) answers how many held files match, at most
+	// 1000 a call, newest first, and a confirm token, the keyed digest of
+	// exactly those files and the decision; the same request with that token
+	// then decides them, each as ReleaseQuarantinedFile (as it is, through
+	// the receiver it came to) or RejectQuarantinedFile would. When the held
+	// files the filter matches have changed since the preview (one decided
+	// by another, one quarantined since among the first 1000), the token is
+	// refused and nothing is decided, so what is decided is what the person
+	// saw counted. more says held files beyond those 1000 match: a next
+	// preview and confirm decide the next ones. A file one decision refuses
+	// (a release whose receiver was removed, say) is listed in failures and
+	// the others go on.
+	//
+	// Role: operator on the tenant, never a masked key: a person decides how much of the archive goes at once, and where.
+	// Audit: a preview, one entry in the tenant's log with the filters and
+	// the count in details; a confirm, one entry per file decided, in the
+	// change's transaction, with the file's id as its object and in details
+	// the decision, the number of files of the call and the SHA-256 of their
+	// ids, sorted and joined by commas; a confirm that decides nothing, one
+	// entry with the count.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant
+	// that does not exist, for a caller who may not list every tenant; a
+	// masked key), invalid (no decision; a reject without a reason or a
+	// reason too long; a filter's state, page size or page token given; a
+	// filter refused as ListQuarantinedFiles refuses it; a confirm with
+	// validate_only, or none without), not found (a tenant that does not
+	// exist, for a caller who may list every tenant), precondition (a confirm
+	// token this server's preview of this decision did not give, or the held
+	// files the filter matches changed since), unavailable (the tenant's
+	// database does not answer, or the tenant is not ready).
+	DecideQuarantinedFiles(context.Context, *v1.DecideQuarantinedFilesRequest) (*v1.DecideQuarantinedFilesResponse, error)
 }
 
 // NewQuarantineServiceClient constructs a client for the nopacs.v1.QuarantineService service.
@@ -288,6 +331,39 @@ type QuarantineServiceHandler interface {
 	// unavailable (the tenant's database does not answer, or the tenant is
 	// not ready).
 	RejectQuarantinedFile(context.Context, *v1.RejectQuarantinedFileRequest) (*v1.RejectQuarantinedFileResponse, error)
+	// DecideQuarantinedFiles releases, or rejects, the held files a filter
+	// matches, with the filters of ListQuarantinedFiles, in two calls: a
+	// preview (validate_only) answers how many held files match, at most
+	// 1000 a call, newest first, and a confirm token, the keyed digest of
+	// exactly those files and the decision; the same request with that token
+	// then decides them, each as ReleaseQuarantinedFile (as it is, through
+	// the receiver it came to) or RejectQuarantinedFile would. When the held
+	// files the filter matches have changed since the preview (one decided
+	// by another, one quarantined since among the first 1000), the token is
+	// refused and nothing is decided, so what is decided is what the person
+	// saw counted. more says held files beyond those 1000 match: a next
+	// preview and confirm decide the next ones. A file one decision refuses
+	// (a release whose receiver was removed, say) is listed in failures and
+	// the others go on.
+	//
+	// Role: operator on the tenant, never a masked key: a person decides how much of the archive goes at once, and where.
+	// Audit: a preview, one entry in the tenant's log with the filters and
+	// the count in details; a confirm, one entry per file decided, in the
+	// change's transaction, with the file's id as its object and in details
+	// the decision, the number of files of the call and the SHA-256 of their
+	// ids, sorted and joined by commas; a confirm that decides nothing, one
+	// entry with the count.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant
+	// that does not exist, for a caller who may not list every tenant; a
+	// masked key), invalid (no decision; a reject without a reason or a
+	// reason too long; a filter's state, page size or page token given; a
+	// filter refused as ListQuarantinedFiles refuses it; a confirm with
+	// validate_only, or none without), not found (a tenant that does not
+	// exist, for a caller who may list every tenant), precondition (a confirm
+	// token this server's preview of this decision did not give, or the held
+	// files the filter matches changed since), unavailable (the tenant's
+	// database does not answer, or the tenant is not ready).
+	DecideQuarantinedFiles(context.Context, *v1.DecideQuarantinedFilesRequest) (*v1.DecideQuarantinedFilesResponse, error)
 }
 
 // RegisterQuarantineServiceHandler registers svc as the nopacs.v1.QuarantineService implementation
@@ -299,6 +375,7 @@ func RegisterQuarantineServiceHandler(server *connect.Server, svc QuarantineServ
 		connect.Method{Spec: quarantineServiceGetQuarantinedFileSpec(), Handler: adapter.getQuarantinedFile},
 		connect.Method{Spec: quarantineServiceReleaseQuarantinedFileSpec(), Handler: adapter.releaseQuarantinedFile},
 		connect.Method{Spec: quarantineServiceRejectQuarantinedFileSpec(), Handler: adapter.rejectQuarantinedFile},
+		connect.Method{Spec: quarantineServiceDecideQuarantinedFilesSpec(), Handler: adapter.decideQuarantinedFiles},
 	)
 }
 
@@ -319,6 +396,10 @@ func (UnimplementedQuarantineServiceHandler) ReleaseQuarantinedFile(context.Cont
 
 func (UnimplementedQuarantineServiceHandler) RejectQuarantinedFile(context.Context, *v1.RejectQuarantinedFileRequest) (*v1.RejectQuarantinedFileResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.QuarantineService.RejectQuarantinedFile is not implemented")
+}
+
+func (UnimplementedQuarantineServiceHandler) DecideQuarantinedFiles(context.Context, *v1.DecideQuarantinedFilesRequest) (*v1.DecideQuarantinedFilesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.QuarantineService.DecideQuarantinedFiles is not implemented")
 }
 
 type quarantineServiceClient struct {
@@ -352,6 +433,14 @@ func (c *quarantineServiceClient) ReleaseQuarantinedFile(ctx context.Context, re
 func (c *quarantineServiceClient) RejectQuarantinedFile(ctx context.Context, req *v1.RejectQuarantinedFileRequest) (*v1.RejectQuarantinedFileResponse, error) {
 	var res v1.RejectQuarantinedFileResponse
 	if err := c.client.CallUnary(ctx, quarantineServiceRejectQuarantinedFileSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *quarantineServiceClient) DecideQuarantinedFiles(ctx context.Context, req *v1.DecideQuarantinedFilesRequest) (*v1.DecideQuarantinedFilesResponse, error) {
+	var res v1.DecideQuarantinedFilesResponse
+	if err := c.client.CallUnary(ctx, quarantineServiceDecideQuarantinedFilesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -401,6 +490,18 @@ func (h quarantineServiceHandler) rejectQuarantinedFile(ctx context.Context, _ c
 		return err
 	}
 	res, err := h.svc.RejectQuarantinedFile(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h quarantineServiceHandler) decideQuarantinedFiles(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DecideQuarantinedFilesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DecideQuarantinedFiles(ctx, &req)
 	if err != nil {
 		return err
 	}

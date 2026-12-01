@@ -49,7 +49,7 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   `timeout=` to that call.
 - One attribute per service: `access`, `audit`, `audit_seal`, `backups`,
   `catalog`, `corrections`, `data`, `deid`, `jobs`, `metadata`, `monitor`,
-  `profiles`, `quarantine`, `receivers`, `receptions`, `replicas`, `retention`,
+  `nodes`, `profiles`, `quarantine`, `receivers`, `receptions`, `replicas`, `retention`,
   `routes`, `search`, `senders`, `settings`, `storages`, `tenants`,
   `transfers`, `webhooks`. Each method takes the request message and returns
   the response message; a server-streaming method returns an iterator of

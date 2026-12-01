@@ -2,8 +2,12 @@ package api
 
 import (
 	"context"
+	"slices"
+	"sync"
 	"time"
 
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -30,8 +34,51 @@ func filterTime(field string, ts *timestamppb.Timestamp) (time.Time, error) {
 	return ts.AsTime(), nil
 }
 
+// The details a listing of the log records of its two filters beside key,
+// outcome and time.
+const (
+	detailExcludeReads = "exclude_reads"
+	detailRequestID    = "request_id"
+)
+
+// readMethods returns the procedures the contract marks NO_SIDE_EFFECTS and
+// the HTTP routes that read (httpReads), sorted: the done entries of these
+// are the reads exclude_reads leaves out (AuditEntry.read). The list is read from the contract's descriptors, so
+// a method added with that mark is a read without a list of its own here.
+var readMethods = sync.OnceValue(func() []string {
+	var out []string
+	protoregistry.GlobalFiles.RangeFilesByPackage("nopacs.v1", func(fd protoreflect.FileDescriptor) bool {
+		services := fd.Services()
+		for i := range services.Len() {
+			sd := services.Get(i)
+			methods := sd.Methods()
+			for j := range methods.Len() {
+				if proc := "/" + string(sd.FullName()) + "/" + string(methods.Get(j).Name()); noSideEffects(proc) {
+					out = append(out, proc)
+				}
+			}
+		}
+		return true
+	})
+	out = append(out, httpReads...)
+	slices.Sort(out)
+	return out
+})
+
+// httpReads are the server's HTTP routes that read, by the pattern their
+// entries name as the method: GET is safe (RFC 9110 9.2.1), so a viewer's
+// DICOMweb reads, a download, an export and a scrape of the metrics are
+// reads as the contract's NO_SIDE_EFFECTS methods are.
+var httpReads = []string{DICOMwebPattern, DownloadPattern, ExportPattern, "GET /metrics"}
+
+// isRead reports whether e is the entry of a read that succeeded.
+func isRead(e master.AuditEntry) bool {
+	return e.Outcome == master.OutcomeDone && (noSideEffects(e.Method) || slices.Contains(httpReads, e.Method))
+}
+
 // ListAuditEntries answers a page of one log, newest first, filtered by key,
-// outcome and time. The listing records itself in the log it read.
+// outcome, time and request, without the reads that succeeded when asked.
+// The listing records itself in the log it read.
 func (s auditService) ListAuditEntries(ctx context.Context, req *v1.ListAuditEntriesRequest) (*v1.ListAuditEntriesResponse, error) {
 	c := s.c
 	d, err := c.decision(ctx, nopacsv1connect.AuditServiceListAuditEntriesProcedure)
@@ -67,6 +114,13 @@ func (s auditService) ListAuditEntries(ctx context.Context, req *v1.ListAuditEnt
 	}
 	if !filter.Since.IsZero() && !filter.Until.IsZero() && !filter.Until.After(filter.Since) {
 		return nil, c.failIn(d, st, invalid("end_time", "is after start_time"))
+	}
+	if err := text("request_id", req.GetRequestId(), 0, master.MaxAuditFieldLength); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	filter.RequestID = req.GetRequestId()
+	if req.GetExcludeReads() {
+		filter.ExcludeDoneMethods = readMethods()
 	}
 	page, err := pageOf(req.GetPageSize(), req.GetPageToken())
 	if err != nil {

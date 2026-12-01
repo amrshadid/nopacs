@@ -131,6 +131,12 @@ func (w *worker) work(p tenant.Pipeline, unit tenant.Work) {
 		}
 		return
 	}
+	if start.Job.Paused {
+		// Paused by a person: given back with no attempt spent, to wait
+		// for the resume (the store keeps it past any claim until then).
+		u.write("ReleaseJobUnit", p.ReleaseJobUnit(ctx, u.fence, tenant.PausedUntil, tenant.ReasonPaused, sup.cfg.Now()))
+		return
+	}
 	if start.Listing {
 		u.list()
 		return
@@ -322,6 +328,12 @@ func (u *unitRun) checkpoint(rec *recorder, force bool) (outcome, bool) {
 			u.log.Info("sender: the scan of an ended job could not be ended; its lease runs out", "reason", fault.Message(err))
 		}
 		return outcome{stopped: true}, true
+	}
+	if wrote && job.Paused {
+		// Paused while the unit sent: what the peer answered is recorded
+		// (this write), and the unit is given back from its cursor.
+		u.log.Info("sender: the job was paused while the unit sent; the unit is given back")
+		return outcome{release: true, reason: tenant.ReasonPaused, due: tenant.PausedUntil}, true
 	}
 	return outcome{}, false
 }

@@ -8,13 +8,181 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Duration, Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_duration, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file nopacs/v1/data.proto.
  */
 export const file_nopacs_v1_data: GenFile = /*@__PURE__*/
-  fileDesc("ChRub3BhY3MvdjEvZGF0YS5wcm90bxIJbm9wYWNzLnYxIn8KClNjYW5NYXJrZXISFQoNc3ViamVjdF9sYWJlbBgBIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAIgASgJEhIKCnNjYW5fbGFiZWwYAyABKAkSFwoPbWFuaWZlc3Rfc2hhMjU2GAQgASgJEhYKDmluc3RhbmNlX2NvdW50GAUgASgDIs4BCgxBcmNoaXZlZEZpbGUSEwoLaW5zdGFuY2VfaWQYASABKAkSGAoQc29wX2luc3RhbmNlX3VpZBgCIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAMgASgJEhUKDXNlc3Npb25fbGFiZWwYBCABKAkSEgoKc2Nhbl9sYWJlbBgFIAEoCRILCgNrZXkYBiABKAkSDgoGb2Zmc2V0GAcgASgDEg4KBmxlbmd0aBgIIAEoAxIOCgZzaGEyNTYYCSABKAkSEAoIcmV2aXNpb24YCiABKAUiKQoJRmlsZUNodW5rEg4KBm9mZnNldBgBIAEoAxIMCgRkYXRhGAIgASgMIk4KDFJlYWRQb3NpdGlvbhIVCg1zZXNzaW9uX2xhYmVsGAEgASgJEhIKCnNjYW5fbGFiZWwYAiABKAkSEwoLaW5zdGFuY2VfaWQYAyABKAkivgEKEFJlYWRGaWxlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXN1YmplY3RfbGFiZWwYAiABKAkSFQoNc2Vzc2lvbl9sYWJlbBgDIAEoCRISCgpzY2FuX2xhYmVsGAQgASgJEhMKC2luc3RhbmNlX2lkGAUgASgJEiwKC3N0YXJ0X2FmdGVyGAYgASgLMhcubm9wYWNzLnYxLlJlYWRQb3NpdGlvbhIVCg1hbm5vdW5jZV9vbmx5GAcgASgIIpIBChFSZWFkRmlsZXNSZXNwb25zZRInCgRmaWxlGAEgASgLMhcubm9wYWNzLnYxLkFyY2hpdmVkRmlsZUgAEiUKBWNodW5rGAIgASgLMhQubm9wYWNzLnYxLkZpbGVDaHVua0gAEiUKBHNjYW4YAyABKAsyFS5ub3BhY3MudjEuU2Nhbk1hcmtlckgAQgYKBHBhcnQyXAoLRGF0YVNlcnZpY2USTQoJUmVhZEZpbGVzEhsubm9wYWNzLnYxLlJlYWRGaWxlc1JlcXVlc3QaHC5ub3BhY3MudjEuUmVhZEZpbGVzUmVzcG9uc2UiA5ACATABYgZwcm90bzM");
+  fileDesc("ChRub3BhY3MvdjEvZGF0YS5wcm90bxIJbm9wYWNzLnYxIs0BChBNYWtlTGlua3NSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCRITCgtpbnN0YW5jZV9pZBgFIAEoCRIrCghsaWZldGltZRgGIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIRCglwYWdlX3NpemUYByABKAUSEgoKcGFnZV90b2tlbhgIIAEoCSJlCgxEb3dubG9hZExpbmsSEwoLaW5zdGFuY2VfaWQYASABKAkSEAoDdXJsGAIgASgJQgOAAQESDgoGbGVuZ3RoGAMgASgDEg4KBnNoYTI1NhgEIAEoCRIOCgZkaXJlY3QYBSABKAgihQEKEU1ha2VMaW5rc1Jlc3BvbnNlEiYKBWxpbmtzGAEgAygLMhcubm9wYWNzLnYxLkRvd25sb2FkTGluaxIvCgtleHBpcmVfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPbmV4dF9wYWdlX3Rva2VuGAMgASgJIn8KClNjYW5NYXJrZXISFQoNc3ViamVjdF9sYWJlbBgBIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAIgASgJEhIKCnNjYW5fbGFiZWwYAyABKAkSFwoPbWFuaWZlc3Rfc2hhMjU2GAQgASgJEhYKDmluc3RhbmNlX2NvdW50GAUgASgDIs4BCgxBcmNoaXZlZEZpbGUSEwoLaW5zdGFuY2VfaWQYASABKAkSGAoQc29wX2luc3RhbmNlX3VpZBgCIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAMgASgJEhUKDXNlc3Npb25fbGFiZWwYBCABKAkSEgoKc2Nhbl9sYWJlbBgFIAEoCRILCgNrZXkYBiABKAkSDgoGb2Zmc2V0GAcgASgDEg4KBmxlbmd0aBgIIAEoAxIOCgZzaGEyNTYYCSABKAkSEAoIcmV2aXNpb24YCiABKAUiKQoJRmlsZUNodW5rEg4KBm9mZnNldBgBIAEoAxIMCgRkYXRhGAIgASgMIk4KDFJlYWRQb3NpdGlvbhIVCg1zZXNzaW9uX2xhYmVsGAEgASgJEhIKCnNjYW5fbGFiZWwYAiABKAkSEwoLaW5zdGFuY2VfaWQYAyABKAkivgEKEFJlYWRGaWxlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXN1YmplY3RfbGFiZWwYAiABKAkSFQoNc2Vzc2lvbl9sYWJlbBgDIAEoCRISCgpzY2FuX2xhYmVsGAQgASgJEhMKC2luc3RhbmNlX2lkGAUgASgJEiwKC3N0YXJ0X2FmdGVyGAYgASgLMhcubm9wYWNzLnYxLlJlYWRQb3NpdGlvbhIVCg1hbm5vdW5jZV9vbmx5GAcgASgIIpIBChFSZWFkRmlsZXNSZXNwb25zZRInCgRmaWxlGAEgASgLMhcubm9wYWNzLnYxLkFyY2hpdmVkRmlsZUgAEiUKBWNodW5rGAIgASgLMhQubm9wYWNzLnYxLkZpbGVDaHVua0gAEiUKBHNjYW4YAyABKAsyFS5ub3BhY3MudjEuU2Nhbk1hcmtlckgAQgYKBHBhcnQypgEKC0RhdGFTZXJ2aWNlEk0KCVJlYWRGaWxlcxIbLm5vcGFjcy52MS5SZWFkRmlsZXNSZXF1ZXN0Ghwubm9wYWNzLnYxLlJlYWRGaWxlc1Jlc3BvbnNlIgOQAgEwARJICglNYWtlTGlua3MSGy5ub3BhY3MudjEuTWFrZUxpbmtzUmVxdWVzdBocLm5vcGFjcy52MS5NYWtlTGlua3NSZXNwb25zZSIAYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
+
+/**
+ * MakeLinksRequest names what to make links for: one instance of a scan, or
+ * every instance of the scan, a page at a time.
+ *
+ * @generated from message nopacs.v1.MakeLinksRequest
+ */
+export type MakeLinksRequest = Message<"nopacs.v1.MakeLinksRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The subject's label. Required.
+   *
+   * @generated from field: string subject_label = 2;
+   */
+  subjectLabel: string;
+
+  /**
+   * The session's label. Required.
+   *
+   * @generated from field: string session_label = 3;
+   */
+  sessionLabel: string;
+
+  /**
+   * The scan's label. Required.
+   *
+   * @generated from field: string scan_label = 4;
+   */
+  scanLabel: string;
+
+  /**
+   * The id of one instance of the scan. Empty for every instance of the
+   * scan, in order of instance id.
+   *
+   * @generated from field: string instance_id = 5;
+   */
+  instanceId: string;
+
+  /**
+   * How long the links live, from 1 second to the tenant's setting
+   * download.link-lifetime (15 minutes by default, and never more). Absent
+   * for the setting's value.
+   *
+   * @generated from field: google.protobuf.Duration lifetime = 6;
+   */
+  lifetime?: Duration | undefined;
+
+  /**
+   * The most links in one answer, for a scan, 1 to 1000; 0 for 100.
+   *
+   * @generated from field: int32 page_size = 7;
+   */
+  pageSize: number;
+
+  /**
+   * The next_page_token of an earlier answer to the same request, to go on
+   * after its last instance; empty for the first page.
+   *
+   * @generated from field: string page_token = 8;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.MakeLinksRequest.
+ * Use `create(MakeLinksRequestSchema)` to create a new message.
+ */
+export const MakeLinksRequestSchema: GenMessage<MakeLinksRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_data, 0);
+
+/**
+ * DownloadLink is one instance's download link.
+ *
+ * @generated from message nopacs.v1.DownloadLink
+ */
+export type DownloadLink = Message<"nopacs.v1.DownloadLink"> & {
+  /**
+   * The instance's id.
+   *
+   * @generated from field: string instance_id = 1;
+   */
+  instanceId: string;
+
+  /**
+   * The link: the path and query, starting "/", to be joined to the API's
+   * address. It lets whoever holds it fetch the instance until it ends, as
+   * a key would, so it is a secret: kept out of logs, and handed only to
+   * whom the fetch is meant for.
+   *
+   * @generated from field: string url = 2;
+   */
+  url: string;
+
+  /**
+   * The instance's length in bytes.
+   *
+   * @generated from field: int64 length = 3;
+   */
+  length: bigint;
+
+  /**
+   * The SHA-256 of its bytes, in lowercase hexadecimal, 64 characters: what
+   * the client checks a fetch against, a redirected one above all.
+   *
+   * @generated from field: string sha256 = 4;
+   */
+  sha256: string;
+
+  /**
+   * Whether a fetch may be redirected to the instance's storage (the
+   * tenant's download.direct is "true", the instance was archived
+   * de-identified, and its storage is an S3 storage), losing the checks
+   * MakeLinks names for a redirect. The server decides at each fetch.
+   *
+   * @generated from field: bool direct = 5;
+   */
+  direct: boolean;
+};
+
+/**
+ * Describes the message nopacs.v1.DownloadLink.
+ * Use `create(DownloadLinkSchema)` to create a new message.
+ */
+export const DownloadLinkSchema: GenMessage<DownloadLink> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_data, 1);
+
+/**
+ * MakeLinksResponse is the links made.
+ *
+ * @generated from message nopacs.v1.MakeLinksResponse
+ */
+export type MakeLinksResponse = Message<"nopacs.v1.MakeLinksResponse"> & {
+  /**
+   * A link for each instance, in order of instance id.
+   *
+   * @generated from field: repeated nopacs.v1.DownloadLink links = 1;
+   */
+  links: DownloadLink[];
+
+  /**
+   * When every link of this answer ends.
+   *
+   * @generated from field: google.protobuf.Timestamp expire_time = 2;
+   */
+  expireTime?: Timestamp | undefined;
+
+  /**
+   * The token of the next page, empty after the last.
+   *
+   * @generated from field: string next_page_token = 3;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.MakeLinksResponse.
+ * Use `create(MakeLinksResponseSchema)` to create a new message.
+ */
+export const MakeLinksResponseSchema: GenMessage<MakeLinksResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_data, 2);
 
 /**
  * ScanMarker opens the instances of one scan in a stream of ReadFiles.
@@ -67,7 +235,7 @@ export type ScanMarker = Message<"nopacs.v1.ScanMarker"> & {
  * Use `create(ScanMarkerSchema)` to create a new message.
  */
 export const ScanMarkerSchema: GenMessage<ScanMarker> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_data, 0);
+  messageDesc(file_nopacs_v1_data, 3);
 
 /**
  * ArchivedFile is the announcement of one archived instance, from its
@@ -166,7 +334,7 @@ export type ArchivedFile = Message<"nopacs.v1.ArchivedFile"> & {
  * Use `create(ArchivedFileSchema)` to create a new message.
  */
 export const ArchivedFileSchema: GenMessage<ArchivedFile> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_data, 1);
+  messageDesc(file_nopacs_v1_data, 4);
 
 /**
  * FileChunk is a part of the bytes of the instance last announced.
@@ -197,7 +365,7 @@ export type FileChunk = Message<"nopacs.v1.FileChunk"> & {
  * Use `create(FileChunkSchema)` to create a new message.
  */
 export const FileChunkSchema: GenMessage<FileChunk> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_data, 2);
+  messageDesc(file_nopacs_v1_data, 5);
 
 /**
  * ReadPosition is a place in the order of ReadFiles: the instance id of an
@@ -235,7 +403,7 @@ export type ReadPosition = Message<"nopacs.v1.ReadPosition"> & {
  * Use `create(ReadPositionSchema)` to create a new message.
  */
 export const ReadPositionSchema: GenMessage<ReadPosition> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_data, 3);
+  messageDesc(file_nopacs_v1_data, 6);
 
 /**
  * ReadFilesRequest names what to stream: a subject, or a session of it, or
@@ -307,7 +475,7 @@ export type ReadFilesRequest = Message<"nopacs.v1.ReadFilesRequest"> & {
  * Use `create(ReadFilesRequestSchema)` to create a new message.
  */
 export const ReadFilesRequestSchema: GenMessage<ReadFilesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_data, 4);
+  messageDesc(file_nopacs_v1_data, 7);
 
 /**
  * ReadFilesResponse is one message of the stream: a scan's marker, an
@@ -353,7 +521,7 @@ export type ReadFilesResponse = Message<"nopacs.v1.ReadFilesResponse"> & {
  * Use `create(ReadFilesResponseSchema)` to create a new message.
  */
 export const ReadFilesResponseSchema: GenMessage<ReadFilesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_data, 5);
+  messageDesc(file_nopacs_v1_data, 8);
 
 /**
  * DataService answers the archived instances of a tenant: the DICOM files
@@ -573,6 +741,91 @@ export const DataService: GenService<{
     methodKind: "server_streaming";
     input: typeof ReadFilesRequestSchema;
     output: typeof ReadFilesResponseSchema;
+  },
+  /**
+   * MakeLinks makes download links: for one instance, or for each instance
+   * of a scan, a URL that any HTTP client fetches without a key (a
+   * browser, a tool, a pipeline's node) for a short time. A link is the
+   * plain HTTP download above with a signed token in its query,
+   *
+   *   GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?link=<token>
+   *
+   * fetched on the API's port with no Authorization header (a request that
+   * carries both a link and a key is refused as a malformed key). The token
+   * is signed with a key derived from the installation key file, names the
+   * key that made it, the tenant, the scan, the instance, the SHA-256 of the
+   * instance's bytes and the moment it ends, and holds nothing secret beyond
+   * what the path and the answer already say; it is kept nowhere, so a link
+   * cannot be withdrawn on its own. The parameter is read only when its key
+   * is "link" as sent: a key that only decodes to it (such as "%6Cink") is
+   * refused as a malformed key.
+   *
+   * A fetch is the download of the key that made the link, checked and
+   * answered as that key's: its state, its own rules and its grant are
+   * read again at every fetch, so a key revoked, suspended or expired, or a
+   * grant removed, after a link was made refuses the link at once (401, or
+   * 403 for the grant), and a download in progress is ended as a
+   * download's is. The link lets its holder fetch the one instance it
+   * names, as a reader, and nothing else: its token on another instance,
+   * scan or tenant is refused (403), and on any other route it is not read,
+   * so such a request carries no key (401). Past its end it is refused
+   * (401). A masked key's link to an instance archived as received is
+   * refused, as the masked key's own download is. An instance deleted, or
+   * replaced or edited by a correction (its bytes no longer those the link
+   * names), after its link was made is not found (404). Ranges, If-Range,
+   * HEAD, the strong ETag, the check of the SHA-256 as the bytes are sent,
+   * the turn to a replica in step, the refusal of a damaged instance, the
+   * 16 open reads of the key and the stall bound are the download's,
+   * unchanged; the answer also carries "Content-Disposition: attachment"
+   * with the file name "<instance id>.dcm" (RFC 6266), so a browser saves
+   * it, and every answer to a link (200, 206, 304, 307) carries
+   * "Cache-Control: private, no-store" (RFC 9111 5.2.2). Each fetch is
+   * audited as a download of the key that made the link, in the tenant's
+   * log, with the detail link=present.
+   *
+   * Direct from the storage. When the tenant's setting download.direct is
+   * "true" (off by default, set by the installation's admin), a fetch of
+   * a whole instance (a GET with no Range, If-Range, If-None-Match or
+   * window; a HEAD always goes through the server) that was archived
+   * de-identified, is not marked damaged, and is held whole in its object,
+   * online and with the instance's SHA-256 when the storage keeps one, on a
+   * storage that can sign a URL of its own (an S3 storage) that serves it
+   * now rather than a replica, is answered 307 Temporary Redirect (RFC 9110
+   * 15.4.8) to a signed URL of the storage itself, valid for one minute,
+   * with the instance's SHA-256 in Repr-Digest (RFC 9530) and its ETag;
+   * the client checks what it receives against them. Everything above is
+   * checked before the redirect, but the bytes then come from the storage:
+   * the server does not check their SHA-256 as it sends, turns to no
+   * replica, counts no open read and cannot end the transfer when the key
+   * is revoked. The URL names the storage's endpoint as the server reaches
+   * it, which the client must reach too. A storage that cannot sign (a
+   * directory) is always served through the server.
+   *
+   * The URLs in the answer are relative to the API's address: the path
+   * and query only, to be joined to the address the client called; the
+   * clients do so. Each instance's link ends at expire_time; a scan's
+   * instances are answered a page at a time, each page made when it is
+   * asked for.
+   *
+   * Role: reader on the tenant.
+   * Audit: one entry in the tenant's log, with the scan's path
+   * ("<subject>/<session>/<scan>") as its object, and in details whether
+   * an instance was named, how many links were made, and their lifetime
+   * in seconds; never a token.
+   * Errors: unauthenticated, permission denied (no grant; a masked key and
+   * an instance, or a scan, archived as received), invalid (a label or an
+   * id that is not one; a lifetime below 1 second or over the setting
+   * download.link-lifetime, at most 15 minutes; a page_token not from this
+   * request), not found (the tenant has no such scan, or the scan no such
+   * instance), failed precondition (the local socket's operator, which
+   * holds no key to revoke: it makes links with a key), unavailable.
+   *
+   * @generated from rpc nopacs.v1.DataService.MakeLinks
+   */
+  makeLinks: {
+    methodKind: "unary";
+    input: typeof MakeLinksRequestSchema;
+    output: typeof MakeLinksResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_data, 0);

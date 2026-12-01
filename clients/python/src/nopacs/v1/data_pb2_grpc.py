@@ -178,6 +178,11 @@ class DataServiceStub:
                 request_serializer=nopacs_dot_v1_dot_data__pb2.ReadFilesRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_data__pb2.ReadFilesResponse.FromString,
                 _registered_method=True)
+        self.MakeLinks = channel.unary_unary(
+                '/nopacs.v1.DataService/MakeLinks',
+                request_serializer=nopacs_dot_v1_dot_data__pb2.MakeLinksRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_data__pb2.MakeLinksResponse.FromString,
+                _registered_method=True)
 
 
 class DataServiceServicer:
@@ -394,6 +399,88 @@ class DataServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def MakeLinks(self, request, context):
+        """MakeLinks makes download links: for one instance, or for each instance
+        of a scan, a URL that any HTTP client fetches without a key (a
+        browser, a tool, a pipeline's node) for a short time. A link is the
+        plain HTTP download above with a signed token in its query,
+
+        GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?link=<token>
+
+        fetched on the API's port with no Authorization header (a request that
+        carries both a link and a key is refused as a malformed key). The token
+        is signed with a key derived from the installation key file, names the
+        key that made it, the tenant, the scan, the instance, the SHA-256 of the
+        instance's bytes and the moment it ends, and holds nothing secret beyond
+        what the path and the answer already say; it is kept nowhere, so a link
+        cannot be withdrawn on its own. The parameter is read only when its key
+        is "link" as sent: a key that only decodes to it (such as "%6Cink") is
+        refused as a malformed key.
+
+        A fetch is the download of the key that made the link, checked and
+        answered as that key's: its state, its own rules and its grant are
+        read again at every fetch, so a key revoked, suspended or expired, or a
+        grant removed, after a link was made refuses the link at once (401, or
+        403 for the grant), and a download in progress is ended as a
+        download's is. The link lets its holder fetch the one instance it
+        names, as a reader, and nothing else: its token on another instance,
+        scan or tenant is refused (403), and on any other route it is not read,
+        so such a request carries no key (401). Past its end it is refused
+        (401). A masked key's link to an instance archived as received is
+        refused, as the masked key's own download is. An instance deleted, or
+        replaced or edited by a correction (its bytes no longer those the link
+        names), after its link was made is not found (404). Ranges, If-Range,
+        HEAD, the strong ETag, the check of the SHA-256 as the bytes are sent,
+        the turn to a replica in step, the refusal of a damaged instance, the
+        16 open reads of the key and the stall bound are the download's,
+        unchanged; the answer also carries "Content-Disposition: attachment"
+        with the file name "<instance id>.dcm" (RFC 6266), so a browser saves
+        it, and every answer to a link (200, 206, 304, 307) carries
+        "Cache-Control: private, no-store" (RFC 9111 5.2.2). Each fetch is
+        audited as a download of the key that made the link, in the tenant's
+        log, with the detail link=present.
+
+        Direct from the storage. When the tenant's setting download.direct is
+        "true" (off by default, set by the installation's admin), a fetch of
+        a whole instance (a GET with no Range, If-Range, If-None-Match or
+        window; a HEAD always goes through the server) that was archived
+        de-identified, is not marked damaged, and is held whole in its object,
+        online and with the instance's SHA-256 when the storage keeps one, on a
+        storage that can sign a URL of its own (an S3 storage) that serves it
+        now rather than a replica, is answered 307 Temporary Redirect (RFC 9110
+        15.4.8) to a signed URL of the storage itself, valid for one minute,
+        with the instance's SHA-256 in Repr-Digest (RFC 9530) and its ETag;
+        the client checks what it receives against them. Everything above is
+        checked before the redirect, but the bytes then come from the storage:
+        the server does not check their SHA-256 as it sends, turns to no
+        replica, counts no open read and cannot end the transfer when the key
+        is revoked. The URL names the storage's endpoint as the server reaches
+        it, which the client must reach too. A storage that cannot sign (a
+        directory) is always served through the server.
+
+        The URLs in the answer are relative to the API's address: the path
+        and query only, to be joined to the address the client called; the
+        clients do so. Each instance's link ends at expire_time; a scan's
+        instances are answered a page at a time, each page made when it is
+        asked for.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log, with the scan's path
+        ("<subject>/<session>/<scan>") as its object, and in details whether
+        an instance was named, how many links were made, and their lifetime
+        in seconds; never a token.
+        Errors: unauthenticated, permission denied (no grant; a masked key and
+        an instance, or a scan, archived as received), invalid (a label or an
+        id that is not one; a lifetime below 1 second or over the setting
+        download.link-lifetime, at most 15 minutes; a page_token not from this
+        request), not found (the tenant has no such scan, or the scan no such
+        instance), failed precondition (the local socket's operator, which
+        holds no key to revoke: it makes links with a key), unavailable.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_DataServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -401,6 +488,11 @@ def add_DataServiceServicer_to_server(servicer, server):
                     servicer.ReadFiles,
                     request_deserializer=nopacs_dot_v1_dot_data__pb2.ReadFilesRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_data__pb2.ReadFilesResponse.SerializeToString,
+            ),
+            'MakeLinks': grpc.unary_unary_rpc_method_handler(
+                    servicer.MakeLinks,
+                    request_deserializer=nopacs_dot_v1_dot_data__pb2.MakeLinksRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_data__pb2.MakeLinksResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -569,6 +661,33 @@ class DataService:
             '/nopacs.v1.DataService/ReadFiles',
             nopacs_dot_v1_dot_data__pb2.ReadFilesRequest.SerializeToString,
             nopacs_dot_v1_dot_data__pb2.ReadFilesResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def MakeLinks(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.DataService/MakeLinks',
+            nopacs_dot_v1_dot_data__pb2.MakeLinksRequest.SerializeToString,
+            nopacs_dot_v1_dot_data__pb2.MakeLinksResponse.FromString,
             options,
             channel_credentials,
             insecure,

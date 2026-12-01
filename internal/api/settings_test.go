@@ -1,6 +1,8 @@
 package api_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
 
@@ -127,7 +129,9 @@ func testGetSetting(t *testing.T) {
 }
 
 // testSetSetting guards SetSetting: admin on the scope set; the change and
-// its entry in the scope's log, without the value; each setting's rule for
+// its entry in the scope's log, with the value set there before and after
+// (a long one by its lines' count, digest and pieces), and a secret
+// setting's value in no entry, only "changed"; each setting's rule for
 // its value, at its bounds; a tenant scope refused for a setting a tenant
 // may not override; a name the server does not know not found; a tenant not
 // ready unavailable.
@@ -138,8 +142,10 @@ func testSetSetting(t *testing.T) {
 		{name: "no key", as: nobody, call: setSetting(lifetime, installation(), "30d"), code: connect.CodeUnauthenticated},
 		{name: "installation, just below the role", as: f.instOperator, call: setSetting(lifetime, installation(), "30d"), code: connect.CodePermissionDenied, audit: refused()},
 		{name: "installation, at the role", as: f.instAdmin, call: setSetting(lifetime, installation(), "30d"),
-			audit: &wantAudit{outcome: master.OutcomeDone, object: lifetime, details: map[string]string{"scope": "installation"}},
+			audit: &wantAudit{outcome: master.OutcomeDone, object: lifetime, details: map[string]string{"scope": "installation", "value_before_set": "false", "value_after": "30d"}},
 			check: wantSetting(lifetime, "installation", "30d", fromInst)},
+		{name: "installation, its value before", as: f.instAdmin, call: setSetting(lifetime, installation(), "31d"),
+			audit: &wantAudit{outcome: master.OutcomeDone, object: lifetime, details: map[string]string{"value_before": "30d", "value_after": "31d"}}},
 		{name: "a lifetime at 1h", as: f.instAdmin, call: setSetting(lifetime, installation(), "1h")},
 		{name: "a lifetime below 1h", as: f.instAdmin, call: setSetting(lifetime, installation(), "0h"), code: connect.CodeInvalidArgument, msg: "setting.value", audit: failed("setting.value")},
 		{name: "a lifetime at 3650d", as: f.instAdmin, call: setSetting(lifetime, installation(), "3650d")},
@@ -150,9 +156,12 @@ func testSetSetting(t *testing.T) {
 		{name: "tenant, an installation admin", as: f.instAdmin, call: setSetting(testRetention, tenantScope("lab1"), "1d"), code: connect.CodePermissionDenied},
 		{name: "tenant, just below the role", as: f.lab1Operator, call: setSetting(testRetention, tenantScope("lab1"), "1d"), code: connect.CodePermissionDenied},
 		{name: "tenant, at the role", as: f.lab1Admin, call: setSetting(testText, tenantScope("lab1"), value),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, tenant: "lab1", object: testText, details: map[string]string{"scope": "tenant/lab1"}},
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, tenant: "lab1", object: testText,
+				details: map[string]string{"scope": "tenant/lab1", "value_before_set": "false", "value_after": value}},
 			check: wantSetting(testText, "lab1", value, fromTen)},
-		{name: "tenant, repeated", as: f.lab1Admin, call: setSetting(testText, tenantScope("lab1"), value), check: wantSetting(testText, "lab1", value, fromTen)},
+		{name: "tenant, repeated", as: f.lab1Admin, call: setSetting(testText, tenantScope("lab1"), value),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: testText, details: map[string]string{"value_before": value, "value_after": value}},
+			check: wantSetting(testText, "lab1", value, fromTen)},
 		{name: "tenant, a value the setting refuses", as: f.lab1Admin, call: setSetting(testRetention, tenantScope("lab1"), "soon"), code: connect.CodeInvalidArgument, msg: "setting.value", audit: inTenant("lab1", master.OutcomeFailed)},
 		{name: "no such setting", as: f.instAdmin, call: setSetting("no.such", installation(), "1"), code: connect.CodeNotFound, msg: "no setting"},
 		{name: "no such setting on a tenant", as: f.lab1Admin, call: setSetting("no.such", tenantScope("lab1"), "1"), code: connect.CodeNotFound, audit: inTenant("lab1", master.OutcomeFailed)},
@@ -179,10 +188,25 @@ func testSetSetting(t *testing.T) {
 		{name: "no such tenant, no right to know", as: f.lab1Admin, call: setSetting(testRetention, tenantScope("nolab"), "1d"), code: connect.CodePermissionDenied},
 		{name: "a tenant that is not ready", as: local, call: setSetting(testRetention, tenantScope("down"), "1d"), code: connect.CodeUnavailable, audit: inMasterRerouted("down")},
 	})
-	// The value is in no entry of either log.
+	// A long value is told by its count of lines, its digest and pieces.
+	long := strings.Repeat("l", 200) + "\n" + strings.Repeat("m", 200)
+	sum := sha256.Sum256([]byte(long))
+	secretValue := "s-" + strings.Repeat("q", 20)
+	f.run(t, []tcase{
+		{name: "a value longer than a detail", as: f.instAdmin, call: setSetting(testText, installation(), long),
+			audit: &wantAudit{outcome: master.OutcomeDone, object: testText, details: map[string]string{
+				"value_after_count": "2", "value_after_sha256": hex.EncodeToString(sum[:]), "value_after_1": strings.Repeat("l", 200), "value_after_2": strings.Repeat("m", 200)}}},
+		{name: "a secret setting on the installation", as: f.instAdmin, call: setSetting(testSecret, installation(), secretValue),
+			audit: &wantAudit{outcome: master.OutcomeDone, object: testSecret, details: map[string]string{"value": "changed"}}},
+		{name: "a secret setting on a tenant", as: f.lab1Admin, call: setSetting(testSecret, tenantScope("lab1"), secretValue+"t"),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: testSecret, details: map[string]string{"value": "changed"}}},
+		{name: "a secret setting unset", as: f.lab1Admin, call: unsetSetting(testSecret, tenantScope("lab1")),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: testSecret, details: map[string]string{"value": "changed"}}},
+	})
+	// No secret setting's value is in an entry of either log.
 	for _, en := range append(f.masterLog(), f.tenantLog("lab1")...) {
-		if strings.Contains(en.Reason+strings.Join(mapValues(en.Details), " ")+en.Object, value) {
-			t.Errorf("an audit entry holds a setting's value: %+v", en)
+		if strings.Contains(en.Reason+strings.Join(mapValues(en.Details), " ")+en.Object, secretValue) {
+			t.Errorf("an audit entry holds a secret setting's value: %+v", en)
 		}
 	}
 	if v, err := f.master.Setting(ctx, lifetime); err != nil || v != "3650d" {
@@ -259,19 +283,25 @@ func testListSettings(t *testing.T) {
 			check: func(t *testing.T, o outcome) {
 				want := "access.allowed-networks=@/BUILT_IN,access.block-time=15m@/BUILT_IN,access.denied-networks=@/BUILT_IN,access.failure-limit=10@/BUILT_IN," +
 					"access.failure-window=1m@/BUILT_IN,access.forwarded-header=x-forwarded-for@/BUILT_IN,access.tenant-networks=@/BUILT_IN,access.trusted-proxies=@/BUILT_IN," +
-					"api.cors-origins=@/BUILT_IN,audit.retention=0@/BUILT_IN,audit.seal-interval=10m@/BUILT_IN,backup.max-duration=6h@/BUILT_IN,correction.batch-max=10000@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-sessions=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,delete.grace=7d@/BUILT_IN,events.retention=90d@/BUILT_IN," +
-					"import.allowed-roots=@/BUILT_IN,import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN,import.server-max-units=8@/BUILT_IN," +
-					"incoming.limit=0@/BUILT_IN,job.failures-kept=10000@/BUILT_IN,key.default-lifetime=90d@/BUILT_IN," +
-					"key.expiry-warning=7d@/BUILT_IN,key.max-lifetime=3650d@/BUILT_IN,qr.caller-associations=8@/BUILT_IN,qr.caller-finds-per-minute=600@/BUILT_IN,qr.max-matches=10000@/BUILT_IN,qr.max-retrieves=4@/BUILT_IN," +
-					"quarantine.warn-age=30d@/BUILT_IN,quarantine.warn-bytes=0@/BUILT_IN," +
-					"quota.bytes=@/BUILT_IN,quota.instances=@/BUILT_IN,quota.warn=90%@/BUILT_IN," +
-					"read.per-caller=16@/BUILT_IN,read.per-server=256@/BUILT_IN,recall.wait=48h@/BUILT_IN,receiver.allow-as-received=false@/BUILT_IN," +
-					"receiver.bind-addresses=@/BUILT_IN,receiver.header-limit=256MiB@/BUILT_IN,receiver.ports=@/BUILT_IN,receiver.start-limit=15m@/BUILT_IN," +
-					"replica.lag-alert=1h@/BUILT_IN,replica.rate=0@/BUILT_IN," +
-					"replica.repair=manual@/BUILT_IN,replica.repair-lease=1m@/BUILT_IN,retention.max-clock-step=2d@/BUILT_IN,retention.max-per-pass=1000@/BUILT_IN," +
-					"retention.shorten-notice=30d@/BUILT_IN,scrub.archive-sample=0%@/BUILT_IN,scrub.interval=30d@/BUILT_IN,scrub.rate=64MiB@/BUILT_IN,search.facet-rows=1000000@/BUILT_IN,sender.allow-plain-http=false@/BUILT_IN," +
-					"sender.destinations=@/BUILT_IN,sender.max-associations=32@/BUILT_IN,sender.tenant-max-associations=8@/BUILT_IN,storage.directory-roots=@/BUILT_IN," +
-					"storage.reserve=10%,10GiB@/BUILT_IN,storage.s3-endpoints=@/BUILT_IN,test.allotted=@/BUILT_IN,test.retention=100d@/INSTALLATION,test.text=@/BUILT_IN,transfer.wait=24h@/BUILT_IN,webhook.allow-plain-http=false@/BUILT_IN,webhook.destinations=@/BUILT_IN"
+					"api.cors-origins=@/BUILT_IN,audit.retention=0@/BUILT_IN,audit.seal-interval=10m@/BUILT_IN,backup.max-duration=6h@/BUILT_IN," +
+					"commitment.timeout=1h@/BUILT_IN,correction.batch-max=10000@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-sessions=20@/BUILT_IN," +
+					"deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,delete.grace=7d@/BUILT_IN," +
+					"download.direct=false@/BUILT_IN,download.link-lifetime=15m@/BUILT_IN,events.retention=90d@/BUILT_IN,import.allowed-roots=@/BUILT_IN," +
+					"import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN,import.server-max-units=8@/BUILT_IN," +
+					"incoming.limit=0@/BUILT_IN,job.failures-kept=10000@/BUILT_IN,job.send-batch-max=10000@/BUILT_IN,key.default-lifetime=90d@/BUILT_IN," +
+					"key.expiry-warning=7d@/BUILT_IN,key.max-lifetime=3650d@/BUILT_IN,mpps.keep=30d@/BUILT_IN,qr.caller-associations=8@/BUILT_IN," +
+					"qr.caller-finds-per-minute=600@/BUILT_IN,qr.max-matches=10000@/BUILT_IN,qr.max-retrieves=4@/BUILT_IN,qr.transcode-max-bytes=1GiB@/BUILT_IN," +
+					"quarantine.warn-age=30d@/BUILT_IN,quarantine.warn-bytes=0@/BUILT_IN,quota.bytes=@/BUILT_IN,quota.instances=@/BUILT_IN," +
+					"quota.warn=90%@/BUILT_IN,read.per-caller=16@/BUILT_IN,read.per-server=256@/BUILT_IN,recall.wait=48h@/BUILT_IN," +
+					"receiver.allow-as-received=false@/BUILT_IN,receiver.bind-addresses=@/BUILT_IN,receiver.header-limit=256MiB@/BUILT_IN,receiver.ports=@/BUILT_IN," +
+					"receiver.start-limit=15m@/BUILT_IN,replica.lag-alert=1h@/BUILT_IN,replica.rate=0@/BUILT_IN,replica.repair=manual@/BUILT_IN," +
+					"replica.repair-lease=1m@/BUILT_IN,retention.max-clock-step=2d@/BUILT_IN,retention.max-per-pass=1000@/BUILT_IN,retention.shorten-notice=30d@/BUILT_IN," +
+					"retrieve.max-study-bytes=16GiB@/BUILT_IN,scrub.archive-sample=0%@/BUILT_IN,scrub.interval=30d@/BUILT_IN,scrub.rate=64MiB@/BUILT_IN," +
+					"search.facet-rows=1000000@/BUILT_IN,sender.allow-plain-http=false@/BUILT_IN,sender.destinations=@/BUILT_IN,sender.max-associations=32@/BUILT_IN," +
+					"sender.tenant-max-associations=8@/BUILT_IN,storage.directory-roots=@/BUILT_IN,storage.reserve=10%,10GiB@/BUILT_IN,storage.s3-endpoints=@/BUILT_IN," +
+					"test.allotted=@/BUILT_IN,test.retention=100d@/INSTALLATION,test.secret=@/BUILT_IN,test.text=@/BUILT_IN," +
+					"transfer.wait=24h@/BUILT_IN,webhook.allow-plain-http=false@/BUILT_IN,webhook.destinations=@/BUILT_IN,worklist.charset=ISO_IR 192@/BUILT_IN," +
+					"worklist.expire=7d@/BUILT_IN,worklist.keep=3d@/BUILT_IN,worklist.max-matches=500@/BUILT_IN"
 				if got := names(o); got != want {
 					t.Errorf("got %q, want %q", got, want)
 				}
@@ -279,16 +309,16 @@ func testListSettings(t *testing.T) {
 		{name: "installation, a page of 15", as: f.instReader, call: list(installation(), 15, ""),
 			check: func(t *testing.T, o outcome) {
 				token = o.res.(*v1.ListSettingsResponse).GetNextPageToken()
-				if got := names(o); !strings.HasPrefix(got, "access.allowed-networks=") || !strings.HasSuffix(got, "deid.change-trial-sessions=20@/BUILT_IN") || token == "" {
+				if got := names(o); !strings.HasPrefix(got, "access.allowed-networks=") || !strings.HasSuffix(got, "deid.base-profile=@/BUILT_IN") || token == "" {
 					t.Errorf("got %q, token %q", got, token)
 				}
 			}},
 		{name: "installation, the next page", as: f.instReader, call: func(c clients) outcome { return list(installation(), 15, token)(c) },
 			check: func(t *testing.T, o outcome) {
-				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,delete.grace=7d@/BUILT_IN,events.retention=90d@/BUILT_IN,import.allowed-roots=@/BUILT_IN,import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,"+
-					"import.roots=@/BUILT_IN,import.server-max-units=8@/BUILT_IN,incoming.limit=0@/BUILT_IN,"+
-					"job.failures-kept=10000@/BUILT_IN,key.default-lifetime=90d@/BUILT_IN,"+
-					"key.expiry-warning=7d@/BUILT_IN,key.max-lifetime=3650d@/BUILT_IN" || next == "" {
+				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "deid.change-trial-sessions=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,"+
+					"delete.grace=7d@/BUILT_IN,download.direct=false@/BUILT_IN,download.link-lifetime=15m@/BUILT_IN,events.retention=90d@/BUILT_IN,"+
+					"import.allowed-roots=@/BUILT_IN,import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN,"+
+					"import.server-max-units=8@/BUILT_IN,incoming.limit=0@/BUILT_IN,job.failures-kept=10000@/BUILT_IN" || next == "" {
 					t.Errorf("got %q, token %q", got, next)
 				}
 			}},

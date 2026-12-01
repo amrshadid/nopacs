@@ -172,6 +172,57 @@ const (
 	// one past a per-caller bound (QrRefused). At most one a minute for a
 	// caller's refusals of one kind.
 	EventType_EVENT_TYPE_QR_REFUSED EventType = 25
+	// A DIMSE receiver took a storage commitment request
+	// (CommitmentRequested).
+	EventType_EVENT_TYPE_COMMITMENT_REQUESTED EventType = 26
+	// A storage commitment ended: its report delivered to its requestor, or
+	// given up (CommitmentAnswered).
+	EventType_EVENT_TYPE_COMMITMENT_ANSWERED EventType = 27
+	// A DIMSE receiver refused a storage commitment request
+	// (CommitmentRefused).
+	EventType_EVENT_TYPE_COMMITMENT_REFUSED EventType = 28
+	// A worklist step was made (WorklistStepChanged).
+	EventType_EVENT_TYPE_WORKLIST_STEP_CREATED EventType = 29
+	// A worklist step's attributes were replaced, or its status moved by its
+	// MPPS (WorklistStepChanged).
+	EventType_EVENT_TYPE_WORKLIST_STEP_UPDATED EventType = 30
+	// A worklist step was canceled (WorklistStepChanged).
+	EventType_EVENT_TYPE_WORKLIST_STEP_CANCELED EventType = 31
+	// A worklist step was removed by retention (WorklistStepRemoved).
+	EventType_EVENT_TYPE_WORKLIST_STEP_REMOVED EventType = 32
+	// A DIMSE receiver refused worklist or MPPS attempts of a caller
+	// (WorklistRefused). At most one a minute for a caller's refusals of one
+	// kind.
+	EventType_EVENT_TYPE_WORKLIST_REFUSED EventType = 33
+	// A DIMSE receiver took an N-CREATE of an MPPS (MppsChanged).
+	EventType_EVENT_TYPE_MPPS_IN_PROGRESS EventType = 34
+	// An MPPS was completed (MppsChanged).
+	EventType_EVENT_TYPE_MPPS_COMPLETED EventType = 35
+	// An MPPS was discontinued (MppsChanged).
+	EventType_EVENT_TYPE_MPPS_DISCONTINUED EventType = 36
+	// A completed MPPS's every instance is archived or quarantined: its
+	// session is complete (SessionCompleted).
+	EventType_EVENT_TYPE_SESSION_COMPLETED EventType = 37
+	// A session became due under a retention rule (RetentionDue): once for a
+	// session under a rule.
+	EventType_EVENT_TYPE_RETENTION_DUE EventType = 38
+	// A key was created, revoked, rotated, its rules changed, extended,
+	// suspended, reinstated, or is expiring, expired or blocked
+	// (KeyChanged). Only in the installation's feed.
+	EventType_EVENT_TYPE_KEY_CHANGED EventType = 39
+	// A grant was set or removed (GrantChanged). Only in the installation's
+	// feed.
+	EventType_EVENT_TYPE_GRANT_CHANGED EventType = 40
+	// A tenant was created, removed or its state changed (TenantChanged).
+	// Only in the installation's feed.
+	EventType_EVENT_TYPE_TENANT_CHANGED EventType = 41
+	// A configuration was made, changed or removed (ConfigChanged): in a
+	// tenant's feed, the tenant's own; in the installation's feed, the
+	// installation's settings and webhooks, and a copy of every tenant's.
+	// It names the acting key and its audit entry, so a Watch tells it only
+	// to an admin of the tenant or of the installation: a reader's or an
+	// operator's stream leaves it out, as a filter leaves out a type.
+	EventType_EVENT_TYPE_CONFIG_CHANGED EventType = 42
 )
 
 // Enum value maps for EventType.
@@ -203,6 +254,23 @@ var (
 		23: "EVENT_TYPE_SESSION_SETTLED",
 		24: "EVENT_TYPE_WEBHOOK_HEALTH",
 		25: "EVENT_TYPE_QR_REFUSED",
+		26: "EVENT_TYPE_COMMITMENT_REQUESTED",
+		27: "EVENT_TYPE_COMMITMENT_ANSWERED",
+		28: "EVENT_TYPE_COMMITMENT_REFUSED",
+		29: "EVENT_TYPE_WORKLIST_STEP_CREATED",
+		30: "EVENT_TYPE_WORKLIST_STEP_UPDATED",
+		31: "EVENT_TYPE_WORKLIST_STEP_CANCELED",
+		32: "EVENT_TYPE_WORKLIST_STEP_REMOVED",
+		33: "EVENT_TYPE_WORKLIST_REFUSED",
+		34: "EVENT_TYPE_MPPS_IN_PROGRESS",
+		35: "EVENT_TYPE_MPPS_COMPLETED",
+		36: "EVENT_TYPE_MPPS_DISCONTINUED",
+		37: "EVENT_TYPE_SESSION_COMPLETED",
+		38: "EVENT_TYPE_RETENTION_DUE",
+		39: "EVENT_TYPE_KEY_CHANGED",
+		40: "EVENT_TYPE_GRANT_CHANGED",
+		41: "EVENT_TYPE_TENANT_CHANGED",
+		42: "EVENT_TYPE_CONFIG_CHANGED",
 	}
 	EventType_value = map[string]int32{
 		"EVENT_TYPE_UNSPECIFIED":             0,
@@ -231,6 +299,23 @@ var (
 		"EVENT_TYPE_SESSION_SETTLED":         23,
 		"EVENT_TYPE_WEBHOOK_HEALTH":          24,
 		"EVENT_TYPE_QR_REFUSED":              25,
+		"EVENT_TYPE_COMMITMENT_REQUESTED":    26,
+		"EVENT_TYPE_COMMITMENT_ANSWERED":     27,
+		"EVENT_TYPE_COMMITMENT_REFUSED":      28,
+		"EVENT_TYPE_WORKLIST_STEP_CREATED":   29,
+		"EVENT_TYPE_WORKLIST_STEP_UPDATED":   30,
+		"EVENT_TYPE_WORKLIST_STEP_CANCELED":  31,
+		"EVENT_TYPE_WORKLIST_STEP_REMOVED":   32,
+		"EVENT_TYPE_WORKLIST_REFUSED":        33,
+		"EVENT_TYPE_MPPS_IN_PROGRESS":        34,
+		"EVENT_TYPE_MPPS_COMPLETED":          35,
+		"EVENT_TYPE_MPPS_DISCONTINUED":       36,
+		"EVENT_TYPE_SESSION_COMPLETED":       37,
+		"EVENT_TYPE_RETENTION_DUE":           38,
+		"EVENT_TYPE_KEY_CHANGED":             39,
+		"EVENT_TYPE_GRANT_CHANGED":           40,
+		"EVENT_TYPE_TENANT_CHANGED":          41,
+		"EVENT_TYPE_CONFIG_CHANGED":          42,
 	}
 )
 
@@ -259,6 +344,324 @@ func (x EventType) Number() protoreflect.EnumNumber {
 // Deprecated: Use EventType.Descriptor instead.
 func (EventType) EnumDescriptor() ([]byte, []int) {
 	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{1}
+}
+
+// WorklistOperation is what a refused worklist caller asked for. A value
+// added in a later version is a new value.
+type WorklistOperation int32
+
+const (
+	// Never answered by the server.
+	WorklistOperation_WORKLIST_OPERATION_UNSPECIFIED WorklistOperation = 0
+	// An association, refused before any request.
+	WorklistOperation_WORKLIST_OPERATION_ASSOCIATE WorklistOperation = 1
+	// A Modality Worklist C-FIND.
+	WorklistOperation_WORKLIST_OPERATION_FIND WorklistOperation = 2
+	// An N-CREATE or N-SET of an MPPS.
+	WorklistOperation_WORKLIST_OPERATION_MPPS WorklistOperation = 3
+)
+
+// Enum value maps for WorklistOperation.
+var (
+	WorklistOperation_name = map[int32]string{
+		0: "WORKLIST_OPERATION_UNSPECIFIED",
+		1: "WORKLIST_OPERATION_ASSOCIATE",
+		2: "WORKLIST_OPERATION_FIND",
+		3: "WORKLIST_OPERATION_MPPS",
+	}
+	WorklistOperation_value = map[string]int32{
+		"WORKLIST_OPERATION_UNSPECIFIED": 0,
+		"WORKLIST_OPERATION_ASSOCIATE":   1,
+		"WORKLIST_OPERATION_FIND":        2,
+		"WORKLIST_OPERATION_MPPS":        3,
+	}
+)
+
+func (x WorklistOperation) Enum() *WorklistOperation {
+	p := new(WorklistOperation)
+	*p = x
+	return p
+}
+
+func (x WorklistOperation) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WorklistOperation) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_monitor_proto_enumTypes[2].Descriptor()
+}
+
+func (WorklistOperation) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_monitor_proto_enumTypes[2]
+}
+
+func (x WorklistOperation) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WorklistOperation.Descriptor instead.
+func (WorklistOperation) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{2}
+}
+
+// WorklistRefusal is why a DIMSE receiver refused a worklist or MPPS
+// caller. A value added in a later version is a new value.
+type WorklistRefusal int32
+
+const (
+	// Never answered by the server.
+	WorklistRefusal_WORKLIST_REFUSAL_UNSPECIFIED WorklistRefusal = 0
+	// A caller the receiver's worklist block does not list.
+	WorklistRefusal_WORKLIST_REFUSAL_NOT_LISTED WorklistRefusal = 1
+	// A caller on plain TCP where the block requires TLS.
+	WorklistRefusal_WORKLIST_REFUSAL_TLS_REQUIRED WorklistRefusal = 2
+	// A caller past qr.caller-associations.
+	WorklistRefusal_WORKLIST_REFUSAL_CALLER_ASSOCIATIONS WorklistRefusal = 3
+	// A caller past qr.caller-finds-per-minute.
+	WorklistRefusal_WORKLIST_REFUSAL_CALLER_FINDS WorklistRefusal = 4
+	// A request of a service the block does not turn on.
+	WorklistRefusal_WORKLIST_REFUSAL_SERVICE_OFF WorklistRefusal = 5
+)
+
+// Enum value maps for WorklistRefusal.
+var (
+	WorklistRefusal_name = map[int32]string{
+		0: "WORKLIST_REFUSAL_UNSPECIFIED",
+		1: "WORKLIST_REFUSAL_NOT_LISTED",
+		2: "WORKLIST_REFUSAL_TLS_REQUIRED",
+		3: "WORKLIST_REFUSAL_CALLER_ASSOCIATIONS",
+		4: "WORKLIST_REFUSAL_CALLER_FINDS",
+		5: "WORKLIST_REFUSAL_SERVICE_OFF",
+	}
+	WorklistRefusal_value = map[string]int32{
+		"WORKLIST_REFUSAL_UNSPECIFIED":         0,
+		"WORKLIST_REFUSAL_NOT_LISTED":          1,
+		"WORKLIST_REFUSAL_TLS_REQUIRED":        2,
+		"WORKLIST_REFUSAL_CALLER_ASSOCIATIONS": 3,
+		"WORKLIST_REFUSAL_CALLER_FINDS":        4,
+		"WORKLIST_REFUSAL_SERVICE_OFF":         5,
+	}
+)
+
+func (x WorklistRefusal) Enum() *WorklistRefusal {
+	p := new(WorklistRefusal)
+	*p = x
+	return p
+}
+
+func (x WorklistRefusal) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WorklistRefusal) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_monitor_proto_enumTypes[3].Descriptor()
+}
+
+func (WorklistRefusal) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_monitor_proto_enumTypes[3]
+}
+
+func (x WorklistRefusal) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WorklistRefusal.Descriptor instead.
+func (WorklistRefusal) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{3}
+}
+
+// WorklistRemoval is why retention removed a worklist step. A value added
+// in a later version is a new value.
+type WorklistRemoval int32
+
+const (
+	// Never answered by the server.
+	WorklistRemoval_WORKLIST_REMOVAL_UNSPECIFIED WorklistRemoval = 0
+	// worklist.keep after its study arrived or its MPPS ended.
+	WorklistRemoval_WORKLIST_REMOVAL_KEPT WorklistRemoval = 1
+	// worklist.expire after its scheduled start, never performed.
+	WorklistRemoval_WORKLIST_REMOVAL_EXPIRED WorklistRemoval = 2
+	// worklist.keep after it was canceled.
+	WorklistRemoval_WORKLIST_REMOVAL_CANCELED WorklistRemoval = 3
+)
+
+// Enum value maps for WorklistRemoval.
+var (
+	WorklistRemoval_name = map[int32]string{
+		0: "WORKLIST_REMOVAL_UNSPECIFIED",
+		1: "WORKLIST_REMOVAL_KEPT",
+		2: "WORKLIST_REMOVAL_EXPIRED",
+		3: "WORKLIST_REMOVAL_CANCELED",
+	}
+	WorklistRemoval_value = map[string]int32{
+		"WORKLIST_REMOVAL_UNSPECIFIED": 0,
+		"WORKLIST_REMOVAL_KEPT":        1,
+		"WORKLIST_REMOVAL_EXPIRED":     2,
+		"WORKLIST_REMOVAL_CANCELED":    3,
+	}
+)
+
+func (x WorklistRemoval) Enum() *WorklistRemoval {
+	p := new(WorklistRemoval)
+	*p = x
+	return p
+}
+
+func (x WorklistRemoval) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WorklistRemoval) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_monitor_proto_enumTypes[4].Descriptor()
+}
+
+func (WorklistRemoval) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_monitor_proto_enumTypes[4]
+}
+
+func (x WorklistRemoval) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WorklistRemoval.Descriptor instead.
+func (WorklistRemoval) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{4}
+}
+
+// CommitmentOutcome is how a storage commitment ended. A value added in a
+// later version is a new value.
+type CommitmentOutcome int32
+
+const (
+	// Never answered by the server.
+	CommitmentOutcome_COMMITMENT_OUTCOME_UNSPECIFIED CommitmentOutcome = 0
+	// Its requestor took the report (N-EVENT-REPORT answered success).
+	CommitmentOutcome_COMMITMENT_OUTCOME_REPORTED CommitmentOutcome = 1
+	// The report could not be delivered: every attempt for a day failed, or
+	// its request was to be answered on its association, which ended before
+	// it was decided, with no sender listed for the requestor.
+	CommitmentOutcome_COMMITMENT_OUTCOME_UNDELIVERED CommitmentOutcome = 2
+)
+
+// Enum value maps for CommitmentOutcome.
+var (
+	CommitmentOutcome_name = map[int32]string{
+		0: "COMMITMENT_OUTCOME_UNSPECIFIED",
+		1: "COMMITMENT_OUTCOME_REPORTED",
+		2: "COMMITMENT_OUTCOME_UNDELIVERED",
+	}
+	CommitmentOutcome_value = map[string]int32{
+		"COMMITMENT_OUTCOME_UNSPECIFIED": 0,
+		"COMMITMENT_OUTCOME_REPORTED":    1,
+		"COMMITMENT_OUTCOME_UNDELIVERED": 2,
+	}
+)
+
+func (x CommitmentOutcome) Enum() *CommitmentOutcome {
+	p := new(CommitmentOutcome)
+	*p = x
+	return p
+}
+
+func (x CommitmentOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CommitmentOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_monitor_proto_enumTypes[5].Descriptor()
+}
+
+func (CommitmentOutcome) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_monitor_proto_enumTypes[5]
+}
+
+func (x CommitmentOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CommitmentOutcome.Descriptor instead.
+func (CommitmentOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{5}
+}
+
+// CommitmentRefusal is why a DIMSE receiver refused a storage commitment
+// request; the N-ACTION was answered with a failure status. A value added
+// in a later version is a new value.
+type CommitmentRefusal int32
+
+const (
+	// Never answered by the server.
+	CommitmentRefusal_COMMITMENT_REFUSAL_UNSPECIFIED CommitmentRefusal = 0
+	// A caller the receiver's commitment block does not list.
+	CommitmentRefusal_COMMITMENT_REFUSAL_NOT_LISTED CommitmentRefusal = 1
+	// A caller on plain TCP where the block requires TLS.
+	CommitmentRefusal_COMMITMENT_REFUSAL_TLS_REQUIRED CommitmentRefusal = 2
+	// A request naming no instance or more than 20,000, or with a reference
+	// or Transaction UID that is not a UID.
+	CommitmentRefusal_COMMITMENT_REFUSAL_MALFORMED CommitmentRefusal = 3
+	// A Transaction UID a request of the receiver that has not ended holds.
+	CommitmentRefusal_COMMITMENT_REFUSAL_DUPLICATE_TRANSACTION CommitmentRefusal = 4
+	// A requestor whose AE title no listed sender has, at a block that does
+	// not answer on the association (no wait).
+	CommitmentRefusal_COMMITMENT_REFUSAL_NO_DESTINATION CommitmentRefusal = 5
+	// The tenant could not keep the request now; the requestor asks again.
+	CommitmentRefusal_COMMITMENT_REFUSAL_NOT_READY CommitmentRefusal = 6
+	// A request past a bound, answered resource limitation (0213H): the
+	// receiver holds 100 requests not ended, or they and this one would name
+	// more than 200,000 instances, or the caller holds more associations open
+	// than qr.caller-associations.
+	CommitmentRefusal_COMMITMENT_REFUSAL_LIMIT CommitmentRefusal = 7
+)
+
+// Enum value maps for CommitmentRefusal.
+var (
+	CommitmentRefusal_name = map[int32]string{
+		0: "COMMITMENT_REFUSAL_UNSPECIFIED",
+		1: "COMMITMENT_REFUSAL_NOT_LISTED",
+		2: "COMMITMENT_REFUSAL_TLS_REQUIRED",
+		3: "COMMITMENT_REFUSAL_MALFORMED",
+		4: "COMMITMENT_REFUSAL_DUPLICATE_TRANSACTION",
+		5: "COMMITMENT_REFUSAL_NO_DESTINATION",
+		6: "COMMITMENT_REFUSAL_NOT_READY",
+		7: "COMMITMENT_REFUSAL_LIMIT",
+	}
+	CommitmentRefusal_value = map[string]int32{
+		"COMMITMENT_REFUSAL_UNSPECIFIED":           0,
+		"COMMITMENT_REFUSAL_NOT_LISTED":            1,
+		"COMMITMENT_REFUSAL_TLS_REQUIRED":          2,
+		"COMMITMENT_REFUSAL_MALFORMED":             3,
+		"COMMITMENT_REFUSAL_DUPLICATE_TRANSACTION": 4,
+		"COMMITMENT_REFUSAL_NO_DESTINATION":        5,
+		"COMMITMENT_REFUSAL_NOT_READY":             6,
+		"COMMITMENT_REFUSAL_LIMIT":                 7,
+	}
+)
+
+func (x CommitmentRefusal) Enum() *CommitmentRefusal {
+	p := new(CommitmentRefusal)
+	*p = x
+	return p
+}
+
+func (x CommitmentRefusal) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CommitmentRefusal) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_monitor_proto_enumTypes[6].Descriptor()
+}
+
+func (CommitmentRefusal) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_monitor_proto_enumTypes[6]
+}
+
+func (x CommitmentRefusal) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CommitmentRefusal.Descriptor instead.
+func (CommitmentRefusal) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{6}
 }
 
 // QrRefusal is why a DIMSE receiver refused a Query/Retrieve attempt. A
@@ -313,11 +716,11 @@ func (x QrRefusal) String() string {
 }
 
 func (QrRefusal) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_monitor_proto_enumTypes[2].Descriptor()
+	return file_nopacs_v1_monitor_proto_enumTypes[7].Descriptor()
 }
 
 func (QrRefusal) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_monitor_proto_enumTypes[2]
+	return &file_nopacs_v1_monitor_proto_enumTypes[7]
 }
 
 func (x QrRefusal) Number() protoreflect.EnumNumber {
@@ -326,7 +729,7 @@ func (x QrRefusal) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use QrRefusal.Descriptor instead.
 func (QrRefusal) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{2}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{7}
 }
 
 // QrOperation is what a refused Query/Retrieve caller asked for. A value
@@ -375,11 +778,11 @@ func (x QrOperation) String() string {
 }
 
 func (QrOperation) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_monitor_proto_enumTypes[3].Descriptor()
+	return file_nopacs_v1_monitor_proto_enumTypes[8].Descriptor()
 }
 
 func (QrOperation) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_monitor_proto_enumTypes[3]
+	return &file_nopacs_v1_monitor_proto_enumTypes[8]
 }
 
 func (x QrOperation) Number() protoreflect.EnumNumber {
@@ -388,7 +791,7 @@ func (x QrOperation) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use QrOperation.Descriptor instead.
 func (QrOperation) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{3}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{8}
 }
 
 // AssociationFailure is why a DIMSE receiver turned a caller away. Each
@@ -477,11 +880,11 @@ func (x AssociationFailure) String() string {
 }
 
 func (AssociationFailure) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_monitor_proto_enumTypes[4].Descriptor()
+	return file_nopacs_v1_monitor_proto_enumTypes[9].Descriptor()
 }
 
 func (AssociationFailure) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_monitor_proto_enumTypes[4]
+	return &file_nopacs_v1_monitor_proto_enumTypes[9]
 }
 
 func (x AssociationFailure) Number() protoreflect.EnumNumber {
@@ -490,7 +893,7 @@ func (x AssociationFailure) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AssociationFailure.Descriptor instead.
 func (AssociationFailure) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{4}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{9}
 }
 
 // StorageSpaceState is whether a storage has room.
@@ -531,11 +934,11 @@ func (x StorageSpaceState) String() string {
 }
 
 func (StorageSpaceState) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_monitor_proto_enumTypes[5].Descriptor()
+	return file_nopacs_v1_monitor_proto_enumTypes[10].Descriptor()
 }
 
 func (StorageSpaceState) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_monitor_proto_enumTypes[5]
+	return &file_nopacs_v1_monitor_proto_enumTypes[10]
 }
 
 func (x StorageSpaceState) Number() protoreflect.EnumNumber {
@@ -544,7 +947,357 @@ func (x StorageSpaceState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StorageSpaceState.Descriptor instead.
 func (StorageSpaceState) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{5}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{10}
+}
+
+// KeyChange is what happened to a key. A value added in a later version is
+// a new value.
+type KeyChange int32
+
+const (
+	// Never answered by the server.
+	KeyChange_KEY_CHANGE_UNSPECIFIED KeyChange = 0
+	// It was created (AccessService.CreateKey).
+	KeyChange_KEY_CHANGE_CREATED KeyChange = 1
+	// It was revoked: it works no more.
+	KeyChange_KEY_CHANGE_REVOKED KeyChange = 2
+	// It was rotated: successor names the key that replaces it, and until
+	// when it stops working.
+	KeyChange_KEY_CHANGE_ROTATED KeyChange = 3
+	// Where it may be used from changed (SetKeyRules).
+	KeyChange_KEY_CHANGE_RULES_CHANGED KeyChange = 4
+	// Its expiry moved later: until is the new one.
+	KeyChange_KEY_CHANGE_EXTENDED KeyChange = 5
+	// A restore suspended it: it works no more until the local operator
+	// reinstates it.
+	KeyChange_KEY_CHANGE_SUSPENDED KeyChange = 6
+	// Its suspension was lifted.
+	KeyChange_KEY_CHANGE_REINSTATED KeyChange = 7
+	// It expires within the installation's key.expiry-warning: until is its
+	// expiry. Told once a day per key while that holds.
+	KeyChange_KEY_CHANGE_EXPIRING KeyChange = 8
+	// Its expiry passed: until is its expiry.
+	KeyChange_KEY_CHANGE_EXPIRED KeyChange = 9
+	// It was refused too often for its grants and is blocked until until;
+	// audit_entry is the refusal that blocked it.
+	KeyChange_KEY_CHANGE_BLOCKED KeyChange = 10
+)
+
+// Enum value maps for KeyChange.
+var (
+	KeyChange_name = map[int32]string{
+		0:  "KEY_CHANGE_UNSPECIFIED",
+		1:  "KEY_CHANGE_CREATED",
+		2:  "KEY_CHANGE_REVOKED",
+		3:  "KEY_CHANGE_ROTATED",
+		4:  "KEY_CHANGE_RULES_CHANGED",
+		5:  "KEY_CHANGE_EXTENDED",
+		6:  "KEY_CHANGE_SUSPENDED",
+		7:  "KEY_CHANGE_REINSTATED",
+		8:  "KEY_CHANGE_EXPIRING",
+		9:  "KEY_CHANGE_EXPIRED",
+		10: "KEY_CHANGE_BLOCKED",
+	}
+	KeyChange_value = map[string]int32{
+		"KEY_CHANGE_UNSPECIFIED":   0,
+		"KEY_CHANGE_CREATED":       1,
+		"KEY_CHANGE_REVOKED":       2,
+		"KEY_CHANGE_ROTATED":       3,
+		"KEY_CHANGE_RULES_CHANGED": 4,
+		"KEY_CHANGE_EXTENDED":      5,
+		"KEY_CHANGE_SUSPENDED":     6,
+		"KEY_CHANGE_REINSTATED":    7,
+		"KEY_CHANGE_EXPIRING":      8,
+		"KEY_CHANGE_EXPIRED":       9,
+		"KEY_CHANGE_BLOCKED":       10,
+	}
+)
+
+func (x KeyChange) Enum() *KeyChange {
+	p := new(KeyChange)
+	*p = x
+	return p
+}
+
+func (x KeyChange) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (KeyChange) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_monitor_proto_enumTypes[11].Descriptor()
+}
+
+func (KeyChange) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_monitor_proto_enumTypes[11]
+}
+
+func (x KeyChange) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use KeyChange.Descriptor instead.
+func (KeyChange) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{11}
+}
+
+// GrantChange is what happened to a grant. A value added in a later
+// version is a new value.
+type GrantChange int32
+
+const (
+	// Never answered by the server.
+	GrantChange_GRANT_CHANGE_UNSPECIFIED GrantChange = 0
+	// It was set, or its role replaced.
+	GrantChange_GRANT_CHANGE_SET GrantChange = 1
+	// It was removed.
+	GrantChange_GRANT_CHANGE_REMOVED GrantChange = 2
+)
+
+// Enum value maps for GrantChange.
+var (
+	GrantChange_name = map[int32]string{
+		0: "GRANT_CHANGE_UNSPECIFIED",
+		1: "GRANT_CHANGE_SET",
+		2: "GRANT_CHANGE_REMOVED",
+	}
+	GrantChange_value = map[string]int32{
+		"GRANT_CHANGE_UNSPECIFIED": 0,
+		"GRANT_CHANGE_SET":         1,
+		"GRANT_CHANGE_REMOVED":     2,
+	}
+)
+
+func (x GrantChange) Enum() *GrantChange {
+	p := new(GrantChange)
+	*p = x
+	return p
+}
+
+func (x GrantChange) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GrantChange) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_monitor_proto_enumTypes[12].Descriptor()
+}
+
+func (GrantChange) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_monitor_proto_enumTypes[12]
+}
+
+func (x GrantChange) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GrantChange.Descriptor instead.
+func (GrantChange) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{12}
+}
+
+// TenantChange is what happened to a tenant. A value added in a later
+// version is a new value.
+type TenantChange int32
+
+const (
+	// Never answered by the server.
+	TenantChange_TENANT_CHANGE_UNSPECIFIED TenantChange = 0
+	// It was created.
+	TenantChange_TENANT_CHANGE_CREATED TenantChange = 1
+	// It was removed, with every grant on it.
+	TenantChange_TENANT_CHANGE_REMOVED TenantChange = 2
+	// Its state changed.
+	TenantChange_TENANT_CHANGE_STATE_CHANGED TenantChange = 3
+)
+
+// Enum value maps for TenantChange.
+var (
+	TenantChange_name = map[int32]string{
+		0: "TENANT_CHANGE_UNSPECIFIED",
+		1: "TENANT_CHANGE_CREATED",
+		2: "TENANT_CHANGE_REMOVED",
+		3: "TENANT_CHANGE_STATE_CHANGED",
+	}
+	TenantChange_value = map[string]int32{
+		"TENANT_CHANGE_UNSPECIFIED":   0,
+		"TENANT_CHANGE_CREATED":       1,
+		"TENANT_CHANGE_REMOVED":       2,
+		"TENANT_CHANGE_STATE_CHANGED": 3,
+	}
+)
+
+func (x TenantChange) Enum() *TenantChange {
+	p := new(TenantChange)
+	*p = x
+	return p
+}
+
+func (x TenantChange) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TenantChange) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_monitor_proto_enumTypes[13].Descriptor()
+}
+
+func (TenantChange) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_monitor_proto_enumTypes[13]
+}
+
+func (x TenantChange) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use TenantChange.Descriptor instead.
+func (TenantChange) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{13}
+}
+
+// ConfigKind is what a change of configuration changed. A value added in a
+// later version is a new value.
+type ConfigKind int32
+
+const (
+	// Never answered by the server.
+	ConfigKind_CONFIG_KIND_UNSPECIFIED ConfigKind = 0
+	// A storage (StorageService), or a replica attached, detached or made
+	// the primary (ReplicaService; a switch's own end is
+	// EVENT_TYPE_STORAGE_SWITCHED).
+	ConfigKind_CONFIG_KIND_STORAGE ConfigKind = 1
+	// A receiver (ReceiverService), its Query/Retrieve, storage commitment
+	// and worklist blocks included.
+	ConfigKind_CONFIG_KIND_RECEIVER ConfigKind = 2
+	// A sender (SenderService).
+	ConfigKind_CONFIG_KIND_SENDER ConfigKind = 3
+	// A node (NodeService).
+	ConfigKind_CONFIG_KIND_NODE ConfigKind = 4
+	// A webhook (WebhookService), made, changed, removed or its secret
+	// rotated.
+	ConfigKind_CONFIG_KIND_WEBHOOK ConfigKind = 5
+	// A receiver's rule set (RouteService).
+	ConfigKind_CONFIG_KIND_ROUTE ConfigKind = 6
+	// A retention rule (RetentionService).
+	ConfigKind_CONFIG_KIND_RETENTION_RULE ConfigKind = 7
+	// A de-identification profile version (ProfileService).
+	ConfigKind_CONFIG_KIND_PROFILE ConfigKind = 8
+	// A pixel template (DeidService).
+	ConfigKind_CONFIG_KIND_PIXEL_TEMPLATE ConfigKind = 9
+	// A setting (SettingsService), set or unset on the scope of the feed.
+	ConfigKind_CONFIG_KIND_SETTING ConfigKind = 10
+)
+
+// Enum value maps for ConfigKind.
+var (
+	ConfigKind_name = map[int32]string{
+		0:  "CONFIG_KIND_UNSPECIFIED",
+		1:  "CONFIG_KIND_STORAGE",
+		2:  "CONFIG_KIND_RECEIVER",
+		3:  "CONFIG_KIND_SENDER",
+		4:  "CONFIG_KIND_NODE",
+		5:  "CONFIG_KIND_WEBHOOK",
+		6:  "CONFIG_KIND_ROUTE",
+		7:  "CONFIG_KIND_RETENTION_RULE",
+		8:  "CONFIG_KIND_PROFILE",
+		9:  "CONFIG_KIND_PIXEL_TEMPLATE",
+		10: "CONFIG_KIND_SETTING",
+	}
+	ConfigKind_value = map[string]int32{
+		"CONFIG_KIND_UNSPECIFIED":    0,
+		"CONFIG_KIND_STORAGE":        1,
+		"CONFIG_KIND_RECEIVER":       2,
+		"CONFIG_KIND_SENDER":         3,
+		"CONFIG_KIND_NODE":           4,
+		"CONFIG_KIND_WEBHOOK":        5,
+		"CONFIG_KIND_ROUTE":          6,
+		"CONFIG_KIND_RETENTION_RULE": 7,
+		"CONFIG_KIND_PROFILE":        8,
+		"CONFIG_KIND_PIXEL_TEMPLATE": 9,
+		"CONFIG_KIND_SETTING":        10,
+	}
+)
+
+func (x ConfigKind) Enum() *ConfigKind {
+	p := new(ConfigKind)
+	*p = x
+	return p
+}
+
+func (x ConfigKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ConfigKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_monitor_proto_enumTypes[14].Descriptor()
+}
+
+func (ConfigKind) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_monitor_proto_enumTypes[14]
+}
+
+func (x ConfigKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ConfigKind.Descriptor instead.
+func (ConfigKind) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{14}
+}
+
+// ConfigChange is whether a configuration was made, changed or removed. A
+// value added in a later version is a new value.
+type ConfigChange int32
+
+const (
+	// Never answered by the server.
+	ConfigChange_CONFIG_CHANGE_UNSPECIFIED ConfigChange = 0
+	// It was made.
+	ConfigChange_CONFIG_CHANGE_CREATED ConfigChange = 1
+	// It was changed.
+	ConfigChange_CONFIG_CHANGE_UPDATED ConfigChange = 2
+	// It was removed (a setting: unset).
+	ConfigChange_CONFIG_CHANGE_REMOVED ConfigChange = 3
+)
+
+// Enum value maps for ConfigChange.
+var (
+	ConfigChange_name = map[int32]string{
+		0: "CONFIG_CHANGE_UNSPECIFIED",
+		1: "CONFIG_CHANGE_CREATED",
+		2: "CONFIG_CHANGE_UPDATED",
+		3: "CONFIG_CHANGE_REMOVED",
+	}
+	ConfigChange_value = map[string]int32{
+		"CONFIG_CHANGE_UNSPECIFIED": 0,
+		"CONFIG_CHANGE_CREATED":     1,
+		"CONFIG_CHANGE_UPDATED":     2,
+		"CONFIG_CHANGE_REMOVED":     3,
+	}
+)
+
+func (x ConfigChange) Enum() *ConfigChange {
+	p := new(ConfigChange)
+	*p = x
+	return p
+}
+
+func (x ConfigChange) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ConfigChange) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_monitor_proto_enumTypes[15].Descriptor()
+}
+
+func (ConfigChange) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_monitor_proto_enumTypes[15]
+}
+
+func (x ConfigChange) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ConfigChange.Descriptor instead.
+func (ConfigChange) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{15}
 }
 
 // WebhookState is whether a webhook delivers. A value added in a later
@@ -598,11 +1351,11 @@ func (x WebhookState) String() string {
 }
 
 func (WebhookState) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_monitor_proto_enumTypes[6].Descriptor()
+	return file_nopacs_v1_monitor_proto_enumTypes[16].Descriptor()
 }
 
 func (WebhookState) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_monitor_proto_enumTypes[6]
+	return &file_nopacs_v1_monitor_proto_enumTypes[16]
 }
 
 func (x WebhookState) Number() protoreflect.EnumNumber {
@@ -611,7 +1364,7 @@ func (x WebhookState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WebhookState.Descriptor instead.
 func (WebhookState) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{6}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{16}
 }
 
 // WebhookReason is why a webhook is not active. A value added in a later
@@ -666,11 +1419,11 @@ func (x WebhookReason) String() string {
 }
 
 func (WebhookReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_monitor_proto_enumTypes[7].Descriptor()
+	return file_nopacs_v1_monitor_proto_enumTypes[17].Descriptor()
 }
 
 func (WebhookReason) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_monitor_proto_enumTypes[7]
+	return &file_nopacs_v1_monitor_proto_enumTypes[17]
 }
 
 func (x WebhookReason) Number() protoreflect.EnumNumber {
@@ -679,7 +1432,7 @@ func (x WebhookReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WebhookReason.Descriptor instead.
 func (WebhookReason) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{7}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{17}
 }
 
 // ReceptionStepCount is how many receptions are in one step.
@@ -3662,6 +4415,75 @@ func (x *RetentionClock) GetLastPassTime() *timestamppb.Timestamp {
 	return nil
 }
 
+// RetentionDue is a session becoming due under a retention rule: its due
+// time passed by the tenant's retention clock. Written once for a session
+// under a rule, by the hourly check of retention's clock, so within about an
+// hour of the due time; never while retention is paused. A session a hold
+// keeps, or a review rule's, is due as well: the event says it may now be
+// disposed of or reviewed, not that it was.
+type RetentionDue struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The session's subject label.
+	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
+	// The session's label.
+	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// The name of the rule it became due under.
+	Rule          string `protobuf:"bytes,3,opt,name=rule,proto3" json:"rule,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetentionDue) Reset() {
+	*x = RetentionDue{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetentionDue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetentionDue) ProtoMessage() {}
+
+func (x *RetentionDue) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetentionDue.ProtoReflect.Descriptor instead.
+func (*RetentionDue) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *RetentionDue) GetSubjectLabel() string {
+	if x != nil {
+		return x.SubjectLabel
+	}
+	return ""
+}
+
+func (x *RetentionDue) GetSessionLabel() string {
+	if x != nil {
+		return x.SessionLabel
+	}
+	return ""
+}
+
+func (x *RetentionDue) GetRule() string {
+	if x != nil {
+		return x.Rule
+	}
+	return ""
+}
+
 // QuarantineAging is what a tenant holds in quarantine passing one of its
 // warnings (quarantine.warn-age, quarantine.warn-bytes), or no longer
 // being past one. One event for each change of which warnings stand, never
@@ -3686,7 +4508,7 @@ type QuarantineAging struct {
 
 func (x *QuarantineAging) Reset() {
 	*x = QuarantineAging{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[31]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3698,7 +4520,7 @@ func (x *QuarantineAging) String() string {
 func (*QuarantineAging) ProtoMessage() {}
 
 func (x *QuarantineAging) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[31]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3711,7 +4533,7 @@ func (x *QuarantineAging) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuarantineAging.ProtoReflect.Descriptor instead.
 func (*QuarantineAging) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{31}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *QuarantineAging) GetOldestAge() *durationpb.Duration {
@@ -3771,7 +4593,7 @@ type SenderAllowIdentifiedChanged struct {
 
 func (x *SenderAllowIdentifiedChanged) Reset() {
 	*x = SenderAllowIdentifiedChanged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[32]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3783,7 +4605,7 @@ func (x *SenderAllowIdentifiedChanged) String() string {
 func (*SenderAllowIdentifiedChanged) ProtoMessage() {}
 
 func (x *SenderAllowIdentifiedChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[32]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3796,7 +4618,7 @@ func (x *SenderAllowIdentifiedChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SenderAllowIdentifiedChanged.ProtoReflect.Descriptor instead.
 func (*SenderAllowIdentifiedChanged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{32}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SenderAllowIdentifiedChanged) GetSender() string {
@@ -3839,7 +4661,7 @@ type SessionMoved struct {
 
 func (x *SessionMoved) Reset() {
 	*x = SessionMoved{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[33]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3851,7 +4673,7 @@ func (x *SessionMoved) String() string {
 func (*SessionMoved) ProtoMessage() {}
 
 func (x *SessionMoved) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[33]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3864,7 +4686,7 @@ func (x *SessionMoved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionMoved.ProtoReflect.Descriptor instead.
 func (*SessionMoved) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{33}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *SessionMoved) GetCorrection() string {
@@ -3942,7 +4764,7 @@ type SubjectMerged struct {
 
 func (x *SubjectMerged) Reset() {
 	*x = SubjectMerged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[34]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3954,7 +4776,7 @@ func (x *SubjectMerged) String() string {
 func (*SubjectMerged) ProtoMessage() {}
 
 func (x *SubjectMerged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[34]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3967,7 +4789,7 @@ func (x *SubjectMerged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubjectMerged.ProtoReflect.Descriptor instead.
 func (*SubjectMerged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{34}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *SubjectMerged) GetCorrection() string {
@@ -4060,7 +4882,7 @@ type SessionSettled struct {
 
 func (x *SessionSettled) Reset() {
 	*x = SessionSettled{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[35]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4072,7 +4894,7 @@ func (x *SessionSettled) String() string {
 func (*SessionSettled) ProtoMessage() {}
 
 func (x *SessionSettled) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[35]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4085,7 +4907,7 @@ func (x *SessionSettled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionSettled.ProtoReflect.Descriptor instead.
 func (*SessionSettled) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{35}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *SessionSettled) GetReception() string {
@@ -4181,7 +5003,7 @@ type QuotaChanged struct {
 
 func (x *QuotaChanged) Reset() {
 	*x = QuotaChanged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[36]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4193,7 +5015,7 @@ func (x *QuotaChanged) String() string {
 func (*QuotaChanged) ProtoMessage() {}
 
 func (x *QuotaChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[36]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4206,7 +5028,7 @@ func (x *QuotaChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuotaChanged.ProtoReflect.Descriptor instead.
 func (*QuotaChanged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{36}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *QuotaChanged) GetState() QuotaState {
@@ -4264,7 +5086,7 @@ type CatalogRebuilt struct {
 
 func (x *CatalogRebuilt) Reset() {
 	*x = CatalogRebuilt{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[37]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4276,7 +5098,7 @@ func (x *CatalogRebuilt) String() string {
 func (*CatalogRebuilt) ProtoMessage() {}
 
 func (x *CatalogRebuilt) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[37]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4289,7 +5111,7 @@ func (x *CatalogRebuilt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CatalogRebuilt.ProtoReflect.Descriptor instead.
 func (*CatalogRebuilt) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{37}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *CatalogRebuilt) GetJob() string {
@@ -4322,7 +5144,9 @@ type Event struct {
 	Cursor string `protobuf:"bytes,1,opt,name=cursor,proto3" json:"cursor,omitempty"`
 	// When the change it reports was committed.
 	Time *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=time,proto3" json:"time,omitempty"`
-	// The name of the tenant it happened in.
+	// The name of the tenant it happened in; in the installation's feed
+	// (WatchRequest.installation_feed), empty for a change of the
+	// installation itself.
 	Tenant string `protobuf:"bytes,3,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	// Its type: always the one that names the payload set.
 	Type EventType `protobuf:"varint,4,opt,name=type,proto3,enum=nopacs.v1.EventType" json:"type,omitempty"`
@@ -4356,6 +5180,23 @@ type Event struct {
 	//	*Event_SessionSettled
 	//	*Event_WebhookHealth
 	//	*Event_QrRefused
+	//	*Event_CommitmentRequested
+	//	*Event_CommitmentAnswered
+	//	*Event_CommitmentRefused
+	//	*Event_WorklistStepCreated
+	//	*Event_WorklistStepUpdated
+	//	*Event_WorklistStepCanceled
+	//	*Event_WorklistStepRemoved
+	//	*Event_WorklistRefused
+	//	*Event_MppsInProgress
+	//	*Event_MppsCompleted
+	//	*Event_MppsDiscontinued
+	//	*Event_SessionCompleted
+	//	*Event_RetentionDue
+	//	*Event_KeyChanged
+	//	*Event_GrantChanged
+	//	*Event_TenantChanged
+	//	*Event_ConfigChanged
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4363,7 +5204,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[38]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4375,7 +5216,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[38]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4388,7 +5229,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{38}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *Event) GetCursor() string {
@@ -4651,6 +5492,159 @@ func (x *Event) GetQrRefused() *QrRefused {
 	return nil
 }
 
+func (x *Event) GetCommitmentRequested() *CommitmentRequested {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_CommitmentRequested); ok {
+			return x.CommitmentRequested
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetCommitmentAnswered() *CommitmentAnswered {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_CommitmentAnswered); ok {
+			return x.CommitmentAnswered
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetCommitmentRefused() *CommitmentRefused {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_CommitmentRefused); ok {
+			return x.CommitmentRefused
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetWorklistStepCreated() *WorklistStepChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_WorklistStepCreated); ok {
+			return x.WorklistStepCreated
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetWorklistStepUpdated() *WorklistStepChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_WorklistStepUpdated); ok {
+			return x.WorklistStepUpdated
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetWorklistStepCanceled() *WorklistStepChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_WorklistStepCanceled); ok {
+			return x.WorklistStepCanceled
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetWorklistStepRemoved() *WorklistStepRemoved {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_WorklistStepRemoved); ok {
+			return x.WorklistStepRemoved
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetWorklistRefused() *WorklistRefused {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_WorklistRefused); ok {
+			return x.WorklistRefused
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetMppsInProgress() *MppsChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_MppsInProgress); ok {
+			return x.MppsInProgress
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetMppsCompleted() *MppsChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_MppsCompleted); ok {
+			return x.MppsCompleted
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetMppsDiscontinued() *MppsChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_MppsDiscontinued); ok {
+			return x.MppsDiscontinued
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetSessionCompleted() *SessionCompleted {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_SessionCompleted); ok {
+			return x.SessionCompleted
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetRetentionDue() *RetentionDue {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_RetentionDue); ok {
+			return x.RetentionDue
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetKeyChanged() *KeyChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_KeyChanged); ok {
+			return x.KeyChanged
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetGrantChanged() *GrantChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_GrantChanged); ok {
+			return x.GrantChanged
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetTenantChanged() *TenantChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_TenantChanged); ok {
+			return x.TenantChanged
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetConfigChanged() *ConfigChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_ConfigChanged); ok {
+			return x.ConfigChanged
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -4780,6 +5774,91 @@ type Event_QrRefused struct {
 	QrRefused *QrRefused `protobuf:"bytes,29,opt,name=qr_refused,json=qrRefused,proto3,oneof"`
 }
 
+type Event_CommitmentRequested struct {
+	// A DIMSE receiver took a storage commitment request.
+	CommitmentRequested *CommitmentRequested `protobuf:"bytes,30,opt,name=commitment_requested,json=commitmentRequested,proto3,oneof"`
+}
+
+type Event_CommitmentAnswered struct {
+	// A storage commitment ended.
+	CommitmentAnswered *CommitmentAnswered `protobuf:"bytes,31,opt,name=commitment_answered,json=commitmentAnswered,proto3,oneof"`
+}
+
+type Event_CommitmentRefused struct {
+	// A DIMSE receiver refused a storage commitment request.
+	CommitmentRefused *CommitmentRefused `protobuf:"bytes,32,opt,name=commitment_refused,json=commitmentRefused,proto3,oneof"`
+}
+
+type Event_WorklistStepCreated struct {
+	// A worklist step was made.
+	WorklistStepCreated *WorklistStepChanged `protobuf:"bytes,33,opt,name=worklist_step_created,json=worklistStepCreated,proto3,oneof"`
+}
+
+type Event_WorklistStepUpdated struct {
+	// A worklist step was changed.
+	WorklistStepUpdated *WorklistStepChanged `protobuf:"bytes,34,opt,name=worklist_step_updated,json=worklistStepUpdated,proto3,oneof"`
+}
+
+type Event_WorklistStepCanceled struct {
+	// A worklist step was canceled.
+	WorklistStepCanceled *WorklistStepChanged `protobuf:"bytes,35,opt,name=worklist_step_canceled,json=worklistStepCanceled,proto3,oneof"`
+}
+
+type Event_WorklistStepRemoved struct {
+	// A worklist step was removed.
+	WorklistStepRemoved *WorklistStepRemoved `protobuf:"bytes,36,opt,name=worklist_step_removed,json=worklistStepRemoved,proto3,oneof"`
+}
+
+type Event_WorklistRefused struct {
+	// A DIMSE receiver refused worklist or MPPS attempts of a caller.
+	WorklistRefused *WorklistRefused `protobuf:"bytes,37,opt,name=worklist_refused,json=worklistRefused,proto3,oneof"`
+}
+
+type Event_MppsInProgress struct {
+	// An N-CREATE of an MPPS was taken.
+	MppsInProgress *MppsChanged `protobuf:"bytes,38,opt,name=mpps_in_progress,json=mppsInProgress,proto3,oneof"`
+}
+
+type Event_MppsCompleted struct {
+	// An MPPS was completed.
+	MppsCompleted *MppsChanged `protobuf:"bytes,39,opt,name=mpps_completed,json=mppsCompleted,proto3,oneof"`
+}
+
+type Event_MppsDiscontinued struct {
+	// An MPPS was discontinued.
+	MppsDiscontinued *MppsChanged `protobuf:"bytes,40,opt,name=mpps_discontinued,json=mppsDiscontinued,proto3,oneof"`
+}
+
+type Event_SessionCompleted struct {
+	// A completed MPPS's session is complete.
+	SessionCompleted *SessionCompleted `protobuf:"bytes,41,opt,name=session_completed,json=sessionCompleted,proto3,oneof"`
+}
+
+type Event_RetentionDue struct {
+	// A session became due under a retention rule.
+	RetentionDue *RetentionDue `protobuf:"bytes,42,opt,name=retention_due,json=retentionDue,proto3,oneof"`
+}
+
+type Event_KeyChanged struct {
+	// A key changed.
+	KeyChanged *KeyChanged `protobuf:"bytes,43,opt,name=key_changed,json=keyChanged,proto3,oneof"`
+}
+
+type Event_GrantChanged struct {
+	// A grant was set or removed.
+	GrantChanged *GrantChanged `protobuf:"bytes,44,opt,name=grant_changed,json=grantChanged,proto3,oneof"`
+}
+
+type Event_TenantChanged struct {
+	// A tenant was created, removed or its state changed.
+	TenantChanged *TenantChanged `protobuf:"bytes,45,opt,name=tenant_changed,json=tenantChanged,proto3,oneof"`
+}
+
+type Event_ConfigChanged struct {
+	// A configuration was made, changed or removed.
+	ConfigChanged *ConfigChanged `protobuf:"bytes,46,opt,name=config_changed,json=configChanged,proto3,oneof"`
+}
+
 func (*Event_AssociationFailed) isEvent_Payload() {}
 
 func (*Event_ReceptionStep) isEvent_Payload() {}
@@ -4830,6 +5909,444 @@ func (*Event_WebhookHealth) isEvent_Payload() {}
 
 func (*Event_QrRefused) isEvent_Payload() {}
 
+func (*Event_CommitmentRequested) isEvent_Payload() {}
+
+func (*Event_CommitmentAnswered) isEvent_Payload() {}
+
+func (*Event_CommitmentRefused) isEvent_Payload() {}
+
+func (*Event_WorklistStepCreated) isEvent_Payload() {}
+
+func (*Event_WorklistStepUpdated) isEvent_Payload() {}
+
+func (*Event_WorklistStepCanceled) isEvent_Payload() {}
+
+func (*Event_WorklistStepRemoved) isEvent_Payload() {}
+
+func (*Event_WorklistRefused) isEvent_Payload() {}
+
+func (*Event_MppsInProgress) isEvent_Payload() {}
+
+func (*Event_MppsCompleted) isEvent_Payload() {}
+
+func (*Event_MppsDiscontinued) isEvent_Payload() {}
+
+func (*Event_SessionCompleted) isEvent_Payload() {}
+
+func (*Event_RetentionDue) isEvent_Payload() {}
+
+func (*Event_KeyChanged) isEvent_Payload() {}
+
+func (*Event_GrantChanged) isEvent_Payload() {}
+
+func (*Event_TenantChanged) isEvent_Payload() {}
+
+func (*Event_ConfigChanged) isEvent_Payload() {}
+
+// KeyChanged is a change of a key: its id, never its value or its hash.
+type KeyChanged struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The key's id.
+	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// What happened.
+	Change KeyChange `protobuf:"varint,2,opt,name=change,proto3,enum=nopacs.v1.KeyChange" json:"change,omitempty"`
+	// With KEY_CHANGE_ROTATED, the id of the key that replaces it; empty
+	// otherwise.
+	Successor string `protobuf:"bytes,3,opt,name=successor,proto3" json:"successor,omitempty"`
+	// When a rotated key stops working, an extended, expiring or expired
+	// key's expiry, or a blocked key's block ends; absent otherwise.
+	Until *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=until,proto3" json:"until,omitempty"`
+	// The id of the key that made the change; empty for the local operator,
+	// the server, and a change the server tells (expiring, expired).
+	ActorKey string `protobuf:"bytes,5,opt,name=actor_key,json=actorKey,proto3" json:"actor_key,omitempty"`
+	// The id of the audit entry that records the change (AuditService);
+	// empty for a key expiring or expired.
+	AuditEntry    string `protobuf:"bytes,6,opt,name=audit_entry,json=auditEntry,proto3" json:"audit_entry,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KeyChanged) Reset() {
+	*x = KeyChanged{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KeyChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KeyChanged) ProtoMessage() {}
+
+func (x *KeyChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KeyChanged.ProtoReflect.Descriptor instead.
+func (*KeyChanged) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *KeyChanged) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *KeyChanged) GetChange() KeyChange {
+	if x != nil {
+		return x.Change
+	}
+	return KeyChange_KEY_CHANGE_UNSPECIFIED
+}
+
+func (x *KeyChanged) GetSuccessor() string {
+	if x != nil {
+		return x.Successor
+	}
+	return ""
+}
+
+func (x *KeyChanged) GetUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Until
+	}
+	return nil
+}
+
+func (x *KeyChanged) GetActorKey() string {
+	if x != nil {
+		return x.ActorKey
+	}
+	return ""
+}
+
+func (x *KeyChanged) GetAuditEntry() string {
+	if x != nil {
+		return x.AuditEntry
+	}
+	return ""
+}
+
+// GrantChanged is a grant set or removed. A tenant removed takes its grants
+// with it in its own change (TenantChanged), which tells no grant one by
+// one.
+type GrantChanged struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The id of the key the grant is for.
+	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// The tenant it applies to, by name as the request named it; empty for
+	// the installation.
+	Tenant string `protobuf:"bytes,2,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// The tenant's id; empty for the installation.
+	TenantId string `protobuf:"bytes,3,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	// What happened.
+	Change GrantChange `protobuf:"varint,4,opt,name=change,proto3,enum=nopacs.v1.GrantChange" json:"change,omitempty"`
+	// The role after the change; unspecified for one removed.
+	Role Role `protobuf:"varint,5,opt,name=role,proto3,enum=nopacs.v1.Role" json:"role,omitempty"`
+	// The role before; unspecified for none.
+	PreviousRole Role `protobuf:"varint,6,opt,name=previous_role,json=previousRole,proto3,enum=nopacs.v1.Role" json:"previous_role,omitempty"`
+	// The id of the key that made the change; empty for the local operator.
+	ActorKey string `protobuf:"bytes,7,opt,name=actor_key,json=actorKey,proto3" json:"actor_key,omitempty"`
+	// The id of the audit entry that records it.
+	AuditEntry    string `protobuf:"bytes,8,opt,name=audit_entry,json=auditEntry,proto3" json:"audit_entry,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GrantChanged) Reset() {
+	*x = GrantChanged{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GrantChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GrantChanged) ProtoMessage() {}
+
+func (x *GrantChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GrantChanged.ProtoReflect.Descriptor instead.
+func (*GrantChanged) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *GrantChanged) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *GrantChanged) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *GrantChanged) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *GrantChanged) GetChange() GrantChange {
+	if x != nil {
+		return x.Change
+	}
+	return GrantChange_GRANT_CHANGE_UNSPECIFIED
+}
+
+func (x *GrantChanged) GetRole() Role {
+	if x != nil {
+		return x.Role
+	}
+	return Role_ROLE_UNSPECIFIED
+}
+
+func (x *GrantChanged) GetPreviousRole() Role {
+	if x != nil {
+		return x.PreviousRole
+	}
+	return Role_ROLE_UNSPECIFIED
+}
+
+func (x *GrantChanged) GetActorKey() string {
+	if x != nil {
+		return x.ActorKey
+	}
+	return ""
+}
+
+func (x *GrantChanged) GetAuditEntry() string {
+	if x != nil {
+		return x.AuditEntry
+	}
+	return ""
+}
+
+// TenantChanged is a tenant created, removed or its state changed.
+type TenantChanged struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tenant's name.
+	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// Its id.
+	TenantId string `protobuf:"bytes,2,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	// What happened.
+	Change TenantChange `protobuf:"varint,3,opt,name=change,proto3,enum=nopacs.v1.TenantChange" json:"change,omitempty"`
+	// Its state after the change; unspecified for one removed.
+	State TenantState `protobuf:"varint,4,opt,name=state,proto3,enum=nopacs.v1.TenantState" json:"state,omitempty"`
+	// Its state before a change of state; unspecified otherwise.
+	PreviousState TenantState `protobuf:"varint,5,opt,name=previous_state,json=previousState,proto3,enum=nopacs.v1.TenantState" json:"previous_state,omitempty"`
+	// The id of the key that made the change; empty for the local operator
+	// and the server.
+	ActorKey string `protobuf:"bytes,6,opt,name=actor_key,json=actorKey,proto3" json:"actor_key,omitempty"`
+	// The id of the audit entry that records it.
+	AuditEntry    string `protobuf:"bytes,7,opt,name=audit_entry,json=auditEntry,proto3" json:"audit_entry,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TenantChanged) Reset() {
+	*x = TenantChanged{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TenantChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TenantChanged) ProtoMessage() {}
+
+func (x *TenantChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TenantChanged.ProtoReflect.Descriptor instead.
+func (*TenantChanged) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *TenantChanged) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *TenantChanged) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *TenantChanged) GetChange() TenantChange {
+	if x != nil {
+		return x.Change
+	}
+	return TenantChange_TENANT_CHANGE_UNSPECIFIED
+}
+
+func (x *TenantChanged) GetState() TenantState {
+	if x != nil {
+		return x.State
+	}
+	return TenantState_TENANT_STATE_UNSPECIFIED
+}
+
+func (x *TenantChanged) GetPreviousState() TenantState {
+	if x != nil {
+		return x.PreviousState
+	}
+	return TenantState_TENANT_STATE_UNSPECIFIED
+}
+
+func (x *TenantChanged) GetActorKey() string {
+	if x != nil {
+		return x.ActorKey
+	}
+	return ""
+}
+
+func (x *TenantChanged) GetAuditEntry() string {
+	if x != nil {
+		return x.AuditEntry
+	}
+	return ""
+}
+
+// ConfigChanged is a change of configuration: what kind, its name, and the
+// names of the fields a change named, never a value (a credential, a URL's
+// query, a setting's value). In the installation's feed, Event.tenant names
+// the tenant a copied change was made in, empty for the installation's own.
+type ConfigChanged struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What it changed.
+	Kind ConfigKind `protobuf:"varint,1,opt,name=kind,proto3,enum=nopacs.v1.ConfigKind" json:"kind,omitempty"`
+	// The name of what it changed (a storage's, a setting's), as its audit
+	// entry's object names it; empty for none.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Whether it was made, changed or removed.
+	Change ConfigChange `protobuf:"varint,3,opt,name=change,proto3,enum=nopacs.v1.ConfigChange" json:"change,omitempty"`
+	// The paths of the fields a change named (its update_mask), sorted, at
+	// most 32; none for a change that names none.
+	Fields []string `protobuf:"bytes,4,rep,name=fields,proto3" json:"fields,omitempty"`
+	// The id of the key that made it; empty for the local operator.
+	ActorKey string `protobuf:"bytes,5,opt,name=actor_key,json=actorKey,proto3" json:"actor_key,omitempty"`
+	// The id of the audit entry that records it.
+	AuditEntry    string `protobuf:"bytes,6,opt,name=audit_entry,json=auditEntry,proto3" json:"audit_entry,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfigChanged) Reset() {
+	*x = ConfigChanged{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfigChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfigChanged) ProtoMessage() {}
+
+func (x *ConfigChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfigChanged.ProtoReflect.Descriptor instead.
+func (*ConfigChanged) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ConfigChanged) GetKind() ConfigKind {
+	if x != nil {
+		return x.Kind
+	}
+	return ConfigKind_CONFIG_KIND_UNSPECIFIED
+}
+
+func (x *ConfigChanged) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ConfigChanged) GetChange() ConfigChange {
+	if x != nil {
+		return x.Change
+	}
+	return ConfigChange_CONFIG_CHANGE_UNSPECIFIED
+}
+
+func (x *ConfigChanged) GetFields() []string {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+func (x *ConfigChanged) GetActorKey() string {
+	if x != nil {
+		return x.ActorKey
+	}
+	return ""
+}
+
+func (x *ConfigChanged) GetAuditEntry() string {
+	if x != nil {
+		return x.AuditEntry
+	}
+	return ""
+}
+
 // WebhookHealthChanged is a webhook's state changing: its name, its state
 // and reason after the change, and what its last attempt was answered;
 // never its URL or a secret.
@@ -4851,7 +6368,7 @@ type WebhookHealthChanged struct {
 
 func (x *WebhookHealthChanged) Reset() {
 	*x = WebhookHealthChanged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[39]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4863,7 +6380,7 @@ func (x *WebhookHealthChanged) String() string {
 func (*WebhookHealthChanged) ProtoMessage() {}
 
 func (x *WebhookHealthChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[39]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4876,7 +6393,7 @@ func (x *WebhookHealthChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebhookHealthChanged.ProtoReflect.Descriptor instead.
 func (*WebhookHealthChanged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{39}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *WebhookHealthChanged) GetWebhook() string {
@@ -4937,7 +6454,7 @@ type QrRefused struct {
 
 func (x *QrRefused) Reset() {
 	*x = QrRefused{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[40]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4949,7 +6466,7 @@ func (x *QrRefused) String() string {
 func (*QrRefused) ProtoMessage() {}
 
 func (x *QrRefused) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[40]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4962,7 +6479,7 @@ func (x *QrRefused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QrRefused.ProtoReflect.Descriptor instead.
 func (*QrRefused) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{40}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *QrRefused) GetReceiver() string {
@@ -4996,6 +6513,737 @@ func (x *QrRefused) GetRefusal() QrRefusal {
 func (x *QrRefused) GetCount() int64 {
 	if x != nil {
 		return x.Count
+	}
+	return 0
+}
+
+// CommitmentRequested is a storage commitment request a DIMSE receiver
+// took (StorageCommitment), written with it. It names the requestor's AE
+// title and address and counts, never a UID of the request.
+type CommitmentRequested struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The receiver's name.
+	Receiver string `protobuf:"bytes,1,opt,name=receiver,proto3" json:"receiver,omitempty"`
+	// The commitment's id, which its CommitmentAnswered names too.
+	Commitment string `protobuf:"bytes,2,opt,name=commitment,proto3" json:"commitment,omitempty"`
+	// Who asked: the host's address without its port, and its AE title.
+	Caller *Caller `protobuf:"bytes,3,opt,name=caller,proto3" json:"caller,omitempty"`
+	// How many instances it names.
+	Instances int64 `protobuf:"varint,4,opt,name=instances,proto3" json:"instances,omitempty"`
+	// The sender its report goes to on a new association; empty for one
+	// answered on the request's own association only.
+	Sender        string `protobuf:"bytes,5,opt,name=sender,proto3" json:"sender,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CommitmentRequested) Reset() {
+	*x = CommitmentRequested{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommitmentRequested) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommitmentRequested) ProtoMessage() {}
+
+func (x *CommitmentRequested) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommitmentRequested.ProtoReflect.Descriptor instead.
+func (*CommitmentRequested) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *CommitmentRequested) GetReceiver() string {
+	if x != nil {
+		return x.Receiver
+	}
+	return ""
+}
+
+func (x *CommitmentRequested) GetCommitment() string {
+	if x != nil {
+		return x.Commitment
+	}
+	return ""
+}
+
+func (x *CommitmentRequested) GetCaller() *Caller {
+	if x != nil {
+		return x.Caller
+	}
+	return nil
+}
+
+func (x *CommitmentRequested) GetInstances() int64 {
+	if x != nil {
+		return x.Instances
+	}
+	return 0
+}
+
+func (x *CommitmentRequested) GetSender() string {
+	if x != nil {
+		return x.Sender
+	}
+	return ""
+}
+
+// CommitmentAnswered is a storage commitment ended, written with its end.
+type CommitmentAnswered struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The receiver's name.
+	Receiver string `protobuf:"bytes,1,opt,name=receiver,proto3" json:"receiver,omitempty"`
+	// The commitment's id.
+	Commitment string `protobuf:"bytes,2,opt,name=commitment,proto3" json:"commitment,omitempty"`
+	// How it ended.
+	Outcome CommitmentOutcome `protobuf:"varint,3,opt,name=outcome,proto3,enum=nopacs.v1.CommitmentOutcome" json:"outcome,omitempty"`
+	// The report went on the request's own association.
+	OnAssociation bool `protobuf:"varint,4,opt,name=on_association,json=onAssociation,proto3" json:"on_association,omitempty"`
+	// The sender the report went to, or was owed to; empty on the
+	// association.
+	Sender string `protobuf:"bytes,5,opt,name=sender,proto3" json:"sender,omitempty"`
+	// How many instances were reported committed.
+	Committed int64 `protobuf:"varint,6,opt,name=committed,proto3" json:"committed,omitempty"`
+	// How many instances were reported failed, each with its Failure Reason.
+	Failed        int64 `protobuf:"varint,7,opt,name=failed,proto3" json:"failed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CommitmentAnswered) Reset() {
+	*x = CommitmentAnswered{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommitmentAnswered) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommitmentAnswered) ProtoMessage() {}
+
+func (x *CommitmentAnswered) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommitmentAnswered.ProtoReflect.Descriptor instead.
+func (*CommitmentAnswered) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *CommitmentAnswered) GetReceiver() string {
+	if x != nil {
+		return x.Receiver
+	}
+	return ""
+}
+
+func (x *CommitmentAnswered) GetCommitment() string {
+	if x != nil {
+		return x.Commitment
+	}
+	return ""
+}
+
+func (x *CommitmentAnswered) GetOutcome() CommitmentOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return CommitmentOutcome_COMMITMENT_OUTCOME_UNSPECIFIED
+}
+
+func (x *CommitmentAnswered) GetOnAssociation() bool {
+	if x != nil {
+		return x.OnAssociation
+	}
+	return false
+}
+
+func (x *CommitmentAnswered) GetSender() string {
+	if x != nil {
+		return x.Sender
+	}
+	return ""
+}
+
+func (x *CommitmentAnswered) GetCommitted() int64 {
+	if x != nil {
+		return x.Committed
+	}
+	return 0
+}
+
+func (x *CommitmentAnswered) GetFailed() int64 {
+	if x != nil {
+		return x.Failed
+	}
+	return 0
+}
+
+// CommitmentRefused is a storage commitment request a DIMSE receiver
+// refused. Every refusal is also an entry of the tenant's audit log.
+type CommitmentRefused struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The receiver's name.
+	Receiver string `protobuf:"bytes,1,opt,name=receiver,proto3" json:"receiver,omitempty"`
+	// Who asked: the host's address without its port, and the AE titles.
+	Caller *Caller `protobuf:"bytes,2,opt,name=caller,proto3" json:"caller,omitempty"`
+	// Why it was refused.
+	Refusal       CommitmentRefusal `protobuf:"varint,3,opt,name=refusal,proto3,enum=nopacs.v1.CommitmentRefusal" json:"refusal,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CommitmentRefused) Reset() {
+	*x = CommitmentRefused{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommitmentRefused) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommitmentRefused) ProtoMessage() {}
+
+func (x *CommitmentRefused) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommitmentRefused.ProtoReflect.Descriptor instead.
+func (*CommitmentRefused) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *CommitmentRefused) GetReceiver() string {
+	if x != nil {
+		return x.Receiver
+	}
+	return ""
+}
+
+func (x *CommitmentRefused) GetCaller() *Caller {
+	if x != nil {
+		return x.Caller
+	}
+	return nil
+}
+
+func (x *CommitmentRefused) GetRefusal() CommitmentRefusal {
+	if x != nil {
+		return x.Refusal
+	}
+	return CommitmentRefusal_COMMITMENT_REFUSAL_UNSPECIFIED
+}
+
+// WorklistStepChanged is a worklist step made, changed or canceled, written
+// with the change. It names the step's id, status, modality and stations,
+// never a patient's value, an accession number or a scheduled time.
+type WorklistStepChanged struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The step's id.
+	Step string `protobuf:"bytes,1,opt,name=step,proto3" json:"step,omitempty"`
+	// Its status after the change.
+	Status WorklistStepStatus `protobuf:"varint,2,opt,name=status,proto3,enum=nopacs.v1.WorklistStepStatus" json:"status,omitempty"`
+	// Its modality.
+	Modality string `protobuf:"bytes,3,opt,name=modality,proto3" json:"modality,omitempty"`
+	// Its scheduled stations' AE titles.
+	Stations      []string `protobuf:"bytes,4,rep,name=stations,proto3" json:"stations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorklistStepChanged) Reset() {
+	*x = WorklistStepChanged{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorklistStepChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorklistStepChanged) ProtoMessage() {}
+
+func (x *WorklistStepChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorklistStepChanged.ProtoReflect.Descriptor instead.
+func (*WorklistStepChanged) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *WorklistStepChanged) GetStep() string {
+	if x != nil {
+		return x.Step
+	}
+	return ""
+}
+
+func (x *WorklistStepChanged) GetStatus() WorklistStepStatus {
+	if x != nil {
+		return x.Status
+	}
+	return WorklistStepStatus_WORKLIST_STEP_STATUS_UNSPECIFIED
+}
+
+func (x *WorklistStepChanged) GetModality() string {
+	if x != nil {
+		return x.Modality
+	}
+	return ""
+}
+
+func (x *WorklistStepChanged) GetStations() []string {
+	if x != nil {
+		return x.Stations
+	}
+	return nil
+}
+
+// WorklistStepRemoved is a worklist step retention removed, its sealed
+// values with it.
+type WorklistStepRemoved struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The step's id.
+	Step string `protobuf:"bytes,1,opt,name=step,proto3" json:"step,omitempty"`
+	// Its status when it was removed.
+	Status WorklistStepStatus `protobuf:"varint,2,opt,name=status,proto3,enum=nopacs.v1.WorklistStepStatus" json:"status,omitempty"`
+	// Why.
+	Reason        WorklistRemoval `protobuf:"varint,3,opt,name=reason,proto3,enum=nopacs.v1.WorklistRemoval" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorklistStepRemoved) Reset() {
+	*x = WorklistStepRemoved{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorklistStepRemoved) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorklistStepRemoved) ProtoMessage() {}
+
+func (x *WorklistStepRemoved) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorklistStepRemoved.ProtoReflect.Descriptor instead.
+func (*WorklistStepRemoved) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *WorklistStepRemoved) GetStep() string {
+	if x != nil {
+		return x.Step
+	}
+	return ""
+}
+
+func (x *WorklistStepRemoved) GetStatus() WorklistStepStatus {
+	if x != nil {
+		return x.Status
+	}
+	return WorklistStepStatus_WORKLIST_STEP_STATUS_UNSPECIFIED
+}
+
+func (x *WorklistStepRemoved) GetReason() WorklistRemoval {
+	if x != nil {
+		return x.Reason
+	}
+	return WorklistRemoval_WORKLIST_REMOVAL_UNSPECIFIED
+}
+
+// WorklistRefused is worklist or MPPS attempts of one caller a DIMSE
+// receiver refused for one reason; every refusal is also an entry of the
+// tenant's audit log.
+type WorklistRefused struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The receiver's name.
+	Receiver string `protobuf:"bytes,1,opt,name=receiver,proto3" json:"receiver,omitempty"`
+	// Who called: the host's address without its port, and the AE titles.
+	Caller *Caller `protobuf:"bytes,2,opt,name=caller,proto3" json:"caller,omitempty"`
+	// What the last attempt the event stands for asked for.
+	Operation WorklistOperation `protobuf:"varint,3,opt,name=operation,proto3,enum=nopacs.v1.WorklistOperation" json:"operation,omitempty"`
+	// Why it was refused.
+	Refusal WorklistRefusal `protobuf:"varint,4,opt,name=refusal,proto3,enum=nopacs.v1.WorklistRefusal" json:"refusal,omitempty"`
+	// How many attempts the event stands for, at least 1.
+	Count         int64 `protobuf:"varint,5,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorklistRefused) Reset() {
+	*x = WorklistRefused{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorklistRefused) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorklistRefused) ProtoMessage() {}
+
+func (x *WorklistRefused) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorklistRefused.ProtoReflect.Descriptor instead.
+func (*WorklistRefused) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *WorklistRefused) GetReceiver() string {
+	if x != nil {
+		return x.Receiver
+	}
+	return ""
+}
+
+func (x *WorklistRefused) GetCaller() *Caller {
+	if x != nil {
+		return x.Caller
+	}
+	return nil
+}
+
+func (x *WorklistRefused) GetOperation() WorklistOperation {
+	if x != nil {
+		return x.Operation
+	}
+	return WorklistOperation_WORKLIST_OPERATION_UNSPECIFIED
+}
+
+func (x *WorklistRefused) GetRefusal() WorklistRefusal {
+	if x != nil {
+		return x.Refusal
+	}
+	return WorklistRefusal_WORKLIST_REFUSAL_UNSPECIFIED
+}
+
+func (x *WorklistRefused) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+// MppsChanged is an MPPS taken in progress, completed or discontinued,
+// written with the change. It names the MPPS by the archive's id and its
+// session by labels, never by a UID.
+type MppsChanged struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The receiver that took it.
+	Receiver string `protobuf:"bytes,1,opt,name=receiver,proto3" json:"receiver,omitempty"`
+	// The MPPS's id in the archive.
+	Mpps string `protobuf:"bytes,2,opt,name=mpps,proto3" json:"mpps,omitempty"`
+	// The modality: the host's address without its port, and its AE title.
+	Caller *Caller `protobuf:"bytes,3,opt,name=caller,proto3" json:"caller,omitempty"`
+	// Its modality, empty when it gave none.
+	Modality string `protobuf:"bytes,4,opt,name=modality,proto3" json:"modality,omitempty"`
+	// The worklist step it performs, empty for none found.
+	Step string `protobuf:"bytes,5,opt,name=step,proto3" json:"step,omitempty"`
+	// The labels of the session of its first study the catalog holds; empty
+	// while it holds none (an N-CREATE usually comes before any image).
+	SubjectLabel string `protobuf:"bytes,6,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
+	// The session's label.
+	SessionLabel string `protobuf:"bytes,7,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// How many instances it names.
+	Instances int64 `protobuf:"varint,8,opt,name=instances,proto3" json:"instances,omitempty"`
+	// How many series it names.
+	Series int64 `protobuf:"varint,9,opt,name=series,proto3" json:"series,omitempty"`
+	// The code value of its discontinuation reason (PS3.16 CID 9300); empty
+	// for none.
+	ReasonCode string `protobuf:"bytes,10,opt,name=reason_code,json=reasonCode,proto3" json:"reason_code,omitempty"`
+	// The reason is 110514, "Incorrect Worklist Entry Selected": its images
+	// belong to another order. The archive hides nothing; the platform
+	// decides whether to delete or correct them.
+	IncorrectWorklistEntry bool `protobuf:"varint,11,opt,name=incorrect_worklist_entry,json=incorrectWorklistEntry,proto3" json:"incorrect_worklist_entry,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *MppsChanged) Reset() {
+	*x = MppsChanged{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MppsChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MppsChanged) ProtoMessage() {}
+
+func (x *MppsChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MppsChanged.ProtoReflect.Descriptor instead.
+func (*MppsChanged) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{52}
+}
+
+func (x *MppsChanged) GetReceiver() string {
+	if x != nil {
+		return x.Receiver
+	}
+	return ""
+}
+
+func (x *MppsChanged) GetMpps() string {
+	if x != nil {
+		return x.Mpps
+	}
+	return ""
+}
+
+func (x *MppsChanged) GetCaller() *Caller {
+	if x != nil {
+		return x.Caller
+	}
+	return nil
+}
+
+func (x *MppsChanged) GetModality() string {
+	if x != nil {
+		return x.Modality
+	}
+	return ""
+}
+
+func (x *MppsChanged) GetStep() string {
+	if x != nil {
+		return x.Step
+	}
+	return ""
+}
+
+func (x *MppsChanged) GetSubjectLabel() string {
+	if x != nil {
+		return x.SubjectLabel
+	}
+	return ""
+}
+
+func (x *MppsChanged) GetSessionLabel() string {
+	if x != nil {
+		return x.SessionLabel
+	}
+	return ""
+}
+
+func (x *MppsChanged) GetInstances() int64 {
+	if x != nil {
+		return x.Instances
+	}
+	return 0
+}
+
+func (x *MppsChanged) GetSeries() int64 {
+	if x != nil {
+		return x.Series
+	}
+	return 0
+}
+
+func (x *MppsChanged) GetReasonCode() string {
+	if x != nil {
+		return x.ReasonCode
+	}
+	return ""
+}
+
+func (x *MppsChanged) GetIncorrectWorklistEntry() bool {
+	if x != nil {
+		return x.IncorrectWorklistEntry
+	}
+	return false
+}
+
+// SessionCompleted is a session whose completed MPPS's every instance is
+// archived (or a duplicate of one held) or quarantined, written once per
+// session and MPPS, when the final N-SET came or when the last image
+// arrived after it.
+type SessionCompleted struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The receiver that took the MPPS.
+	Receiver string `protobuf:"bytes,1,opt,name=receiver,proto3" json:"receiver,omitempty"`
+	// The MPPS's id in the archive.
+	Mpps string `protobuf:"bytes,2,opt,name=mpps,proto3" json:"mpps,omitempty"`
+	// The session's labels; empty for a study of the MPPS every file of which
+	// was quarantined.
+	SubjectLabel string `protobuf:"bytes,3,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
+	// The session's label.
+	SessionLabel string `protobuf:"bytes,4,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// How many instances the MPPS names (series, for one that names series
+	// alone).
+	Expected int64 `protobuf:"varint,5,opt,name=expected,proto3" json:"expected,omitempty"`
+	// How many of them the catalog holds.
+	Archived int64 `protobuf:"varint,6,opt,name=archived,proto3" json:"archived,omitempty"`
+	// Those quarantined, by reason, each reason once.
+	Quarantined []*IngestQuarantine `protobuf:"bytes,7,rep,name=quarantined,proto3" json:"quarantined,omitempty"`
+	// How many are neither: 0.
+	Missing       int64 `protobuf:"varint,8,opt,name=missing,proto3" json:"missing,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SessionCompleted) Reset() {
+	*x = SessionCompleted{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionCompleted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionCompleted) ProtoMessage() {}
+
+func (x *SessionCompleted) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionCompleted.ProtoReflect.Descriptor instead.
+func (*SessionCompleted) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *SessionCompleted) GetReceiver() string {
+	if x != nil {
+		return x.Receiver
+	}
+	return ""
+}
+
+func (x *SessionCompleted) GetMpps() string {
+	if x != nil {
+		return x.Mpps
+	}
+	return ""
+}
+
+func (x *SessionCompleted) GetSubjectLabel() string {
+	if x != nil {
+		return x.SubjectLabel
+	}
+	return ""
+}
+
+func (x *SessionCompleted) GetSessionLabel() string {
+	if x != nil {
+		return x.SessionLabel
+	}
+	return ""
+}
+
+func (x *SessionCompleted) GetExpected() int64 {
+	if x != nil {
+		return x.Expected
+	}
+	return 0
+}
+
+func (x *SessionCompleted) GetArchived() int64 {
+	if x != nil {
+		return x.Archived
+	}
+	return 0
+}
+
+func (x *SessionCompleted) GetQuarantined() []*IngestQuarantine {
+	if x != nil {
+		return x.Quarantined
+	}
+	return nil
+}
+
+func (x *SessionCompleted) GetMissing() int64 {
+	if x != nil {
+		return x.Missing
 	}
 	return 0
 }
@@ -5048,7 +7296,7 @@ type WatchKeepAlive struct {
 
 func (x *WatchKeepAlive) Reset() {
 	*x = WatchKeepAlive{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[41]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5060,7 +7308,7 @@ func (x *WatchKeepAlive) String() string {
 func (*WatchKeepAlive) ProtoMessage() {}
 
 func (x *WatchKeepAlive) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[41]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5073,7 +7321,7 @@ func (x *WatchKeepAlive) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchKeepAlive.ProtoReflect.Descriptor instead.
 func (*WatchKeepAlive) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{41}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *WatchKeepAlive) GetTime() *timestamppb.Timestamp {
@@ -5132,8 +7380,10 @@ type WatchRequest struct {
 	// Required.
 	Scope *Scope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// With one tenant, start after this cursor: an event's cursor, a
-	// keep-alive's, or a status's event_cursor, of the same tenant. Empty to
-	// start from now. Opaque; at most 1 KiB. Must be empty with every tenant.
+	// keep-alive's, or a status's event_cursor, of the same tenant; with
+	// installation_feed, an event's or keep-alive's cursor of that feed.
+	// Empty to start from now. Opaque; at most 1 KiB. Must be empty with
+	// every tenant.
 	Cursor string `protobuf:"bytes,2,opt,name=cursor,proto3" json:"cursor,omitempty"`
 	// Only events of these types. Empty for every type; at most 16 values,
 	// none of them EVENT_TYPE_UNSPECIFIED.
@@ -5151,14 +7401,24 @@ type WatchRequest struct {
 	// read by that stream yet) and starts from its first event kept, so a
 	// resumed stream loses none of its events. A client that resumes sets it,
 	// even with no cursors at all. Must be false with one tenant.
-	Resume        bool `protobuf:"varint,5,opt,name=resume,proto3" json:"resume,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Resume bool `protobuf:"varint,5,opt,name=resume,proto3" json:"resume,omitempty"`
+	// With the installation scope, stream the installation's own feed rather
+	// than every tenant's: the changes of keys, grants, tenants, and the
+	// installation's settings and webhooks, each written with its audit
+	// entry, and a copy of every tenant's changes of configuration
+	// (EVENT_TYPE_CONFIG_CHANGED, Event.tenant naming the tenant), in one
+	// order with one cursor, as one tenant's stream is: cursor starts it, and
+	// each keep-alive carries cursor and event_history. tenant_cursors and
+	// resume must be unset. A copy follows its tenant's change by up to a
+	// second or two. Admin on the installation.
+	InstallationFeed bool `protobuf:"varint,6,opt,name=installation_feed,json=installationFeed,proto3" json:"installation_feed,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *WatchRequest) Reset() {
 	*x = WatchRequest{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[42]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5170,7 +7430,7 @@ func (x *WatchRequest) String() string {
 func (*WatchRequest) ProtoMessage() {}
 
 func (x *WatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[42]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5183,7 +7443,7 @@ func (x *WatchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchRequest.ProtoReflect.Descriptor instead.
 func (*WatchRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{42}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *WatchRequest) GetScope() *Scope {
@@ -5221,6 +7481,13 @@ func (x *WatchRequest) GetResume() bool {
 	return false
 }
 
+func (x *WatchRequest) GetInstallationFeed() bool {
+	if x != nil {
+		return x.InstallationFeed
+	}
+	return false
+}
+
 // WatchResponse is one message of the stream: an event or a keep-alive.
 type WatchResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -5237,7 +7504,7 @@ type WatchResponse struct {
 
 func (x *WatchResponse) Reset() {
 	*x = WatchResponse{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[43]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5249,7 +7516,7 @@ func (x *WatchResponse) String() string {
 func (*WatchResponse) ProtoMessage() {}
 
 func (x *WatchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[43]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5262,7 +7529,7 @@ func (x *WatchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchResponse.ProtoReflect.Descriptor instead.
 func (*WatchResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{43}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *WatchResponse) GetKind() isWatchResponse_Kind {
@@ -5313,7 +7580,7 @@ var File_nopacs_v1_monitor_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\n" +
-	"\x17nopacs/v1/monitor.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16nopacs/v1/access.proto\x1a\x1anopacs/v1/audit_seal.proto\x1a\x1anopacs/v1/correction.proto\x1a\x13nopacs/v1/job.proto\x1a\x1anopacs/v1/quarantine.proto\x1a\x19nopacs/v1/reception.proto\x1a\x18nopacs/v1/receiver.proto\x1a\x19nopacs/v1/retention.proto\x1a\x15nopacs/v1/scope.proto\x1a\x16nopacs/v1/sender.proto\x1a\x17nopacs/v1/storage.proto\x1a\x16nopacs/v1/tenant.proto\"b\n" +
+	"\x17nopacs/v1/monitor.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16nopacs/v1/access.proto\x1a\x1anopacs/v1/audit_seal.proto\x1a\x1anopacs/v1/correction.proto\x1a\x13nopacs/v1/job.proto\x1a\x1anopacs/v1/quarantine.proto\x1a\x19nopacs/v1/reception.proto\x1a\x18nopacs/v1/receiver.proto\x1a\x19nopacs/v1/retention.proto\x1a\x15nopacs/v1/scope.proto\x1a\x16nopacs/v1/sender.proto\x1a\x17nopacs/v1/storage.proto\x1a\x16nopacs/v1/tenant.proto\x1a\x18nopacs/v1/worklist.proto\"b\n" +
 	"\x12ReceptionStepCount\x12,\n" +
 	"\x04step\x18\x01 \x01(\x0e2\x18.nopacs.v1.ReceptionStepR\x04step\x12\x1e\n" +
 	"\n" +
@@ -5575,7 +7842,11 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x06paused\x18\x01 \x01(\bR\x06paused\x128\n" +
 	"\n" +
 	"clock_step\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\tclockStep\x12@\n" +
-	"\x0elast_pass_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\flastPassTime\"\xe9\x01\n" +
+	"\x0elast_pass_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\flastPassTime\"l\n" +
+	"\fRetentionDue\x12#\n" +
+	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
+	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x12\n" +
+	"\x04rule\x18\x03 \x01(\tR\x04rule\"\xe9\x01\n" +
 	"\x0fQuarantineAging\x128\n" +
 	"\n" +
 	"oldest_age\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\toldestAge\x12\x1d\n" +
@@ -5634,7 +7905,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x03job\x18\x01 \x01(\tR\x03job\x12\x1c\n" +
 	"\tinstances\x18\x02 \x01(\x03R\tinstances\x12\x1f\n" +
 	"\vnew_history\x18\x03 \x01(\bR\n" +
-	"newHistory\"\xe5\x0e\n" +
+	"newHistory\"\xd6\x18\n" +
 	"\x05Event\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
@@ -5666,8 +7937,62 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x0fsession_settled\x18\x1b \x01(\v2\x19.nopacs.v1.SessionSettledH\x00R\x0esessionSettled\x12H\n" +
 	"\x0ewebhook_health\x18\x1c \x01(\v2\x1f.nopacs.v1.WebhookHealthChangedH\x00R\rwebhookHealth\x125\n" +
 	"\n" +
-	"qr_refused\x18\x1d \x01(\v2\x14.nopacs.v1.QrRefusedH\x00R\tqrRefusedB\t\n" +
-	"\apayload\"\xe1\x01\n" +
+	"qr_refused\x18\x1d \x01(\v2\x14.nopacs.v1.QrRefusedH\x00R\tqrRefused\x12S\n" +
+	"\x14commitment_requested\x18\x1e \x01(\v2\x1e.nopacs.v1.CommitmentRequestedH\x00R\x13commitmentRequested\x12P\n" +
+	"\x13commitment_answered\x18\x1f \x01(\v2\x1d.nopacs.v1.CommitmentAnsweredH\x00R\x12commitmentAnswered\x12M\n" +
+	"\x12commitment_refused\x18  \x01(\v2\x1c.nopacs.v1.CommitmentRefusedH\x00R\x11commitmentRefused\x12T\n" +
+	"\x15worklist_step_created\x18! \x01(\v2\x1e.nopacs.v1.WorklistStepChangedH\x00R\x13worklistStepCreated\x12T\n" +
+	"\x15worklist_step_updated\x18\" \x01(\v2\x1e.nopacs.v1.WorklistStepChangedH\x00R\x13worklistStepUpdated\x12V\n" +
+	"\x16worklist_step_canceled\x18# \x01(\v2\x1e.nopacs.v1.WorklistStepChangedH\x00R\x14worklistStepCanceled\x12T\n" +
+	"\x15worklist_step_removed\x18$ \x01(\v2\x1e.nopacs.v1.WorklistStepRemovedH\x00R\x13worklistStepRemoved\x12G\n" +
+	"\x10worklist_refused\x18% \x01(\v2\x1a.nopacs.v1.WorklistRefusedH\x00R\x0fworklistRefused\x12B\n" +
+	"\x10mpps_in_progress\x18& \x01(\v2\x16.nopacs.v1.MppsChangedH\x00R\x0emppsInProgress\x12?\n" +
+	"\x0empps_completed\x18' \x01(\v2\x16.nopacs.v1.MppsChangedH\x00R\rmppsCompleted\x12E\n" +
+	"\x11mpps_discontinued\x18( \x01(\v2\x16.nopacs.v1.MppsChangedH\x00R\x10mppsDiscontinued\x12J\n" +
+	"\x11session_completed\x18) \x01(\v2\x1b.nopacs.v1.SessionCompletedH\x00R\x10sessionCompleted\x12>\n" +
+	"\rretention_due\x18* \x01(\v2\x17.nopacs.v1.RetentionDueH\x00R\fretentionDue\x128\n" +
+	"\vkey_changed\x18+ \x01(\v2\x15.nopacs.v1.KeyChangedH\x00R\n" +
+	"keyChanged\x12>\n" +
+	"\rgrant_changed\x18, \x01(\v2\x17.nopacs.v1.GrantChangedH\x00R\fgrantChanged\x12A\n" +
+	"\x0etenant_changed\x18- \x01(\v2\x18.nopacs.v1.TenantChangedH\x00R\rtenantChanged\x12A\n" +
+	"\x0econfig_changed\x18. \x01(\v2\x18.nopacs.v1.ConfigChangedH\x00R\rconfigChangedB\t\n" +
+	"\apayload\"\xda\x01\n" +
+	"\n" +
+	"KeyChanged\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
+	"\x06change\x18\x02 \x01(\x0e2\x14.nopacs.v1.KeyChangeR\x06change\x12\x1c\n" +
+	"\tsuccessor\x18\x03 \x01(\tR\tsuccessor\x120\n" +
+	"\x05until\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12\x1b\n" +
+	"\tactor_key\x18\x05 \x01(\tR\bactorKey\x12\x1f\n" +
+	"\vaudit_entry\x18\x06 \x01(\tR\n" +
+	"auditEntry\"\x9e\x02\n" +
+	"\fGrantChanged\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x16\n" +
+	"\x06tenant\x18\x02 \x01(\tR\x06tenant\x12\x1b\n" +
+	"\ttenant_id\x18\x03 \x01(\tR\btenantId\x12.\n" +
+	"\x06change\x18\x04 \x01(\x0e2\x16.nopacs.v1.GrantChangeR\x06change\x12#\n" +
+	"\x04role\x18\x05 \x01(\x0e2\x0f.nopacs.v1.RoleR\x04role\x124\n" +
+	"\rprevious_role\x18\x06 \x01(\x0e2\x0f.nopacs.v1.RoleR\fpreviousRole\x12\x1b\n" +
+	"\tactor_key\x18\a \x01(\tR\bactorKey\x12\x1f\n" +
+	"\vaudit_entry\x18\b \x01(\tR\n" +
+	"auditEntry\"\xa0\x02\n" +
+	"\rTenantChanged\x12\x16\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1b\n" +
+	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12/\n" +
+	"\x06change\x18\x03 \x01(\x0e2\x17.nopacs.v1.TenantChangeR\x06change\x12,\n" +
+	"\x05state\x18\x04 \x01(\x0e2\x16.nopacs.v1.TenantStateR\x05state\x12=\n" +
+	"\x0eprevious_state\x18\x05 \x01(\x0e2\x16.nopacs.v1.TenantStateR\rpreviousState\x12\x1b\n" +
+	"\tactor_key\x18\x06 \x01(\tR\bactorKey\x12\x1f\n" +
+	"\vaudit_entry\x18\a \x01(\tR\n" +
+	"auditEntry\"\xd5\x01\n" +
+	"\rConfigChanged\x12)\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x15.nopacs.v1.ConfigKindR\x04kind\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12/\n" +
+	"\x06change\x18\x03 \x01(\x0e2\x17.nopacs.v1.ConfigChangeR\x06change\x12\x16\n" +
+	"\x06fields\x18\x04 \x03(\tR\x06fields\x12\x1b\n" +
+	"\tactor_key\x18\x05 \x01(\tR\bactorKey\x12\x1f\n" +
+	"\vaudit_entry\x18\x06 \x01(\tR\n" +
+	"auditEntry\"\xe1\x01\n" +
 	"\x14WebhookHealthChanged\x12\x18\n" +
 	"\awebhook\x18\x01 \x01(\tR\awebhook\x12-\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x17.nopacs.v1.WebhookStateR\x05state\x120\n" +
@@ -5679,7 +8004,67 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x06caller\x18\x02 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x124\n" +
 	"\toperation\x18\x03 \x01(\x0e2\x16.nopacs.v1.QrOperationR\toperation\x12.\n" +
 	"\arefusal\x18\x04 \x01(\x0e2\x14.nopacs.v1.QrRefusalR\arefusal\x12\x14\n" +
-	"\x05count\x18\x05 \x01(\x03R\x05count\"\x8b\x04\n" +
+	"\x05count\x18\x05 \x01(\x03R\x05count\"\xb2\x01\n" +
+	"\x13CommitmentRequested\x12\x1a\n" +
+	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x1e\n" +
+	"\n" +
+	"commitment\x18\x02 \x01(\tR\n" +
+	"commitment\x12)\n" +
+	"\x06caller\x18\x03 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x12\x1c\n" +
+	"\tinstances\x18\x04 \x01(\x03R\tinstances\x12\x16\n" +
+	"\x06sender\x18\x05 \x01(\tR\x06sender\"\xfd\x01\n" +
+	"\x12CommitmentAnswered\x12\x1a\n" +
+	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x1e\n" +
+	"\n" +
+	"commitment\x18\x02 \x01(\tR\n" +
+	"commitment\x126\n" +
+	"\aoutcome\x18\x03 \x01(\x0e2\x1c.nopacs.v1.CommitmentOutcomeR\aoutcome\x12%\n" +
+	"\x0eon_association\x18\x04 \x01(\bR\ronAssociation\x12\x16\n" +
+	"\x06sender\x18\x05 \x01(\tR\x06sender\x12\x1c\n" +
+	"\tcommitted\x18\x06 \x01(\x03R\tcommitted\x12\x16\n" +
+	"\x06failed\x18\a \x01(\x03R\x06failed\"\x92\x01\n" +
+	"\x11CommitmentRefused\x12\x1a\n" +
+	"\breceiver\x18\x01 \x01(\tR\breceiver\x12)\n" +
+	"\x06caller\x18\x02 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x126\n" +
+	"\arefusal\x18\x03 \x01(\x0e2\x1c.nopacs.v1.CommitmentRefusalR\arefusal\"\x98\x01\n" +
+	"\x13WorklistStepChanged\x12\x12\n" +
+	"\x04step\x18\x01 \x01(\tR\x04step\x125\n" +
+	"\x06status\x18\x02 \x01(\x0e2\x1d.nopacs.v1.WorklistStepStatusR\x06status\x12\x1a\n" +
+	"\bmodality\x18\x03 \x01(\tR\bmodality\x12\x1a\n" +
+	"\bstations\x18\x04 \x03(\tR\bstations\"\x94\x01\n" +
+	"\x13WorklistStepRemoved\x12\x12\n" +
+	"\x04step\x18\x01 \x01(\tR\x04step\x125\n" +
+	"\x06status\x18\x02 \x01(\x0e2\x1d.nopacs.v1.WorklistStepStatusR\x06status\x122\n" +
+	"\x06reason\x18\x03 \x01(\x0e2\x1a.nopacs.v1.WorklistRemovalR\x06reason\"\xe0\x01\n" +
+	"\x0fWorklistRefused\x12\x1a\n" +
+	"\breceiver\x18\x01 \x01(\tR\breceiver\x12)\n" +
+	"\x06caller\x18\x02 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x12:\n" +
+	"\toperation\x18\x03 \x01(\x0e2\x1c.nopacs.v1.WorklistOperationR\toperation\x124\n" +
+	"\arefusal\x18\x04 \x01(\x0e2\x1a.nopacs.v1.WorklistRefusalR\arefusal\x12\x14\n" +
+	"\x05count\x18\x05 \x01(\x03R\x05count\"\xf3\x02\n" +
+	"\vMppsChanged\x12\x1a\n" +
+	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x12\n" +
+	"\x04mpps\x18\x02 \x01(\tR\x04mpps\x12)\n" +
+	"\x06caller\x18\x03 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x12\x1a\n" +
+	"\bmodality\x18\x04 \x01(\tR\bmodality\x12\x12\n" +
+	"\x04step\x18\x05 \x01(\tR\x04step\x12#\n" +
+	"\rsubject_label\x18\x06 \x01(\tR\fsubjectLabel\x12#\n" +
+	"\rsession_label\x18\a \x01(\tR\fsessionLabel\x12\x1c\n" +
+	"\tinstances\x18\b \x01(\x03R\tinstances\x12\x16\n" +
+	"\x06series\x18\t \x01(\x03R\x06series\x12\x1f\n" +
+	"\vreason_code\x18\n" +
+	" \x01(\tR\n" +
+	"reasonCode\x128\n" +
+	"\x18incorrect_worklist_entry\x18\v \x01(\bR\x16incorrectWorklistEntry\"\x9d\x02\n" +
+	"\x10SessionCompleted\x12\x1a\n" +
+	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x12\n" +
+	"\x04mpps\x18\x02 \x01(\tR\x04mpps\x12#\n" +
+	"\rsubject_label\x18\x03 \x01(\tR\fsubjectLabel\x12#\n" +
+	"\rsession_label\x18\x04 \x01(\tR\fsessionLabel\x12\x1a\n" +
+	"\bexpected\x18\x05 \x01(\x03R\bexpected\x12\x1a\n" +
+	"\barchived\x18\x06 \x01(\x03R\barchived\x12=\n" +
+	"\vquarantined\x18\a \x03(\v2\x1b.nopacs.v1.IngestQuarantineR\vquarantined\x12\x18\n" +
+	"\amissing\x18\b \x01(\x03R\amissing\"\x8b\x04\n" +
 	"\x0eWatchKeepAlive\x12.\n" +
 	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\x12S\n" +
@@ -5693,13 +8078,14 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aG\n" +
 	"\x19TenantEventHistoriesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa7\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd4\x02\n" +
 	"\fWatchRequest\x12&\n" +
 	"\x05scope\x18\x01 \x01(\v2\x10.nopacs.v1.ScopeR\x05scope\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\x12*\n" +
 	"\x05types\x18\x03 \x03(\x0e2\x14.nopacs.v1.EventTypeR\x05types\x12Q\n" +
 	"\x0etenant_cursors\x18\x04 \x03(\v2*.nopacs.v1.WatchRequest.TenantCursorsEntryR\rtenantCursors\x12\x16\n" +
-	"\x06resume\x18\x05 \x01(\bR\x06resume\x1a@\n" +
+	"\x06resume\x18\x05 \x01(\bR\x06resume\x12+\n" +
+	"\x11installation_feed\x18\x06 \x01(\bR\x10installationFeed\x1a@\n" +
 	"\x12TenantCursorsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"}\n" +
@@ -5714,7 +8100,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x16STORAGE_VERSIONING_OFF\x10\x02\x12\x1e\n" +
 	"\x1aSTORAGE_VERSIONING_ENABLED\x10\x03\x12 \n" +
 	"\x1cSTORAGE_VERSIONING_SUSPENDED\x10\x04\x12\x1e\n" +
-	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\xad\x06\n" +
+	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\xed\n" +
+	"\n" +
 	"\tEventType\x12\x1a\n" +
 	"\x16EVENT_TYPE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dEVENT_TYPE_ASSOCIATION_FAILED\x10\x01\x12\x1d\n" +
@@ -5742,7 +8129,54 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x19EVENT_TYPE_SUBJECT_MERGED\x10\x16\x12\x1e\n" +
 	"\x1aEVENT_TYPE_SESSION_SETTLED\x10\x17\x12\x1d\n" +
 	"\x19EVENT_TYPE_WEBHOOK_HEALTH\x10\x18\x12\x19\n" +
-	"\x15EVENT_TYPE_QR_REFUSED\x10\x19*\xa0\x01\n" +
+	"\x15EVENT_TYPE_QR_REFUSED\x10\x19\x12#\n" +
+	"\x1fEVENT_TYPE_COMMITMENT_REQUESTED\x10\x1a\x12\"\n" +
+	"\x1eEVENT_TYPE_COMMITMENT_ANSWERED\x10\x1b\x12!\n" +
+	"\x1dEVENT_TYPE_COMMITMENT_REFUSED\x10\x1c\x12$\n" +
+	" EVENT_TYPE_WORKLIST_STEP_CREATED\x10\x1d\x12$\n" +
+	" EVENT_TYPE_WORKLIST_STEP_UPDATED\x10\x1e\x12%\n" +
+	"!EVENT_TYPE_WORKLIST_STEP_CANCELED\x10\x1f\x12$\n" +
+	" EVENT_TYPE_WORKLIST_STEP_REMOVED\x10 \x12\x1f\n" +
+	"\x1bEVENT_TYPE_WORKLIST_REFUSED\x10!\x12\x1f\n" +
+	"\x1bEVENT_TYPE_MPPS_IN_PROGRESS\x10\"\x12\x1d\n" +
+	"\x19EVENT_TYPE_MPPS_COMPLETED\x10#\x12 \n" +
+	"\x1cEVENT_TYPE_MPPS_DISCONTINUED\x10$\x12 \n" +
+	"\x1cEVENT_TYPE_SESSION_COMPLETED\x10%\x12\x1c\n" +
+	"\x18EVENT_TYPE_RETENTION_DUE\x10&\x12\x1a\n" +
+	"\x16EVENT_TYPE_KEY_CHANGED\x10'\x12\x1c\n" +
+	"\x18EVENT_TYPE_GRANT_CHANGED\x10(\x12\x1d\n" +
+	"\x19EVENT_TYPE_TENANT_CHANGED\x10)\x12\x1d\n" +
+	"\x19EVENT_TYPE_CONFIG_CHANGED\x10**\x93\x01\n" +
+	"\x11WorklistOperation\x12\"\n" +
+	"\x1eWORKLIST_OPERATION_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cWORKLIST_OPERATION_ASSOCIATE\x10\x01\x12\x1b\n" +
+	"\x17WORKLIST_OPERATION_FIND\x10\x02\x12\x1b\n" +
+	"\x17WORKLIST_OPERATION_MPPS\x10\x03*\xe6\x01\n" +
+	"\x0fWorklistRefusal\x12 \n" +
+	"\x1cWORKLIST_REFUSAL_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bWORKLIST_REFUSAL_NOT_LISTED\x10\x01\x12!\n" +
+	"\x1dWORKLIST_REFUSAL_TLS_REQUIRED\x10\x02\x12(\n" +
+	"$WORKLIST_REFUSAL_CALLER_ASSOCIATIONS\x10\x03\x12!\n" +
+	"\x1dWORKLIST_REFUSAL_CALLER_FINDS\x10\x04\x12 \n" +
+	"\x1cWORKLIST_REFUSAL_SERVICE_OFF\x10\x05*\x8b\x01\n" +
+	"\x0fWorklistRemoval\x12 \n" +
+	"\x1cWORKLIST_REMOVAL_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15WORKLIST_REMOVAL_KEPT\x10\x01\x12\x1c\n" +
+	"\x18WORKLIST_REMOVAL_EXPIRED\x10\x02\x12\x1d\n" +
+	"\x19WORKLIST_REMOVAL_CANCELED\x10\x03*|\n" +
+	"\x11CommitmentOutcome\x12\"\n" +
+	"\x1eCOMMITMENT_OUTCOME_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bCOMMITMENT_OUTCOME_REPORTED\x10\x01\x12\"\n" +
+	"\x1eCOMMITMENT_OUTCOME_UNDELIVERED\x10\x02*\xb6\x02\n" +
+	"\x11CommitmentRefusal\x12\"\n" +
+	"\x1eCOMMITMENT_REFUSAL_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dCOMMITMENT_REFUSAL_NOT_LISTED\x10\x01\x12#\n" +
+	"\x1fCOMMITMENT_REFUSAL_TLS_REQUIRED\x10\x02\x12 \n" +
+	"\x1cCOMMITMENT_REFUSAL_MALFORMED\x10\x03\x12,\n" +
+	"(COMMITMENT_REFUSAL_DUPLICATE_TRANSACTION\x10\x04\x12%\n" +
+	"!COMMITMENT_REFUSAL_NO_DESTINATION\x10\x05\x12 \n" +
+	"\x1cCOMMITMENT_REFUSAL_NOT_READY\x10\x06\x12\x1c\n" +
+	"\x18COMMITMENT_REFUSAL_LIMIT\x10\a*\xa0\x01\n" +
 	"\tQrRefusal\x12\x1a\n" +
 	"\x16QR_REFUSAL_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15QR_REFUSAL_NOT_LISTED\x10\x01\x12\x1b\n" +
@@ -5769,7 +8203,48 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x11StorageSpaceState\x12#\n" +
 	"\x1fSTORAGE_SPACE_STATE_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fSTORAGE_SPACE_STATE_NEARLY_FULL\x10\x01\x12!\n" +
-	"\x1dSTORAGE_SPACE_STATE_RECOVERED\x10\x02*\x98\x01\n" +
+	"\x1dSTORAGE_SPACE_STATE_RECOVERED\x10\x02*\xa4\x02\n" +
+	"\tKeyChange\x12\x1a\n" +
+	"\x16KEY_CHANGE_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12KEY_CHANGE_CREATED\x10\x01\x12\x16\n" +
+	"\x12KEY_CHANGE_REVOKED\x10\x02\x12\x16\n" +
+	"\x12KEY_CHANGE_ROTATED\x10\x03\x12\x1c\n" +
+	"\x18KEY_CHANGE_RULES_CHANGED\x10\x04\x12\x17\n" +
+	"\x13KEY_CHANGE_EXTENDED\x10\x05\x12\x18\n" +
+	"\x14KEY_CHANGE_SUSPENDED\x10\x06\x12\x19\n" +
+	"\x15KEY_CHANGE_REINSTATED\x10\a\x12\x17\n" +
+	"\x13KEY_CHANGE_EXPIRING\x10\b\x12\x16\n" +
+	"\x12KEY_CHANGE_EXPIRED\x10\t\x12\x16\n" +
+	"\x12KEY_CHANGE_BLOCKED\x10\n" +
+	"*[\n" +
+	"\vGrantChange\x12\x1c\n" +
+	"\x18GRANT_CHANGE_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10GRANT_CHANGE_SET\x10\x01\x12\x18\n" +
+	"\x14GRANT_CHANGE_REMOVED\x10\x02*\x84\x01\n" +
+	"\fTenantChange\x12\x1d\n" +
+	"\x19TENANT_CHANGE_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15TENANT_CHANGE_CREATED\x10\x01\x12\x19\n" +
+	"\x15TENANT_CHANGE_REMOVED\x10\x02\x12\x1f\n" +
+	"\x1bTENANT_CHANGE_STATE_CHANGED\x10\x03*\xac\x02\n" +
+	"\n" +
+	"ConfigKind\x12\x1b\n" +
+	"\x17CONFIG_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13CONFIG_KIND_STORAGE\x10\x01\x12\x18\n" +
+	"\x14CONFIG_KIND_RECEIVER\x10\x02\x12\x16\n" +
+	"\x12CONFIG_KIND_SENDER\x10\x03\x12\x14\n" +
+	"\x10CONFIG_KIND_NODE\x10\x04\x12\x17\n" +
+	"\x13CONFIG_KIND_WEBHOOK\x10\x05\x12\x15\n" +
+	"\x11CONFIG_KIND_ROUTE\x10\x06\x12\x1e\n" +
+	"\x1aCONFIG_KIND_RETENTION_RULE\x10\a\x12\x17\n" +
+	"\x13CONFIG_KIND_PROFILE\x10\b\x12\x1e\n" +
+	"\x1aCONFIG_KIND_PIXEL_TEMPLATE\x10\t\x12\x17\n" +
+	"\x13CONFIG_KIND_SETTING\x10\n" +
+	"*~\n" +
+	"\fConfigChange\x12\x1d\n" +
+	"\x19CONFIG_CHANGE_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15CONFIG_CHANGE_CREATED\x10\x01\x12\x19\n" +
+	"\x15CONFIG_CHANGE_UPDATED\x10\x02\x12\x19\n" +
+	"\x15CONFIG_CHANGE_REMOVED\x10\x03*\x98\x01\n" +
 	"\fWebhookState\x12\x1d\n" +
 	"\x19WEBHOOK_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14WEBHOOK_STATE_ACTIVE\x10\x01\x12\x18\n" +
@@ -5801,212 +8276,277 @@ func file_nopacs_v1_monitor_proto_rawDescGZIP() []byte {
 	return file_nopacs_v1_monitor_proto_rawDescData
 }
 
-var file_nopacs_v1_monitor_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_nopacs_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
+var file_nopacs_v1_monitor_proto_enumTypes = make([]protoimpl.EnumInfo, 18)
+var file_nopacs_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 60)
 var file_nopacs_v1_monitor_proto_goTypes = []any{
 	(StorageVersioning)(0),               // 0: nopacs.v1.StorageVersioning
 	(EventType)(0),                       // 1: nopacs.v1.EventType
-	(QrRefusal)(0),                       // 2: nopacs.v1.QrRefusal
-	(QrOperation)(0),                     // 3: nopacs.v1.QrOperation
-	(AssociationFailure)(0),              // 4: nopacs.v1.AssociationFailure
-	(StorageSpaceState)(0),               // 5: nopacs.v1.StorageSpaceState
-	(WebhookState)(0),                    // 6: nopacs.v1.WebhookState
-	(WebhookReason)(0),                   // 7: nopacs.v1.WebhookReason
-	(*ReceptionStepCount)(nil),           // 8: nopacs.v1.ReceptionStepCount
-	(*TenantCounts)(nil),                 // 9: nopacs.v1.TenantCounts
-	(*JobStateCount)(nil),                // 10: nopacs.v1.JobStateCount
-	(*SenderStatus)(nil),                 // 11: nopacs.v1.SenderStatus
-	(*Throughput)(nil),                   // 12: nopacs.v1.Throughput
-	(*StorageStatus)(nil),                // 13: nopacs.v1.StorageStatus
-	(*ScrubCoverage)(nil),                // 14: nopacs.v1.ScrubCoverage
-	(*RecallCounts)(nil),                 // 15: nopacs.v1.RecallCounts
-	(*ReceiverStatus)(nil),               // 16: nopacs.v1.ReceiverStatus
-	(*TenantStatus)(nil),                 // 17: nopacs.v1.TenantStatus
-	(*QuarantineWarnings)(nil),           // 18: nopacs.v1.QuarantineWarnings
-	(*ScrubSummary)(nil),                 // 19: nopacs.v1.ScrubSummary
-	(*ScrubFindingCount)(nil),            // 20: nopacs.v1.ScrubFindingCount
-	(*GetStatusRequest)(nil),             // 21: nopacs.v1.GetStatusRequest
-	(*GetStatusResponse)(nil),            // 22: nopacs.v1.GetStatusResponse
-	(*AssociationFailed)(nil),            // 23: nopacs.v1.AssociationFailed
-	(*ReceptionStepReached)(nil),         // 24: nopacs.v1.ReceptionStepReached
-	(*FileQuarantined)(nil),              // 25: nopacs.v1.FileQuarantined
-	(*QuarantineDecided)(nil),            // 26: nopacs.v1.QuarantineDecided
-	(*ReceiverHealthChanged)(nil),        // 27: nopacs.v1.ReceiverHealthChanged
-	(*StorageSpaceChanged)(nil),          // 28: nopacs.v1.StorageSpaceChanged
-	(*FramesAdded)(nil),                  // 29: nopacs.v1.FramesAdded
-	(*JobStepReached)(nil),               // 30: nopacs.v1.JobStepReached
-	(*JobProgressed)(nil),                // 31: nopacs.v1.JobProgressed
-	(*SenderHealthChanged)(nil),          // 32: nopacs.v1.SenderHealthChanged
-	(*ScrubFindingChanged)(nil),          // 33: nopacs.v1.ScrubFindingChanged
-	(*CatalogChanged)(nil),               // 34: nopacs.v1.CatalogChanged
-	(*ReplicaBehind)(nil),                // 35: nopacs.v1.ReplicaBehind
-	(*StorageSwitched)(nil),              // 36: nopacs.v1.StorageSwitched
-	(*HoldChanged)(nil),                  // 37: nopacs.v1.HoldChanged
-	(*RetentionClock)(nil),               // 38: nopacs.v1.RetentionClock
-	(*QuarantineAging)(nil),              // 39: nopacs.v1.QuarantineAging
-	(*SenderAllowIdentifiedChanged)(nil), // 40: nopacs.v1.SenderAllowIdentifiedChanged
-	(*SessionMoved)(nil),                 // 41: nopacs.v1.SessionMoved
-	(*SubjectMerged)(nil),                // 42: nopacs.v1.SubjectMerged
-	(*SessionSettled)(nil),               // 43: nopacs.v1.SessionSettled
-	(*QuotaChanged)(nil),                 // 44: nopacs.v1.QuotaChanged
-	(*CatalogRebuilt)(nil),               // 45: nopacs.v1.CatalogRebuilt
-	(*Event)(nil),                        // 46: nopacs.v1.Event
-	(*WebhookHealthChanged)(nil),         // 47: nopacs.v1.WebhookHealthChanged
-	(*QrRefused)(nil),                    // 48: nopacs.v1.QrRefused
-	(*WatchKeepAlive)(nil),               // 49: nopacs.v1.WatchKeepAlive
-	(*WatchRequest)(nil),                 // 50: nopacs.v1.WatchRequest
-	(*WatchResponse)(nil),                // 51: nopacs.v1.WatchResponse
-	nil,                                  // 52: nopacs.v1.WatchKeepAlive.TenantCursorsEntry
-	nil,                                  // 53: nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
-	nil,                                  // 54: nopacs.v1.WatchRequest.TenantCursorsEntry
-	(ReceptionStep)(0),                   // 55: nopacs.v1.ReceptionStep
-	(JobState)(0),                        // 56: nopacs.v1.JobState
-	(*SenderHealth)(nil),                 // 57: nopacs.v1.SenderHealth
-	(StorageTier)(0),                     // 58: nopacs.v1.StorageTier
-	(*timestamppb.Timestamp)(nil),        // 59: google.protobuf.Timestamp
-	(EncryptionAtRest)(0),                // 60: nopacs.v1.EncryptionAtRest
-	(*durationpb.Duration)(nil),          // 61: google.protobuf.Duration
-	(*ReceiverHealth)(nil),               // 62: nopacs.v1.ReceiverHealth
-	(TenantState)(0),                     // 63: nopacs.v1.TenantState
-	(*AuditSealStatus)(nil),              // 64: nopacs.v1.AuditSealStatus
-	(*ReplicaStatus)(nil),                // 65: nopacs.v1.ReplicaStatus
-	(*RetentionStatus)(nil),              // 66: nopacs.v1.RetentionStatus
-	(*TenantQuota)(nil),                  // 67: nopacs.v1.TenantQuota
-	(ScrubFindingKind)(0),                // 68: nopacs.v1.ScrubFindingKind
-	(*Scope)(nil),                        // 69: nopacs.v1.Scope
-	(*Key)(nil),                          // 70: nopacs.v1.Key
-	(*Caller)(nil),                       // 71: nopacs.v1.Caller
-	(*ReceptionCounts)(nil),              // 72: nopacs.v1.ReceptionCounts
-	(QuarantineReason)(0),                // 73: nopacs.v1.QuarantineReason
-	(QuarantineState)(0),                 // 74: nopacs.v1.QuarantineState
-	(ReleaseMode)(0),                     // 75: nopacs.v1.ReleaseMode
-	(*JobCounts)(nil),                    // 76: nopacs.v1.JobCounts
-	(CorrectionKind)(0),                  // 77: nopacs.v1.CorrectionKind
-	(CorrectionState)(0),                 // 78: nopacs.v1.CorrectionState
-	(CorrectionOrigin)(0),                // 79: nopacs.v1.CorrectionOrigin
-	(HoldState)(0),                       // 80: nopacs.v1.HoldState
-	(*IngestSummary)(nil),                // 81: nopacs.v1.IngestSummary
-	(QuotaState)(0),                      // 82: nopacs.v1.QuotaState
+	(WorklistOperation)(0),               // 2: nopacs.v1.WorklistOperation
+	(WorklistRefusal)(0),                 // 3: nopacs.v1.WorklistRefusal
+	(WorklistRemoval)(0),                 // 4: nopacs.v1.WorklistRemoval
+	(CommitmentOutcome)(0),               // 5: nopacs.v1.CommitmentOutcome
+	(CommitmentRefusal)(0),               // 6: nopacs.v1.CommitmentRefusal
+	(QrRefusal)(0),                       // 7: nopacs.v1.QrRefusal
+	(QrOperation)(0),                     // 8: nopacs.v1.QrOperation
+	(AssociationFailure)(0),              // 9: nopacs.v1.AssociationFailure
+	(StorageSpaceState)(0),               // 10: nopacs.v1.StorageSpaceState
+	(KeyChange)(0),                       // 11: nopacs.v1.KeyChange
+	(GrantChange)(0),                     // 12: nopacs.v1.GrantChange
+	(TenantChange)(0),                    // 13: nopacs.v1.TenantChange
+	(ConfigKind)(0),                      // 14: nopacs.v1.ConfigKind
+	(ConfigChange)(0),                    // 15: nopacs.v1.ConfigChange
+	(WebhookState)(0),                    // 16: nopacs.v1.WebhookState
+	(WebhookReason)(0),                   // 17: nopacs.v1.WebhookReason
+	(*ReceptionStepCount)(nil),           // 18: nopacs.v1.ReceptionStepCount
+	(*TenantCounts)(nil),                 // 19: nopacs.v1.TenantCounts
+	(*JobStateCount)(nil),                // 20: nopacs.v1.JobStateCount
+	(*SenderStatus)(nil),                 // 21: nopacs.v1.SenderStatus
+	(*Throughput)(nil),                   // 22: nopacs.v1.Throughput
+	(*StorageStatus)(nil),                // 23: nopacs.v1.StorageStatus
+	(*ScrubCoverage)(nil),                // 24: nopacs.v1.ScrubCoverage
+	(*RecallCounts)(nil),                 // 25: nopacs.v1.RecallCounts
+	(*ReceiverStatus)(nil),               // 26: nopacs.v1.ReceiverStatus
+	(*TenantStatus)(nil),                 // 27: nopacs.v1.TenantStatus
+	(*QuarantineWarnings)(nil),           // 28: nopacs.v1.QuarantineWarnings
+	(*ScrubSummary)(nil),                 // 29: nopacs.v1.ScrubSummary
+	(*ScrubFindingCount)(nil),            // 30: nopacs.v1.ScrubFindingCount
+	(*GetStatusRequest)(nil),             // 31: nopacs.v1.GetStatusRequest
+	(*GetStatusResponse)(nil),            // 32: nopacs.v1.GetStatusResponse
+	(*AssociationFailed)(nil),            // 33: nopacs.v1.AssociationFailed
+	(*ReceptionStepReached)(nil),         // 34: nopacs.v1.ReceptionStepReached
+	(*FileQuarantined)(nil),              // 35: nopacs.v1.FileQuarantined
+	(*QuarantineDecided)(nil),            // 36: nopacs.v1.QuarantineDecided
+	(*ReceiverHealthChanged)(nil),        // 37: nopacs.v1.ReceiverHealthChanged
+	(*StorageSpaceChanged)(nil),          // 38: nopacs.v1.StorageSpaceChanged
+	(*FramesAdded)(nil),                  // 39: nopacs.v1.FramesAdded
+	(*JobStepReached)(nil),               // 40: nopacs.v1.JobStepReached
+	(*JobProgressed)(nil),                // 41: nopacs.v1.JobProgressed
+	(*SenderHealthChanged)(nil),          // 42: nopacs.v1.SenderHealthChanged
+	(*ScrubFindingChanged)(nil),          // 43: nopacs.v1.ScrubFindingChanged
+	(*CatalogChanged)(nil),               // 44: nopacs.v1.CatalogChanged
+	(*ReplicaBehind)(nil),                // 45: nopacs.v1.ReplicaBehind
+	(*StorageSwitched)(nil),              // 46: nopacs.v1.StorageSwitched
+	(*HoldChanged)(nil),                  // 47: nopacs.v1.HoldChanged
+	(*RetentionClock)(nil),               // 48: nopacs.v1.RetentionClock
+	(*RetentionDue)(nil),                 // 49: nopacs.v1.RetentionDue
+	(*QuarantineAging)(nil),              // 50: nopacs.v1.QuarantineAging
+	(*SenderAllowIdentifiedChanged)(nil), // 51: nopacs.v1.SenderAllowIdentifiedChanged
+	(*SessionMoved)(nil),                 // 52: nopacs.v1.SessionMoved
+	(*SubjectMerged)(nil),                // 53: nopacs.v1.SubjectMerged
+	(*SessionSettled)(nil),               // 54: nopacs.v1.SessionSettled
+	(*QuotaChanged)(nil),                 // 55: nopacs.v1.QuotaChanged
+	(*CatalogRebuilt)(nil),               // 56: nopacs.v1.CatalogRebuilt
+	(*Event)(nil),                        // 57: nopacs.v1.Event
+	(*KeyChanged)(nil),                   // 58: nopacs.v1.KeyChanged
+	(*GrantChanged)(nil),                 // 59: nopacs.v1.GrantChanged
+	(*TenantChanged)(nil),                // 60: nopacs.v1.TenantChanged
+	(*ConfigChanged)(nil),                // 61: nopacs.v1.ConfigChanged
+	(*WebhookHealthChanged)(nil),         // 62: nopacs.v1.WebhookHealthChanged
+	(*QrRefused)(nil),                    // 63: nopacs.v1.QrRefused
+	(*CommitmentRequested)(nil),          // 64: nopacs.v1.CommitmentRequested
+	(*CommitmentAnswered)(nil),           // 65: nopacs.v1.CommitmentAnswered
+	(*CommitmentRefused)(nil),            // 66: nopacs.v1.CommitmentRefused
+	(*WorklistStepChanged)(nil),          // 67: nopacs.v1.WorklistStepChanged
+	(*WorklistStepRemoved)(nil),          // 68: nopacs.v1.WorklistStepRemoved
+	(*WorklistRefused)(nil),              // 69: nopacs.v1.WorklistRefused
+	(*MppsChanged)(nil),                  // 70: nopacs.v1.MppsChanged
+	(*SessionCompleted)(nil),             // 71: nopacs.v1.SessionCompleted
+	(*WatchKeepAlive)(nil),               // 72: nopacs.v1.WatchKeepAlive
+	(*WatchRequest)(nil),                 // 73: nopacs.v1.WatchRequest
+	(*WatchResponse)(nil),                // 74: nopacs.v1.WatchResponse
+	nil,                                  // 75: nopacs.v1.WatchKeepAlive.TenantCursorsEntry
+	nil,                                  // 76: nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
+	nil,                                  // 77: nopacs.v1.WatchRequest.TenantCursorsEntry
+	(ReceptionStep)(0),                   // 78: nopacs.v1.ReceptionStep
+	(JobState)(0),                        // 79: nopacs.v1.JobState
+	(*SenderHealth)(nil),                 // 80: nopacs.v1.SenderHealth
+	(StorageTier)(0),                     // 81: nopacs.v1.StorageTier
+	(*timestamppb.Timestamp)(nil),        // 82: google.protobuf.Timestamp
+	(EncryptionAtRest)(0),                // 83: nopacs.v1.EncryptionAtRest
+	(*durationpb.Duration)(nil),          // 84: google.protobuf.Duration
+	(*ReceiverHealth)(nil),               // 85: nopacs.v1.ReceiverHealth
+	(TenantState)(0),                     // 86: nopacs.v1.TenantState
+	(*AuditSealStatus)(nil),              // 87: nopacs.v1.AuditSealStatus
+	(*ReplicaStatus)(nil),                // 88: nopacs.v1.ReplicaStatus
+	(*RetentionStatus)(nil),              // 89: nopacs.v1.RetentionStatus
+	(*TenantQuota)(nil),                  // 90: nopacs.v1.TenantQuota
+	(ScrubFindingKind)(0),                // 91: nopacs.v1.ScrubFindingKind
+	(*Scope)(nil),                        // 92: nopacs.v1.Scope
+	(*Key)(nil),                          // 93: nopacs.v1.Key
+	(*Caller)(nil),                       // 94: nopacs.v1.Caller
+	(*ReceptionCounts)(nil),              // 95: nopacs.v1.ReceptionCounts
+	(QuarantineReason)(0),                // 96: nopacs.v1.QuarantineReason
+	(QuarantineState)(0),                 // 97: nopacs.v1.QuarantineState
+	(ReleaseMode)(0),                     // 98: nopacs.v1.ReleaseMode
+	(*JobCounts)(nil),                    // 99: nopacs.v1.JobCounts
+	(CorrectionKind)(0),                  // 100: nopacs.v1.CorrectionKind
+	(CorrectionState)(0),                 // 101: nopacs.v1.CorrectionState
+	(CorrectionOrigin)(0),                // 102: nopacs.v1.CorrectionOrigin
+	(HoldState)(0),                       // 103: nopacs.v1.HoldState
+	(*IngestSummary)(nil),                // 104: nopacs.v1.IngestSummary
+	(QuotaState)(0),                      // 105: nopacs.v1.QuotaState
+	(Role)(0),                            // 106: nopacs.v1.Role
+	(WorklistStepStatus)(0),              // 107: nopacs.v1.WorklistStepStatus
+	(*IngestQuarantine)(nil),             // 108: nopacs.v1.IngestQuarantine
 }
 var file_nopacs_v1_monitor_proto_depIdxs = []int32{
-	55,  // 0: nopacs.v1.ReceptionStepCount.step:type_name -> nopacs.v1.ReceptionStep
-	8,   // 1: nopacs.v1.TenantCounts.receptions_in_progress:type_name -> nopacs.v1.ReceptionStepCount
-	10,  // 2: nopacs.v1.TenantCounts.jobs_in_progress:type_name -> nopacs.v1.JobStateCount
-	56,  // 3: nopacs.v1.JobStateCount.state:type_name -> nopacs.v1.JobState
-	57,  // 4: nopacs.v1.SenderStatus.health:type_name -> nopacs.v1.SenderHealth
+	78,  // 0: nopacs.v1.ReceptionStepCount.step:type_name -> nopacs.v1.ReceptionStep
+	18,  // 1: nopacs.v1.TenantCounts.receptions_in_progress:type_name -> nopacs.v1.ReceptionStepCount
+	20,  // 2: nopacs.v1.TenantCounts.jobs_in_progress:type_name -> nopacs.v1.JobStateCount
+	79,  // 3: nopacs.v1.JobStateCount.state:type_name -> nopacs.v1.JobState
+	80,  // 4: nopacs.v1.SenderStatus.health:type_name -> nopacs.v1.SenderHealth
 	0,   // 5: nopacs.v1.StorageStatus.versioning:type_name -> nopacs.v1.StorageVersioning
-	58,  // 6: nopacs.v1.StorageStatus.tier:type_name -> nopacs.v1.StorageTier
-	59,  // 7: nopacs.v1.StorageStatus.last_switch_time:type_name -> google.protobuf.Timestamp
-	60,  // 8: nopacs.v1.StorageStatus.encryption_at_rest:type_name -> nopacs.v1.EncryptionAtRest
-	14,  // 9: nopacs.v1.StorageStatus.coverage:type_name -> nopacs.v1.ScrubCoverage
-	61,  // 10: nopacs.v1.ScrubCoverage.oldest_unverified:type_name -> google.protobuf.Duration
-	62,  // 11: nopacs.v1.ReceiverStatus.health:type_name -> nopacs.v1.ReceiverHealth
-	63,  // 12: nopacs.v1.TenantStatus.database_state:type_name -> nopacs.v1.TenantState
-	59,  // 13: nopacs.v1.TenantStatus.database_state_time:type_name -> google.protobuf.Timestamp
-	9,   // 14: nopacs.v1.TenantStatus.counts:type_name -> nopacs.v1.TenantCounts
-	12,  // 15: nopacs.v1.TenantStatus.throughput:type_name -> nopacs.v1.Throughput
-	13,  // 16: nopacs.v1.TenantStatus.storages:type_name -> nopacs.v1.StorageStatus
-	16,  // 17: nopacs.v1.TenantStatus.receivers:type_name -> nopacs.v1.ReceiverStatus
-	11,  // 18: nopacs.v1.TenantStatus.senders:type_name -> nopacs.v1.SenderStatus
-	19,  // 19: nopacs.v1.TenantStatus.last_scrub:type_name -> nopacs.v1.ScrubSummary
-	20,  // 20: nopacs.v1.TenantStatus.open_findings:type_name -> nopacs.v1.ScrubFindingCount
-	64,  // 21: nopacs.v1.TenantStatus.audit_seal:type_name -> nopacs.v1.AuditSealStatus
-	65,  // 22: nopacs.v1.TenantStatus.replicas:type_name -> nopacs.v1.ReplicaStatus
-	15,  // 23: nopacs.v1.TenantStatus.recalls:type_name -> nopacs.v1.RecallCounts
-	66,  // 24: nopacs.v1.TenantStatus.retention:type_name -> nopacs.v1.RetentionStatus
-	18,  // 25: nopacs.v1.TenantStatus.quarantine:type_name -> nopacs.v1.QuarantineWarnings
-	67,  // 26: nopacs.v1.TenantStatus.quota:type_name -> nopacs.v1.TenantQuota
-	61,  // 27: nopacs.v1.QuarantineWarnings.oldest_age:type_name -> google.protobuf.Duration
-	56,  // 28: nopacs.v1.ScrubSummary.state:type_name -> nopacs.v1.JobState
-	59,  // 29: nopacs.v1.ScrubSummary.start_time:type_name -> google.protobuf.Timestamp
-	59,  // 30: nopacs.v1.ScrubSummary.end_time:type_name -> google.protobuf.Timestamp
-	20,  // 31: nopacs.v1.ScrubSummary.findings:type_name -> nopacs.v1.ScrubFindingCount
-	68,  // 32: nopacs.v1.ScrubFindingCount.kind:type_name -> nopacs.v1.ScrubFindingKind
-	69,  // 33: nopacs.v1.GetStatusRequest.scope:type_name -> nopacs.v1.Scope
-	17,  // 34: nopacs.v1.GetStatusResponse.tenants:type_name -> nopacs.v1.TenantStatus
-	59,  // 35: nopacs.v1.GetStatusResponse.time:type_name -> google.protobuf.Timestamp
-	70,  // 36: nopacs.v1.GetStatusResponse.expiring_keys:type_name -> nopacs.v1.Key
-	64,  // 37: nopacs.v1.GetStatusResponse.installation_audit_seal:type_name -> nopacs.v1.AuditSealStatus
-	71,  // 38: nopacs.v1.AssociationFailed.caller:type_name -> nopacs.v1.Caller
-	4,   // 39: nopacs.v1.AssociationFailed.failure:type_name -> nopacs.v1.AssociationFailure
-	55,  // 40: nopacs.v1.ReceptionStepReached.step:type_name -> nopacs.v1.ReceptionStep
-	55,  // 41: nopacs.v1.ReceptionStepReached.previous_step:type_name -> nopacs.v1.ReceptionStep
-	72,  // 42: nopacs.v1.ReceptionStepReached.counts:type_name -> nopacs.v1.ReceptionCounts
-	73,  // 43: nopacs.v1.FileQuarantined.reason:type_name -> nopacs.v1.QuarantineReason
-	74,  // 44: nopacs.v1.QuarantineDecided.state:type_name -> nopacs.v1.QuarantineState
-	75,  // 45: nopacs.v1.QuarantineDecided.release_mode:type_name -> nopacs.v1.ReleaseMode
-	62,  // 46: nopacs.v1.ReceiverHealthChanged.health:type_name -> nopacs.v1.ReceiverHealth
-	5,   // 47: nopacs.v1.StorageSpaceChanged.state:type_name -> nopacs.v1.StorageSpaceState
-	56,  // 48: nopacs.v1.JobStepReached.state:type_name -> nopacs.v1.JobState
-	56,  // 49: nopacs.v1.JobStepReached.previous_state:type_name -> nopacs.v1.JobState
-	76,  // 50: nopacs.v1.JobStepReached.counts:type_name -> nopacs.v1.JobCounts
-	76,  // 51: nopacs.v1.JobProgressed.counts:type_name -> nopacs.v1.JobCounts
-	57,  // 52: nopacs.v1.SenderHealthChanged.health:type_name -> nopacs.v1.SenderHealth
-	68,  // 53: nopacs.v1.ScrubFindingChanged.kind:type_name -> nopacs.v1.ScrubFindingKind
-	77,  // 54: nopacs.v1.CatalogChanged.kind:type_name -> nopacs.v1.CorrectionKind
-	78,  // 55: nopacs.v1.CatalogChanged.state:type_name -> nopacs.v1.CorrectionState
-	79,  // 56: nopacs.v1.CatalogChanged.origin:type_name -> nopacs.v1.CorrectionOrigin
-	61,  // 57: nopacs.v1.ReplicaBehind.lag:type_name -> google.protobuf.Duration
-	61,  // 58: nopacs.v1.StorageSwitched.pause:type_name -> google.protobuf.Duration
-	80,  // 59: nopacs.v1.HoldChanged.state:type_name -> nopacs.v1.HoldState
-	61,  // 60: nopacs.v1.RetentionClock.clock_step:type_name -> google.protobuf.Duration
-	59,  // 61: nopacs.v1.RetentionClock.last_pass_time:type_name -> google.protobuf.Timestamp
-	61,  // 62: nopacs.v1.QuarantineAging.oldest_age:type_name -> google.protobuf.Duration
-	78,  // 63: nopacs.v1.SessionMoved.state:type_name -> nopacs.v1.CorrectionState
-	78,  // 64: nopacs.v1.SubjectMerged.state:type_name -> nopacs.v1.CorrectionState
-	55,  // 65: nopacs.v1.SessionSettled.end:type_name -> nopacs.v1.ReceptionStep
-	72,  // 66: nopacs.v1.SessionSettled.counts:type_name -> nopacs.v1.ReceptionCounts
-	81,  // 67: nopacs.v1.SessionSettled.summary:type_name -> nopacs.v1.IngestSummary
-	82,  // 68: nopacs.v1.QuotaChanged.state:type_name -> nopacs.v1.QuotaState
-	59,  // 69: nopacs.v1.Event.time:type_name -> google.protobuf.Timestamp
+	81,  // 6: nopacs.v1.StorageStatus.tier:type_name -> nopacs.v1.StorageTier
+	82,  // 7: nopacs.v1.StorageStatus.last_switch_time:type_name -> google.protobuf.Timestamp
+	83,  // 8: nopacs.v1.StorageStatus.encryption_at_rest:type_name -> nopacs.v1.EncryptionAtRest
+	24,  // 9: nopacs.v1.StorageStatus.coverage:type_name -> nopacs.v1.ScrubCoverage
+	84,  // 10: nopacs.v1.ScrubCoverage.oldest_unverified:type_name -> google.protobuf.Duration
+	85,  // 11: nopacs.v1.ReceiverStatus.health:type_name -> nopacs.v1.ReceiverHealth
+	86,  // 12: nopacs.v1.TenantStatus.database_state:type_name -> nopacs.v1.TenantState
+	82,  // 13: nopacs.v1.TenantStatus.database_state_time:type_name -> google.protobuf.Timestamp
+	19,  // 14: nopacs.v1.TenantStatus.counts:type_name -> nopacs.v1.TenantCounts
+	22,  // 15: nopacs.v1.TenantStatus.throughput:type_name -> nopacs.v1.Throughput
+	23,  // 16: nopacs.v1.TenantStatus.storages:type_name -> nopacs.v1.StorageStatus
+	26,  // 17: nopacs.v1.TenantStatus.receivers:type_name -> nopacs.v1.ReceiverStatus
+	21,  // 18: nopacs.v1.TenantStatus.senders:type_name -> nopacs.v1.SenderStatus
+	29,  // 19: nopacs.v1.TenantStatus.last_scrub:type_name -> nopacs.v1.ScrubSummary
+	30,  // 20: nopacs.v1.TenantStatus.open_findings:type_name -> nopacs.v1.ScrubFindingCount
+	87,  // 21: nopacs.v1.TenantStatus.audit_seal:type_name -> nopacs.v1.AuditSealStatus
+	88,  // 22: nopacs.v1.TenantStatus.replicas:type_name -> nopacs.v1.ReplicaStatus
+	25,  // 23: nopacs.v1.TenantStatus.recalls:type_name -> nopacs.v1.RecallCounts
+	89,  // 24: nopacs.v1.TenantStatus.retention:type_name -> nopacs.v1.RetentionStatus
+	28,  // 25: nopacs.v1.TenantStatus.quarantine:type_name -> nopacs.v1.QuarantineWarnings
+	90,  // 26: nopacs.v1.TenantStatus.quota:type_name -> nopacs.v1.TenantQuota
+	84,  // 27: nopacs.v1.QuarantineWarnings.oldest_age:type_name -> google.protobuf.Duration
+	79,  // 28: nopacs.v1.ScrubSummary.state:type_name -> nopacs.v1.JobState
+	82,  // 29: nopacs.v1.ScrubSummary.start_time:type_name -> google.protobuf.Timestamp
+	82,  // 30: nopacs.v1.ScrubSummary.end_time:type_name -> google.protobuf.Timestamp
+	30,  // 31: nopacs.v1.ScrubSummary.findings:type_name -> nopacs.v1.ScrubFindingCount
+	91,  // 32: nopacs.v1.ScrubFindingCount.kind:type_name -> nopacs.v1.ScrubFindingKind
+	92,  // 33: nopacs.v1.GetStatusRequest.scope:type_name -> nopacs.v1.Scope
+	27,  // 34: nopacs.v1.GetStatusResponse.tenants:type_name -> nopacs.v1.TenantStatus
+	82,  // 35: nopacs.v1.GetStatusResponse.time:type_name -> google.protobuf.Timestamp
+	93,  // 36: nopacs.v1.GetStatusResponse.expiring_keys:type_name -> nopacs.v1.Key
+	87,  // 37: nopacs.v1.GetStatusResponse.installation_audit_seal:type_name -> nopacs.v1.AuditSealStatus
+	94,  // 38: nopacs.v1.AssociationFailed.caller:type_name -> nopacs.v1.Caller
+	9,   // 39: nopacs.v1.AssociationFailed.failure:type_name -> nopacs.v1.AssociationFailure
+	78,  // 40: nopacs.v1.ReceptionStepReached.step:type_name -> nopacs.v1.ReceptionStep
+	78,  // 41: nopacs.v1.ReceptionStepReached.previous_step:type_name -> nopacs.v1.ReceptionStep
+	95,  // 42: nopacs.v1.ReceptionStepReached.counts:type_name -> nopacs.v1.ReceptionCounts
+	96,  // 43: nopacs.v1.FileQuarantined.reason:type_name -> nopacs.v1.QuarantineReason
+	97,  // 44: nopacs.v1.QuarantineDecided.state:type_name -> nopacs.v1.QuarantineState
+	98,  // 45: nopacs.v1.QuarantineDecided.release_mode:type_name -> nopacs.v1.ReleaseMode
+	85,  // 46: nopacs.v1.ReceiverHealthChanged.health:type_name -> nopacs.v1.ReceiverHealth
+	10,  // 47: nopacs.v1.StorageSpaceChanged.state:type_name -> nopacs.v1.StorageSpaceState
+	79,  // 48: nopacs.v1.JobStepReached.state:type_name -> nopacs.v1.JobState
+	79,  // 49: nopacs.v1.JobStepReached.previous_state:type_name -> nopacs.v1.JobState
+	99,  // 50: nopacs.v1.JobStepReached.counts:type_name -> nopacs.v1.JobCounts
+	99,  // 51: nopacs.v1.JobProgressed.counts:type_name -> nopacs.v1.JobCounts
+	80,  // 52: nopacs.v1.SenderHealthChanged.health:type_name -> nopacs.v1.SenderHealth
+	91,  // 53: nopacs.v1.ScrubFindingChanged.kind:type_name -> nopacs.v1.ScrubFindingKind
+	100, // 54: nopacs.v1.CatalogChanged.kind:type_name -> nopacs.v1.CorrectionKind
+	101, // 55: nopacs.v1.CatalogChanged.state:type_name -> nopacs.v1.CorrectionState
+	102, // 56: nopacs.v1.CatalogChanged.origin:type_name -> nopacs.v1.CorrectionOrigin
+	84,  // 57: nopacs.v1.ReplicaBehind.lag:type_name -> google.protobuf.Duration
+	84,  // 58: nopacs.v1.StorageSwitched.pause:type_name -> google.protobuf.Duration
+	103, // 59: nopacs.v1.HoldChanged.state:type_name -> nopacs.v1.HoldState
+	84,  // 60: nopacs.v1.RetentionClock.clock_step:type_name -> google.protobuf.Duration
+	82,  // 61: nopacs.v1.RetentionClock.last_pass_time:type_name -> google.protobuf.Timestamp
+	84,  // 62: nopacs.v1.QuarantineAging.oldest_age:type_name -> google.protobuf.Duration
+	101, // 63: nopacs.v1.SessionMoved.state:type_name -> nopacs.v1.CorrectionState
+	101, // 64: nopacs.v1.SubjectMerged.state:type_name -> nopacs.v1.CorrectionState
+	78,  // 65: nopacs.v1.SessionSettled.end:type_name -> nopacs.v1.ReceptionStep
+	95,  // 66: nopacs.v1.SessionSettled.counts:type_name -> nopacs.v1.ReceptionCounts
+	104, // 67: nopacs.v1.SessionSettled.summary:type_name -> nopacs.v1.IngestSummary
+	105, // 68: nopacs.v1.QuotaChanged.state:type_name -> nopacs.v1.QuotaState
+	82,  // 69: nopacs.v1.Event.time:type_name -> google.protobuf.Timestamp
 	1,   // 70: nopacs.v1.Event.type:type_name -> nopacs.v1.EventType
-	23,  // 71: nopacs.v1.Event.association_failed:type_name -> nopacs.v1.AssociationFailed
-	24,  // 72: nopacs.v1.Event.reception_step:type_name -> nopacs.v1.ReceptionStepReached
-	25,  // 73: nopacs.v1.Event.file_quarantined:type_name -> nopacs.v1.FileQuarantined
-	26,  // 74: nopacs.v1.Event.quarantine_decided:type_name -> nopacs.v1.QuarantineDecided
-	27,  // 75: nopacs.v1.Event.receiver_health:type_name -> nopacs.v1.ReceiverHealthChanged
-	28,  // 76: nopacs.v1.Event.storage_space:type_name -> nopacs.v1.StorageSpaceChanged
-	29,  // 77: nopacs.v1.Event.frames_added:type_name -> nopacs.v1.FramesAdded
-	30,  // 78: nopacs.v1.Event.job_step:type_name -> nopacs.v1.JobStepReached
-	31,  // 79: nopacs.v1.Event.job_progress:type_name -> nopacs.v1.JobProgressed
-	32,  // 80: nopacs.v1.Event.sender_health:type_name -> nopacs.v1.SenderHealthChanged
-	33,  // 81: nopacs.v1.Event.scrub_finding:type_name -> nopacs.v1.ScrubFindingChanged
-	34,  // 82: nopacs.v1.Event.catalog_changed:type_name -> nopacs.v1.CatalogChanged
-	45,  // 83: nopacs.v1.Event.catalog_rebuilt:type_name -> nopacs.v1.CatalogRebuilt
-	35,  // 84: nopacs.v1.Event.replica_behind:type_name -> nopacs.v1.ReplicaBehind
-	36,  // 85: nopacs.v1.Event.storage_switched:type_name -> nopacs.v1.StorageSwitched
-	37,  // 86: nopacs.v1.Event.hold_changed:type_name -> nopacs.v1.HoldChanged
-	38,  // 87: nopacs.v1.Event.retention_clock:type_name -> nopacs.v1.RetentionClock
-	39,  // 88: nopacs.v1.Event.quarantine_aging:type_name -> nopacs.v1.QuarantineAging
-	40,  // 89: nopacs.v1.Event.sender_allow_identified:type_name -> nopacs.v1.SenderAllowIdentifiedChanged
-	44,  // 90: nopacs.v1.Event.quota:type_name -> nopacs.v1.QuotaChanged
-	41,  // 91: nopacs.v1.Event.session_moved:type_name -> nopacs.v1.SessionMoved
-	42,  // 92: nopacs.v1.Event.subject_merged:type_name -> nopacs.v1.SubjectMerged
-	43,  // 93: nopacs.v1.Event.session_settled:type_name -> nopacs.v1.SessionSettled
-	47,  // 94: nopacs.v1.Event.webhook_health:type_name -> nopacs.v1.WebhookHealthChanged
-	48,  // 95: nopacs.v1.Event.qr_refused:type_name -> nopacs.v1.QrRefused
-	6,   // 96: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
-	7,   // 97: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
-	71,  // 98: nopacs.v1.QrRefused.caller:type_name -> nopacs.v1.Caller
-	3,   // 99: nopacs.v1.QrRefused.operation:type_name -> nopacs.v1.QrOperation
-	2,   // 100: nopacs.v1.QrRefused.refusal:type_name -> nopacs.v1.QrRefusal
-	59,  // 101: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
-	52,  // 102: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
-	53,  // 103: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
-	69,  // 104: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
-	1,   // 105: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
-	54,  // 106: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
-	46,  // 107: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
-	49,  // 108: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
-	21,  // 109: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
-	50,  // 110: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
-	22,  // 111: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
-	51,  // 112: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
-	111, // [111:113] is the sub-list for method output_type
-	109, // [109:111] is the sub-list for method input_type
-	109, // [109:109] is the sub-list for extension type_name
-	109, // [109:109] is the sub-list for extension extendee
-	0,   // [0:109] is the sub-list for field type_name
+	33,  // 71: nopacs.v1.Event.association_failed:type_name -> nopacs.v1.AssociationFailed
+	34,  // 72: nopacs.v1.Event.reception_step:type_name -> nopacs.v1.ReceptionStepReached
+	35,  // 73: nopacs.v1.Event.file_quarantined:type_name -> nopacs.v1.FileQuarantined
+	36,  // 74: nopacs.v1.Event.quarantine_decided:type_name -> nopacs.v1.QuarantineDecided
+	37,  // 75: nopacs.v1.Event.receiver_health:type_name -> nopacs.v1.ReceiverHealthChanged
+	38,  // 76: nopacs.v1.Event.storage_space:type_name -> nopacs.v1.StorageSpaceChanged
+	39,  // 77: nopacs.v1.Event.frames_added:type_name -> nopacs.v1.FramesAdded
+	40,  // 78: nopacs.v1.Event.job_step:type_name -> nopacs.v1.JobStepReached
+	41,  // 79: nopacs.v1.Event.job_progress:type_name -> nopacs.v1.JobProgressed
+	42,  // 80: nopacs.v1.Event.sender_health:type_name -> nopacs.v1.SenderHealthChanged
+	43,  // 81: nopacs.v1.Event.scrub_finding:type_name -> nopacs.v1.ScrubFindingChanged
+	44,  // 82: nopacs.v1.Event.catalog_changed:type_name -> nopacs.v1.CatalogChanged
+	56,  // 83: nopacs.v1.Event.catalog_rebuilt:type_name -> nopacs.v1.CatalogRebuilt
+	45,  // 84: nopacs.v1.Event.replica_behind:type_name -> nopacs.v1.ReplicaBehind
+	46,  // 85: nopacs.v1.Event.storage_switched:type_name -> nopacs.v1.StorageSwitched
+	47,  // 86: nopacs.v1.Event.hold_changed:type_name -> nopacs.v1.HoldChanged
+	48,  // 87: nopacs.v1.Event.retention_clock:type_name -> nopacs.v1.RetentionClock
+	50,  // 88: nopacs.v1.Event.quarantine_aging:type_name -> nopacs.v1.QuarantineAging
+	51,  // 89: nopacs.v1.Event.sender_allow_identified:type_name -> nopacs.v1.SenderAllowIdentifiedChanged
+	55,  // 90: nopacs.v1.Event.quota:type_name -> nopacs.v1.QuotaChanged
+	52,  // 91: nopacs.v1.Event.session_moved:type_name -> nopacs.v1.SessionMoved
+	53,  // 92: nopacs.v1.Event.subject_merged:type_name -> nopacs.v1.SubjectMerged
+	54,  // 93: nopacs.v1.Event.session_settled:type_name -> nopacs.v1.SessionSettled
+	62,  // 94: nopacs.v1.Event.webhook_health:type_name -> nopacs.v1.WebhookHealthChanged
+	63,  // 95: nopacs.v1.Event.qr_refused:type_name -> nopacs.v1.QrRefused
+	64,  // 96: nopacs.v1.Event.commitment_requested:type_name -> nopacs.v1.CommitmentRequested
+	65,  // 97: nopacs.v1.Event.commitment_answered:type_name -> nopacs.v1.CommitmentAnswered
+	66,  // 98: nopacs.v1.Event.commitment_refused:type_name -> nopacs.v1.CommitmentRefused
+	67,  // 99: nopacs.v1.Event.worklist_step_created:type_name -> nopacs.v1.WorklistStepChanged
+	67,  // 100: nopacs.v1.Event.worklist_step_updated:type_name -> nopacs.v1.WorklistStepChanged
+	67,  // 101: nopacs.v1.Event.worklist_step_canceled:type_name -> nopacs.v1.WorklistStepChanged
+	68,  // 102: nopacs.v1.Event.worklist_step_removed:type_name -> nopacs.v1.WorklistStepRemoved
+	69,  // 103: nopacs.v1.Event.worklist_refused:type_name -> nopacs.v1.WorklistRefused
+	70,  // 104: nopacs.v1.Event.mpps_in_progress:type_name -> nopacs.v1.MppsChanged
+	70,  // 105: nopacs.v1.Event.mpps_completed:type_name -> nopacs.v1.MppsChanged
+	70,  // 106: nopacs.v1.Event.mpps_discontinued:type_name -> nopacs.v1.MppsChanged
+	71,  // 107: nopacs.v1.Event.session_completed:type_name -> nopacs.v1.SessionCompleted
+	49,  // 108: nopacs.v1.Event.retention_due:type_name -> nopacs.v1.RetentionDue
+	58,  // 109: nopacs.v1.Event.key_changed:type_name -> nopacs.v1.KeyChanged
+	59,  // 110: nopacs.v1.Event.grant_changed:type_name -> nopacs.v1.GrantChanged
+	60,  // 111: nopacs.v1.Event.tenant_changed:type_name -> nopacs.v1.TenantChanged
+	61,  // 112: nopacs.v1.Event.config_changed:type_name -> nopacs.v1.ConfigChanged
+	11,  // 113: nopacs.v1.KeyChanged.change:type_name -> nopacs.v1.KeyChange
+	82,  // 114: nopacs.v1.KeyChanged.until:type_name -> google.protobuf.Timestamp
+	12,  // 115: nopacs.v1.GrantChanged.change:type_name -> nopacs.v1.GrantChange
+	106, // 116: nopacs.v1.GrantChanged.role:type_name -> nopacs.v1.Role
+	106, // 117: nopacs.v1.GrantChanged.previous_role:type_name -> nopacs.v1.Role
+	13,  // 118: nopacs.v1.TenantChanged.change:type_name -> nopacs.v1.TenantChange
+	86,  // 119: nopacs.v1.TenantChanged.state:type_name -> nopacs.v1.TenantState
+	86,  // 120: nopacs.v1.TenantChanged.previous_state:type_name -> nopacs.v1.TenantState
+	14,  // 121: nopacs.v1.ConfigChanged.kind:type_name -> nopacs.v1.ConfigKind
+	15,  // 122: nopacs.v1.ConfigChanged.change:type_name -> nopacs.v1.ConfigChange
+	16,  // 123: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
+	17,  // 124: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
+	94,  // 125: nopacs.v1.QrRefused.caller:type_name -> nopacs.v1.Caller
+	8,   // 126: nopacs.v1.QrRefused.operation:type_name -> nopacs.v1.QrOperation
+	7,   // 127: nopacs.v1.QrRefused.refusal:type_name -> nopacs.v1.QrRefusal
+	94,  // 128: nopacs.v1.CommitmentRequested.caller:type_name -> nopacs.v1.Caller
+	5,   // 129: nopacs.v1.CommitmentAnswered.outcome:type_name -> nopacs.v1.CommitmentOutcome
+	94,  // 130: nopacs.v1.CommitmentRefused.caller:type_name -> nopacs.v1.Caller
+	6,   // 131: nopacs.v1.CommitmentRefused.refusal:type_name -> nopacs.v1.CommitmentRefusal
+	107, // 132: nopacs.v1.WorklistStepChanged.status:type_name -> nopacs.v1.WorklistStepStatus
+	107, // 133: nopacs.v1.WorklistStepRemoved.status:type_name -> nopacs.v1.WorklistStepStatus
+	4,   // 134: nopacs.v1.WorklistStepRemoved.reason:type_name -> nopacs.v1.WorklistRemoval
+	94,  // 135: nopacs.v1.WorklistRefused.caller:type_name -> nopacs.v1.Caller
+	2,   // 136: nopacs.v1.WorklistRefused.operation:type_name -> nopacs.v1.WorklistOperation
+	3,   // 137: nopacs.v1.WorklistRefused.refusal:type_name -> nopacs.v1.WorklistRefusal
+	94,  // 138: nopacs.v1.MppsChanged.caller:type_name -> nopacs.v1.Caller
+	108, // 139: nopacs.v1.SessionCompleted.quarantined:type_name -> nopacs.v1.IngestQuarantine
+	82,  // 140: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
+	75,  // 141: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
+	76,  // 142: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
+	92,  // 143: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
+	1,   // 144: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
+	77,  // 145: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
+	57,  // 146: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
+	72,  // 147: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
+	31,  // 148: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
+	73,  // 149: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
+	32,  // 150: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
+	74,  // 151: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
+	150, // [150:152] is the sub-list for method output_type
+	148, // [148:150] is the sub-list for method input_type
+	148, // [148:148] is the sub-list for extension type_name
+	148, // [148:148] is the sub-list for extension extendee
+	0,   // [0:148] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_monitor_proto_init() }
@@ -6026,9 +8566,10 @@ func file_nopacs_v1_monitor_proto_init() {
 	file_nopacs_v1_sender_proto_init()
 	file_nopacs_v1_storage_proto_init()
 	file_nopacs_v1_tenant_proto_init()
+	file_nopacs_v1_worklist_proto_init()
 	file_nopacs_v1_monitor_proto_msgTypes[5].OneofWrappers = []any{}
 	file_nopacs_v1_monitor_proto_msgTypes[20].OneofWrappers = []any{}
-	file_nopacs_v1_monitor_proto_msgTypes[38].OneofWrappers = []any{
+	file_nopacs_v1_monitor_proto_msgTypes[39].OneofWrappers = []any{
 		(*Event_AssociationFailed)(nil),
 		(*Event_ReceptionStep)(nil),
 		(*Event_FileQuarantined)(nil),
@@ -6054,8 +8595,25 @@ func file_nopacs_v1_monitor_proto_init() {
 		(*Event_SessionSettled)(nil),
 		(*Event_WebhookHealth)(nil),
 		(*Event_QrRefused)(nil),
+		(*Event_CommitmentRequested)(nil),
+		(*Event_CommitmentAnswered)(nil),
+		(*Event_CommitmentRefused)(nil),
+		(*Event_WorklistStepCreated)(nil),
+		(*Event_WorklistStepUpdated)(nil),
+		(*Event_WorklistStepCanceled)(nil),
+		(*Event_WorklistStepRemoved)(nil),
+		(*Event_WorklistRefused)(nil),
+		(*Event_MppsInProgress)(nil),
+		(*Event_MppsCompleted)(nil),
+		(*Event_MppsDiscontinued)(nil),
+		(*Event_SessionCompleted)(nil),
+		(*Event_RetentionDue)(nil),
+		(*Event_KeyChanged)(nil),
+		(*Event_GrantChanged)(nil),
+		(*Event_TenantChanged)(nil),
+		(*Event_ConfigChanged)(nil),
 	}
-	file_nopacs_v1_monitor_proto_msgTypes[43].OneofWrappers = []any{
+	file_nopacs_v1_monitor_proto_msgTypes[56].OneofWrappers = []any{
 		(*WatchResponse_Event)(nil),
 		(*WatchResponse_KeepAlive)(nil),
 	}
@@ -6064,8 +8622,8 @@ func file_nopacs_v1_monitor_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_monitor_proto_rawDesc), len(file_nopacs_v1_monitor_proto_rawDesc)),
-			NumEnums:      8,
-			NumMessages:   47,
+			NumEnums:      18,
+			NumMessages:   60,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

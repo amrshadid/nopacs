@@ -10,11 +10,14 @@
 //   - Closed apart from storing. A request from a caller the receiver's
 //     Query/Retrieve block does not list is refused before anything is
 //     read (Unable to process, with the Error Comment "not permitted").
-//   - Hierarchical matching only (PS3.4 C.4.1.2.2): an identifier that does
-//     not hold the unique keys of the levels above its own, or holds a key
-//     of a level below, is refused A900 by the library's one reading of the
-//     hierarchy (matching.CheckHierarchy). Relational queries are not
-//     negotiated.
+//   - Hierarchical matching only (PS3.4 C.4.1.2.2), by the library's one
+//     reading of the hierarchy (matching.CheckHierarchyWith): a key of a
+//     level below the one asked, or a unique key above it given as a list
+//     or a wildcard, is refused A900; a C-FIND without the unique key of a
+//     level above (a relational query, which is not negotiated) is refused
+//     Unable to process with an Error Comment. A C-FIND key of a level
+//     above, which viewers send, is matched against and answered from that
+//     level (viewer.go). A retrieve's identifier is checked strictly.
 //   - One reading of C.2.2.2. Each key's value is read by the leaf builder
 //     a QIDO-RS search uses (query.FromCFind), compiled to SQL over the
 //     search tables where an index serves it; every row the database
@@ -34,8 +37,18 @@
 //   - Bytes as archived. A retrieve sends each instance's data set as
 //     stored, read through checked reads (length and SHA-256 compared as it
 //     is read, a replica in step when the primary cannot serve it), in the
-//     transfer syntax it is stored in, and transcodes nothing: an instance
-//     its peer took no context for fails alone.
+//     transfer syntax it is stored in when its peer accepted a context of
+//     it. For a peer that did not (a viewer that takes only uncompressed
+//     syntaxes), the library decodes or re-encodes the instance, losslessly,
+//     on the best context the peer accepted for its class; the archive's
+//     copy is never changed. Such an instance is read whole into memory,
+//     one at a time, so one past qr.transcode-max-bytes is not sent; one in
+//     a syntax the library does not decode (JPEG 2000 Part 2, JPEG XL)
+//     fails alone, as does one its peer took no context of its class for.
+//   - Counted as the peer answered. An instance counts sent when the peer
+//     answered its C-STORE Success, warned on a warning, refused otherwise,
+//     each failure with a fixed phrase saying why, so a job agrees with the
+//     Failed SOP Instance UID List its requestor is sent.
 //   - A scan's metadata file is a guide, not a source of bytes. A plan
 //     reads each instance's class and syntax from it, and an answer its
 //     person names; it is read through the same checked reads, but checked

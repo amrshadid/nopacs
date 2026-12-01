@@ -3,19 +3,12 @@ package tui
 import (
 	"sort"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 )
-
-// requestWindow is how far before and after an entry the list of its
-// request's entries looks: the entries of one request are written while it
-// runs, and the server has no filter by request id.
-const requestWindow = 5 * time.Minute
 
 // scopeDetail is the detail key the server writes the scope of a request
 // under; the screen shows it with the tenant and object rather than among the
@@ -47,9 +40,9 @@ func newAuditDetail(c *ctx, e *v1.AuditEntry, scope *v1.Scope, names map[string]
 	d := detailScreen{base: base{c.newID()}, heading: "Audit entry " + clean(e.GetId()), ref: e}
 	d.crumbText = "entry"
 	d.topic = topicAudit
-	// The command lists the entries around this one, as r does; the line is
-	// left without the list's note, which a terminal of 80 columns cannot hold.
-	d.cmd = strings.TrimSuffix(auditCommand(auditFilter{scope: scope, keyID: e.GetKeyId(), view: viewEverything}.around(e)), auditCommandNote)
+	// The command lists this request's entries, as r does; the line is left
+	// without the list's note, which a terminal of 80 columns cannot hold.
+	d.cmd = strings.TrimSuffix(auditCommand(auditFilter{scope: scope, requestID: e.GetRequestId(), view: viewEverything}), auditCommandNote)
 	d.panels = func(c *ctx, ref any) []panelSpec {
 		e, _ := ref.(*v1.AuditEntry)
 		return auditPanels(c, e, names)
@@ -67,10 +60,9 @@ func newAuditDetail(c *ctx, e *v1.AuditEntry, scope *v1.Scope, names map[string]
 			return push(s, cmd)
 		}})
 	}
-	if e.GetRequestId() != "" && e.GetTime() != nil {
+	if e.GetRequestId() != "" {
 		acts = append(acts, action{key: "r", help: "this request's entries", do: func(c *ctx, _ screen, _ any) tea.Cmd {
-			f := auditFilter{scope: scope, keyID: e.GetKeyId(), requestID: e.GetRequestId(), view: viewEverything}.around(e)
-			s, cmd := newAuditListOf(c, f)
+			s, cmd := newAuditListOf(c, auditFilter{scope: scope, requestID: e.GetRequestId(), view: viewEverything})
 			return push(s, cmd)
 		}})
 	}
@@ -85,17 +77,6 @@ func newAuditDetail(c *ctx, e *v1.AuditEntry, scope *v1.Scope, names map[string]
 	}
 	d.actions = allowed(c, e.GetTenant(), acts)
 	return d, nil
-}
-
-// around narrows a filter to the time around an entry, requestWindow on each
-// side, so the request's other entries are found without reading the log.
-func (f auditFilter) around(e *v1.AuditEntry) auditFilter {
-	if e.GetTime() == nil {
-		return f
-	}
-	at := e.GetTime().AsTime()
-	f.start, f.end = timestamppb.New(at.Add(-requestWindow)), timestamppb.New(at.Add(requestWindow))
-	return f
 }
 
 // auditPanels are the panels of an entry, each left out when it would be
@@ -124,6 +105,7 @@ func auditPanels(c *ctx, e *v1.AuditEntry, names map[string]string) []panelSpec 
 		{"Outcome", output.Outcome(e.GetOutcome())},
 		{"Means", outcomeMeaning(e.GetOutcome())},
 		{"Reason", e.GetReason()},
+		{"Seal", sealWords(e)},
 	})
 	// What happened stands beside its outcome, and who beside where: panels
 	// of like height side by side, so the entry fits a short terminal whole.
@@ -135,6 +117,18 @@ func auditPanels(c *ctx, e *v1.AuditEntry, names map[string]string) []panelSpec 
 		panels = append(panels, rows("Details", details))
 	}
 	return panels
+}
+
+// sealWords says where the chain holds an entry and whether a signed
+// checkpoint covers it yet, as the server answers it.
+func sealWords(e *v1.AuditEntry) string {
+	switch {
+	case e.GetSealed():
+		return "sealed, place " + itoa(e.GetSeq()) + " in the chain"
+	case e.GetSeq() > 0:
+		return "in the chain at place " + itoa(e.GetSeq()) + ", not yet under a signed checkpoint"
+	}
+	return "not sealed yet; the next sealing pass takes it in"
 }
 
 // whoPairs are the rows of the Who panel: the key's holder and id, or the

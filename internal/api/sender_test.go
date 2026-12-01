@@ -236,7 +236,8 @@ func testListSenders(t *testing.T) {
 // the server answers, a value-less duration or count); the installation's
 // destinations as preconditions; a credential kept unless the mask names
 // it, replaced when it does, cleared when the authentication becomes none,
-// never answered or logged; and the entry with the mask's paths.
+// never answered or logged; and the entry with the mask's paths and each
+// changed field before and after, a credential only as replaced.
 func testSetSender(t *testing.T) {
 	f := newSenderFixture(t)
 	f.downTenant("down")
@@ -274,7 +275,8 @@ func testSetSender(t *testing.T) {
 			return call(c.senders.SetSender, &v1.SetSenderRequest{Tenant: "down", Sender: &v1.Sender{Name: "pacs"}, UpdateMask: mask("enabled")})
 		}, code: connect.CodeUnavailable, audit: inMasterRerouted("down")},
 		{name: "enabled turned off", as: f.lab1Admin, call: set(&v1.Sender{Name: "pacs"}, "enabled"),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "pacs", tenant: "lab1", details: map[string]string{"update_mask": "enabled"}},
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "pacs", tenant: "lab1",
+				details: map[string]string{"update_mask": "enabled", "enabled_before": "true", "enabled_after": "false"}},
 			check: func(t *testing.T, o outcome) {
 				s := o.res.(*v1.SetSenderResponse).GetSender()
 				if s.GetEnabled() || s.GetHealth().GetDownReason() != v1.SenderDownReason_SENDER_DOWN_REASON_DISABLED || s.GetDimse().GetHost() != "pacs.lab.example" {
@@ -282,6 +284,9 @@ func testSetSender(t *testing.T) {
 				}
 			}},
 		{name: "a field and a bound changed", as: f.lab1Admin, call: set(&v1.Sender{Name: "pacs", MaxAssociations: 4, MaxBytesPerSecond: 1 << 20, Type: dimseTo("x", "pacs.lab.example", 11112).Type}, "max_associations", "max_bytes_per_second", "dimse.port"),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "pacs", details: map[string]string{
+				"max_associations_after": "4", "max_bytes_per_second_before": "0", "max_bytes_per_second_after": "1048576",
+				"dimse.port_before": "104", "dimse.port_after": "11112"}},
 			check: func(t *testing.T, o outcome) {
 				s := o.res.(*v1.SetSenderResponse).GetSender()
 				if s.GetMaxAssociations() != 4 || s.GetMaxBytesPerSecond() != 1<<20 || s.GetDimse().GetPort() != 11112 || s.GetDimse().GetCalledAeTitle() != "PACS" {
@@ -302,7 +307,8 @@ func testSetSender(t *testing.T) {
 				}
 			}},
 		{name: "a credential rotated, the authentication not stated", as: f.lab1Admin,
-			call: set(&v1.Sender{Name: "orthanc", Type: &v1.Sender_Stow{Stow: &v1.StowSender{Credential: "rotated-token"}}}, "stow.credential"),
+			call:  set(&v1.Sender{Name: "orthanc", Type: &v1.Sender_Stow{Stow: &v1.StowSender{Credential: "rotated-token"}}}, "stow.credential"),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "orthanc", details: map[string]string{"stow.credential": "replaced"}},
 			check: func(t *testing.T, o outcome) {
 				if s := o.res.(*v1.SetSenderResponse).GetSender().GetStow(); s.GetAuthentication() != v1.StowAuthentication_STOW_AUTHENTICATION_BEARER || !s.GetCredentialSet() {
 					t.Errorf("%v", s)

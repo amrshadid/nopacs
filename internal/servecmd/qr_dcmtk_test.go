@@ -46,8 +46,11 @@ var qrCorpus = []string{"CT_small.dcm", "MR_small_implicit.dcm", "waveform_ecg.d
 // caller, an unknown destination, a query without its study) and
 // C-CANCEL are checked (scripts/check/qr-scu.py). After it, the moves and
 // gets are jobs that ended, and every operation has an audit entry that
-// names the key tags and no value. It runs on SQLite, and on Postgres when
-// its address is set.
+// names the key tags and no value. Then what desktop viewers send is
+// replayed (scripts/check/qr-viewers.py), Horos's C-GET without role
+// selection and a compressed study got decoded by callers that take only
+// Explicit VR Little Endian among it, pixels compared with pydicom's. It
+// runs on SQLite, and on Postgres when its address is set.
 func TestQueryRetrieveWithDcmtk(t *testing.T) {
 	python, asked := os.LookupEnv(pythonQREnv)
 	if !asked {
@@ -141,7 +144,7 @@ func checkQueryRetrieve(t *testing.T, python, scu, corpus, tenantFields string) 
 		return bytes.Contains(post(t, hc, "/nopacs.v1.ReceiverService/ListReceivers", `{"tenant":"`+tenantName+`"}`), []byte(`"RECEIVER_STATE_UP"`))
 	})
 
-	spec := map[string]any{"host": "127.0.0.1", "port": port, "aet": "ARCHIVE", "dcmtk": filepath.Dir(scu), "work": work, "files": paths,
+	spec := map[string]any{"host": "127.0.0.1", "port": port, "aet": "ARCHIVE", "dcmtk": filepath.Dir(scu), "work": work, "files": paths, "corpus": corpus,
 		"labels": map[string]string{}, "move": map[string]any{"aet": "VIEWER", "port": movePort},
 		"callers": map[string]string{"find": "FINDSCU", "move": "MOVESCU", "get": "GETSCU", "pynetdicom": "PYNETDICOM", "storer": "STORESCU"}}
 	specFile := filepath.Join(work, "spec.json")
@@ -200,19 +203,26 @@ func checkQueryRetrieve(t *testing.T, python, scu, corpus, tenantFields string) 
 	}
 	checkQRRecords(t, hc, tenantName, labels)
 	// What desktop viewers send, replayed: each check must agree; what the
-	// archive does not do yet is a LIMIT line, logged, never a pass.
+	// archive does not do yet is a LIMIT line, logged, never a pass. Its
+	// last part stores a study compressed in several syntaxes and gets it
+	// decoded by callers that take only Explicit VR Little Endian.
 	viewers := filepath.Join("..", "..", "scripts", "check", "qr-viewers.py")
 	vout, err := exec.CommandContext(ctx, python, "-I", viewers, specFile).CombinedOutput() //nolint:gosec // G204: the operator's interpreter.
 	t.Logf("%s", vout)
 	if err != nil {
 		t.Fatalf("the check of what desktop viewers send failed: %v", err)
 	}
-	if !strings.Contains(string(vout), "viewers: 0 differ") {
-		t.Fatal("the check of what desktop viewers send did not report that nothing differs")
+	if !strings.Contains(string(vout), "viewers: 0 differ, 0 limits") {
+		t.Fatal("the check of what desktop viewers send did not report that nothing differs and no limit was met")
+	}
+	// The gets of the compressed study sent instances decoded: their audit
+	// entries count them by the syntax they went out in.
+	if body := post(t, hc, "/nopacs.v1.AuditService/ListAuditEntries", `{"scope":{"tenant":"`+tenantName+`"},"pageSize":1000}`); !bytes.Contains(body, []byte(`"transcoded":"1.2.840.10008.1.2.1=`)) {
+		t.Error("no retrieve's audit entry counts the instances it sent decoded")
 	}
 	// The server's log names no caller's AE title and no UID of what was
 	// asked for or sent: those are the job's and the audit's.
-	log := child.stderr.String()
+	log := child.logText()
 	for _, s := range []string{"FINDSCU", "MOVESCU", "GETSCU", "PYNETDICOM", "VIEWER"} {
 		if strings.Contains(log, s) {
 			t.Errorf("the server's log names the AE title %s", s)

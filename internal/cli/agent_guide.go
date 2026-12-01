@@ -26,6 +26,7 @@ type guide struct {
 	JSON         string         `json:"json"`
 	ExitCodes    []guideExit    `json:"exitCodes"`
 	Values       string         `json:"values"`
+	Interactive  string         `json:"interactive"`
 	GlobalFlags  []guideFlag    `json:"globalFlags"`
 	Commands     []guideCommand `json:"commands"`
 }
@@ -65,8 +66,8 @@ var guideExitCodes = []guideExit{
 	{7, "a bound of the server reached"},
 }
 
-// The agent guide's fixed sentences: how --json is shaped, and what a masked key
-// and the preview commands answer.
+// The agent guide's fixed sentences: how --json is shaped, what a masked key
+// and the preview commands answer, and when a command asks a question.
 const (
 	guideJSON = `With --json every command writes one JSON object on standard output: ` +
 		`"schemaVersion" first, then the fields of the API's answer (package nopacs.v1) under their protobuf JSON names (lowerCamelCase); ` +
@@ -80,6 +81,11 @@ const (
 		`is never answered an original value: --show-values, profile try and explain --record, quarantine show --header, deid code, ` +
 		`data archived as received and the other originals are refused with exit 3, whatever its role; it tries the files it sends. ` +
 		`It never chooses where archived data goes either: send jobs, replicas, storages, senders and forwarding receivers are refused with exit 3.`
+	guideInteractive = `nopacs typed alone, with a terminal on its standard input and output, opens the interactive program, for a person; ` +
+		`an agent always names a command, and nopacs alone without a terminal prints the usage and exits 2. ` +
+		`A command that removes, revokes or skips something for good asks on a terminal for a name or id to be typed again; ` +
+		`--yes skips that question and is required without a terminal (exit 2 otherwise, nothing sent); ` +
+		`--dry-run, where a command has it, says what it would do and sends nothing.`
 )
 
 // newAgentGuide builds "nopacs agent-guide".
@@ -111,7 +117,7 @@ in "guideVersion"; each command's --help says more.`,
 func buildGuide(root *cobra.Command) guide {
 	g := guide{
 		GuideVersion: AgentGuideVersion, Build: version.Get().String(),
-		JSON: guideJSON, ExitCodes: guideExitCodes, Values: guideValues,
+		JSON: guideJSON, ExitCodes: guideExitCodes, Values: guideValues, Interactive: guideInteractive,
 		GlobalFlags: flagsOf(root.PersistentFlags()), Commands: []guideCommand{},
 	}
 	var walk func(c *cobra.Command)
@@ -157,7 +163,7 @@ func flagsOf(fs *pflag.FlagSet) []guideFlag {
 func writeGuide(w io.Writer, g guide) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "nopacs agent guide, version %d (%s)\n\n", g.GuideVersion, g.Build)
-	fmt.Fprintf(&b, "JSON: %s\n\nValues: %s\n\nExit codes:\n", g.JSON, g.Values)
+	fmt.Fprintf(&b, "JSON: %s\n\nValues: %s\n\nInteractive: %s\n\nExit codes:\n", g.JSON, g.Values, g.Interactive)
 	for _, e := range g.ExitCodes {
 		fmt.Fprintf(&b, "  %d  %s\n", e.Code, e.Meaning)
 	}

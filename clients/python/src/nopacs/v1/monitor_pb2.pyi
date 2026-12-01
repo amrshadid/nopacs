@@ -14,6 +14,7 @@ from nopacs.v1 import scope_pb2 as _scope_pb2
 from nopacs.v1 import sender_pb2 as _sender_pb2
 from nopacs.v1 import storage_pb2 as _storage_pb2
 from nopacs.v1 import tenant_pb2 as _tenant_pb2
+from nopacs.v1 import worklist_pb2 as _worklist_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from google.protobuf import descriptor as _descriptor
@@ -60,6 +61,63 @@ class EventType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     EVENT_TYPE_SESSION_SETTLED: _ClassVar[EventType]
     EVENT_TYPE_WEBHOOK_HEALTH: _ClassVar[EventType]
     EVENT_TYPE_QR_REFUSED: _ClassVar[EventType]
+    EVENT_TYPE_COMMITMENT_REQUESTED: _ClassVar[EventType]
+    EVENT_TYPE_COMMITMENT_ANSWERED: _ClassVar[EventType]
+    EVENT_TYPE_COMMITMENT_REFUSED: _ClassVar[EventType]
+    EVENT_TYPE_WORKLIST_STEP_CREATED: _ClassVar[EventType]
+    EVENT_TYPE_WORKLIST_STEP_UPDATED: _ClassVar[EventType]
+    EVENT_TYPE_WORKLIST_STEP_CANCELED: _ClassVar[EventType]
+    EVENT_TYPE_WORKLIST_STEP_REMOVED: _ClassVar[EventType]
+    EVENT_TYPE_WORKLIST_REFUSED: _ClassVar[EventType]
+    EVENT_TYPE_MPPS_IN_PROGRESS: _ClassVar[EventType]
+    EVENT_TYPE_MPPS_COMPLETED: _ClassVar[EventType]
+    EVENT_TYPE_MPPS_DISCONTINUED: _ClassVar[EventType]
+    EVENT_TYPE_SESSION_COMPLETED: _ClassVar[EventType]
+    EVENT_TYPE_RETENTION_DUE: _ClassVar[EventType]
+    EVENT_TYPE_KEY_CHANGED: _ClassVar[EventType]
+    EVENT_TYPE_GRANT_CHANGED: _ClassVar[EventType]
+    EVENT_TYPE_TENANT_CHANGED: _ClassVar[EventType]
+    EVENT_TYPE_CONFIG_CHANGED: _ClassVar[EventType]
+
+class WorklistOperation(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WORKLIST_OPERATION_UNSPECIFIED: _ClassVar[WorklistOperation]
+    WORKLIST_OPERATION_ASSOCIATE: _ClassVar[WorklistOperation]
+    WORKLIST_OPERATION_FIND: _ClassVar[WorklistOperation]
+    WORKLIST_OPERATION_MPPS: _ClassVar[WorklistOperation]
+
+class WorklistRefusal(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WORKLIST_REFUSAL_UNSPECIFIED: _ClassVar[WorklistRefusal]
+    WORKLIST_REFUSAL_NOT_LISTED: _ClassVar[WorklistRefusal]
+    WORKLIST_REFUSAL_TLS_REQUIRED: _ClassVar[WorklistRefusal]
+    WORKLIST_REFUSAL_CALLER_ASSOCIATIONS: _ClassVar[WorklistRefusal]
+    WORKLIST_REFUSAL_CALLER_FINDS: _ClassVar[WorklistRefusal]
+    WORKLIST_REFUSAL_SERVICE_OFF: _ClassVar[WorklistRefusal]
+
+class WorklistRemoval(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WORKLIST_REMOVAL_UNSPECIFIED: _ClassVar[WorklistRemoval]
+    WORKLIST_REMOVAL_KEPT: _ClassVar[WorklistRemoval]
+    WORKLIST_REMOVAL_EXPIRED: _ClassVar[WorklistRemoval]
+    WORKLIST_REMOVAL_CANCELED: _ClassVar[WorklistRemoval]
+
+class CommitmentOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    COMMITMENT_OUTCOME_UNSPECIFIED: _ClassVar[CommitmentOutcome]
+    COMMITMENT_OUTCOME_REPORTED: _ClassVar[CommitmentOutcome]
+    COMMITMENT_OUTCOME_UNDELIVERED: _ClassVar[CommitmentOutcome]
+
+class CommitmentRefusal(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    COMMITMENT_REFUSAL_UNSPECIFIED: _ClassVar[CommitmentRefusal]
+    COMMITMENT_REFUSAL_NOT_LISTED: _ClassVar[CommitmentRefusal]
+    COMMITMENT_REFUSAL_TLS_REQUIRED: _ClassVar[CommitmentRefusal]
+    COMMITMENT_REFUSAL_MALFORMED: _ClassVar[CommitmentRefusal]
+    COMMITMENT_REFUSAL_DUPLICATE_TRANSACTION: _ClassVar[CommitmentRefusal]
+    COMMITMENT_REFUSAL_NO_DESTINATION: _ClassVar[CommitmentRefusal]
+    COMMITMENT_REFUSAL_NOT_READY: _ClassVar[CommitmentRefusal]
+    COMMITMENT_REFUSAL_LIMIT: _ClassVar[CommitmentRefusal]
 
 class QrRefusal(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -95,6 +153,54 @@ class StorageSpaceState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     STORAGE_SPACE_STATE_UNSPECIFIED: _ClassVar[StorageSpaceState]
     STORAGE_SPACE_STATE_NEARLY_FULL: _ClassVar[StorageSpaceState]
     STORAGE_SPACE_STATE_RECOVERED: _ClassVar[StorageSpaceState]
+
+class KeyChange(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    KEY_CHANGE_UNSPECIFIED: _ClassVar[KeyChange]
+    KEY_CHANGE_CREATED: _ClassVar[KeyChange]
+    KEY_CHANGE_REVOKED: _ClassVar[KeyChange]
+    KEY_CHANGE_ROTATED: _ClassVar[KeyChange]
+    KEY_CHANGE_RULES_CHANGED: _ClassVar[KeyChange]
+    KEY_CHANGE_EXTENDED: _ClassVar[KeyChange]
+    KEY_CHANGE_SUSPENDED: _ClassVar[KeyChange]
+    KEY_CHANGE_REINSTATED: _ClassVar[KeyChange]
+    KEY_CHANGE_EXPIRING: _ClassVar[KeyChange]
+    KEY_CHANGE_EXPIRED: _ClassVar[KeyChange]
+    KEY_CHANGE_BLOCKED: _ClassVar[KeyChange]
+
+class GrantChange(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    GRANT_CHANGE_UNSPECIFIED: _ClassVar[GrantChange]
+    GRANT_CHANGE_SET: _ClassVar[GrantChange]
+    GRANT_CHANGE_REMOVED: _ClassVar[GrantChange]
+
+class TenantChange(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    TENANT_CHANGE_UNSPECIFIED: _ClassVar[TenantChange]
+    TENANT_CHANGE_CREATED: _ClassVar[TenantChange]
+    TENANT_CHANGE_REMOVED: _ClassVar[TenantChange]
+    TENANT_CHANGE_STATE_CHANGED: _ClassVar[TenantChange]
+
+class ConfigKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    CONFIG_KIND_UNSPECIFIED: _ClassVar[ConfigKind]
+    CONFIG_KIND_STORAGE: _ClassVar[ConfigKind]
+    CONFIG_KIND_RECEIVER: _ClassVar[ConfigKind]
+    CONFIG_KIND_SENDER: _ClassVar[ConfigKind]
+    CONFIG_KIND_NODE: _ClassVar[ConfigKind]
+    CONFIG_KIND_WEBHOOK: _ClassVar[ConfigKind]
+    CONFIG_KIND_ROUTE: _ClassVar[ConfigKind]
+    CONFIG_KIND_RETENTION_RULE: _ClassVar[ConfigKind]
+    CONFIG_KIND_PROFILE: _ClassVar[ConfigKind]
+    CONFIG_KIND_PIXEL_TEMPLATE: _ClassVar[ConfigKind]
+    CONFIG_KIND_SETTING: _ClassVar[ConfigKind]
+
+class ConfigChange(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    CONFIG_CHANGE_UNSPECIFIED: _ClassVar[ConfigChange]
+    CONFIG_CHANGE_CREATED: _ClassVar[ConfigChange]
+    CONFIG_CHANGE_UPDATED: _ClassVar[ConfigChange]
+    CONFIG_CHANGE_REMOVED: _ClassVar[ConfigChange]
 
 class WebhookState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -144,6 +250,48 @@ EVENT_TYPE_SUBJECT_MERGED: EventType
 EVENT_TYPE_SESSION_SETTLED: EventType
 EVENT_TYPE_WEBHOOK_HEALTH: EventType
 EVENT_TYPE_QR_REFUSED: EventType
+EVENT_TYPE_COMMITMENT_REQUESTED: EventType
+EVENT_TYPE_COMMITMENT_ANSWERED: EventType
+EVENT_TYPE_COMMITMENT_REFUSED: EventType
+EVENT_TYPE_WORKLIST_STEP_CREATED: EventType
+EVENT_TYPE_WORKLIST_STEP_UPDATED: EventType
+EVENT_TYPE_WORKLIST_STEP_CANCELED: EventType
+EVENT_TYPE_WORKLIST_STEP_REMOVED: EventType
+EVENT_TYPE_WORKLIST_REFUSED: EventType
+EVENT_TYPE_MPPS_IN_PROGRESS: EventType
+EVENT_TYPE_MPPS_COMPLETED: EventType
+EVENT_TYPE_MPPS_DISCONTINUED: EventType
+EVENT_TYPE_SESSION_COMPLETED: EventType
+EVENT_TYPE_RETENTION_DUE: EventType
+EVENT_TYPE_KEY_CHANGED: EventType
+EVENT_TYPE_GRANT_CHANGED: EventType
+EVENT_TYPE_TENANT_CHANGED: EventType
+EVENT_TYPE_CONFIG_CHANGED: EventType
+WORKLIST_OPERATION_UNSPECIFIED: WorklistOperation
+WORKLIST_OPERATION_ASSOCIATE: WorklistOperation
+WORKLIST_OPERATION_FIND: WorklistOperation
+WORKLIST_OPERATION_MPPS: WorklistOperation
+WORKLIST_REFUSAL_UNSPECIFIED: WorklistRefusal
+WORKLIST_REFUSAL_NOT_LISTED: WorklistRefusal
+WORKLIST_REFUSAL_TLS_REQUIRED: WorklistRefusal
+WORKLIST_REFUSAL_CALLER_ASSOCIATIONS: WorklistRefusal
+WORKLIST_REFUSAL_CALLER_FINDS: WorklistRefusal
+WORKLIST_REFUSAL_SERVICE_OFF: WorklistRefusal
+WORKLIST_REMOVAL_UNSPECIFIED: WorklistRemoval
+WORKLIST_REMOVAL_KEPT: WorklistRemoval
+WORKLIST_REMOVAL_EXPIRED: WorklistRemoval
+WORKLIST_REMOVAL_CANCELED: WorklistRemoval
+COMMITMENT_OUTCOME_UNSPECIFIED: CommitmentOutcome
+COMMITMENT_OUTCOME_REPORTED: CommitmentOutcome
+COMMITMENT_OUTCOME_UNDELIVERED: CommitmentOutcome
+COMMITMENT_REFUSAL_UNSPECIFIED: CommitmentRefusal
+COMMITMENT_REFUSAL_NOT_LISTED: CommitmentRefusal
+COMMITMENT_REFUSAL_TLS_REQUIRED: CommitmentRefusal
+COMMITMENT_REFUSAL_MALFORMED: CommitmentRefusal
+COMMITMENT_REFUSAL_DUPLICATE_TRANSACTION: CommitmentRefusal
+COMMITMENT_REFUSAL_NO_DESTINATION: CommitmentRefusal
+COMMITMENT_REFUSAL_NOT_READY: CommitmentRefusal
+COMMITMENT_REFUSAL_LIMIT: CommitmentRefusal
 QR_REFUSAL_UNSPECIFIED: QrRefusal
 QR_REFUSAL_NOT_LISTED: QrRefusal
 QR_REFUSAL_TLS_REQUIRED: QrRefusal
@@ -167,6 +315,39 @@ ASSOCIATION_FAILURE_STORAGE_SWITCHING: AssociationFailure
 STORAGE_SPACE_STATE_UNSPECIFIED: StorageSpaceState
 STORAGE_SPACE_STATE_NEARLY_FULL: StorageSpaceState
 STORAGE_SPACE_STATE_RECOVERED: StorageSpaceState
+KEY_CHANGE_UNSPECIFIED: KeyChange
+KEY_CHANGE_CREATED: KeyChange
+KEY_CHANGE_REVOKED: KeyChange
+KEY_CHANGE_ROTATED: KeyChange
+KEY_CHANGE_RULES_CHANGED: KeyChange
+KEY_CHANGE_EXTENDED: KeyChange
+KEY_CHANGE_SUSPENDED: KeyChange
+KEY_CHANGE_REINSTATED: KeyChange
+KEY_CHANGE_EXPIRING: KeyChange
+KEY_CHANGE_EXPIRED: KeyChange
+KEY_CHANGE_BLOCKED: KeyChange
+GRANT_CHANGE_UNSPECIFIED: GrantChange
+GRANT_CHANGE_SET: GrantChange
+GRANT_CHANGE_REMOVED: GrantChange
+TENANT_CHANGE_UNSPECIFIED: TenantChange
+TENANT_CHANGE_CREATED: TenantChange
+TENANT_CHANGE_REMOVED: TenantChange
+TENANT_CHANGE_STATE_CHANGED: TenantChange
+CONFIG_KIND_UNSPECIFIED: ConfigKind
+CONFIG_KIND_STORAGE: ConfigKind
+CONFIG_KIND_RECEIVER: ConfigKind
+CONFIG_KIND_SENDER: ConfigKind
+CONFIG_KIND_NODE: ConfigKind
+CONFIG_KIND_WEBHOOK: ConfigKind
+CONFIG_KIND_ROUTE: ConfigKind
+CONFIG_KIND_RETENTION_RULE: ConfigKind
+CONFIG_KIND_PROFILE: ConfigKind
+CONFIG_KIND_PIXEL_TEMPLATE: ConfigKind
+CONFIG_KIND_SETTING: ConfigKind
+CONFIG_CHANGE_UNSPECIFIED: ConfigChange
+CONFIG_CHANGE_CREATED: ConfigChange
+CONFIG_CHANGE_UPDATED: ConfigChange
+CONFIG_CHANGE_REMOVED: ConfigChange
 WEBHOOK_STATE_UNSPECIFIED: WebhookState
 WEBHOOK_STATE_ACTIVE: WebhookState
 WEBHOOK_STATE_PAUSED: WebhookState
@@ -677,6 +858,16 @@ class RetentionClock(_message.Message):
     last_pass_time: _timestamp_pb2.Timestamp
     def __init__(self, paused: _Optional[bool] = ..., clock_step: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., last_pass_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
+class RetentionDue(_message.Message):
+    __slots__ = ("subject_label", "session_label", "rule")
+    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    RULE_FIELD_NUMBER: _ClassVar[int]
+    subject_label: str
+    session_label: str
+    rule: str
+    def __init__(self, subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., rule: _Optional[str] = ...) -> None: ...
+
 class QuarantineAging(_message.Message):
     __slots__ = ("oldest_age", "held_files", "held_bytes", "age_passed", "bytes_passed", "recovered")
     OLDEST_AGE_FIELD_NUMBER: _ClassVar[int]
@@ -786,7 +977,7 @@ class CatalogRebuilt(_message.Message):
     def __init__(self, job: _Optional[str] = ..., instances: _Optional[int] = ..., new_history: _Optional[bool] = ...) -> None: ...
 
 class Event(_message.Message):
-    __slots__ = ("cursor", "time", "tenant", "type", "association_failed", "reception_step", "file_quarantined", "quarantine_decided", "receiver_health", "storage_space", "frames_added", "job_step", "job_progress", "sender_health", "scrub_finding", "catalog_changed", "catalog_rebuilt", "replica_behind", "storage_switched", "hold_changed", "retention_clock", "quarantine_aging", "sender_allow_identified", "quota", "session_moved", "subject_merged", "session_settled", "webhook_health", "qr_refused")
+    __slots__ = ("cursor", "time", "tenant", "type", "association_failed", "reception_step", "file_quarantined", "quarantine_decided", "receiver_health", "storage_space", "frames_added", "job_step", "job_progress", "sender_health", "scrub_finding", "catalog_changed", "catalog_rebuilt", "replica_behind", "storage_switched", "hold_changed", "retention_clock", "quarantine_aging", "sender_allow_identified", "quota", "session_moved", "subject_merged", "session_settled", "webhook_health", "qr_refused", "commitment_requested", "commitment_answered", "commitment_refused", "worklist_step_created", "worklist_step_updated", "worklist_step_canceled", "worklist_step_removed", "worklist_refused", "mpps_in_progress", "mpps_completed", "mpps_discontinued", "session_completed", "retention_due", "key_changed", "grant_changed", "tenant_changed", "config_changed")
     CURSOR_FIELD_NUMBER: _ClassVar[int]
     TIME_FIELD_NUMBER: _ClassVar[int]
     TENANT_FIELD_NUMBER: _ClassVar[int]
@@ -816,6 +1007,23 @@ class Event(_message.Message):
     SESSION_SETTLED_FIELD_NUMBER: _ClassVar[int]
     WEBHOOK_HEALTH_FIELD_NUMBER: _ClassVar[int]
     QR_REFUSED_FIELD_NUMBER: _ClassVar[int]
+    COMMITMENT_REQUESTED_FIELD_NUMBER: _ClassVar[int]
+    COMMITMENT_ANSWERED_FIELD_NUMBER: _ClassVar[int]
+    COMMITMENT_REFUSED_FIELD_NUMBER: _ClassVar[int]
+    WORKLIST_STEP_CREATED_FIELD_NUMBER: _ClassVar[int]
+    WORKLIST_STEP_UPDATED_FIELD_NUMBER: _ClassVar[int]
+    WORKLIST_STEP_CANCELED_FIELD_NUMBER: _ClassVar[int]
+    WORKLIST_STEP_REMOVED_FIELD_NUMBER: _ClassVar[int]
+    WORKLIST_REFUSED_FIELD_NUMBER: _ClassVar[int]
+    MPPS_IN_PROGRESS_FIELD_NUMBER: _ClassVar[int]
+    MPPS_COMPLETED_FIELD_NUMBER: _ClassVar[int]
+    MPPS_DISCONTINUED_FIELD_NUMBER: _ClassVar[int]
+    SESSION_COMPLETED_FIELD_NUMBER: _ClassVar[int]
+    RETENTION_DUE_FIELD_NUMBER: _ClassVar[int]
+    KEY_CHANGED_FIELD_NUMBER: _ClassVar[int]
+    GRANT_CHANGED_FIELD_NUMBER: _ClassVar[int]
+    TENANT_CHANGED_FIELD_NUMBER: _ClassVar[int]
+    CONFIG_CHANGED_FIELD_NUMBER: _ClassVar[int]
     cursor: str
     time: _timestamp_pb2.Timestamp
     tenant: str
@@ -845,7 +1053,94 @@ class Event(_message.Message):
     session_settled: SessionSettled
     webhook_health: WebhookHealthChanged
     qr_refused: QrRefused
-    def __init__(self, cursor: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., tenant: _Optional[str] = ..., type: _Optional[_Union[EventType, str]] = ..., association_failed: _Optional[_Union[AssociationFailed, _Mapping]] = ..., reception_step: _Optional[_Union[ReceptionStepReached, _Mapping]] = ..., file_quarantined: _Optional[_Union[FileQuarantined, _Mapping]] = ..., quarantine_decided: _Optional[_Union[QuarantineDecided, _Mapping]] = ..., receiver_health: _Optional[_Union[ReceiverHealthChanged, _Mapping]] = ..., storage_space: _Optional[_Union[StorageSpaceChanged, _Mapping]] = ..., frames_added: _Optional[_Union[FramesAdded, _Mapping]] = ..., job_step: _Optional[_Union[JobStepReached, _Mapping]] = ..., job_progress: _Optional[_Union[JobProgressed, _Mapping]] = ..., sender_health: _Optional[_Union[SenderHealthChanged, _Mapping]] = ..., scrub_finding: _Optional[_Union[ScrubFindingChanged, _Mapping]] = ..., catalog_changed: _Optional[_Union[CatalogChanged, _Mapping]] = ..., catalog_rebuilt: _Optional[_Union[CatalogRebuilt, _Mapping]] = ..., replica_behind: _Optional[_Union[ReplicaBehind, _Mapping]] = ..., storage_switched: _Optional[_Union[StorageSwitched, _Mapping]] = ..., hold_changed: _Optional[_Union[HoldChanged, _Mapping]] = ..., retention_clock: _Optional[_Union[RetentionClock, _Mapping]] = ..., quarantine_aging: _Optional[_Union[QuarantineAging, _Mapping]] = ..., sender_allow_identified: _Optional[_Union[SenderAllowIdentifiedChanged, _Mapping]] = ..., quota: _Optional[_Union[QuotaChanged, _Mapping]] = ..., session_moved: _Optional[_Union[SessionMoved, _Mapping]] = ..., subject_merged: _Optional[_Union[SubjectMerged, _Mapping]] = ..., session_settled: _Optional[_Union[SessionSettled, _Mapping]] = ..., webhook_health: _Optional[_Union[WebhookHealthChanged, _Mapping]] = ..., qr_refused: _Optional[_Union[QrRefused, _Mapping]] = ...) -> None: ...
+    commitment_requested: CommitmentRequested
+    commitment_answered: CommitmentAnswered
+    commitment_refused: CommitmentRefused
+    worklist_step_created: WorklistStepChanged
+    worklist_step_updated: WorklistStepChanged
+    worklist_step_canceled: WorklistStepChanged
+    worklist_step_removed: WorklistStepRemoved
+    worklist_refused: WorklistRefused
+    mpps_in_progress: MppsChanged
+    mpps_completed: MppsChanged
+    mpps_discontinued: MppsChanged
+    session_completed: SessionCompleted
+    retention_due: RetentionDue
+    key_changed: KeyChanged
+    grant_changed: GrantChanged
+    tenant_changed: TenantChanged
+    config_changed: ConfigChanged
+    def __init__(self, cursor: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., tenant: _Optional[str] = ..., type: _Optional[_Union[EventType, str]] = ..., association_failed: _Optional[_Union[AssociationFailed, _Mapping]] = ..., reception_step: _Optional[_Union[ReceptionStepReached, _Mapping]] = ..., file_quarantined: _Optional[_Union[FileQuarantined, _Mapping]] = ..., quarantine_decided: _Optional[_Union[QuarantineDecided, _Mapping]] = ..., receiver_health: _Optional[_Union[ReceiverHealthChanged, _Mapping]] = ..., storage_space: _Optional[_Union[StorageSpaceChanged, _Mapping]] = ..., frames_added: _Optional[_Union[FramesAdded, _Mapping]] = ..., job_step: _Optional[_Union[JobStepReached, _Mapping]] = ..., job_progress: _Optional[_Union[JobProgressed, _Mapping]] = ..., sender_health: _Optional[_Union[SenderHealthChanged, _Mapping]] = ..., scrub_finding: _Optional[_Union[ScrubFindingChanged, _Mapping]] = ..., catalog_changed: _Optional[_Union[CatalogChanged, _Mapping]] = ..., catalog_rebuilt: _Optional[_Union[CatalogRebuilt, _Mapping]] = ..., replica_behind: _Optional[_Union[ReplicaBehind, _Mapping]] = ..., storage_switched: _Optional[_Union[StorageSwitched, _Mapping]] = ..., hold_changed: _Optional[_Union[HoldChanged, _Mapping]] = ..., retention_clock: _Optional[_Union[RetentionClock, _Mapping]] = ..., quarantine_aging: _Optional[_Union[QuarantineAging, _Mapping]] = ..., sender_allow_identified: _Optional[_Union[SenderAllowIdentifiedChanged, _Mapping]] = ..., quota: _Optional[_Union[QuotaChanged, _Mapping]] = ..., session_moved: _Optional[_Union[SessionMoved, _Mapping]] = ..., subject_merged: _Optional[_Union[SubjectMerged, _Mapping]] = ..., session_settled: _Optional[_Union[SessionSettled, _Mapping]] = ..., webhook_health: _Optional[_Union[WebhookHealthChanged, _Mapping]] = ..., qr_refused: _Optional[_Union[QrRefused, _Mapping]] = ..., commitment_requested: _Optional[_Union[CommitmentRequested, _Mapping]] = ..., commitment_answered: _Optional[_Union[CommitmentAnswered, _Mapping]] = ..., commitment_refused: _Optional[_Union[CommitmentRefused, _Mapping]] = ..., worklist_step_created: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_updated: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_canceled: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_removed: _Optional[_Union[WorklistStepRemoved, _Mapping]] = ..., worklist_refused: _Optional[_Union[WorklistRefused, _Mapping]] = ..., mpps_in_progress: _Optional[_Union[MppsChanged, _Mapping]] = ..., mpps_completed: _Optional[_Union[MppsChanged, _Mapping]] = ..., mpps_discontinued: _Optional[_Union[MppsChanged, _Mapping]] = ..., session_completed: _Optional[_Union[SessionCompleted, _Mapping]] = ..., retention_due: _Optional[_Union[RetentionDue, _Mapping]] = ..., key_changed: _Optional[_Union[KeyChanged, _Mapping]] = ..., grant_changed: _Optional[_Union[GrantChanged, _Mapping]] = ..., tenant_changed: _Optional[_Union[TenantChanged, _Mapping]] = ..., config_changed: _Optional[_Union[ConfigChanged, _Mapping]] = ...) -> None: ...
+
+class KeyChanged(_message.Message):
+    __slots__ = ("key", "change", "successor", "until", "actor_key", "audit_entry")
+    KEY_FIELD_NUMBER: _ClassVar[int]
+    CHANGE_FIELD_NUMBER: _ClassVar[int]
+    SUCCESSOR_FIELD_NUMBER: _ClassVar[int]
+    UNTIL_FIELD_NUMBER: _ClassVar[int]
+    ACTOR_KEY_FIELD_NUMBER: _ClassVar[int]
+    AUDIT_ENTRY_FIELD_NUMBER: _ClassVar[int]
+    key: str
+    change: KeyChange
+    successor: str
+    until: _timestamp_pb2.Timestamp
+    actor_key: str
+    audit_entry: str
+    def __init__(self, key: _Optional[str] = ..., change: _Optional[_Union[KeyChange, str]] = ..., successor: _Optional[str] = ..., until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., actor_key: _Optional[str] = ..., audit_entry: _Optional[str] = ...) -> None: ...
+
+class GrantChanged(_message.Message):
+    __slots__ = ("key", "tenant", "tenant_id", "change", "role", "previous_role", "actor_key", "audit_entry")
+    KEY_FIELD_NUMBER: _ClassVar[int]
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    TENANT_ID_FIELD_NUMBER: _ClassVar[int]
+    CHANGE_FIELD_NUMBER: _ClassVar[int]
+    ROLE_FIELD_NUMBER: _ClassVar[int]
+    PREVIOUS_ROLE_FIELD_NUMBER: _ClassVar[int]
+    ACTOR_KEY_FIELD_NUMBER: _ClassVar[int]
+    AUDIT_ENTRY_FIELD_NUMBER: _ClassVar[int]
+    key: str
+    tenant: str
+    tenant_id: str
+    change: GrantChange
+    role: _access_pb2.Role
+    previous_role: _access_pb2.Role
+    actor_key: str
+    audit_entry: str
+    def __init__(self, key: _Optional[str] = ..., tenant: _Optional[str] = ..., tenant_id: _Optional[str] = ..., change: _Optional[_Union[GrantChange, str]] = ..., role: _Optional[_Union[_access_pb2.Role, str]] = ..., previous_role: _Optional[_Union[_access_pb2.Role, str]] = ..., actor_key: _Optional[str] = ..., audit_entry: _Optional[str] = ...) -> None: ...
+
+class TenantChanged(_message.Message):
+    __slots__ = ("tenant", "tenant_id", "change", "state", "previous_state", "actor_key", "audit_entry")
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    TENANT_ID_FIELD_NUMBER: _ClassVar[int]
+    CHANGE_FIELD_NUMBER: _ClassVar[int]
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    PREVIOUS_STATE_FIELD_NUMBER: _ClassVar[int]
+    ACTOR_KEY_FIELD_NUMBER: _ClassVar[int]
+    AUDIT_ENTRY_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    tenant_id: str
+    change: TenantChange
+    state: _tenant_pb2.TenantState
+    previous_state: _tenant_pb2.TenantState
+    actor_key: str
+    audit_entry: str
+    def __init__(self, tenant: _Optional[str] = ..., tenant_id: _Optional[str] = ..., change: _Optional[_Union[TenantChange, str]] = ..., state: _Optional[_Union[_tenant_pb2.TenantState, str]] = ..., previous_state: _Optional[_Union[_tenant_pb2.TenantState, str]] = ..., actor_key: _Optional[str] = ..., audit_entry: _Optional[str] = ...) -> None: ...
+
+class ConfigChanged(_message.Message):
+    __slots__ = ("kind", "name", "change", "fields", "actor_key", "audit_entry")
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    CHANGE_FIELD_NUMBER: _ClassVar[int]
+    FIELDS_FIELD_NUMBER: _ClassVar[int]
+    ACTOR_KEY_FIELD_NUMBER: _ClassVar[int]
+    AUDIT_ENTRY_FIELD_NUMBER: _ClassVar[int]
+    kind: ConfigKind
+    name: str
+    change: ConfigChange
+    fields: _containers.RepeatedScalarFieldContainer[str]
+    actor_key: str
+    audit_entry: str
+    def __init__(self, kind: _Optional[_Union[ConfigKind, str]] = ..., name: _Optional[str] = ..., change: _Optional[_Union[ConfigChange, str]] = ..., fields: _Optional[_Iterable[str]] = ..., actor_key: _Optional[str] = ..., audit_entry: _Optional[str] = ...) -> None: ...
 
 class WebhookHealthChanged(_message.Message):
     __slots__ = ("webhook", "state", "reason", "last_code", "consecutive_failures")
@@ -874,6 +1169,130 @@ class QrRefused(_message.Message):
     refusal: QrRefusal
     count: int
     def __init__(self, receiver: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., operation: _Optional[_Union[QrOperation, str]] = ..., refusal: _Optional[_Union[QrRefusal, str]] = ..., count: _Optional[int] = ...) -> None: ...
+
+class CommitmentRequested(_message.Message):
+    __slots__ = ("receiver", "commitment", "caller", "instances", "sender")
+    RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    COMMITMENT_FIELD_NUMBER: _ClassVar[int]
+    CALLER_FIELD_NUMBER: _ClassVar[int]
+    INSTANCES_FIELD_NUMBER: _ClassVar[int]
+    SENDER_FIELD_NUMBER: _ClassVar[int]
+    receiver: str
+    commitment: str
+    caller: _quarantine_pb2.Caller
+    instances: int
+    sender: str
+    def __init__(self, receiver: _Optional[str] = ..., commitment: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., instances: _Optional[int] = ..., sender: _Optional[str] = ...) -> None: ...
+
+class CommitmentAnswered(_message.Message):
+    __slots__ = ("receiver", "commitment", "outcome", "on_association", "sender", "committed", "failed")
+    RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    COMMITMENT_FIELD_NUMBER: _ClassVar[int]
+    OUTCOME_FIELD_NUMBER: _ClassVar[int]
+    ON_ASSOCIATION_FIELD_NUMBER: _ClassVar[int]
+    SENDER_FIELD_NUMBER: _ClassVar[int]
+    COMMITTED_FIELD_NUMBER: _ClassVar[int]
+    FAILED_FIELD_NUMBER: _ClassVar[int]
+    receiver: str
+    commitment: str
+    outcome: CommitmentOutcome
+    on_association: bool
+    sender: str
+    committed: int
+    failed: int
+    def __init__(self, receiver: _Optional[str] = ..., commitment: _Optional[str] = ..., outcome: _Optional[_Union[CommitmentOutcome, str]] = ..., on_association: _Optional[bool] = ..., sender: _Optional[str] = ..., committed: _Optional[int] = ..., failed: _Optional[int] = ...) -> None: ...
+
+class CommitmentRefused(_message.Message):
+    __slots__ = ("receiver", "caller", "refusal")
+    RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    CALLER_FIELD_NUMBER: _ClassVar[int]
+    REFUSAL_FIELD_NUMBER: _ClassVar[int]
+    receiver: str
+    caller: _quarantine_pb2.Caller
+    refusal: CommitmentRefusal
+    def __init__(self, receiver: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., refusal: _Optional[_Union[CommitmentRefusal, str]] = ...) -> None: ...
+
+class WorklistStepChanged(_message.Message):
+    __slots__ = ("step", "status", "modality", "stations")
+    STEP_FIELD_NUMBER: _ClassVar[int]
+    STATUS_FIELD_NUMBER: _ClassVar[int]
+    MODALITY_FIELD_NUMBER: _ClassVar[int]
+    STATIONS_FIELD_NUMBER: _ClassVar[int]
+    step: str
+    status: _worklist_pb2.WorklistStepStatus
+    modality: str
+    stations: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, step: _Optional[str] = ..., status: _Optional[_Union[_worklist_pb2.WorklistStepStatus, str]] = ..., modality: _Optional[str] = ..., stations: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class WorklistStepRemoved(_message.Message):
+    __slots__ = ("step", "status", "reason")
+    STEP_FIELD_NUMBER: _ClassVar[int]
+    STATUS_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    step: str
+    status: _worklist_pb2.WorklistStepStatus
+    reason: WorklistRemoval
+    def __init__(self, step: _Optional[str] = ..., status: _Optional[_Union[_worklist_pb2.WorklistStepStatus, str]] = ..., reason: _Optional[_Union[WorklistRemoval, str]] = ...) -> None: ...
+
+class WorklistRefused(_message.Message):
+    __slots__ = ("receiver", "caller", "operation", "refusal", "count")
+    RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    CALLER_FIELD_NUMBER: _ClassVar[int]
+    OPERATION_FIELD_NUMBER: _ClassVar[int]
+    REFUSAL_FIELD_NUMBER: _ClassVar[int]
+    COUNT_FIELD_NUMBER: _ClassVar[int]
+    receiver: str
+    caller: _quarantine_pb2.Caller
+    operation: WorklistOperation
+    refusal: WorklistRefusal
+    count: int
+    def __init__(self, receiver: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., operation: _Optional[_Union[WorklistOperation, str]] = ..., refusal: _Optional[_Union[WorklistRefusal, str]] = ..., count: _Optional[int] = ...) -> None: ...
+
+class MppsChanged(_message.Message):
+    __slots__ = ("receiver", "mpps", "caller", "modality", "step", "subject_label", "session_label", "instances", "series", "reason_code", "incorrect_worklist_entry")
+    RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    MPPS_FIELD_NUMBER: _ClassVar[int]
+    CALLER_FIELD_NUMBER: _ClassVar[int]
+    MODALITY_FIELD_NUMBER: _ClassVar[int]
+    STEP_FIELD_NUMBER: _ClassVar[int]
+    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    INSTANCES_FIELD_NUMBER: _ClassVar[int]
+    SERIES_FIELD_NUMBER: _ClassVar[int]
+    REASON_CODE_FIELD_NUMBER: _ClassVar[int]
+    INCORRECT_WORKLIST_ENTRY_FIELD_NUMBER: _ClassVar[int]
+    receiver: str
+    mpps: str
+    caller: _quarantine_pb2.Caller
+    modality: str
+    step: str
+    subject_label: str
+    session_label: str
+    instances: int
+    series: int
+    reason_code: str
+    incorrect_worklist_entry: bool
+    def __init__(self, receiver: _Optional[str] = ..., mpps: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., modality: _Optional[str] = ..., step: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., instances: _Optional[int] = ..., series: _Optional[int] = ..., reason_code: _Optional[str] = ..., incorrect_worklist_entry: _Optional[bool] = ...) -> None: ...
+
+class SessionCompleted(_message.Message):
+    __slots__ = ("receiver", "mpps", "subject_label", "session_label", "expected", "archived", "quarantined", "missing")
+    RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    MPPS_FIELD_NUMBER: _ClassVar[int]
+    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    EXPECTED_FIELD_NUMBER: _ClassVar[int]
+    ARCHIVED_FIELD_NUMBER: _ClassVar[int]
+    QUARANTINED_FIELD_NUMBER: _ClassVar[int]
+    MISSING_FIELD_NUMBER: _ClassVar[int]
+    receiver: str
+    mpps: str
+    subject_label: str
+    session_label: str
+    expected: int
+    archived: int
+    quarantined: _containers.RepeatedCompositeFieldContainer[_reception_pb2.IngestQuarantine]
+    missing: int
+    def __init__(self, receiver: _Optional[str] = ..., mpps: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., expected: _Optional[int] = ..., archived: _Optional[int] = ..., quarantined: _Optional[_Iterable[_Union[_reception_pb2.IngestQuarantine, _Mapping]]] = ..., missing: _Optional[int] = ...) -> None: ...
 
 class WatchKeepAlive(_message.Message):
     __slots__ = ("time", "cursor", "tenant_cursors", "unanswered_tenants", "full", "event_history", "tenant_event_histories")
@@ -908,7 +1327,7 @@ class WatchKeepAlive(_message.Message):
     def __init__(self, time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., cursor: _Optional[str] = ..., tenant_cursors: _Optional[_Mapping[str, str]] = ..., unanswered_tenants: _Optional[_Iterable[str]] = ..., full: _Optional[bool] = ..., event_history: _Optional[str] = ..., tenant_event_histories: _Optional[_Mapping[str, str]] = ...) -> None: ...
 
 class WatchRequest(_message.Message):
-    __slots__ = ("scope", "cursor", "types", "tenant_cursors", "resume")
+    __slots__ = ("scope", "cursor", "types", "tenant_cursors", "resume", "installation_feed")
     class TenantCursorsEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -921,12 +1340,14 @@ class WatchRequest(_message.Message):
     TYPES_FIELD_NUMBER: _ClassVar[int]
     TENANT_CURSORS_FIELD_NUMBER: _ClassVar[int]
     RESUME_FIELD_NUMBER: _ClassVar[int]
+    INSTALLATION_FEED_FIELD_NUMBER: _ClassVar[int]
     scope: _scope_pb2.Scope
     cursor: str
     types: _containers.RepeatedScalarFieldContainer[EventType]
     tenant_cursors: _containers.ScalarMap[str, str]
     resume: bool
-    def __init__(self, scope: _Optional[_Union[_scope_pb2.Scope, _Mapping]] = ..., cursor: _Optional[str] = ..., types: _Optional[_Iterable[_Union[EventType, str]]] = ..., tenant_cursors: _Optional[_Mapping[str, str]] = ..., resume: _Optional[bool] = ...) -> None: ...
+    installation_feed: bool
+    def __init__(self, scope: _Optional[_Union[_scope_pb2.Scope, _Mapping]] = ..., cursor: _Optional[str] = ..., types: _Optional[_Iterable[_Union[EventType, str]]] = ..., tenant_cursors: _Optional[_Mapping[str, str]] = ..., resume: _Optional[bool] = ..., installation_feed: _Optional[bool] = ...) -> None: ...
 
 class WatchResponse(_message.Message):
     __slots__ = ("event", "keep_alive")

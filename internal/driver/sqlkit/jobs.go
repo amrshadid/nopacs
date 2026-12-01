@@ -400,6 +400,8 @@ func (k Sending) CancelJob(ctx context.Context, id string, now time.Time, audit 
 			cancel = k.cancelImportInTx
 		} else if kind == tenant.JobRebuild {
 			cancel = k.cancelRebuildInTx
+		} else if kind == tenant.JobRetrieve {
+			cancel = k.cancelRetrieveInTx
 		} else if kind.IsQR() {
 			// The retrieve runs on its requestor's association, which a
 			// C-CANCEL ends (PS3.4 C.4.2.3.1); a row canceled here would not
@@ -535,6 +537,9 @@ func (k Sending) RetryJob(ctx context.Context, id, newID string, now time.Time, 
 		}
 		if first.job.Kind.IsQR() {
 			return tenant.Precondition("a retrieve a receiver answered is not retried here; its requestor asks for it again")
+		}
+		if first.job.Kind == tenant.JobRetrieve {
+			return tenant.Precondition("a retrieve job is not retried; its originals were deleted when it ended, and a new retrieve asks the node again")
 		}
 		has := true
 		if first.job.Kind == tenant.JobSend {

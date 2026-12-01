@@ -35,6 +35,11 @@ func jobMessage(j tenant.Job, held string) *v1.Job {
 		Counts: jobCountsMessage(j.Counts), Reason: j.Reason, CreatedByKeyId: j.CreatedByKeyID,
 		CreateTime: timestamp(j.Created), StartTime: timestamp(j.Started), StateTime: timestamp(j.StateTime),
 		EndTime: timestamp(j.Ended), RetryOf: j.RetryOf, RetryJob: j.RetryJob, FailuresNotListed: j.FailuresNotListed,
+		Paused: j.Paused && !j.State.Ended(),
+	}
+	if m.Paused && m.Reason == "" {
+		// A paused job waits for its resume before any sender's state.
+		m.Reason = tenant.ReasonPaused
 	}
 	if m.Reason == "" && !j.State.Ended() {
 		m.Reason = held
@@ -91,6 +96,10 @@ func jobMessage(j tenant.Job, held string) *v1.Job {
 		m.Kind = &v1.Job_QrMove{QrMove: &v1.QueryRetrieveJob{Receiver: j.Receiver}}
 	case tenant.JobQRGet:
 		m.Kind = &v1.Job_QrGet{QrGet: &v1.QueryRetrieveJob{Receiver: j.Receiver}}
+	case tenant.JobRetrieve:
+		// Its node, method and studies are the job's own row, which a view
+		// reads.
+		m.Kind = &v1.Job_Retrieve{Retrieve: &v1.RetrieveJob{Receiver: j.Receiver}}
 	}
 	return m
 }

@@ -40,7 +40,17 @@ type PatternRoute struct {
 	// value of the path has passed segmentOK. NotImplemented stands in for
 	// a route whose handler is not written yet.
 	Handler HTTPHandler
+	// Links says a request may present a download link in the query
+	// parameter LinkParam instead of a key (access.LinkToken): the front
+	// step reads it, only for this route and only from a request with no
+	// Authorization header, and the check lets the link do nothing but the
+	// fetch it names. False for every route that is not a download.
+	Links bool
 }
+
+// LinkParam is the query parameter of a download link's token on a route
+// that takes links (PatternRoute.Links).
+const LinkParam = "link"
 
 // notImplementedMessage is the answer of a route whose handler is not
 // written yet.

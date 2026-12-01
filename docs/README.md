@@ -31,9 +31,9 @@ The pages are grouped by what you came to do:
 
 **You work with the data.**
 [The command line](use/command-line.md) (with contexts for many installations, and the
-interactive program), [receiving](use/receiving.md), [knowing a study has arrived](use/study-complete.md), [webhooks](use/webhooks.md), [reading](use/reading.md), [Query/Retrieve from viewers](use/query-retrieve.md), [searching](use/searching.md), [exporting rows](use/export.md),
+interactive program), [receiving](use/receiving.md), [knowing a study has arrived](use/study-complete.md), [webhooks](use/webhooks.md), [FHIR ImagingStudy](use/fhir.md), [reading](use/reading.md), [Query/Retrieve from viewers](use/query-retrieve.md), [storage commitment](use/commitment.md), [the worklist and MPPS](use/worklist.md), [pulling from other archives](use/pulling.md), [searching](use/searching.md), [exporting rows](use/export.md), [AI assistants over MCP](use/mcp.md),
 [sending on](use/sending.md), [pixel templates for burned-in text](use/pixel-templates.md), [importing](use/importing.md), [copying and moving between tenants](use/transferring.md), [correcting](use/correcting.md) and
-[retention rules and holds](use/retention.md).
+[retention rules and holds](use/retention.md). Recipes: [NoPACs in front of XNAT](use/recipes/xnat-in-front.md).
 
 **You build on the API.**
 [The overview](api/overview.md), [reasons and retry delays](api/errors.md), [receiving through the API](api/reception-walkthrough.md),
@@ -64,11 +64,18 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 | see what arrived, and why a file is held | [A reception, end to end](use/receiving.md) |
 | know when a study has arrived and what it brought | [Knowing a study has arrived](use/study-complete.md) |
 | push a tenant's events to a platform as signed HTTP requests | [Webhooks](use/webhooks.md) |
+| tell a FHIR server or platform of each completed study as an ImagingStudy | [FHIR ImagingStudy](use/fhir.md) |
 | read the archive back | [Reading the archive](use/reading.md), [DICOMweb](api/dicomweb.md) |
+| hand a browser, a tool or a pipeline a URL that fetches a file without a key, for a few minutes | [Download links](use/links.md) |
 | let a viewer or a workstation find and pull studies by C-FIND, C-MOVE and C-GET | [Query/Retrieve](use/query-retrieve.md) |
+| tell a modality which instances the archive has taken responsibility for, so it may delete its copies | [Storage commitment](use/commitment.md) |
+| give modalities their scheduled patients and orders, and hear by MPPS what they performed and when a study is complete | [Worklist and MPPS](use/worklist.md) |
+| find studies on another PACS or DICOMweb service and pull them in | [Pulling studies from other archives](use/pulling.md) |
 | find scans, sessions or subjects by the values their files hold | [Searching a tenant](use/searching.md) |
 | load a tenant's catalog and header values into a spreadsheet, a notebook or a database | [Exporting metadata](use/export.md) |
+| let an AI assistant read the archive, de-identified, and help configure it with a person approving each change | [AI assistants over MCP](use/mcp.md) |
 | send archived data on to a PACS | [Sending data on](use/sending.md) |
+| run NoPACs beside XNAT, then in front of it, forwarding what it receives | [Recipe: NoPACs in front of XNAT](use/recipes/xnat-in-front.md) |
 | bring in a directory of existing files | [Importing a directory](use/importing.md) |
 | copy or move a subject or a session to another tenant | [Copying and moving data between tenants](use/transferring.md) |
 | delete, relabel or replace archived data | [Correcting archived data](use/correcting.md) |

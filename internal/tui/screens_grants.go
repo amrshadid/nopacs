@@ -49,16 +49,18 @@ func newGrantList(c *ctx, f grantFilter) (screen, tea.Cmd) {
 			return push(s, cmd)
 		}
 	}
-	l.actions = []action{
-		{key: "s", help: "set a role", do: func(c *ctx, _ screen, _ any) tea.Cmd {
-			s, cmd := newSetGrant(c, f)
-			return push(s, cmd)
-		}},
-		{key: "d", help: "remove", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			g, _ := ref.(*v1.Grant)
-			s, cmd := newRemoveGrant(c, g)
-			return push(s, cmd)
-		}},
+	if grantChangesOffered(c, f) {
+		l.actions = []action{
+			{key: "s", help: "set a role", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+				s, cmd := newSetGrant(c, f)
+				return push(s, cmd)
+			}},
+			{key: "d", help: "remove", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+				g, _ := ref.(*v1.Grant)
+				s, cmd := newRemoveGrant(c, g)
+				return push(s, cmd)
+			}},
+		}
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
@@ -76,7 +78,7 @@ func newSetGrant(c *ctx, filter grantFilter) (screen, tea.Cmd) {
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: heading,
-		fields:  []formField{first, {label: "Role", choices: roleChoices}},
+		fields:  []formField{first, {label: "Role", choices: grantRoles(c)}},
 		verb:    "set the role",
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {

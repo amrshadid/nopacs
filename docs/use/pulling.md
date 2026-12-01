@@ -1,0 +1,142 @@
+# Pulling studies from other archives
+
+A tenant can ask another archive — a PACS reached by DICOM, or a DICOMweb
+service — which studies it holds, and pull whole studies in. The other archive
+is a **node** of the tenant. What a node sends comes in through one of the
+tenant's own receivers, so routing, de-identification, quarantine and
+checksums apply as to anything a scanner sends.
+
+## Before you start
+
+- The installation's admin lists the node's host in `sender.destinations`
+  (the one list of where outbound DICOM may go, for senders and nodes alike).
+  A DICOMweb node over plain `http` also needs `sender.allow-plain-http`.
+- The tenant has the receiver the node's files come in through:
+  - **C-MOVE** (the default for a DICOM node): a DIMSE receiver. The node opens
+    an association to it and sends each file; the C-MOVE names the receiver's
+    AE title as its destination. The node's own table must route that AE title
+    to the receiver's host and port — NoPACs cannot check that — and the
+    receiver's callers must admit the AE title the node calls with.
+  - **C-GET** and **DICOMweb**: a receiver of type `job`, which only the
+    archive's own jobs feed. The node sends the files back on the job's own
+    association (C-GET) or answer (WADO-RS).
+
+## Add a node
+
+```
+nopacs node create lab1 pacs --host pacs.lab.example --port 104 \
+    --called-aet PACS --calling-aet NOPACS --receiver scanner
+nopacs node create lab1 cloud --url https://dicom.example/dicom-web \
+    --authentication bearer --credential-env CLOUD_TOKEN --receiver pulled
+nopacs node echo lab1 pacs
+```
+
+`node create` warns when the receiver would refuse what a C-MOVE node sends.
+`--method get` makes a DICOM node retrieve by C-GET; `--model patient-root`
+asks its queries in the Patient Root model. A credential comes from an
+environment variable, a private file or standard input, never an argument; it
+is sealed with the installation key and never shown again. Adding, changing and
+removing a node need admin on the tenant, never a masked key.
+
+A node lands its files through a receiver that de-identifies. A receiver that
+archives as received (no profile) keeps the node's original names and
+identifiers, so a node may use one only with `--allow-identified`, which, like
+a sender's, an admin on the installation sets or clears (`nopacs node update
+lab1 pacs --allow-identified`), never a masked key; changing the receiver of a
+node that has it needs the same. A receiver a node names cannot be removed
+until the node is changed or removed.
+
+## Ask a node
+
+```
+nopacs query lab1 pacs 'PatientID == "P-0042" and StudyDate >= 2024-01-01'
+nopacs query lab1 pacs 'StudyInstanceUID == "1.2.3"' --level series
+nopacs query lab1 pacs 'PatientName like "DOE^*"' --hide PatientName --json
+```
+
+The condition is the language of routing and search, restricted to what a
+DICOM query identifier can say (PS3.4 C.2.2.2): an `and` of attributes, each
+with `=` or `==`, `in` (UIDs or codes), `>=`, `<=` or `between` on a date or
+time, `like` (wildcards `*` and `?`), or `present` (asked for, matching every
+value). `or`, `not`, `<`, `>` and catalog fields are refused, with the
+attribute named. A SERIES query names its study with `StudyInstanceUID ==`, an
+IMAGE query its series too; a Patient Root node's queries name `PatientID ==`.
+A DICOMweb node is asked the same keys as QIDO-RS parameters.
+
+**What a node answers is original data**: the names and identifiers it holds,
+not de-identified. A query needs the operator role and a masked key is
+refused. The answers are shown to you and kept nowhere — not stored, logged,
+put in an event or in the audit; the audit entry names the node, the level,
+the tags asked and the count.
+
+## Pull studies in
+
+```
+nopacs retrieve lab1 pacs --study 1.2.840.113619.2.55.3.4 --reason "second reading"
+nopacs retrieve lab1 pacs --from-query 'PatientID == "P-0042"' --verify-instances --reason "trial intake"
+nopacs job watch lab1 <id>
+nopacs job report lab1 <id>
+```
+
+A retrieve is a job (kind `retrieve`) of one unit per study, at most the node's
+max associations at once. When it is made, the node is asked how many
+instances each study holds. Each study is then retrieved, and its unit waits
+until the receptions its files opened at the receiver have ended (the
+receiver's quiet period). What arrived is found by the study's **archived**
+UID — the receiver archives a de-identified study under the keyed remapping of
+its original UID, which the job computes itself — so no map of originals to
+archived UIDs is kept. A job reaches the node at its address and with its
+credential as they are when each study is retrieved, so a node changed while a
+job runs is reached as changed.
+
+A study can be asked for by one retrieve of the tenant at a time: a retrieve
+naming a study another retrieve not yet ended asks for is refused, since both
+would count the same arrivals. A study whose files are still arriving 24 hours
+after the node answered is counted as it stands, marked as having waited too
+long.
+
+With C-GET and WADO-RS, each file's Study Instance UID is read before it is
+kept: a file of another study than the one asked is refused, not archived, and
+counted in the report. A DICOMweb study larger than the installation setting
+`retrieve.max-study-bytes` (default 16 GiB) fails with that reason.
+
+`job report` shows, study by study: the archived UID (empty until something
+of the study arrived) and where it was filed,
+what the node said the study holds, what the node said it sent (completed,
+failed, warning), and what arrived (received, archived, already held,
+quarantined by reason). With `--verify-instances` the node is also asked for
+each study's instances, and those the catalog does not hold are listed by
+their archived UID. A study that differs — fewer arrived than expected, the
+node reported failures, files were quarantined, instances are missing — is
+marked with why, and the job ends partial. Through a receiver that
+de-identifies, the report never names anything by an original identifier.
+Through one that archives as received, the archived UID and missing instances
+are the node's originals: a masked key is not shown them.
+
+The original Study Instance UIDs a job asks for are kept sealed with the
+installation key until the job ends, and deleted in the same step, a cancel
+included. A retrieve job is therefore never retried: make a new one.
+
+## Limits
+
+- A retrieve always asks in the Study Root model, which a study-level retrieve
+  needs without a Patient ID; a node that offers only Patient Root cannot be
+  retrieved from.
+- A study's report waits for the receiver's quiet period after the last file.
+- A study is found at its receiver among the receptions still receiving when
+  its retrieve began or opened after; files of the same study arriving at the
+  same receiver from elsewhere at that moment are counted with it.
+- C-GET proposes the study's SOP classes in common syntaxes when the node says
+  them (SOP Classes in Study), and otherwise 14 common image classes each in
+  the uncompressed syntaxes and in seven compressed ones (JPEG Lossless,
+  JPEG Baseline, JPEG 2000 lossless and lossy, JPEG-LS Lossless, RLE), and
+  six document classes uncompressed, so an instance comes in the syntax it is
+  stored in. An instance of another class, or in a syntax not proposed, the
+  node may fail; it is listed in the report's counts.
+- A node that could not be reached fails its studies at once; make a new
+  retrieve once it is back.
+- A DICOMweb search is read one match at a time (at most 10 000 matches, each
+  at most 1 MiB); a tenant runs at most 4 queries of its nodes at once, a retrieve's
+  query of its selection included, and a fifth is refused until one ends.
+- A DICOM node's answer to a query, a C-MOVE or a C-ECHO is at most 1 MiB a
+  message; a C-GET file at most the receiver's largest file.

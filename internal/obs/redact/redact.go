@@ -30,6 +30,10 @@ func Message(m proto.Message) proto.Message {
 	return c
 }
 
+// Marked reports whether a field carries debug_redact = true: its value is a
+// secret, or a value of a file, that nothing but its answer may carry.
+func Marked(fd protoreflect.FieldDescriptor) bool { return isMarked(fd) }
+
 // isMarked reports whether a field carries debug_redact = true.
 func isMarked(fd protoreflect.FieldDescriptor) bool {
 	opts, ok := fd.Options().(*descriptorpb.FieldOptions)

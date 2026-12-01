@@ -148,6 +148,11 @@ class SettingsServiceStub:
                 request_serializer=nopacs_dot_v1_dot_settings__pb2.ListSettingsRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_settings__pb2.ListSettingsResponse.FromString,
                 _registered_method=True)
+        self.ListSettingDefinitions = channel.unary_unary(
+                '/nopacs.v1.SettingsService/ListSettingDefinitions',
+                request_serializer=nopacs_dot_v1_dot_settings__pb2.ListSettingDefinitionsRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_settings__pb2.ListSettingDefinitionsResponse.FromString,
+                _registered_method=True)
 
 
 class SettingsServiceServicer:
@@ -281,7 +286,12 @@ class SettingsServiceServicer:
         installation's admin only, admin on the installation, whatever the
         scope.
         Audit: one entry in the log of the scope set, with the setting's name as
-        its object; the value is not recorded.
+        its object, and the value set on that scope before and after (details
+        value_before and value_after; value_before_set "false" when none was
+        set there; a value longer than one detail is recorded by its count of
+        lines, its SHA-256 and numbered pieces). A setting whose value is shown
+        only to whoever sets it (SettingDefinition.secret) is recorded only as
+        the detail value "changed".
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
         (also a value the setting does not accept, and a scope the setting does
@@ -306,7 +316,8 @@ class SettingsServiceServicer:
         installation's admin only, admin on the installation, whatever the
         scope.
         Audit: one entry in the log of the scope, with the setting's name as its
-        object.
+        object, and the value removed, as SetSetting records a value before
+        (value_after_set "false").
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
         (also a scope the setting does not take), not found
@@ -326,6 +337,29 @@ class SettingsServiceServicer:
         import.roots are answered only to an admin on the installation; any
         other caller is
         answered the roots' names alone, one per line.
+
+        Role: reader on the scope asked for.
+        Audit: one entry in the log of the scope asked for.
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant), invalid,
+        not found (a tenant that does not exist, for a caller who may list every
+        tenant), unavailable (the database of the scope does not answer, or the
+        tenant is not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListSettingDefinitions(self, request, context):
+        """ListSettingDefinitions answers every setting the server knows, ordered
+        by name, in one answer (the list is the server's, about seventy): what
+        each is (its form, range or choices, built-in default, who may set it,
+        whether its value is secret, a line of meaning) and the values that
+        apply on the scope asked: the installation's value, and on a tenant
+        scope the tenant's own, so a program shows which applies and offers a
+        field fitted to the form without a list of its own. The paths of
+        storage.directory-roots and import.roots are answered as GetSetting
+        answers them.
 
         Role: reader on the scope asked for.
         Audit: one entry in the log of the scope asked for.
@@ -361,6 +395,11 @@ def add_SettingsServiceServicer_to_server(servicer, server):
                     servicer.ListSettings,
                     request_deserializer=nopacs_dot_v1_dot_settings__pb2.ListSettingsRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_settings__pb2.ListSettingsResponse.SerializeToString,
+            ),
+            'ListSettingDefinitions': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListSettingDefinitions,
+                    request_deserializer=nopacs_dot_v1_dot_settings__pb2.ListSettingDefinitionsRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_settings__pb2.ListSettingDefinitionsResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -565,6 +604,33 @@ class SettingsService:
             '/nopacs.v1.SettingsService/ListSettings',
             nopacs_dot_v1_dot_settings__pb2.ListSettingsRequest.SerializeToString,
             nopacs_dot_v1_dot_settings__pb2.ListSettingsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListSettingDefinitions(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.SettingsService/ListSettingDefinitions',
+            nopacs_dot_v1_dot_settings__pb2.ListSettingDefinitionsRequest.SerializeToString,
+            nopacs_dot_v1_dot_settings__pb2.ListSettingDefinitionsResponse.FromString,
             options,
             channel_credentials,
             insecure,

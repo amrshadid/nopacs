@@ -239,6 +239,7 @@ func (s tenantService) RemoveTenant(ctx context.Context, req *v1.RemoveTenantReq
 	if req.GetConfirmName() != name {
 		return nil, c.failWith(d, nil, facts, invalid("confirm_name", "must equal name exactly"))
 	}
+	c.copyLastChanges(ctx, name)
 	removed, err := c.reg.Remove(ctx, name, d.Entry(master.OutcomeDone, "", facts), d.Actor(master.Installation, master.RoleAdmin))
 	if fault.KindOf(err) == fault.NotFound {
 		err = noTenant(d)

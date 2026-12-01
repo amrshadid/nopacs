@@ -199,5 +199,7 @@ func (d SendingDialect) Plans() []SendingPlan {
 			Args: []any{"r3", d.Time(at), d.Time(dueBefore), "", tenant.MaxDisposeSessions}, Ordered: true},
 		SendingPlan{Name: "the sessions due under any rule", Index: "retention_sessions_next", SQL: dueAllSQL,
 			Args: []any{d.Time(at), d.Time(dueBefore), "", tenant.MaxDisposeSessions}, Ordered: true},
+		SendingPlan{Name: "the sessions due and not noted", Index: "retention_sessions_unnoted", SQL: unnotedDueSQL,
+			Args: []any{d.Time(at), tenant.MaxRetentionDueNotes}, Ordered: true},
 	)
 }

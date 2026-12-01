@@ -12,12 +12,6 @@ import (
 	"github.com/amrshadid/nopacs/internal/cli/output"
 )
 
-// auditReadPages is how many pages of entries one read of the audit list
-// follows, looking for rows its view shows, before it stops and says so. A
-// log of reads only would otherwise be read to its first entry, each page a
-// call the server audits in turn.
-const auditReadPages = 10
-
 // keyNamePages is how many pages of keys the audit list reads for their
 // holders' names; a key past them is shown by its id.
 const keyNamePages = 5
@@ -29,6 +23,8 @@ type auditView int
 const (
 	// viewChanges shows what changed something, and every entry that was
 	// refused or failed: what a person looks for in a log flooded by reads.
+	// The server leaves the reads out (exclude_reads), so a page is a page of
+	// changes however many reads lie between them.
 	viewChanges auditView = iota
 	// viewEverything shows every entry, reads included.
 	viewEverything
@@ -58,55 +54,35 @@ type auditFilter struct {
 	outcome v1.AuditOutcome
 	keyID   string
 	view    auditView
-	// requestID keeps the entries of one request; the server has no filter
-	// for it, so the list asks for the time around it and keeps the matches.
-	requestID  string
-	start, end *timestamppb.Timestamp
+	// requestID keeps the entries of one request, which the server finds by
+	// its id.
+	requestID string
 
 	// names are the holders of the keys, by id, read once with the first
 	// page; namesRead says they were asked for, found or not.
 	names     map[string]string
 	namesRead bool
-	// read is how many entries the list has read since it started, and
-	// bounded says the last read stopped at auditReadPages with the server
-	// holding more.
-	read    int
-	bounded bool
+	// read is how many entries the list has been answered since it started.
+	read int
 }
 
-// shows says whether the list's view keeps an entry. A method the table does
-// not know counts as a change, so it is never hidden from the default view.
-func (f auditFilter) shows(e *v1.AuditEntry) bool {
-	if f.requestID != "" && e.GetRequestId() != f.requestID {
-		return false
-	}
-	switch f.view {
-	case viewEverything:
-		return true
-	case viewRefusals:
-		return e.GetOutcome() == v1.AuditOutcome_AUDIT_OUTCOME_REFUSED
-	}
-	return e.GetOutcome() != v1.AuditOutcome_AUDIT_OUTCOME_DONE || !methodOf(e.GetMethod()).read
-}
-
-// request is the page request of the filter: the refusals view asks the
-// server for refused entries alone, unless an outcome is chosen already.
+// request is the page request of the filter: every view asks the server for
+// exactly what it shows, the changes view without the reads, the refusals
+// view the refused entries alone unless an outcome is chosen already.
 func (f auditFilter) request(token string) *v1.ListAuditEntriesRequest {
 	outcome := f.outcome
 	if f.view == viewRefusals && outcome == v1.AuditOutcome_AUDIT_OUTCOME_UNSPECIFIED {
 		outcome = v1.AuditOutcome_AUDIT_OUTCOME_REFUSED
 	}
-	return &v1.ListAuditEntriesRequest{Scope: f.scope, KeyId: f.keyID, Outcome: outcome, StartTime: f.start, EndTime: f.end,
-		PageSize: pageSize, PageToken: token}
+	return &v1.ListAuditEntriesRequest{Scope: f.scope, KeyId: f.keyID, Outcome: outcome, RequestId: f.requestID,
+		ExcludeReads: f.view == viewChanges, PageSize: pageSize, PageToken: token}
 }
 
-// auditPageMsg is the answer of one read of the audit list: the rows its view
-// keeps, how many entries were read for them, whether the read stopped at its
-// bound, and the keys' names when they were read with it.
+// auditPageMsg is the answer of one read of the audit list: its rows, how
+// many entries they are, and the keys' names when they were read with it.
 type auditPageMsg struct {
 	page      pageMsg
 	read      int
-	bounded   bool
 	names     map[string]string
 	namesRead bool
 }
@@ -135,48 +111,29 @@ func auditRow(e *v1.AuditEntry, f auditFilter, names map[string]string, loc *tim
 	return row{cells: append(cells, e.GetObject()), ref: e}
 }
 
-// auditPage reads audit entries after token, newest first, page after page
-// until want rows of the view are found, the log ends, or auditReadPages
-// pages are read. With the first read it asks for the keys' holders, which
-// the caller may list wherever it may read the log.
-func auditPage(c *ctx, owner, gen int, token string, f auditFilter, want int) tea.Cmd {
+// auditPage reads one page of audit entries after token, newest first, as
+// the server filters them for the view. With the first read it asks for the
+// keys' holders, which the caller may list wherever it may read the log.
+func auditPage(c *ctx, owner, gen int, token string, f auditFilter) tea.Cmd {
 	cl, loc, now := c.client, c.loc, c.now()
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		out := auditPageMsg{names: f.names, namesRead: f.namesRead}
 		if !f.namesRead {
 			out.names, out.namesRead = keyNames(ctx, cl, f.scope.GetTenant()), true
 		}
-		var rows []row
-		next := token
-		for pages := 0; ; pages++ {
-			if pages == auditReadPages {
-				out.bounded = len(rows) < want
-				break
-			}
-			req := f.request(next)
-			res, err := client.Call(ctx, cl, "audit list", func(ctx context.Context) (*v1.ListAuditEntriesResponse, error) {
-				return cl.Audit.ListAuditEntries(ctx, req)
-			})
-			if err != nil {
-				if pages == 0 {
-					return failMsg{err}
-				}
-				// What was read is kept; the next move asks again from where
-				// the failure stopped.
-				break
-			}
-			out.read += len(res.GetEntries())
-			for _, e := range res.GetEntries() {
-				if f.shows(e) {
-					rows = append(rows, auditRow(e, f, out.names, loc, now))
-				}
-			}
-			next = res.GetNextPageToken()
-			if next == "" || len(rows) >= want {
-				break
-			}
+		req := f.request(token)
+		res, err := client.Call(ctx, cl, "audit list", func(ctx context.Context) (*v1.ListAuditEntriesResponse, error) {
+			return cl.Audit.ListAuditEntries(ctx, req)
+		})
+		if err != nil {
+			return failMsg{err}
 		}
-		out.page = pageMsg{gen: gen, rows: rows, next: next}
+		rows := make([]row, 0, len(res.GetEntries()))
+		for _, e := range res.GetEntries() {
+			rows = append(rows, auditRow(e, f, out.names, loc, now))
+		}
+		out.read = len(rows)
+		out.page = pageMsg{gen: gen, rows: rows, next: res.GetNextPageToken()}
 		return out
 	})
 }

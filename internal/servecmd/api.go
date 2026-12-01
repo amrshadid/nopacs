@@ -224,6 +224,9 @@ func APIServices(d Deps) (Built, error) {
 		return Built{}, err
 	}
 	sending.Store(senders)
+	// The retrieves pull studies from the tenants' nodes through the
+	// senders' connections and land them through the running pipelines.
+	work.setRetrieveDeps(pipes, senders)
 	// The deid jobs, which read archived bytes under the same count.
 	deids, err := newDeidJobs(d, reg, feeds.Wake, reads, readCounts, deidMemory, work.deidRevisions)
 	if err != nil {
@@ -279,6 +282,7 @@ func APIServices(d Deps) (Built, error) {
 		Handoffs: handoffs{sup: sup, engines: engines, owners: ownerCheck, locks: owners, work: work}, StorageCleanups: cleanups, SealPause: sealer.Pause,
 		Holds:    work.HoldWriter,
 		Webhooks: webhookDeliveries{hooks},
+		Nodes:    nodeClients{s: senders, keys: d.Keys, log: d.Log},
 		// A switch request runs through the tenant's switcher, made when
 		// its reception pipeline starts; none yet is answered as the
 		// server not ready for it, never as a nil switcher.
@@ -323,7 +327,8 @@ func APIServices(d Deps) (Built, error) {
 		// DICOMweb services (QIDO-RS, WADO-RS) on one route for their
 		// subtree, each checked and audited as every route is.
 		PatternRoutes: []server.PatternRoute{
-			{Pattern: api.DownloadPattern, Need: api.DownloadNeed, Handler: h.Download},
+			// The download also takes a download link in place of a key.
+			{Pattern: api.DownloadPattern, Need: api.DownloadNeed, Handler: h.Download, Links: true},
 			// The bulk export of catalog and search values.
 			{Pattern: api.ExportPattern, Need: api.ExportNeed, Handler: h.Export},
 			{Pattern: api.DICOMwebPattern, Need: api.DICOMwebNeed, Handler: h.DICOMweb},
@@ -359,7 +364,13 @@ func APIServices(d Deps) (Built, error) {
 		}),
 			// The bound of the text lists' cache (deid.list-cache-bytes),
 			// read live.
-			&listCacheBound{read: settingvalue.Reader{Master: d.Master}.ListCacheBytes, log: d.Log}},
+			&listCacheBound{read: settingvalue.Reader{Master: d.Master}.ListCacheBytes, log: d.Log},
+			// The storage commitment requests no receiver serves, ended.
+			&commitmentSweeper{tenants: registryTenants{master: d.Master, registry: reg}, registry: reg, log: d.Log},
+			// The installation's own feed: the tenants' changes of
+			// configuration copied in, the keys expired told, and its
+			// retention kept.
+			installationRunners(d, reg, feeds)},
 		// Once the server has drained its requests: the corrections' pass
 		// and background work (each at its next step), whose storages a
 		// request in flight may still write through, so they are closed only

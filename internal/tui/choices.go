@@ -27,6 +27,11 @@ type choiceWant struct {
 	// tenantKeys asks for the keys that hold a grant on the tenant, the ones a
 	// DICOMweb receiver may list.
 	tenantKeys bool
+	// nodes asks for the tenant's nodes, with their types, the ones a query or
+	// a retrieve names; receiverKinds asks for its DIMSE receivers (with their
+	// AE titles) and its receivers of type job, the two a node lands files
+	// through.
+	nodes, receiverKinds bool
 }
 
 // choiceSet is what the server answered for a choiceWant.
@@ -38,6 +43,10 @@ type choiceSet struct {
 	// senders are every sender of the tenant; dimseSenders only its DIMSE
 	// ones.
 	senders, dimseSenders []string
+	// senderAETs are the called AE titles of the DIMSE senders, by name: a
+	// storage commitment's report goes to the sender whose called AE title
+	// is the requestor's.
+	senderAETs map[string]string
 	// profiles are each profile at its latest version, as name@version.
 	profiles []string
 	// receivers are the receivers of the tenant that take files from the
@@ -59,7 +68,23 @@ type choiceSet struct {
 	// each holder's name, for a field that lists keys. Empty when the caller
 	// may not list them: the form then takes ids typed.
 	tenantKeys []keyChoice
+	// nodes are the tenant's nodes, by name.
+	nodes []nodeChoice
+	// dimseReceivers are the tenant's DIMSE receivers, by name, each with its
+	// AE title, which a C-MOVE names as its destination; jobReceivers are its
+	// receivers of type job.
+	dimseReceivers []receiverChoice
+	jobReceivers   []string
 }
+
+// nodeChoice is a node as a query or retrieve form offers it.
+type nodeChoice struct {
+	name string
+	web  bool
+}
+
+// receiverChoice is a DIMSE receiver as a node's form offers it.
+type receiverChoice struct{ name, aet string }
 
 // keyChoice is a key as a form offers it: its id and who holds it.
 type keyChoice struct{ id, holder string }
@@ -107,6 +132,10 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 				set.senders = append(set.senders, s.GetName())
 				if s.GetDimse() != nil {
 					set.dimseSenders = append(set.dimseSenders, s.GetName())
+					if set.senderAETs == nil {
+						set.senderAETs = map[string]string{}
+					}
+					set.senderAETs[s.GetName()] = s.GetDimse().GetCalledAeTitle()
 				}
 			}
 			if token = res.GetNextPageToken(); token == "" {
@@ -131,7 +160,24 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 			}
 		}
 	}
-	if want.receivers || want.importReceivers {
+	if want.nodes {
+		token := ""
+		for range choicePages {
+			res, err := client.Call(ctx, cl, "node list", func(ctx context.Context) (*v1.ListNodesResponse, error) {
+				return cl.Nodes.ListNodes(ctx, &v1.ListNodesRequest{Tenant: tenant, PageSize: pageSize, PageToken: token})
+			})
+			if err != nil {
+				return set, err
+			}
+			for _, n := range res.GetNodes() {
+				set.nodes = append(set.nodes, nodeChoice{name: n.GetName(), web: n.GetDicomweb() != nil})
+			}
+			if token = res.GetNextPageToken(); token == "" {
+				break
+			}
+		}
+	}
+	if want.receivers || want.importReceivers || want.receiverKinds {
 		token := ""
 		for range choicePages {
 			res, err := client.Call(ctx, cl, "receiver list", func(ctx context.Context) (*v1.ListReceiversResponse, error) {
@@ -145,6 +191,12 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 				// hand it; nobody chooses it for a file.
 				if r.GetJob() == nil {
 					set.receivers = append(set.receivers, r.GetName())
+				}
+				switch {
+				case r.GetDimse() != nil:
+					set.dimseReceivers = append(set.dimseReceivers, receiverChoice{name: r.GetName(), aet: r.GetDimse().GetAeTitle()})
+				case r.GetJob() != nil:
+					set.jobReceivers = append(set.jobReceivers, r.GetName())
 				}
 				if r.GetImporter() != nil {
 					set.importReceivers = append(set.importReceivers, importChoice{name: r.GetName(), root: r.GetImporter().GetRoot()})

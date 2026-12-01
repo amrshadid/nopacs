@@ -90,6 +90,25 @@ CREATE INDEX audit_by_time    ON audit (at, id);
 CREATE INDEX audit_by_tenant  ON audit (tenant_name, at, id);
 CREATE INDEX audit_by_key     ON audit (key_id, at, id);
 CREATE INDEX audit_by_outcome ON audit (outcome, at, id);
+-- The entries of one request, found by its id (a request writes one entry,
+-- a few when it reinstates keys), so a person who holds a request id from an
+-- error reads what it did without reading the log.
+CREATE INDEX audit_by_request ON audit (request_id) WHERE request_id <> '';
+
+-- The request ids callers gave changes they may send again: one claim per
+-- caller, method and id, taken in the change's transaction with its entry,
+-- so a retry within a day answers what the first made instead of making it
+-- twice; result is the first change's object. Claims older than a day are
+-- let go at the next claim, by created.
+CREATE TABLE request_repeats (
+    caller     TEXT    NOT NULL,
+    method     TEXT    NOT NULL,
+    request_id TEXT    NOT NULL,
+    result     TEXT    NOT NULL,
+    created    INTEGER NOT NULL,
+    PRIMARY KEY (caller, method, request_id)
+) STRICT;
+CREATE INDEX request_repeats_by_age ON request_repeats (created);
 
 -- One entry per place in the chain. NULLs are distinct in a UNIQUE index
 -- (sqlite.org/lang_createindex.html), so every unsealed entry fits.
@@ -895,7 +914,7 @@ CREATE TABLE senders (
 -- progress event, which is written at most once in a period.
 CREATE TABLE jobs (
     id                  TEXT    NOT NULL PRIMARY KEY,
-    kind                TEXT    NOT NULL CHECK (kind IN ('send', 'deid', 'import', 'scrub', 'rebuild', 'replicate', 'repair', 'dispose', 'delete_batch', 'transfer', 'search_backfill', 'deid_coverage', 'qr_move', 'qr_get')),
+    kind                TEXT    NOT NULL CHECK (kind IN ('send', 'deid', 'import', 'scrub', 'rebuild', 'replicate', 'repair', 'dispose', 'delete_batch', 'transfer', 'search_backfill', 'deid_coverage', 'qr_move', 'qr_get', 'retrieve')),
     sender              TEXT    NOT NULL,
     subject_label       TEXT    NOT NULL,
     session_label       TEXT    NOT NULL,
@@ -2017,7 +2036,8 @@ CREATE TABLE retention_rules (
 -- passes over (it reads only sessions the catalog shows), so an undo finds
 -- its times as they were; the delete's purge removes the row. exempt_rule
 -- names the rule a person's undo of a retention delete exempts it from in
--- the daily pass, '' for none.
+-- the daily pass, '' for none. due_noted names the rule a retention_due
+-- event was written for, '' for none: a session is noted once under a rule.
 CREATE TABLE retention_sessions (
     study_uid   TEXT    NOT NULL PRIMARY KEY,
     start_at    INTEGER NOT NULL,
@@ -2028,14 +2048,17 @@ CREATE TABLE retention_sessions (
     rule        TEXT    NOT NULL,
     action      TEXT    NOT NULL CHECK (action IN ('', 'review', 'delete')),
     exempt_rule TEXT    NOT NULL,
+    due_noted   TEXT    NOT NULL DEFAULT '',
     CHECK ((due_at IS NULL) = (rule = ''))
 ) STRICT, WITHOUT ROWID;
 
 -- The sessions due now under a rule, oldest due first, read as a range of
 -- one index (a held or exempt session is passed over as it is read); and
--- those due under every rule, and the next to become due.
+-- those due under every rule, and the next to become due; and those not yet
+-- noted as due under their rule, so the hourly note reads only those.
 CREATE INDEX retention_sessions_due  ON retention_sessions (rule, due_at, study_uid) WHERE due_at IS NOT NULL;
 CREATE INDEX retention_sessions_next ON retention_sessions (due_at, study_uid) WHERE due_at IS NOT NULL;
+CREATE INDEX retention_sessions_unnoted ON retention_sessions (due_at, study_uid) WHERE due_at IS NOT NULL AND due_noted <> rule;
 
 -- Where retention's clock stands: the last time the server's clock was
 -- trusted, the daily pass's last time, whether retention is paused (and
@@ -2154,6 +2177,13 @@ CREATE TABLE delete_batch_jobs (
 ) STRICT;
 
 CREATE UNIQUE INDEX delete_batch_jobs_by_confirm ON delete_batch_jobs (confirm_token);
+
+-- The send jobs a person paused, and since when: a row while paused, none
+-- otherwise, so a send job's own row is not widened for a state few have.
+CREATE TABLE send_job_pauses (
+    job_id    TEXT    NOT NULL PRIMARY KEY,
+    paused_at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
 
 -- The targets of a batch delete job, in the order given: each one's
 -- labels, the digest of its delete preview when the job was made, what it
@@ -2643,11 +2673,21 @@ CREATE TABLE pixel_templates (
 -- (NULL for at once), last_attempt (NULL for never), last_code (0 for no
 -- answer) and last_phrase (the server's fixed words) say where its delivery
 -- stands, so a restart resumes it. paused_reason is '' exactly when it is
--- active. Its secrets are in webhook_secrets.
+-- active. format is what a delivery's body holds (the event's JSON, or an
+-- HL7 FHIR 4.0.1 ImagingStudy of the session), mode how it is sent (a signed
+-- notification, or a conditional update on a FHIR server); credential is
+-- the bearer credential of a FHIR server, sealed by the server with the
+-- installation key, NULL for none. allow_identified is 1 when the
+-- installation's admin let a FHIR body carry the values of sessions archived
+-- as received. Its secrets are in webhook_secrets.
 CREATE TABLE webhooks (
     name                 TEXT    NOT NULL PRIMARY KEY,
     url                  TEXT    NOT NULL,
     event_types          TEXT    NOT NULL,
+    format               TEXT    NOT NULL DEFAULT 'event_json' CHECK (format IN ('event_json', 'fhir_imagingstudy')),
+    mode                 TEXT    NOT NULL DEFAULT 'notify' CHECK (mode IN ('notify', 'fhir_server')),
+    credential           BLOB,
+    allow_identified     INTEGER NOT NULL DEFAULT 0 CHECK (allow_identified IN (0, 1)),
     state                TEXT    NOT NULL CHECK (state IN ('active', 'paused', 'expired', 'disabled')),
     paused_reason        TEXT    NOT NULL,
     history              TEXT    NOT NULL,
@@ -2675,4 +2715,290 @@ CREATE TABLE webhook_secrets (
     sealed    BLOB    NOT NULL CHECK (length(sealed) > 0),
     not_after INTEGER,
     PRIMARY KEY (name, version)
+) STRICT, WITHOUT ROWID;
+
+-- A webhook's delivery log: one row per request made to its endpoint,
+-- written with the delivery's own update, which also deletes the rows past
+-- the newest 200 of that webhook, so the log stays bounded however long an
+-- endpoint fails. code is the HTTP status (0 for no answer), phrase the
+-- server's fixed words, latency_us the attempt's time in microseconds, event
+-- the cursor of the event it carried. No body, header value or URL is kept.
+-- AUTOINCREMENT keeps seq growing after a webhook's rows are removed, so a
+-- page's cursor never lands on a newer row.
+CREATE TABLE webhook_attempts (
+    seq        INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    name       TEXT    NOT NULL,
+    at         INTEGER NOT NULL,
+    code       INTEGER NOT NULL CHECK (code BETWEEN 0 AND 999),
+    phrase     TEXT    NOT NULL,
+    latency_us INTEGER NOT NULL CHECK (latency_us >= 0),
+    event      TEXT    NOT NULL
+) STRICT;
+CREATE INDEX webhook_attempts_by_name ON webhook_attempts (name, seq);
+
+-- A node: another archive the tenant queries and pulls studies in from. Its
+-- protocol's configuration (a DIMSE peer's host, port, AE titles, TLS files,
+-- model, retrieve method and store AE title; a DICOMweb service's URL,
+-- authentication and TLS files) is JSON, stored and returned whole. The
+-- credential is sealed by the caller and never read back by a read: it is
+-- selected only as whether it is set. receiver names the tenant's receiver
+-- its files come in through, checked when the node is written; a receiver
+-- is not removed while a node names it. allow_identified is 1 when the
+-- installation's admin let the node land files through a receiver that
+-- archives as received.
+CREATE TABLE nodes (
+    name             TEXT    NOT NULL PRIMARY KEY,
+    type             TEXT    NOT NULL CHECK (type IN ('dimse', 'dicomweb')),
+    config           TEXT    NOT NULL,
+    credential       BLOB,
+    receiver         TEXT    NOT NULL,
+    max_associations INTEGER NOT NULL CHECK (max_associations BETWEEN 1 AND 16),
+    connect_us       INTEGER NOT NULL,
+    response_us      INTEGER NOT NULL,
+    allow_identified INTEGER NOT NULL CHECK (allow_identified IN (0, 1)),
+    created          INTEGER NOT NULL,
+    updated          INTEGER NOT NULL
+) STRICT;
+
+-- A retrieve job's own part: the node it pulls from and, as they were when
+-- it was made, the node's receiver and method; whether it verifies each
+-- study instance by instance; the reason. selection is the original Study
+-- Instance UIDs it asks for, in unit order, sealed by the server with the
+-- installation key under a context naming the tenant and the job; it is
+-- never answered but to the job's runner, and set NULL in the transaction
+-- that ends the job. as_received says its receiver archived as received
+-- when it was made, so its studies' archived UIDs are originals, which a
+-- masked key is not answered.
+CREATE TABLE retrieve_jobs (
+    job_id    TEXT    NOT NULL PRIMARY KEY,
+    node      TEXT    NOT NULL,
+    receiver  TEXT    NOT NULL,
+    method    TEXT    NOT NULL CHECK (method IN ('move', 'get', 'wado')),
+    verify    INTEGER NOT NULL CHECK (verify IN (0, 1)),
+    reason      TEXT    NOT NULL,
+    as_received INTEGER NOT NULL CHECK (as_received IN (0, 1)),
+    selection   BLOB
+) STRICT;
+
+-- The studies of a retrieve job, one per unit, in the order of its
+-- selection: where each is, its Study Instance UID as the receiver archives
+-- it ('' until something of it arrived; the original only at a receiver that
+-- archives as received), study_key, a keyed digest of the original under
+-- the installation key that refuses a second retrieve of the study while
+-- one has not ended, what the node said it
+-- holds (-1 for not said), when its retrieve began and when the node
+-- answered, the node's final counts and status, and what arrived over the
+-- receptions its files opened, the files of another study a C-GET or
+-- WADO-RS refused, with the labels it was archived under.
+CREATE TABLE retrieve_studies (
+    job_id             TEXT    NOT NULL,
+    unit               INTEGER NOT NULL CHECK (unit >= 0),
+    state              TEXT    NOT NULL CHECK (state IN ('queued', 'retrieving', 'arriving', 'done', 'failed')),
+    archived_study_uid TEXT    NOT NULL,
+    study_key          TEXT    NOT NULL,
+    expected           INTEGER NOT NULL CHECK (expected >= -1),
+    started            INTEGER,
+    answered           INTEGER,
+    node_completed     INTEGER NOT NULL CHECK (node_completed >= 0),
+    node_failed        INTEGER NOT NULL CHECK (node_failed >= 0),
+    node_warning       INTEGER NOT NULL CHECK (node_warning >= 0),
+    node_failed_uids   INTEGER NOT NULL CHECK (node_failed_uids >= 0),
+    node_status        INTEGER NOT NULL,
+    received           INTEGER NOT NULL CHECK (received >= 0),
+    archived           INTEGER NOT NULL CHECK (archived >= 0),
+    duplicate          INTEGER NOT NULL CHECK (duplicate >= 0),
+    quarantined        INTEGER NOT NULL CHECK (quarantined >= 0),
+    receptions         INTEGER NOT NULL CHECK (receptions >= 0),
+    foreign_files      INTEGER NOT NULL CHECK (foreign_files >= 0),
+    subject_label      TEXT    NOT NULL,
+    session_label      TEXT    NOT NULL,
+    missing_not_listed INTEGER NOT NULL CHECK (missing_not_listed >= 0),
+    differs            INTEGER NOT NULL CHECK (differs IN (0, 1)),
+    detail             TEXT    NOT NULL,
+    PRIMARY KEY (job_id, unit)
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX retrieve_studies_by_key ON retrieve_studies (study_key);
+
+-- A retrieve study's quarantined files by the quarantine's reason.
+CREATE TABLE retrieve_quarantine (
+    job_id TEXT    NOT NULL,
+    unit   INTEGER NOT NULL,
+    reason TEXT    NOT NULL,
+    files  INTEGER NOT NULL CHECK (files >= 1),
+    PRIMARY KEY (job_id, unit, reason)
+) STRICT, WITHOUT ROWID;
+
+-- The instances a retrieve's verification found the node holds and the
+-- catalog does not, by their archived SOP Instance UID (the keyed remapping
+-- of the node's UID when the receiver de-identifies), at most 1000 per
+-- study.
+CREATE TABLE retrieve_missing (
+    job_id                TEXT    NOT NULL,
+    unit                  INTEGER NOT NULL,
+    archived_instance_uid TEXT    NOT NULL,
+    PRIMARY KEY (job_id, unit, archived_instance_uid)
+) STRICT, WITHOUT ROWID;
+
+-- A storage commitment request a DIMSE receiver took (PS3.4 J.3.2), kept
+-- until its report is sent and CommitmentKeep after. transaction_key is an
+-- HMAC of its Transaction UID under the tenant's UID key, which refuses a
+-- second request of the same UID while one has not ended without keeping
+-- the UID, and is set to '' when it ends; calling_ae and
+-- address are the requestor's; sender the sender its report goes to on a new
+-- association ('' on its own association only). request holds the
+-- Transaction UID and the references as received, sealed by the server with
+-- the installation key under a context naming the tenant, receiver and
+-- commitment, and is set NULL in the transaction that ends it: at a receiver
+-- that de-identifies those UIDs are originals.
+CREATE TABLE commitments (
+    id              TEXT    NOT NULL PRIMARY KEY,
+    receiver        TEXT    NOT NULL,
+    transaction_key TEXT    NOT NULL,
+    calling_ae      TEXT    NOT NULL,
+    address         TEXT    NOT NULL,
+    sender          TEXT    NOT NULL,
+    protected       INTEGER NOT NULL CHECK (protected IN (0, 1)),
+    state           TEXT    NOT NULL CHECK (state IN ('pending', 'reporting', 'reported', 'undelivered')),
+    instances       INTEGER NOT NULL CHECK (instances >= 1),
+    committed       INTEGER NOT NULL CHECK (committed >= 0),
+    failed          INTEGER NOT NULL CHECK (failed >= 0),
+    requested_at    INTEGER NOT NULL,
+    deadline        INTEGER NOT NULL,
+    decided_at      INTEGER,
+    ended_at        INTEGER,
+    attempts        INTEGER NOT NULL CHECK (attempts >= 0),
+    next_attempt    INTEGER,
+    last_error      TEXT    NOT NULL,
+    request         BLOB,
+    CHECK ((state IN ('reported', 'undelivered')) = (request IS NULL))
+) STRICT;
+
+-- A receiver's commitments not ended, by transaction (one at a time), and
+-- those whose report is due, earliest first; the old ones ended, to remove.
+CREATE UNIQUE INDEX commitments_open_transaction ON commitments (receiver, transaction_key) WHERE state IN ('pending', 'reporting');
+CREATE INDEX commitments_pending ON commitments (receiver, requested_at) WHERE state = 'pending';
+CREATE INDEX commitments_due ON commitments (receiver, next_attempt) WHERE state = 'reporting';
+CREATE INDEX commitments_ended ON commitments (ended_at) WHERE state IN ('reported', 'undelivered');
+
+-- The instances of a commitment, in the order of its request, by the SOP
+-- Instance UID the receiver archives them under (the keyed remapping of the
+-- UID as received at a receiver that de-identifies): state is what was
+-- decided of each, reason the Failure Reason (0008,1197) of one failed (0
+-- otherwise). Removed with the commitment's sealed request.
+CREATE TABLE commitment_instances (
+    commitment_id    TEXT    NOT NULL,
+    seq              INTEGER NOT NULL CHECK (seq >= 0),
+    sop_instance_uid TEXT    NOT NULL,
+    state            TEXT    NOT NULL CHECK (state IN ('pending', 'committed', 'failed')),
+    reason           INTEGER NOT NULL CHECK (reason >= 0),
+    PRIMARY KEY (commitment_id, seq)
+) STRICT, WITHOUT ROWID;
+
+-- A scheduled procedure step of the tenant's worklist (PS3.4 Annex K),
+-- made by its platform through the API. The clear columns are what a query
+-- is prefiltered by and the step's lifecycle: status, modality, the
+-- scheduled stations (a JSON array, and a row each in
+-- worklist_step_stations), the scheduled start as given (DA, TM), and the
+-- join keys, HMAC-SHA-256 under the tenant's UID key of the Study Instance
+-- UID as a receiver that de-identifies archives it and as received, which a
+-- copy of this database alone cannot link to a session. Every value that
+-- names a patient or an order is in sealed: the step's DICOM JSON sealed by
+-- the server with the installation key under a context naming the tenant
+-- and the step, removed with the row. remove_at is when retention removes
+-- it (worklist.expire after its start, worklist.keep after its study
+-- arrives, its MPPS ends or it is canceled); arrived when its study was
+-- first seen settled.
+CREATE TABLE worklist_steps (
+    id                   TEXT    NOT NULL PRIMARY KEY,
+    status               TEXT    NOT NULL CHECK (status IN ('scheduled', 'in_progress', 'completed', 'discontinued', 'canceled')),
+    modality             TEXT    NOT NULL,
+    stations             TEXT    NOT NULL,
+    start_date           TEXT    NOT NULL,
+    start_time           TEXT    NOT NULL,
+    join_key             TEXT    NOT NULL,
+    join_key_as_received TEXT    NOT NULL,
+    sealed               BLOB    NOT NULL,
+    created              INTEGER NOT NULL,
+    updated              INTEGER NOT NULL,
+    arrived              INTEGER,
+    remove_at            INTEGER NOT NULL
+) STRICT;
+
+-- A step found by its study, those due for removal, the list by status,
+-- and a query's steps by start date.
+CREATE INDEX worklist_steps_join ON worklist_steps (join_key);
+CREATE INDEX worklist_steps_join_as_received ON worklist_steps (join_key_as_received);
+CREATE INDEX worklist_steps_remove ON worklist_steps (remove_at);
+CREATE INDEX worklist_steps_by_status ON worklist_steps (status, id);
+CREATE INDEX worklist_steps_by_start ON worklist_steps (start_date, id);
+
+-- The receptions that settled done or quarantined, in the order they
+-- ended, which the worklist's retention reads from where it read last to
+-- find the steps whose study arrived.
+CREATE INDEX receptions_settled ON receptions (ended_at, id) WHERE state IN ('done', 'quarantined');
+
+-- The scheduled stations of each step, by station, so a caller's query
+-- reads only the steps of the stations it may see.
+CREATE TABLE worklist_step_stations (
+    station TEXT NOT NULL,
+    step_id TEXT NOT NULL,
+    PRIMARY KEY (station, step_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX worklist_step_stations_by_step ON worklist_step_stations (step_id);
+
+-- A Modality Performed Procedure Step a DIMSE receiver took (PS3.4 Annex
+-- F). No value of its data set is kept: uid is its SOP Instance UID as the
+-- receiver archives it (the keyed remapping at a receiver that
+-- de-identifies), its studies and instances are in mpps_studies and
+-- mpps_instances by archived UIDs, and its times are the server's receive
+-- times, never the modality's dates, which a date-shifting profile would
+-- otherwise leak. reason_code is the code value of its discontinuation
+-- reason; step_id the worklist step it performs ('' for none found);
+-- completed is 1 once its session_completed events were written;
+-- next_check is when a completed one whose events are owed is checked next,
+-- moved later after each check that finds an instance missing and made now
+-- when a reception of one of its studies settles.
+CREATE TABLE mpps (
+    id          TEXT    NOT NULL PRIMARY KEY,
+    uid         TEXT    NOT NULL UNIQUE,
+    receiver    TEXT    NOT NULL,
+    calling_ae  TEXT    NOT NULL,
+    address     TEXT    NOT NULL,
+    status      TEXT    NOT NULL CHECK (status IN ('in_progress', 'completed', 'discontinued')),
+    modality    TEXT    NOT NULL,
+    reason_code TEXT    NOT NULL,
+    step_id     TEXT    NOT NULL,
+    instances   INTEGER NOT NULL CHECK (instances >= 0),
+    series      INTEGER NOT NULL CHECK (series >= 0),
+    created     INTEGER NOT NULL,
+    updated     INTEGER NOT NULL,
+    ended_at    INTEGER,
+    completed   INTEGER NOT NULL CHECK (completed IN (0, 1)),
+    remove_at   INTEGER NOT NULL,
+    next_check  INTEGER
+) STRICT;
+
+-- The completed MPPS of a receiver whose events are owed, by when each is
+-- checked next, and those due for removal.
+CREATE INDEX mpps_owed ON mpps (receiver, next_check) WHERE status = 'completed' AND completed = 0;
+CREATE INDEX mpps_remove ON mpps (remove_at);
+
+-- The studies an MPPS names, by archived Study Instance UID, found from a
+-- study for the summary of its settled reception.
+CREATE TABLE mpps_studies (
+    mpps_id   TEXT NOT NULL,
+    study_uid TEXT NOT NULL,
+    PRIMARY KEY (mpps_id, study_uid)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX mpps_studies_by_study ON mpps_studies (study_uid);
+
+-- The instances an MPPS's Performed Series Sequence names, by archived
+-- UIDs; a series named without instances has one row with no SOP Instance
+-- UID ('').
+CREATE TABLE mpps_instances (
+    mpps_id          TEXT NOT NULL,
+    series_uid       TEXT NOT NULL,
+    sop_instance_uid TEXT NOT NULL,
+    PRIMARY KEY (mpps_id, series_uid, sop_instance_uid)
 ) STRICT, WITHOUT ROWID;

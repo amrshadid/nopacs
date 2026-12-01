@@ -10,6 +10,8 @@ type Credential struct {
 	key       string
 	localUser string
 	local     bool
+	// link is the token of a presented download link (LinkToken).
+	link string
 	// accepted is the caller Authenticate found good; nil for a credential
 	// that has not been through it. Only Authenticate sets it, so no other
 	// package can make a credential that skips the reading of its key.
@@ -46,8 +48,12 @@ func (c Credential) String() string {
 	switch {
 	case c.accepted != nil && c.accepted.isLoc:
 		return "access.LocalOperator(" + strconv.QuoteToASCII(c.accepted.local) + ", accepted)"
+	case c.accepted != nil && c.accepted.link != nil:
+		return "access.Credential(link, accepted)"
 	case c.accepted != nil:
 		return "access.Credential(key, accepted)"
+	case c.link != "":
+		return "access.Credential(link)"
 	case c.local:
 		return "access.LocalOperator(" + strconv.QuoteToASCII(c.localUser) + ")"
 	case c.key == "":

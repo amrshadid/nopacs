@@ -2,6 +2,12 @@ package fakeserver
 
 import (
 	"context"
+	"strings"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/descriptorpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -11,7 +17,9 @@ import (
 type auditHandler struct{ s *Server }
 
 // ListAuditEntries answers a page of the entries added with AddAudit that
-// match the scope and the filters, newest first as they were added.
+// match the scope and the filters, newest first as they were added, each
+// marked read as the real server marks it: a done entry of a method the
+// contract marks NO_SIDE_EFFECTS, or of an HTTP route that answers GET.
 func (h auditHandler) ListAuditEntries(_ context.Context, req *v1.ListAuditEntriesRequest) (*v1.ListAuditEntriesResponse, error) {
 	s := h.s
 	s.mu.Lock()
@@ -30,14 +38,19 @@ func (h auditHandler) ListAuditEntries(_ context.Context, req *v1.ListAuditEntri
 	}
 	var entries []*v1.AuditEntry
 	for _, e := range s.audit {
+		read := e.GetOutcome() == v1.AuditOutcome_AUDIT_OUTCOME_DONE && (noSideEffects(e.GetMethod()) || strings.HasPrefix(e.GetMethod(), "GET "))
 		switch {
 		case e.GetTenant() != tenant:
 		case req.GetKeyId() != "" && e.GetKeyId() != req.GetKeyId():
 		case req.GetOutcome() != v1.AuditOutcome_AUDIT_OUTCOME_UNSPECIFIED && e.GetOutcome() != req.GetOutcome():
 		case req.GetStartTime() != nil && e.GetTime().AsTime().Before(req.GetStartTime().AsTime()):
 		case req.GetEndTime() != nil && !e.GetTime().AsTime().Before(req.GetEndTime().AsTime()):
+		case req.GetRequestId() != "" && e.GetRequestId() != req.GetRequestId():
+		case req.GetExcludeReads() && read:
 		default:
-			entries = append(entries, e)
+			m := proto.CloneOf(e)
+			m.Read = read
+			entries = append(entries, m)
 		}
 	}
 	from, to, next, err := pageOf(len(entries), req.GetPageSize(), req.GetPageToken())
@@ -45,4 +58,20 @@ func (h auditHandler) ListAuditEntries(_ context.Context, req *v1.ListAuditEntri
 		return nil, err
 	}
 	return &v1.ListAuditEntriesResponse{Entries: entries[from:to], NextPageToken: next}, nil
+}
+
+// noSideEffects reports whether procedure is a method of the contract marked
+// idempotency_level NO_SIDE_EFFECTS, as the real server reads it.
+func noSideEffects(procedure string) bool {
+	service, method, ok := strings.Cut(strings.TrimPrefix(procedure, "/"), "/")
+	if !ok {
+		return false
+	}
+	desc, err := protoregistry.GlobalFiles.FindDescriptorByName(protoreflect.FullName(service))
+	sd, isService := desc.(protoreflect.ServiceDescriptor)
+	if err != nil || !isService || sd.Methods().ByName(protoreflect.Name(method)) == nil {
+		return false
+	}
+	opts, ok := sd.Methods().ByName(protoreflect.Name(method)).Options().(*descriptorpb.MethodOptions)
+	return ok && opts.GetIdempotencyLevel() == descriptorpb.MethodOptions_NO_SIDE_EFFECTS
 }

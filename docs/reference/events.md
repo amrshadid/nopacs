@@ -7,6 +7,12 @@ A tenant's events are its live feed: `nopacs watch <tenant>` and `MonitorService
 change it reports, and is kept for the tenant's `events.retention`. A client skips an event of a type it does
 not know and takes its cursor, so a type added in a later version breaks no client.
 
+The installation has a feed of its own, which `nopacs watch --installation` and `MonitorService.Watch` with
+`installation_feed` follow, and the installation's webhooks deliver: `KEY_CHANGED`, `GRANT_CHANGED` and
+`TENANT_CHANGED`, each written with the audit entry of its change, `CONFIG_CHANGED` for the installation's
+settings and webhooks, and a copy of every tenant's `CONFIG_CHANGED`. It is kept for the installation's
+`events.retention`, and only the installation's admin reads it.
+
 | Event type | Number | What it reports |
 |---|---|---|
 | `ASSOCIATION_FAILED` | 1 | A receiver turned callers away. |
@@ -34,3 +40,20 @@ not know and takes its cursor, so a type added in a later version breaks no clie
 | `SESSION_SETTLED` | 23 | A reception reached an end (done, quarantined or failed): what the arrival brought, once per arrival (SessionSettled). |
 | `WEBHOOK_HEALTH` | 24 | A webhook's state changed (WebhookService): paused, expired or disabled by its delivery or by a person, or active again (WebhookHealthChanged). |
 | `QR_REFUSED` | 25 | A DIMSE receiver refused Query/Retrieve attempts of a caller: one its block does not list, one on plain TCP where the block requires TLS, or one past a per-caller bound (QrRefused). At most one a minute for a caller's refusals of one kind. |
+| `COMMITMENT_REQUESTED` | 26 | A DIMSE receiver took a storage commitment request (CommitmentRequested). |
+| `COMMITMENT_ANSWERED` | 27 | A storage commitment ended: its report delivered to its requestor, or given up (CommitmentAnswered). |
+| `COMMITMENT_REFUSED` | 28 | A DIMSE receiver refused a storage commitment request (CommitmentRefused). |
+| `WORKLIST_STEP_CREATED` | 29 | A worklist step was made (WorklistStepChanged). |
+| `WORKLIST_STEP_UPDATED` | 30 | A worklist step's attributes were replaced, or its status moved by its MPPS (WorklistStepChanged). |
+| `WORKLIST_STEP_CANCELED` | 31 | A worklist step was canceled (WorklistStepChanged). |
+| `WORKLIST_STEP_REMOVED` | 32 | A worklist step was removed by retention (WorklistStepRemoved). |
+| `WORKLIST_REFUSED` | 33 | A DIMSE receiver refused worklist or MPPS attempts of a caller (WorklistRefused). At most one a minute for a caller's refusals of one kind. |
+| `MPPS_IN_PROGRESS` | 34 | A DIMSE receiver took an N-CREATE of an MPPS (MppsChanged). |
+| `MPPS_COMPLETED` | 35 | An MPPS was completed (MppsChanged). |
+| `MPPS_DISCONTINUED` | 36 | An MPPS was discontinued (MppsChanged). |
+| `SESSION_COMPLETED` | 37 | A completed MPPS's every instance is archived or quarantined: its session is complete (SessionCompleted). |
+| `RETENTION_DUE` | 38 | A session became due under a retention rule (RetentionDue): once for a session under a rule. |
+| `KEY_CHANGED` | 39 | A key was created, revoked, rotated, its rules changed, extended, suspended, reinstated, or is expiring, expired or blocked (KeyChanged). Only in the installation's feed. |
+| `GRANT_CHANGED` | 40 | A grant was set or removed (GrantChanged). Only in the installation's feed. |
+| `TENANT_CHANGED` | 41 | A tenant was created, removed or its state changed (TenantChanged). Only in the installation's feed. |
+| `CONFIG_CHANGED` | 42 | A configuration was made, changed or removed (ConfigChanged): in a tenant's feed, the tenant's own; in the installation's feed, the installation's settings and webhooks, and a copy of every tenant's. It names the acting key and its audit entry, so a Watch tells it only to an admin of the tenant or of the installation: a reader's or an operator's stream leaves it out, as a filter leaves out a type. |

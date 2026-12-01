@@ -104,6 +104,27 @@ func TestNetworkSendsTheKeyOverTLS(t *testing.T) {
 	}
 }
 
+// TestRepeatedReadsHeader guards WithRepeatedReads: a call on a context it
+// marked carries Nopacs-Refresh: 1, and a call on any other carries none, so
+// only the interactive program's calls ask the server to fold their reads.
+func TestRepeatedReadsHeader(t *testing.T) {
+	fake := fakeserver.New()
+	c, err := client.New(client.Config{DataDir: fake.ServeUnix(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := c.Tenants.ListTenants(client.WithRepeatedReads(context.Background()), &v1.ListTenantsRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := listTenants(c); err != nil {
+		t.Fatal(err)
+	}
+	if h := fake.RefreshHeaders(); len(h) != 2 || h[0] != "1" || h[1] != "" {
+		t.Errorf("Nopacs-Refresh headers = %q, want [1 \"\"]", h)
+	}
+}
+
 // TestUntrustedCertificateIsRefused guards the TLS check: a server whose
 // certificate the system does not trust is refused with a line that says so,
 // and the key is not sent to it.

@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/go-dicom/matching"
 
 	"github.com/amrshadid/nopacs/internal/checkedread"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -104,6 +105,10 @@ type Config struct {
 	// Stopping reports whether the receiver's listener is stopping, so a
 	// retrieve cut short then is recorded as stopped, not canceled.
 	Stopping func() bool
+	// TranscodeMaxBytes reads qr.transcode-max-bytes, the installation's:
+	// the largest instance a retrieve lets the DICOM library decode or
+	// re-encode for its peer. Nil is the setting's default.
+	TranscodeMaxBytes func(ctx context.Context) (int64, error)
 	// Logger receives fixed phrases only; nil discards.
 	Logger *slog.Logger
 }
@@ -130,9 +135,9 @@ type Service struct {
 
 // seams are what a test changes (export_test.go).
 type seams struct {
-	// settleWait bounds how long a retrieve waits after its last item for
-	// the library to open it; zero is settleWait.
-	settleWait time.Duration
+	// closeWait bounds how long a retrieve waits after its last item for
+	// the library's outcome of each item it took; zero is closeWait.
+	closeWait time.Duration
 	// sweepEvery, when not zero, is how often refusals waiting are swept.
 	sweepEvery time.Duration
 }
@@ -154,6 +159,9 @@ func New(cfg Config) (*Service, error) {
 	}
 	if cfg.Reads == nil {
 		cfg.Reads = &checkedread.Slots{}
+	}
+	if cfg.TranscodeMaxBytes == nil {
+		cfg.TranscodeMaxBytes = func(context.Context) (int64, error) { return settings.DefaultQRTranscodeMaxBytes, nil }
 	}
 	log := cfg.Logger
 	if log == nil {
@@ -236,10 +244,17 @@ const (
 	detailKeys      = "keys"
 	detailMatches   = "matches"
 	detailInstances = "instances"
-	// detailSent counts the instances read whole and handed over to the
-	// association, which is not the peer's acceptance of them.
-	detailSent        = "handed_over"
-	detailRefused     = "refused"
+	// detailSent counts the instances the peer accepted, its C-STORE
+	// status Success (PS3.4 C.4.2.3.1); detailWarned those it accepted with
+	// a warning (0001, Bxxx); detailRefused those that failed, the ones
+	// the requestor's Failed SOP Instance UID List (0008,0058) names.
+	detailSent    = "sent"
+	detailWarned  = "warned"
+	detailRefused = "refused"
+	// detailTranscoded counts the instances that went out in a transfer
+	// syntax other than the one they are stored in, by that syntax, as
+	// "syntax=count" joined by commas: UIDs of the standard, no value.
+	detailTranscoded  = "transcoded"
 	detailDestination = "destination"
 	detailJob         = "job"
 )
@@ -310,6 +325,10 @@ func outcomeOf(err error) (master.Outcome, string) {
 	var h *matching.HierarchyError
 	if errors.As(err, &h) {
 		return master.OutcomeRefused, h.Message
+	}
+	var rel *matching.RelationalQueryError
+	if errors.As(err, &rel) {
+		return master.OutcomeRefused, rel.Message
 	}
 	return master.OutcomeFailed, fault.Message(err)
 }

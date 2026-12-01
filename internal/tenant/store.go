@@ -48,6 +48,8 @@ import (
 // message (fault.Message) is written to be shown, logged and kept in a
 // tenant's state reason.
 type Store interface {
+	// RequestClaims reads the request ids the tenant's changes claimed.
+	master.RequestClaims
 	// Migrate brings the database's schema to the version this binary
 	// knows, applying what is missing, in order, under a lock that holds
 	// across processes. It refuses, changing nothing, a database whose

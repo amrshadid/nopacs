@@ -60,18 +60,19 @@ func TestReceiverScreenShowsQueryRetrieve(t *testing.T) {
 	})
 }
 
-// TestEditReceiverQueryRetrieveBlock guards the block in the edit form: it
-// starts at what the receiver holds, a change sends the whole block named
-// dimse.query_retrieve and nothing else, a change of another field leaves the
-// block out of the mask, an AE title alone is refused before any call in the
-// server's words, and marking no service removes the block.
+// TestEditReceiverQueryRetrieveBlock guards the block's own form, opened by
+// Q on the receiver's screen: it starts at what the receiver holds, a change
+// sends the whole block named dimse.query_retrieve and nothing else, the
+// receiver's form holds no field of it and its change leaves the block out
+// of the mask, an AE title alone is refused before any call in the server's
+// words, and marking no service removes the block.
 func TestEditReceiverQueryRetrieveBlock(t *testing.T) {
 	r := newRig(t, 120, 50, func(f *fakeserver.Server) {
 		qrSetup(f)
 		f.CheckQueryRetrieve()
 	})
-	r.key("1", "enter", "N", "c")
-	r.expect("Change receiver scanner1", lblQRAnswers, "2 chosen: C-FIND, C-MOVE")
+	r.key("1", "enter", "N", "enter", "Q")
+	r.expect("Change Query/Retrieve of scanner1", lblQRAnswers, "2 chosen: C-FIND, C-MOVE", "$ nopacs receiver set lab1 scanner1 --qr-find")
 	r.mark(lblQRAnswers, "C-GET")
 	r.mark(lblQRDest, "pacs2")
 	r.replace(lblQRCallers, "VIEWER@10.20.0.0/24,PACS+sha256:"+testDigest)
@@ -90,6 +91,8 @@ func TestEditReceiverQueryRetrieveBlock(t *testing.T) {
 	}
 
 	r.key("c")
+	r.expect("Change receiver scanner1")
+	r.refuseWhole(lblQRAnswers, lblWLAnswers, lblCMOn)
 	r.focus(lblEnabled)
 	r.key("left")
 	r.submit()
@@ -99,7 +102,7 @@ func TestEditReceiverQueryRetrieveBlock(t *testing.T) {
 	}
 
 	n := r.calls("SetReceiver")
-	r.key("c")
+	r.key("Q")
 	r.replace(lblQRCallers, "VIEWER")
 	r.submit()
 	r.expectWhole("VIEWER: a query_retrieve caller names an address range")
@@ -125,7 +128,7 @@ func TestEditReceiverQueryRetrieveRefusalInTheServersWords(t *testing.T) {
 		addPeers(f)
 		f.CheckQueryRetrieve()
 	})
-	r.key("1", "enter", "N", "c")
+	r.key("1", "enter", "N", "enter", "Q")
 	r.mark(lblQRAnswers, "C-FIND")
 	r.put(lblQRCallers, "@10.20.0.0/24")
 	r.pick(lblQROver, "TLS only")
@@ -134,22 +137,25 @@ func TestEditReceiverQueryRetrieveRefusalInTheServersWords(t *testing.T) {
 }
 
 // TestQueryRetrieveFieldsFollowTheCaller guards who is offered what: a masked
-// admin no block at all (the server refuses it one), a tenant's admin the
-// block but not the choice of answering what was archived as received, which
-// is an admin of the installation's, and the local operator both.
+// admin no block key at all (the server refuses it one) and no "Q adds" in
+// the panel, a tenant's admin the block but not the choice of answering what
+// was archived as received, which is an admin of the installation's, and the
+// local operator both.
 func TestQueryRetrieveFieldsFollowTheCaller(t *testing.T) {
-	r := newKeyRig(t, 120, 50, []keyGrant{{role: v1.Role_ROLE_ADMIN}, {tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, maskedKeySetup(qrSetup))
-	r.key("enter", "enter", "N", "c")
-	r.expect("Change receiver scanner1")
-	r.refuseWhole(lblQRAnswers, lblQRIdent)
+	r := newKeyRig(t, 120, 50, []keyGrant{{role: v1.Role_ROLE_ADMIN}, {tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, maskedKeySetup(addPeers))
+	r.key("enter", "enter", "N", "enter")
+	r.expect("Receiver scanner1")
+	r.refuseWhole("Q Query/Retrieve", "W worklist", "M commitment", "adds the service")
+	r.key("Q")
+	r.expect("Receiver scanner1")
 
 	r = newKeyRig(t, 120, 50, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, qrSetup)
-	r.key("enter", "enter", "N", "c")
-	r.expect("Change receiver scanner1")
+	r.key("enter", "enter", "N", "enter", "Q")
+	r.expect("Change Query/Retrieve of scanner1")
 	r.expectWhole(lblQRAnswers, lblQRCallers)
 	r.refuseWhole(lblQRIdent)
 
 	r = newRig(t, 120, 50, qrSetup)
-	r.key("1", "enter", "N", "c")
+	r.key("1", "enter", "N", "enter", "Q")
 	r.expectWhole(lblQRAnswers, lblQRIdent)
 }

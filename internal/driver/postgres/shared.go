@@ -12,6 +12,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // The master and every tenant keep settings and an audit log in tables of
@@ -84,8 +85,26 @@ func setSetting(ctx context.Context, b *base, name, value string, audit master.A
 		if err := insertAudit(ctx, tx, b.red, audit); err != nil {
 			return err
 		}
-		return runLast(ctx, tx, last)
+		if err := runLast(ctx, tx, last); err != nil {
+			return err
+		}
+		return settingEvent(ctx, tx, audit, name, false)
 	})
+}
+
+// settingEvent writes the config_changed event of a setting set, or unset
+// when removed, in the change's transaction, after its last check: the
+// master's check locks the acting key's row, and every other change of the
+// master takes that lock before the feed's, so the feed's lock (writeEvents)
+// is taken after it here too and two changes never wait on each other. The
+// master and a tenant both keep a feed on their events table, so the one
+// statement serves either.
+func settingEvent(ctx context.Context, tx pgx.Tx, audit master.AuditEntry, name string, removed bool) error {
+	e, err := tenant.SettingEvent(audit, name, removed)
+	if err != nil {
+		return err
+	}
+	return writeEvents(ctx, tx, e)
 }
 
 // runLast runs a change's last check, when there is one.
@@ -114,7 +133,10 @@ func unsetSetting(ctx context.Context, b *base, name string, audit master.AuditE
 		if err := insertAudit(ctx, tx, b.red, audit); err != nil {
 			return err
 		}
-		return runLast(ctx, tx, last)
+		if err := runLast(ctx, tx, last); err != nil || !removed {
+			return err
+		}
+		return settingEvent(ctx, tx, audit, name, true)
 	})
 	if err != nil {
 		return false, err
@@ -198,13 +220,16 @@ func listAuditPage(ctx context.Context, b *base, l lists, filter master.AuditFil
 		}
 		after = &auditPosition{at: microsTime(at), id: f[1]}
 	}
-	query, args := auditQuery(filter, after, page.Limit+1)
-
 	if err := b.open(); err != nil {
 		return nil, "", err
 	}
+	var sealed int64
+	if err := b.pool.QueryRow(ctx, sealedThroughSQL).Scan(&sealed); err != nil {
+		return nil, "", b.fail(ctx, err, "the audit log cannot be listed")
+	}
+	query, args := auditQuery(filter, after, page.Limit+1, sealed)
 	rows, err := b.pool.Query(ctx, query, args...)
-	out, err := collect(rows, err, scanAudit)
+	out, err := collect(rows, err, scanListedAudit)
 	if err != nil {
 		return nil, "", b.fail(ctx, err, "the audit log cannot be listed")
 	}
@@ -220,6 +245,9 @@ const auditColumns = `id, at, key_id, local_user, remote_addr, method, tenant_na
 // insertAudit writes one audit entry inside the transaction of the change it
 // records.
 func insertAudit(ctx context.Context, tx pgx.Tx, red *redactor, e master.AuditEntry) error {
+	if err := claimRequest(ctx, tx, e); err != nil {
+		return err
+	}
 	return execAudit(ctx, tx, red, []master.AuditEntry{e})
 }
 
@@ -292,7 +320,40 @@ func auditBinding(f master.AuditFilter) string {
 		}
 		return strconv.FormatInt(x.UnixMicro(), 10)
 	}
-	return sqlkit.Binding(f.TenantName, f.KeyID, string(f.Outcome), t(f.Since), t(f.Until))
+	return sqlkit.Binding(f.TenantName, f.KeyID, string(f.Outcome), t(f.Since), t(f.Until), f.RequestID, sqlkit.Binding(f.ExcludeDoneMethods...))
+}
+
+// auditListed is the select list of a listing, before its sealed mark's
+// parameter: the entry's seq (0 before the chain takes it in), whether a
+// checkpoint covers it (its seq at or below the mark), and auditColumns.
+const auditListed = `COALESCE(seq, 0), seq IS NOT NULL AND seq <= `
+
+// sealedThroughSQL reads the newest seq a checkpoint covers, 0 for none. It
+// is read before the page, apart from it, so the page's plan holds no
+// subquery over the checkpoints, which the planner of a few rows reads
+// whole; an entry a checkpoint covers after this read is answered not yet
+// sealed, never the other way round.
+const sealedThroughSQL = `SELECT COALESCE(MAX(to_seq), 0) FROM audit_checkpoints`
+
+// scanListedAudit reads one row of auditListed.
+func scanListedAudit(row scanner) (master.AuditEntry, error) {
+	var seq int64
+	var sealed bool
+	e, err := scanAudit(prefixScanner{row: row, first: []any{&seq, &sealed}})
+	e.Seq, e.Sealed = seq, sealed
+	return e, err
+}
+
+// prefixScanner reads a row of first's columns then the rest: first's into
+// first, the rest with the wrapped Scan's destinations.
+type prefixScanner struct {
+	row   scanner
+	first []any
+}
+
+// Scan reads first, then dest.
+func (s prefixScanner) Scan(dest ...any) error {
+	return s.row.Scan(append(append([]any{}, s.first...), dest...)...)
 }
 
 // auditPosition is the (at, id) of the last row of the previous page.
@@ -308,13 +369,14 @@ type auditPosition struct {
 // which no index answers. No value is ever written into the text; every one
 // is a parameter, and pgx's statement cache keeps one prepared statement per
 // combination.
-func auditQuery(filter master.AuditFilter, after *auditPosition, limit int) (string, []any) {
+func auditQuery(filter master.AuditFilter, after *auditPosition, limit int, sealed int64) (string, []any) {
 	var where []string
 	var args []any
 	arg := func(v any) string {
 		args = append(args, v)
 		return "$" + strconv.Itoa(len(args))
 	}
+	listed := auditListed + arg(sealed) + ", " + auditColumns
 	if filter.TenantName != "" {
 		where = append(where, "tenant_name = "+arg(filter.TenantName))
 	}
@@ -330,11 +392,17 @@ func auditQuery(filter master.AuditFilter, after *auditPosition, limit int) (str
 	if !filter.Until.IsZero() {
 		where = append(where, "at < "+arg(micros(filter.Until)))
 	}
+	if filter.RequestID != "" {
+		where = append(where, "request_id = "+arg(filter.RequestID))
+	}
+	if len(filter.ExcludeDoneMethods) > 0 {
+		where = append(where, "NOT (outcome = 'done' AND method = ANY("+arg(filter.ExcludeDoneMethods)+"::text[]))")
+	}
 	if after != nil {
 		// Newest first, so the next page is what sorts before the last row.
 		where = append(where, "(at, id) < ("+arg(after.at)+", "+arg(after.id)+")")
 	}
-	query := "SELECT " + auditColumns + " FROM audit"
+	query := "SELECT " + listed + " FROM audit"
 	if len(where) > 0 {
 		query += " WHERE " + strings.Join(where, " AND ") // #nosec G202 -- every fragment is a constant above; values are parameters.
 	}

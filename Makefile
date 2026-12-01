@@ -365,6 +365,77 @@ check-qr:
 	@test -n "$(PYDICOM_CORPUS)" || { echo "check-qr: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
 	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_QR_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestQueryRetrieveWithDcmtk$$' ./internal/servecmd
 
+# The changing tools of "nopacs mcp" against a real server with a masked
+# admin key: previews, confirm tokens, a refused forward, a held file
+# rejected, and the audit log (PYTHON with pydicom; DCMTK names dcmtk's programs).
+.PHONY: check-mcp
+check-mcp:
+	$(PYTHON) scripts/check/mcp-changes.py "$(GO)" "$(DCMTK)"
+
+# The FHIR ImagingStudy webhook against HAPI FHIR in a container made for the
+# run and removed after: a CT study sent by dcmtk's storescu through a
+# receiver that de-identifies, in two arrivals, must leave one ImagingStudy on
+# the server, created then updated, matching the catalog and with no error
+# from the server's $validate. Needs docker (DOCKER_HOST); DCMTK=dir names
+# dcmtk's programs. HAPI needs about 1.5 GB of the container host's memory.
+.PHONY: check-fhir
+check-fhir:
+	@set -e; name="nopacs-fhir-$$$$"; port=$$((18000 + $$$$ % 1000)); \
+	trap 'docker rm -f "$$name" > /dev/null 2>&1' EXIT; \
+	docker run -d --rm --name "$$name" -p 127.0.0.1:$$port:8080 hapiproject/hapi:v9.0.0-1 > /dev/null; \
+	for i in $$(seq 1 120); do curl -sf "http://127.0.0.1:$$port/fhir/metadata" > /dev/null && break; sleep 2; done; \
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_FHIR_URL="http://127.0.0.1:$$port/fhir" \
+	$(GO) test -count=1 -v -run '^TestFHIRWithHAPI$$' ./internal/servecmd
+
+# The worklist and MPPS against pynetdicom and dcmtk on a real server process:
+# a synthetic worklist queried by pynetdicom and by findscu -W, compared with
+# dcmtk's wlmscpfs serving the same steps; MPPS with every status; the steps
+# following their MPPS; session_completed once the images arrive; the join
+# through de-identification searched for originals (DCMTK=dir names dcmtk's programs).
+.PHONY: check-worklist
+check-worklist:
+	@test -n "$(PYTHON)" || { echo "check-worklist: PYTHON is empty; name an interpreter that has pynetdicom and pydicom" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-worklist: no interpreter $(PYTHON)" >&2; exit 1; }
+	@test -n "$(PYDICOM_CORPUS)" || { echo "check-worklist: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_WORKLIST_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestWorklistWithPynetdicom$$' ./internal/servecmd
+
+# Download links against a real server process: links made by a reader's key
+# fetched with no key by net/http and curl and compared with the files on the
+# storage; expired, revoked, masked and misused links refused. With
+# NOPACS_TEST_S3 set it also checks the redirect to a presigned S3 URL.
+.PHONY: check-links
+check-links:
+	NOPACS_DCMTK="$(DCMTK)" $(GO) test -count=1 -v -run '^TestDownloadLinksThroughServe$$' ./internal/servecmd
+
+# Storage commitment against pynetdicom on a real server process: stored
+# instances reported committed on a new association, a UID never received
+# failed after commitment.timeout, a receiver that de-identifies answered on
+# the association with the requestor's own UIDs and none of them kept.
+.PHONY: check-commitment
+check-commitment:
+	@test -n "$(PYTHON)" || { echo "check-commitment: PYTHON is empty; name an interpreter that has pynetdicom and pydicom" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-commitment: no interpreter $(PYTHON)" >&2; exit 1; }
+	@test -n "$(PYDICOM_CORPUS)" || { echo "check-commitment: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
+	NOPACS_CHECK_COMMIT_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestStorageCommitmentWithPynetdicom$$' ./internal/servecmd
+
+# Pulling studies from other nodes, against Orthanc in a container made for the
+# run and removed after: Orthanc is loaded with the public corpus (PYDICOM_CORPUS)
+# and synthetic files, then a tenant queries it and retrieves by C-MOVE, C-GET and
+# DICOMweb, and each study's report is compared with what Orthanc was loaded with.
+# Needs docker (DOCKER_HOST) and RETRIEVE_HOST, the address Orthanc reaches this
+# machine by (192.168.5.2 under colima).
+.PHONY: check-retrieve
+check-retrieve:
+	@test -n "$(PYDICOM_CORPUS)" || { echo "check-retrieve: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
+	@set -e; name="nopacs-retrieve-$$$$"; rest=$$((20000 + $$$$ % 10000)); dimse=$$((30000 + $$$$ % 10000)); \
+	trap 'docker rm -f "$$name" > /dev/null 2>&1' EXIT; \
+	docker run -d --rm --name "$$name" -p 127.0.0.1:$$rest:8042 -p 127.0.0.1:$$dimse:4242 \
+		-e DICOM_WEB_PLUGIN_ENABLED=true -e ORTHANC__AUTHENTICATION_ENABLED=false -e ORTHANC__DICOM_AET=ORTHANC orthancteam/orthanc > /dev/null; \
+	for i in $$(seq 1 60); do curl -sf "http://127.0.0.1:$$rest/system" > /dev/null && break; sleep 1; done; \
+	NOPACS_CHECK_RETRIEVE_ORTHANC="http://127.0.0.1:$$rest" NOPACS_CHECK_RETRIEVE_ORTHANC_DIMSE="127.0.0.1:$$dimse" \
+	NOPACS_CHECK_RETRIEVE_HOST="$(or $(RETRIEVE_HOST),host.docker.internal)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" \
+	$(GO) test -count=1 -v -run '^TestRetrieveFromOrthanc$$' ./internal/servecmd
+
 # The de-identification engine against pydicom: every file the engine
 # de-identifies from the corpus is read by pydicom and searched for each value
 # the test profile removes.

@@ -35,6 +35,10 @@ const (
 	// a warning, a job lists (ParseFailuresKept). Ordinary: a tenant's admin
 	// may override the installation's value for the tenant.
 	JobFailuresKept = "job.failures-kept"
+	// JobSendBatchMax is the most targets one batch send names
+	// (ParseSendBatchMax). Set on a tenant by the installation's admin
+	// only; the installation's value is every tenant's default.
+	JobSendBatchMax = "job.send-batch-max"
 )
 
 // The bounds and defaults of the values below.
@@ -48,6 +52,9 @@ const (
 	// MinFailuresKept and MaxFailuresKept bound job.failures-kept.
 	MinFailuresKept = 100
 	MaxFailuresKept = 1000000
+	// MaxSendBatch bounds job.send-batch-max: one batch is one
+	// transaction that makes a job per target.
+	MaxSendBatch = 100000
 )
 
 // The flags a line of sender.destinations may carry, and the prefix of its
@@ -420,6 +427,16 @@ func ParseFailuresKept(v string) (int, error) {
 	return int(n), nil
 }
 
+// ParseSendBatchMax reads job.send-batch-max: a whole number from 1 to
+// MaxSendBatch.
+func ParseSendBatchMax(v string) (int, error) {
+	n, err := wholeNumber(v, MaxSendBatch)
+	if err != nil || n < 1 {
+		return 0, errors.New("is a whole number from 1 to 100000")
+	}
+	return int(n), nil
+}
+
 // senderDefinitions are the definitions of the sender and job settings.
 func senderDefinitions() []Definition {
 	return []Definition{{
@@ -454,5 +471,14 @@ func senderDefinitions() []Definition {
 		Default:        "10000",
 		TenantOverride: true,
 		Validate:       func(v string) error { _, err := ParseFailuresKept(v); return err },
+	}, {
+		// Set on a tenant by the installation's admin only: a batch is
+		// one transaction of the tenant's database and as many jobs as
+		// targets, a load the tenant's own admin does not bound.
+		Name:                    JobSendBatchMax,
+		Default:                 "10000",
+		TenantOverride:          true,
+		TenantSetByInstallation: true,
+		Validate:                func(v string) error { _, err := ParseSendBatchMax(v); return err },
 	}}
 }

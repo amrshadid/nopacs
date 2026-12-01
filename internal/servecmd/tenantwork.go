@@ -63,6 +63,9 @@ type tenantWork struct {
 	// transfers is what the tenants' transfer jobs share (setTransferDeps);
 	// until it is set they wait.
 	transfers atomic.Pointer[transferDeps]
+	// retrieves is what the tenants' retrieve jobs share
+	// (setRetrieveDeps); until it is set they wait.
+	retrieves atomic.Pointer[retrieveDeps]
 	log       *slog.Logger
 	interval  time.Duration
 	// now is the clock every worker records its times from: clock.Now,
@@ -570,7 +573,9 @@ func (w *tenantWork) startSet(ctx context.Context, name string, st tenantDB, epo
 	run((&tenantBatches{w: w, name: name, st: db, base: st, log: log}).run)
 	run((&tenantSearchFills{w: w, name: name, st: db, log: log}).run)
 	run((&tenantTransfers{w: w, name: name, st: db, base: st, log: log}).run)
+	run((&tenantRetrieves{w: w, name: name, st: db, log: log}).run)
 	run((&tenantDeidCoverages{w: w, name: name, st: db, log: log}).run)
+	run((&tenantWorklist{w: w, name: name, st: db}).run)
 	run(w.holdRecords(id, name, db, open, sw.Gate(), log))
 	return nil
 }

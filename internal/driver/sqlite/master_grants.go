@@ -8,6 +8,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // SetGrant implements master.Store. The key's revocation and the old role are
@@ -54,7 +55,16 @@ func (m *Master) SetGrant(ctx context.Context, g master.Grant, audit master.Audi
 			g.KeyID, g.Scope.TenantID, sqlkit.NullText(g.Scope.TenantID), string(g.Role)); err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, s, audit.WithRoleChange(previous, g.Role))
+		entry := audit.WithRoleChange(previous, g.Role)
+		if previous == g.Role {
+			// The grant holds the role already: nothing changed to tell.
+			return insertAudit(ctx, tx, s, entry)
+		}
+		e, err := tenant.GrantEvent(audit, g.KeyID, g.Scope, audit.TenantName, previous, g.Role)
+		if err != nil {
+			return err
+		}
+		return auditWithEvent(ctx, tx, s, entry, e)
 	})
 	if err != nil {
 		return "", err
@@ -260,7 +270,16 @@ func (m *Master) RemoveGrant(ctx context.Context, keyID string, scope master.Sco
 		if err := master.CheckGrantChange(by, keyID, scope, previous, "", inst); err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, s, audit.WithRoleChange(previous, ""))
+		entry := audit.WithRoleChange(previous, "")
+		if previous == "" {
+			// No grant was there: nothing changed to tell.
+			return insertAudit(ctx, tx, s, entry)
+		}
+		e, err := tenant.GrantEvent(audit, keyID, scope, audit.TenantName, previous, "")
+		if err != nil {
+			return err
+		}
+		return auditWithEvent(ctx, tx, s, entry, e)
 	})
 	if err != nil {
 		return "", err

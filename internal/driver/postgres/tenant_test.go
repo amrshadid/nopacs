@@ -101,7 +101,7 @@ func TestShippedTenantMigrationsUnchanged(t *testing.T) {
 
 // shippedTenantBaseline is the SHA-256 of migrations/tenant/0001_baseline.sql
 // as this change ships it.
-const shippedTenantBaseline = "ee742053630fac41ca8acf4e8ee97cd7abc16d430a46e8138870c92e61640ec1"
+const shippedTenantBaseline = "cc73acb3cbd7cbac46f11f8c21c2523f503d370f523ba2941dfd54bfd320aa3b"
 
 // TestTenantNotMigrated guards that a tenant store used before Migrate fails
 // as Unavailable with a message that says so, instead of a SQL error, and
@@ -541,7 +541,7 @@ func TestTenantRequestPathPlans(t *testing.T) {
 		{"tenant, key and outcome", master.AuditFilter{TenantName: "tenant7", KeyID: "Key000007", Outcome: master.OutcomeFailed}, nil, "audit_by_"},
 		{"outcome failed and a time range", master.AuditFilter{Outcome: master.OutcomeFailed, Since: since, Until: until}, nil, "audit_by_"},
 	} {
-		q, args := auditQuery(a.filter, a.after, 1001)
+		q, args := auditQuery(a.filter, a.after, 1001, 0)
 		cases = append(cases, planCase{"audit: " + a.name, q, args, a.want})
 	}
 	_ = ctx

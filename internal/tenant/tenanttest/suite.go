@@ -45,6 +45,7 @@ func runStore(t *testing.T, open Open) {
 		{"SettingsListed", testSettingsListed},
 		{"Audit", testAudit},
 		{"AuditFilters", testAuditFilters},
+		{"RequestRepeats", testRequestRepeats},
 		{"AuditPaging10000", testAuditPaging10000},
 		{"PageLimits", testPageLimits},
 		{"BothOrNeither", testBothOrNeither},

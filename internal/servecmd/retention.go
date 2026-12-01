@@ -159,9 +159,13 @@ func (r *tenantRetention) once(ctx context.Context) error {
 	if !r.anchor.set {
 		r.anchor = retentionAnchor{trusted: rc.StoreTime(now), mono: mono, set: true}
 	}
+	// Every check notes the sessions that became due since the last, so a
+	// platform hears of one within the hour; a failure here holds back no
+	// disposal, and the next check notes what this one did not.
+	noteErr := r.noteDue(ctx, now)
 	owed, mark, err := r.adopted.Owed(ctx, r.st)
 	if err != nil {
-		return err
+		return errors.Join(noteErr, err)
 	}
 	if owed {
 		if err := r.adoptHolds(ctx); err != nil {
@@ -171,9 +175,9 @@ func (r *tenantRetention) once(ctx context.Context) error {
 	}
 	es := r.w.engines.Load()
 	if es == nil {
-		return fault.New(fault.Unavailable, "the corrections engines are not ready")
+		return errors.Join(noteErr, fault.New(fault.Unavailable, "the corrections engines are not ready"))
 	}
-	var errs []error
+	errs := []error{noteErr}
 	if pass {
 		err := r.pass(ctx, now)
 		if err == nil {
@@ -185,6 +189,25 @@ func (r *tenantRetention) once(ctx context.Context) error {
 	// the hour it was queued.
 	errs = append(errs, r.workDisposals(ctx, es))
 	return errors.Join(errs...)
+}
+
+// maxDueNoteRounds bounds the notes of one check: a rule that made a
+// backlog due at once is noted maxDueNoteRounds times
+// tenant.MaxRetentionDueNotes sessions an hour, each round a short
+// transaction, rather than one long one.
+const maxDueNoteRounds = 10
+
+// noteDue writes the retention_due events of the sessions that became due
+// (tenant.Retention.NoteRetentionDue), a round at a time until a round
+// writes fewer than it may or the rounds run out.
+func (r *tenantRetention) noteDue(ctx context.Context, now time.Time) error {
+	for range maxDueNoteRounds {
+		n, err := r.st.NoteRetentionDue(ctx, now, tenant.MaxRetentionDueNotes)
+		if err != nil || n < tenant.MaxRetentionDueNotes {
+			return err
+		}
+	}
+	return nil
 }
 
 // adoptHolds reads the hold records of every storage of the tenant and

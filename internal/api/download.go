@@ -23,7 +23,7 @@ const DownloadPattern = "GET /tenants/{tenant}/instances/{subject}/{session}/{sc
 // else of the request but whether it carries a Range header and whether
 // its query names a window.
 func DownloadNeed(r *http.Request) (access.Requirement, access.Request) {
-	window := false
+	window, link := false, hasLink(r.URL.RawQuery)
 	if q, err := url.ParseQuery(r.URL.RawQuery); err == nil {
 		window = q.Has("offset") || q.Has("length")
 	} else {
@@ -39,6 +39,7 @@ func DownloadNeed(r *http.Request) (access.Requirement, access.Request) {
 		Instance: r.PathValue("instance"),
 		Ranged:   r.Header.Get("Range") != "",
 		Window:   window,
+		Link:     link,
 	})
 }
 
@@ -52,6 +53,8 @@ type download struct {
 	// Ranged is whether the request carries a Range header; Window is
 	// whether its query names a part of the instance (offset and length).
 	Ranged, Window bool
+	// Link is whether its query presents a download link.
+	Link bool
 }
 
 // downloadNeed is the requirement and the audit facts of a plain HTTP
@@ -67,5 +70,13 @@ func downloadNeed(d download) (access.Requirement, access.Request) {
 	if d.Instance != "" {
 		details[detailInstance] = presentValue
 	}
-	return onTenantNamed(d.Tenant, master.RoleReader), access.Request{Object: labelPath(d.Subject, d.Session, d.Scan), Details: details}
+	if d.Link {
+		details[detailLink] = presentValue
+	}
+	var target string
+	if d.Subject != "" && d.Session != "" && d.Scan != "" {
+		// The path as sent, whole, which a link's scan must equal.
+		target = d.Subject + "/" + d.Session + "/" + d.Scan
+	}
+	return onTenantNamed(d.Tenant, master.RoleReader), access.Request{Object: labelPath(d.Subject, d.Session, d.Scan), Target: target, Details: details}
 }

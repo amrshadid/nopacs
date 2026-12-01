@@ -50,7 +50,7 @@ func TestShippedMigrationsUnchanged(t *testing.T) {
 
 // shippedBaseline is the SHA-256 of migrations/master/0001_baseline.sql as
 // this change ships it.
-const shippedBaseline = "d6c5b1f53ca89cee84d380a9235c63c977531f2092479e43ec482042260ef501"
+const shippedBaseline = "8d47ebfa0504d6a22331fa1b29d2b30d6389abe121503637ce5fa287a271bf46"
 
 // TestNotMigrated guards that a store used before Migrate fails as
 // Unavailable with a message that says so, instead of a SQL error.
@@ -424,7 +424,7 @@ func TestRequestPathPlans(t *testing.T) {
 		{"tenant and a time range, next page", master.AuditFilter{TenantName: "tenant7", Since: since, Until: until}, after, "audit_by_"},
 	}
 	for _, a := range audits {
-		q, args := auditQuery(a.filter, a.after, 1001)
+		q, args := auditQuery(a.filter, a.after, 1001, 0)
 		cases = append(cases, planCase{"audit: " + a.name, q, args, a.want})
 	}
 	for _, c := range cases {

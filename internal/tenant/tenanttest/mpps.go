@@ -1,0 +1,190 @@
+package tenanttest
+
+import (
+	"reflect"
+
+	"github.com/amrshadid/nopacs/internal/core/reception"
+	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
+)
+
+// testMPPSStuckDoNotStarve guards the completion of MPPS when many never
+// complete: 64 completed MPPS whose instances never arrive, checked first,
+// are checked again only later, so the one whose instance arrived
+// completes on the next pass; and an MPPS checked and found incomplete is
+// due again at once when a reception of its study settles, completing on
+// the next pass rather than after its delay.
+func testMPPSStuckDoNotStarve(e *penv) {
+	e.addReceiver("wl", "store", 11134)
+	e.addReceiver("wl2", "store", 11135)
+	receiver := "wl"
+	complete := func(uid string, study int, instance string, ended int) {
+		e.Helper()
+		c := mppsCreate("m"+uid[len(uid)-6:], uid, uidOf(1, study), tenant.MPPSInstance{SeriesUID: seriesOf(study, 0), SOPInstanceUID: instance})
+		c.Record.Receiver = receiver
+		_, err := e.p.CreateMPPS(e.ctx, c, master.AuditEntry{})
+		e.ok("CreateMPPS", err)
+		_, err = e.p.SetMPPS(e.ctx, tenant.MPPSSet{UID: uid, Status: tenant.MPPSCompleted, Now: at(ended)}, master.AuditEntry{})
+		e.ok("SetMPPS completed", err)
+	}
+	for i := range tenant.MaxMPPSPass {
+		complete(uidOf(4, 100000+i), 70+i, uidOf(3, 900000+i), 10)
+	}
+	e.archiveStudy(studySpec{receiver: "wl", subject: "S60", session: "S60_CT1", study: 60, at: 5, date: "20261201",
+		scans: []scanSpec{{label: "1", modality: "CT", instances: 1}}})
+	complete(uidOf(4, 200000), 60, instanceOf(60, 0, 0), 11)
+	if n, err := e.p.CompleteMPPS(e.ctx, "wl", at(20)); err != nil || n != 0 {
+		e.Fatalf("the first pass completed %d (%v), want 0: it checks the 64 that never complete first", n, err)
+	}
+	if n, err := e.p.CompleteMPPS(e.ctx, "wl", at(21)); err != nil || n != 1 {
+		e.Errorf("the next pass completed %d (%v), want the one whose instance arrived", n, err)
+	}
+
+	// One checked long after it ended, before its study arrived, waits its
+	// longest delay, unless a reception of its study settles.
+	receiver = "wl2"
+	complete(uidOf(4, 300000), 61, instanceOf(61, 0, 0), 12)
+	if n, err := e.p.CompleteMPPS(e.ctx, "wl2", at(4000)); err != nil || n != 0 {
+		e.Fatalf("a pass before the study arrived completed %d (%v), want 0", n, err)
+	}
+	if n, err := e.p.CompleteMPPS(e.ctx, "wl2", at(4001)); err != nil || n != 0 {
+		e.Fatalf("a pass within the delay, the study not arrived, completed %d (%v), want 0", n, err)
+	}
+	r := e.archiveStudy(studySpec{receiver: "wl2", subject: "S61", session: "S61_CT1", study: 61, at: 10, date: "20261201",
+		scans: []scanSpec{{label: "1", modality: "CT", instances: 1}}})
+	e.stepTo(r, reception.Done, "store")
+	if n, err := e.p.CompleteMPPS(e.ctx, "wl2", at(4002)); err != nil || n != 1 {
+		e.Errorf("the pass after its study's reception settled completed %d (%v), want 1", n, err)
+	}
+}
+
+// mppsCreate returns an N-CREATE of receiver "wl" for the MPPS uid naming
+// study and instances.
+func mppsCreate(id, uid string, study string, instances ...tenant.MPPSInstance) tenant.MPPSCreate {
+	return tenant.MPPSCreate{Record: tenant.MPPSRecord{ID: id, UID: uid, Receiver: "wl", CallingAE: "CT1", Address: "10.40.0.7:4100",
+		Status: tenant.MPPSInProgress, Modality: "CT", Studies: []string{study}, Created: at(10), RemoveAt: at(100000)}, Instances: instances}
+}
+
+// testMPPS guards the performed procedure steps in the store: one kept in
+// progress with its event (no session yet) and audit entry, a UID taken
+// refused; an intermediate N-SET replaces what it names; the final N-SET
+// writes mpps_completed with the session's labels; a set after the final
+// one refused, nothing written; a completed MPPS completes only once every
+// instance it names is archived or quarantined, then writes one
+// session_completed with its counts, once; the summary of the study's
+// arrivals says what it said; a discontinued one writes its reason and the
+// "incorrect worklist entry" mark; retention removes what is due.
+func testMPPS(e *penv) {
+	e.addReceiver("wl", "store", 11132)
+	study := uidOf(1, 41)
+	audit := e.audit()
+	m, err := e.p.CreateMPPS(e.ctx, mppsCreate("m1", uidOf(4, 1), study, tenant.MPPSInstance{SeriesUID: seriesOf(41, 0), SOPInstanceUID: instanceOf(41, 0, 0)}), audit)
+	e.ok("CreateMPPS", err)
+	if m.Status != tenant.MPPSInProgress || m.Instances != 1 || m.Series != 1 || !reflect.DeepEqual(m.Studies, []string{study}) {
+		e.Errorf("made as %+v", m)
+	}
+	if ids := e.auditIDs(); !ids[audit.ID] {
+		e.Errorf("the N-CREATE's audit entry was not written")
+	}
+	_, err = e.p.CreateMPPS(e.ctx, mppsCreate("m9", uidOf(4, 1), study), e.audit())
+	e.wantKind("CreateMPPS of a UID taken", err, fault.Conflict)
+
+	three := []tenant.MPPSInstance{{SeriesUID: seriesOf(41, 0), SOPInstanceUID: instanceOf(41, 0, 0)},
+		{SeriesUID: seriesOf(41, 0), SOPInstanceUID: instanceOf(41, 0, 1)}, {SeriesUID: seriesOf(41, 0), SOPInstanceUID: instanceOf(41, 0, 2)}}
+	m, err = e.p.SetMPPS(e.ctx, tenant.MPPSSet{UID: uidOf(4, 1), Instances: &three, Now: at(20)}, e.audit())
+	e.ok("SetMPPS intermediate", err)
+	if m.Status != tenant.MPPSInProgress || m.Instances != 3 {
+		e.Errorf("after an intermediate N-SET: %+v", m)
+	}
+	_, err = e.p.SetMPPS(e.ctx, tenant.MPPSSet{UID: uidOf(4, 99), Status: tenant.MPPSCompleted, Now: at(20)}, e.audit())
+	e.wantKind("SetMPPS of a UID the tenant lacks", err, fault.NotFound)
+
+	// Two of the three arrive; the third is quarantined after the final
+	// N-SET.
+	e.archiveStudy(studySpec{receiver: "wl", subject: "S41", session: "S41_CT1", study: 41, at: 30, date: "20261201",
+		scans: []scanSpec{{label: "1", modality: "CT", instances: 2}}})
+	m, err = e.p.SetMPPS(e.ctx, tenant.MPPSSet{UID: uidOf(4, 1), Status: tenant.MPPSCompleted, RemoveAt: at(5000), Now: at(40)}, e.audit())
+	e.ok("SetMPPS completed", err)
+	if m.Status != tenant.MPPSCompleted || !m.Ended.Equal(at(40)) || !m.RemoveAt.Equal(at(5000)) {
+		e.Errorf("completed as %+v", m)
+	}
+	_, err = e.p.SetMPPS(e.ctx, tenant.MPPSSet{UID: uidOf(4, 1), Status: tenant.MPPSDiscontinued, Now: at(41)}, e.audit())
+	e.wantKind("SetMPPS after the final one", err, fault.Precondition)
+	n, err := e.p.CompleteMPPS(e.ctx, "wl", at(42))
+	e.ok("CompleteMPPS with an instance missing", err)
+	if n != 0 {
+		e.Errorf("completed %d with an instance missing, want 0", n)
+	}
+	in, err := e.p.SessionIngest(e.ctx, "S41", "S41_CT1")
+	e.ok("SessionIngest", err)
+	if len(in.Arrivals) != 1 || in.Arrivals[0].Summary.MPPS != (tenant.MPPSSummary{State: "completed", Expected: 3, Arrived: 2}) {
+		e.Errorf("the arrival's MPPS summary: %+v", in.Arrivals)
+	}
+	q := e.heldFile("wl", 10, 50)
+	q.SOPInstanceUID, q.StudyUID, q.SeriesUID, q.SOPClassUID = instanceOf(41, 0, 2), study, seriesOf(41, 0), "1.2.840.10008.5.1.4.1.1.2"
+	_, err = e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{q}, nil)
+	e.ok("HoldFiles", err)
+	// The check found an instance missing at 42, so the next is due ten
+	// seconds later, the least delay.
+	if n, err = e.p.CompleteMPPS(e.ctx, "wl", at(51)); err != nil || n != 0 {
+		e.Errorf("CompleteMPPS within the delay: %d (%v), want 0", n, err)
+	}
+	if n, err = e.p.CompleteMPPS(e.ctx, "wl", at(53)); err != nil || n != 1 {
+		e.Errorf("CompleteMPPS once every instance is accounted for: %d (%v), want 1", n, err)
+	}
+	if n, err = e.p.CompleteMPPS(e.ctx, "wl", at(54)); err != nil || n != 0 {
+		e.Errorf("CompleteMPPS again: %d (%v), want 0", n, err)
+	}
+
+	_, err = e.p.CreateMPPS(e.ctx, mppsCreate("m2", uidOf(4, 2), uidOf(1, 42), tenant.MPPSInstance{SeriesUID: seriesOf(42, 0)}), master.AuditEntry{})
+	e.ok("CreateMPPS of a series without instances", err)
+	_, err = e.p.SetMPPS(e.ctx, tenant.MPPSSet{UID: uidOf(4, 2), Status: tenant.MPPSDiscontinued, ReasonCode: tenant.MPPSReasonIncorrectWorklistEntry,
+		RemoveAt: at(60), Now: at(55)}, master.AuditEntry{})
+	e.ok("SetMPPS discontinued", err)
+
+	if events, ok := e.p.(tenant.Events); ok {
+		page, err := events.ReadEvents(e.ctx, "", []tenant.EventType{tenant.EventMPPSInProgress, tenant.EventMPPSCompleted,
+			tenant.EventMPPSDiscontinued, tenant.EventSessionCompleted}, 100)
+		e.ok("ReadEvents", err)
+		var got []tenant.EventType
+		for _, ev := range page.Events {
+			got = append(got, ev.Type)
+			switch p := ev.Payload.(type) {
+			case *tenant.MPPSInProgressEvent:
+				if p.MPPS == "m1" && (p.SessionLabel != "" || p.Instances != 1 || p.Caller.Address != "10.40.0.7") {
+					e.Errorf("mpps_in_progress %+v", p)
+				}
+			case *tenant.MPPSCompletedEvent:
+				if p.SessionLabel != "S41_CT1" || p.SubjectLabel != "S41" || p.Instances != 3 {
+					e.Errorf("mpps_completed %+v", p)
+				}
+			case *tenant.MPPSDiscontinuedEvent:
+				if p.ReasonCode != "110514" || !p.IncorrectWorklistEntry || p.Series != 1 {
+					e.Errorf("mpps_discontinued %+v", p)
+				}
+			case *tenant.SessionCompleted:
+				want := tenant.SessionCompleted{Receiver: "wl", MPPS: "m1", SubjectLabel: "S41", SessionLabel: "S41_CT1", Expected: 3, Archived: 2,
+					Quarantined: []tenant.QuarantineCount{{Code: tenant.QuarantineNotDICOM, Files: 1}}}
+				if !reflect.DeepEqual(*p, want) {
+					e.Errorf("session_completed %+v, want %+v", *p, want)
+				}
+			}
+		}
+		want := []tenant.EventType{tenant.EventMPPSInProgress, tenant.EventMPPSCompleted, tenant.EventSessionCompleted,
+			tenant.EventMPPSInProgress, tenant.EventMPPSDiscontinued}
+		if !reflect.DeepEqual(got, want) {
+			e.Errorf("events %v, want %v", got, want)
+		}
+	}
+	n, err = e.p.RemoveMPPS(e.ctx, at(60), 100)
+	e.ok("RemoveMPPS", err)
+	if n != 1 {
+		e.Errorf("removed %d MPPS at 60, want 1", n)
+	}
+	_, err = e.p.MPPS(e.ctx, uidOf(4, 2))
+	e.wantKind("MPPS removed", err, fault.NotFound)
+	if _, err = e.p.MPPS(e.ctx, uidOf(4, 1)); err != nil {
+		e.Errorf("MPPS not yet due: %v", err)
+	}
+}

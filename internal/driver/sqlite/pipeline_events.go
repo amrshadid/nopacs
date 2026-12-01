@@ -3,7 +3,6 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"strings"
 	"time"
 
@@ -116,7 +115,7 @@ func writeSettledEvent(ctx context.Context, tx *sql.Tx, r tenant.Reception) erro
 	if !r.State.Ended() {
 		return nil
 	}
-	e, err := sqlkit.SettledEvent(ctx, sendingTx{tx: tx}, r)
+	e, err := sqlkit.SettledEvent(ctx, sendingTx{tx: tx}, sendingDialect, r)
 	if err != nil {
 		return err
 	}
@@ -155,14 +154,20 @@ func writeDecisionEvent(ctx context.Context, tx *sql.Tx, q tenant.QuarantinedFil
 // (tenant.ErrForeignCursor). The history is a field too, so a cursor of an
 // earlier history is refused as one (tenant.ErrHistoryChanged).
 func (t *Tenant) eventCursor(id int64, history string) string {
-	return sqlkit.EventCursor(listEvents, t.binding(), id, history)
+	return t.feed().cursor(id, history)
 }
 
 // eventPosition decodes a feed cursor into the id it is after and its
 // history, or -1 for the empty cursor, which reads from the oldest event
 // kept.
 func (t *Tenant) eventPosition(cursor string) (int64, string, error) {
-	return sqlkit.EventPosition(cursor, listEvents, t.binding())
+	return t.feed().position(cursor)
+}
+
+// feed returns the tenant's event feed (feed.go).
+func (t *Tenant) feed() feed {
+	return feed{b: &t.base, ready: func(ctx context.Context) error { _, err := t.ready(ctx); return err },
+		list: listEvents, binding: t.binding(), betweenReads: t.seams.betweenReads}
 }
 
 // feedPlace reads the feed's place in tx: the newest event, the mark of
@@ -177,40 +182,7 @@ func (t *Tenant) AppendEvents(ctx context.Context, events []tenant.EventAppend) 
 	if err := tenant.ValidateEventAppends(events); err != nil {
 		return 0, err
 	}
-	if len(events) == 0 {
-		return 0, t.open()
-	}
-	var added int
-	err := t.write(ctx, "the events cannot be written", func(tx *sql.Tx, _ *tenantStatements) error {
-		n := 0
-		for _, e := range events {
-			fresh, err := writeEvent(ctx, tx, e.Event, e.Key)
-			if err != nil {
-				return err
-			}
-			if fresh {
-				n++
-				continue
-			}
-			// The key is held: by the same event, written before (or
-			// earlier in this batch), which is skipped; or by another,
-			// which is refused rather than kept silently.
-			var typ, payload string
-			var at int64
-			if err := tx.QueryRowContext(ctx, `SELECT type, at, payload FROM events WHERE key = ?`, e.Key).Scan(&typ, &at, &payload); err != nil {
-				return err
-			}
-			if typ != string(e.Event.Type()) || at != micros(e.Event.Time()) || payload != e.Event.Payload() {
-				return tenant.EventKeyReused(e.Key)
-			}
-		}
-		added = n
-		return nil
-	})
-	if err != nil {
-		return 0, err
-	}
-	return added, nil
+	return t.feed().appendEvents(ctx, events)
 }
 
 // eventsQuery returns the statement and arguments of a page of events after
@@ -240,95 +212,22 @@ func eventsQuery(types []tenant.EventType, after int64, limit int) (string, []an
 // between calls, which would keep the write-ahead log from being reset
 // (sqlite.org/wal.html).
 func (t *Tenant) readTx(ctx context.Context, message string, fn func(tx *sql.Tx) error) error {
-	if _, err := t.ready(ctx); err != nil {
-		return err
-	}
-	tx, err := t.p.read.BeginTx(ctx, nil)
-	if err != nil {
-		return t.fail(ctx, err, message)
-	}
-	defer func() { _ = tx.Rollback() }() // A read changes nothing; ending it is all that matters.
-	if err := fn(tx); err != nil {
-		return t.fail(ctx, err, message)
-	}
-	return nil
+	return t.feed().readTx(ctx, message, fn)
 }
 
 // ReadEvents implements tenant.Events.
 func (t *Tenant) ReadEvents(ctx context.Context, after string, types []tenant.EventType, limit int) (tenant.EventPage, error) {
-	if err := tenant.ValidateEventRead(types, limit); err != nil {
-		return tenant.EventPage{}, err
-	}
-	pos, cursorHistory, err := t.eventPosition(after)
-	if err != nil {
-		return tenant.EventPage{}, err
-	}
-	var page tenant.EventPage
-	err = t.readTx(ctx, "the events cannot be read", func(tx *sql.Tx) error {
-		high, pruned, history, err := feedPlace(ctx, tx)
-		if err != nil {
-			return err
-		}
-		from, err := sqlkit.EventFrom(pos, cursorHistory, high, pruned, history)
-		if err != nil {
-			return err
-		}
-		query, args := eventsQuery(sqlkit.DistinctTypes(types), from, limit)
-		rows, err := tx.QueryContext(ctx, query, args...)
-		var ids []int64
-		unreadable := 0
-		events, err := collect(rows, err, func(row interface{ Scan(...any) error }) (tenant.Event, error) {
-			var id, at int64
-			var typ, payload string
-			if err := row.Scan(&id, &typ, &at, &payload); err != nil {
-				return tenant.Event{}, err
-			}
-			p, ok := tenant.DecodeEvent(tenant.EventType(typ), payload)
-			if !ok {
-				unreadable++
-			}
-			ids = append(ids, id)
-			return tenant.Event{Cursor: t.eventCursor(id, history), Type: tenant.EventType(typ), Time: fromMicros(at), Payload: p}, nil
-		})
-		if err != nil {
-			return err
-		}
-		if t.seams.betweenReads != nil {
-			t.seams.betweenReads()
-		}
-		// A full page ends at its last event, and the events the filter
-		// left out before it are behind that. A short page has every event
-		// of the snapshot after the cursor that the filter keeps, so the
-		// reader is at the snapshot's newest event, whatever the filter left
-		// out after its last one.
-		next := max(from, high)
-		if len(events) == limit {
-			next = ids[len(ids)-1]
-		}
-		page = tenant.EventPage{Events: events, Cursor: t.eventCursor(next, history), Unreadable: unreadable, History: history}
-		return nil
-	})
-	if err != nil {
-		return tenant.EventPage{}, err
-	}
-	return page, nil
+	return t.feed().readEvents(ctx, after, types, limit)
 }
 
 // EventCursorHistory implements tenant.Events.
 func (t *Tenant) EventCursorHistory(cursor string) (string, error) {
-	_, history, err := t.eventPosition(cursor)
-	return history, err
+	return t.feed().cursorHistory(cursor)
 }
 
 // EventCursor implements tenant.Events.
 func (t *Tenant) EventCursor(ctx context.Context) (string, error) {
-	var cursor string
-	err := t.readTx(ctx, "the event feed's place cannot be read", func(tx *sql.Tx) error {
-		high, _, history, err := feedPlace(ctx, tx)
-		cursor = t.eventCursor(high, history)
-		return err
-	})
-	return cursor, err
+	return t.feed().eventCursor(ctx)
 }
 
 // StatusSnapshot implements tenant.Events. Every query runs in one read
@@ -392,122 +291,14 @@ func (t *Tenant) StatusSnapshot(ctx context.Context) (tenant.StatusSnapshot, err
 	return s, nil
 }
 
-// CheckpointEvents implements tenant.Events. It reads the newest event and
-// the newest checkpoint and writes one in the same transaction, so two at
-// once are put in order by the one writer.
+// CheckpointEvents implements tenant.Events (feed.checkpoint).
 func (t *Tenant) CheckpointEvents(ctx context.Context, at time.Time) error {
-	if err := tenant.ValidateCheckpoint(at); err != nil {
-		return err
-	}
-	when := micros(at)
-	return t.write(ctx, "the event feed's checkpoint cannot be written", func(tx *sql.Tx, _ *tenantStatements) error {
-		high, _, _, err := feedPlace(ctx, tx)
-		if err != nil {
-			return err
-		}
-		var lastAt, lastThrough int64
-		err = tx.QueryRowContext(ctx, lastCheckpointSQL).Scan(&lastAt, &lastThrough)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-		case err != nil:
-			return err
-		case when < lastAt:
-			return tenant.Precondition("a checkpoint of the event feed is earlier than the one before it; the clock that records them went back")
-		case high == lastThrough:
-			// Nothing was committed since: the last checkpoint already
-			// says as much, and an idle feed adds no rows.
-			return nil
-		case when == lastAt:
-			return tenant.Precondition("a checkpoint of the event feed has the time of the one before it")
-		}
-		_, err = tx.ExecContext(ctx, insertCheckpointSQL, when, high)
-		return err
-	})
+	return t.feed().checkpoint(ctx, at)
 }
 
-// PruneEvents implements tenant.Events. The newest checkpoint older than
-// before says up to which event to remove; every event up to it is removed
-// in order, in transactions of at most PruneStep events, each moving the
-// mark with what it removes. An event at or below that one cannot be
-// written later (ids only grow), and another pruning meanwhile only leaves
-// less to remove, so the read need not be in the transactions that remove.
-// Events an earlier history left at or below the mark are removed the same
-// way, whatever the checkpoints say: no read answers them.
+// PruneEvents implements tenant.Events (feed.prune).
 func (t *Tenant) PruneEvents(ctx context.Context, before time.Time, limit int) (int, bool, error) {
-	if err := tenant.ValidatePrune(before, limit); err != nil {
-		return 0, false, err
-	}
-	var target int64
-	err := t.readTx(ctx, "the events cannot be pruned", func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, pruneTargetSQL, micros(before)).Scan(&target); err != nil {
-			return err
-		}
-		var pruned int64
-		var left bool
-		if err := tx.QueryRowContext(ctx, leftBelowSQL).Scan(&pruned, &left); err != nil {
-			return err
-		}
-		if left {
-			target = max(target, pruned)
-		}
-		return nil
-	})
-	if err != nil || target < 0 {
-		return 0, false, err
-	}
-	removed, more := 0, true
-	for removed < limit && more {
-		step := min(tenant.PruneStep, limit-removed)
-		var n int
-		err := t.write(ctx, "the events cannot be pruned", func(tx *sql.Tx, _ *tenantStatements) error {
-			n = 0
-			rows, err := tx.QueryContext(ctx, pruneStepSQL, target, step)
-			ids, err := collect(rows, err, func(row interface{ Scan(...any) error }) (int64, error) {
-				var id int64
-				err := row.Scan(&id)
-				return id, err
-			})
-			if err != nil {
-				return err
-			}
-			through := target
-			if len(ids) > 0 {
-				through = ids[len(ids)-1]
-				if _, err := tx.ExecContext(ctx, pruneSQL, through); err != nil {
-					return err
-				}
-				if _, err := tx.ExecContext(ctx, `UPDATE event_marks SET pruned_through = max(pruned_through, ?) WHERE one = 1`, through); err != nil {
-					return err
-				}
-			}
-			if len(ids) < step {
-				// The last step: the checkpoints at or below what is now
-				// pruned can remove nothing more.
-				_, err = tx.ExecContext(ctx, spentCheckpointsSQL, through, through)
-			}
-			n = len(ids)
-			return err
-		})
-		if err != nil {
-			return removed, false, err
-		}
-		removed += n
-		more = n == step
-	}
-	if removed < limit {
-		return removed, false, nil
-	}
-	// The limit stopped the call: more are due if events up to the target
-	// remain.
-	err = t.readTx(ctx, "the events cannot be pruned", func(tx *sql.Tx) error {
-		remains, err := exists(ctx, tx, `SELECT 1 FROM events WHERE id <= ? LIMIT 1`, target)
-		more = remains
-		return err
-	})
-	if err != nil {
-		return removed, false, err
-	}
-	return removed, more, nil
+	return t.feed().prune(ctx, before, limit)
 }
 
 // storageBytes reads the bytes the catalog holds on each storage, in tx's

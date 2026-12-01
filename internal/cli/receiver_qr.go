@@ -32,7 +32,7 @@ func (f *qrFlags) add(cmd *cobra.Command, forSet bool) {
 	fl := cmd.Flags()
 	fl.BoolVar(&f.find, "qr-find", false, "answer C-FIND for the callers --qr-caller lists; any --qr-* flag sets the whole Query/Retrieve block, the flags left out off")
 	fl.BoolVar(&f.move, "qr-move", false, "answer C-MOVE, to the senders --qr-destination lists")
-	fl.BoolVar(&f.get, "qr-get", false, "answer C-GET, sent back on the caller's association as archived, never transcoded")
+	fl.BoolVar(&f.get, "qr-get", false, "answer C-GET, sent back on the caller's association as archived, decoded for a caller that does not take the stored syntax")
 	fl.BoolVar(&f.patientRoot, "qr-patient-root", false, "answer the Patient Root model (default, with neither model flag: both)")
 	fl.BoolVar(&f.studyRoot, "qr-study-root", false, "answer the Study Root model (default, with neither model flag: both)")
 	fl.StringArrayVar(&f.callers, "qr-caller", nil, "admit to query and retrieve the caller written TITLE@CIDR or @CIDR, such as VIEWER@10.20.0.0/24, or by client certificate, "+

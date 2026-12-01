@@ -63,6 +63,10 @@ type IngestSummary struct {
 	Profile string `json:"profile"`
 	// ProfileVersion is the version of Profile.
 	ProfileVersion int32 `json:"profile_version"`
+	// MPPS is what the study's latest MPPS said: a platform that receives
+	// MPPS waits for its session_completed, one without keeps to the quiet
+	// period.
+	MPPS MPPSSummary `json:"mpps"`
 }
 
 // validate returns an Invalid error unless s holds only what a summary may.
@@ -85,6 +89,9 @@ func (s IngestSummary) validate() error {
 	}
 	if s.RuleSet < 0 || s.ProfileVersion < 0 {
 		return invalid("a version is not negative")
+	}
+	if err := s.MPPS.validate(); err != nil {
+		return err
 	}
 	if s.Profile != "" {
 		return ValidateName("profile", s.Profile)

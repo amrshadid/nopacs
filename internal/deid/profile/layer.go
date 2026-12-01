@@ -181,17 +181,24 @@ func (e *Effective) Add(layer Layer) (*Effective, Problems) {
 	// of one selector wins, and one with no condition always holds), so only
 	// the later is judged: a layer that takes a base's weaker action for an
 	// element and then states a stricter one is as strict as the second says.
+	//
+	// Each rule's selector text is made once here: judge compares every rule
+	// of the layer with every rule below, and making the text costs a JSON
+	// encoding, which per pair made a stack of two ordinary profiles take a
+	// third of a second.
+	upperKeys := selectorKeys(upper)
+	lowerKeys := selectorKeys(lower)
 	replacedBy := make(map[string]int, len(upper.rules))
 	for i, ur := range upper.rules {
 		if len(ur.norm.GetWhen()) == 0 {
-			replacedBy[selectorOnly(ur.norm)] = i
+			replacedBy[upperKeys[i]] = i
 		}
 	}
 	for i, ur := range upper.rules {
-		if j, ok := replacedBy[selectorOnly(ur.norm)]; ok && j > i {
+		if j, ok := replacedBy[upperKeys[i]]; ok && j > i {
 			continue
 		}
-		e.judge(at{c: chk, rule: i + 1, name: ur.norm.GetName(), field: "action"}, name, ur, lower)
+		e.judge(at{c: chk, rule: i + 1, name: ur.norm.GetName(), field: "action"}, name, ur, upperKeys[i], lower, lowerKeys)
 	}
 	if len(chk.list) > 0 {
 		return nil, chk.list
@@ -250,15 +257,25 @@ func (e *Effective) Add(layer Layer) (*Effective, Problems) {
 	return out, nil
 }
 
+// selectorKeys returns the selector text (selectorOnly) of each rule of p,
+// in order.
+func selectorKeys(p *Program) []string {
+	keys := make([]string, len(p.rules))
+	for i, r := range p.rules {
+		keys[i] = selectorOnly(r.norm)
+	}
+	return keys
+}
+
 // judge records a problem at a for each decision below that the layer's
-// rule ur would loosen or cannot be compared with.
-func (e *Effective) judge(a at, name string, ur rule, lower *Program) {
+// rule ur would loosen or cannot be compared with. key is ur's selector
+// text and lowerKeys those of lower's rules, in order (selectorKeys).
+func (e *Effective) judge(a at, name string, ur rule, key string, lower *Program, lowerKeys []string) {
 	what, _ := describeSelector(ur.norm.GetSelector(), ur.sel.vrs)
 	upperName, _ := oneofName(ur.action.ProtoReflect(), "kind")
-	key := selectorOnly(ur.norm)
 	cover := -1
 	for j, lr := range lower.rules {
-		if len(lr.norm.GetWhen()) == 0 && selectorOnly(lr.norm) == key {
+		if len(lr.norm.GetWhen()) == 0 && lowerKeys[j] == key {
 			cover = j
 		}
 	}

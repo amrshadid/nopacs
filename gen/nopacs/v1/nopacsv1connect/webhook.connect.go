@@ -55,6 +55,9 @@ const (
 	WebhookServiceSkipWebhookEventProcedure = "/nopacs.v1.WebhookService/SkipWebhookEvent"
 	// WebhookServiceTestWebhookProcedure is the procedure name of the WebhookService's TestWebhook RPC.
 	WebhookServiceTestWebhookProcedure = "/nopacs.v1.WebhookService/TestWebhook"
+	// WebhookServiceListWebhookDeliveriesProcedure is the procedure name of the WebhookService's
+	// ListWebhookDeliveries RPC.
+	WebhookServiceListWebhookDeliveriesProcedure = "/nopacs.v1.WebhookService/ListWebhookDeliveries"
 )
 
 var (
@@ -135,6 +138,14 @@ var (
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
+	webhookServiceListWebhookDeliveriesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_webhook_proto.Services().ByName("WebhookService").Methods().ByName("ListWebhookDeliveries"),
+			Procedure:        WebhookServiceListWebhookDeliveriesProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
 )
 
 // WebhookServiceClient is a client for the nopacs.v1.WebhookService service.
@@ -144,12 +155,20 @@ type WebhookServiceClient interface {
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the webhook's name as its
-	// object, and its URL and event types in details; never the secret.
+	// object, and its URL, event types, format, mode and whether it holds a
+	// credential in details; never the secret or the credential.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant; also a
 	// masked key), invalid (a name, a URL that is not absolute http or https
 	// with a host, or that holds a user name, a password or a fragment, an
-	// event type unspecified or named twice, more than 16 types), not found
+	// event type unspecified or named twice, more than 16 types; a format or
+	// mode this version does not know, the FHIR server mode without the FHIR
+	// format or with a URL that has a query, the FHIR format with an event
+	// type other than session_settled and session_completed, a credential
+	// without the FHIR server mode or longer than 4096 bytes, a format other
+	// than event JSON, or allow_identified, for the installation's webhooks),
+	// permission denied also for allow_identified from a caller who is not an
+	// admin on the installation (recorded in the installation's log), not found
 	// (a tenant that does not exist, for a caller who may list every tenant),
 	// conflict (the tenant has a webhook with that name), precondition (a host
 	// or port webhook.destinations does not allow; an http URL while
@@ -159,7 +178,7 @@ type WebhookServiceClient interface {
 	// GetWebhook answers one webhook of a tenant, with where its delivery
 	// stands; never its secret.
 	//
-	// Role: reader on the tenant.
+	// Role: reader on the tenant; with no tenant, admin on the installation.
 	// Audit: one entry in the tenant's log, with the webhook's name as its
 	// object.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
@@ -171,7 +190,7 @@ type WebhookServiceClient interface {
 	// ListWebhooks answers the webhooks of a tenant, ordered by name, each
 	// without its secret.
 	//
-	// Role: reader on the tenant.
+	// Role: reader on the tenant; with no tenant, admin on the installation.
 	// Audit: one entry in the tenant's log.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
@@ -180,16 +199,24 @@ type WebhookServiceClient interface {
 	// tenant is not ready).
 	ListWebhooks(context.Context, *v1.ListWebhooksRequest) (*v1.ListWebhooksResponse, error)
 	// UpdateWebhook changes the fields of a webhook its update_mask names,
-	// "url" and "event_types", and no other, under every rule CreateWebhook
-	// applies to them. Its place in the feed stays: a change of types applies
-	// from the next event it reads.
+	// "url", "event_types", "format", "mode", "credential" and
+	// "allow_identified" (an admin on the installation's alone, as is a URL
+	// of a webhook that has it), and no other,
+	// under every rule CreateWebhook applies to them, judged on the webhook
+	// as it would stand. Its place in the feed stays: a change of types or
+	// format applies from the next event it reads. A mode other than the
+	// FHIR server removes the credential held; a change of the URL of a
+	// webhook that holds a credential names "credential" too (given again,
+	// or empty to remove it), so a credential is never sent where it was not
+	// given.
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the webhook's name as its
-	// object, and its URL and event types after the change in details.
+	// object, and its URL, event types, format, mode and whether it holds a
+	// credential after the change in details.
 	// Errors: as CreateWebhook's, and invalid (an empty mask, a path that is
-	// not url or event_types), not found (the tenant has no webhook with that
-	// name); never conflict.
+	// not one of those; a URL changed without the credential it holds), not
+	// found (the tenant has no webhook with that name); never conflict.
 	UpdateWebhook(context.Context, *v1.UpdateWebhookRequest) (*v1.UpdateWebhookResponse, error)
 	// DeleteWebhook removes a webhook and its secrets; a delivery in flight
 	// finishes, and nothing is delivered after it. A repeated call is
@@ -284,6 +311,24 @@ type WebhookServiceClient interface {
 	// name), unavailable (the tenant's database does not answer, the tenant
 	// is not ready, or the server delivers no webhooks yet).
 	TestWebhook(context.Context, *v1.TestWebhookRequest) (*v1.TestWebhookResponse, error)
+	// ListWebhookDeliveries answers a webhook's delivery log: its recent
+	// attempts at an event, newest first, each with when it was made, the HTTP
+	// status answered or the server's fixed words for why none came, how long
+	// it took and the event's cursor. The log keeps the newest 200 attempts of
+	// each webhook; the attempt that adds one removes the oldest past them. A
+	// row never holds a request's or an answer's body, a header's value or the
+	// webhook's URL. A test delivery (TestWebhook) is not in the log.
+	//
+	// Role: reader on the tenant; with no tenant, admin on the installation.
+	// Audit: one entry in the tenant's log, with the webhook's name as its
+	// object.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid (a
+	// name, a page size, a page token of another webhook or list), not found
+	// (the tenant has no webhook with that name; a tenant that does not exist,
+	// for a caller who may list every tenant), unavailable (the tenant's
+	// database does not answer, or the tenant is not ready).
+	ListWebhookDeliveries(context.Context, *v1.ListWebhookDeliveriesRequest) (*v1.ListWebhookDeliveriesResponse, error)
 }
 
 // NewWebhookServiceClient constructs a client for the nopacs.v1.WebhookService service. Multiple
@@ -299,12 +344,20 @@ type WebhookServiceHandler interface {
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the webhook's name as its
-	// object, and its URL and event types in details; never the secret.
+	// object, and its URL, event types, format, mode and whether it holds a
+	// credential in details; never the secret or the credential.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant; also a
 	// masked key), invalid (a name, a URL that is not absolute http or https
 	// with a host, or that holds a user name, a password or a fragment, an
-	// event type unspecified or named twice, more than 16 types), not found
+	// event type unspecified or named twice, more than 16 types; a format or
+	// mode this version does not know, the FHIR server mode without the FHIR
+	// format or with a URL that has a query, the FHIR format with an event
+	// type other than session_settled and session_completed, a credential
+	// without the FHIR server mode or longer than 4096 bytes, a format other
+	// than event JSON, or allow_identified, for the installation's webhooks),
+	// permission denied also for allow_identified from a caller who is not an
+	// admin on the installation (recorded in the installation's log), not found
 	// (a tenant that does not exist, for a caller who may list every tenant),
 	// conflict (the tenant has a webhook with that name), precondition (a host
 	// or port webhook.destinations does not allow; an http URL while
@@ -314,7 +367,7 @@ type WebhookServiceHandler interface {
 	// GetWebhook answers one webhook of a tenant, with where its delivery
 	// stands; never its secret.
 	//
-	// Role: reader on the tenant.
+	// Role: reader on the tenant; with no tenant, admin on the installation.
 	// Audit: one entry in the tenant's log, with the webhook's name as its
 	// object.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
@@ -326,7 +379,7 @@ type WebhookServiceHandler interface {
 	// ListWebhooks answers the webhooks of a tenant, ordered by name, each
 	// without its secret.
 	//
-	// Role: reader on the tenant.
+	// Role: reader on the tenant; with no tenant, admin on the installation.
 	// Audit: one entry in the tenant's log.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
@@ -335,16 +388,24 @@ type WebhookServiceHandler interface {
 	// tenant is not ready).
 	ListWebhooks(context.Context, *v1.ListWebhooksRequest) (*v1.ListWebhooksResponse, error)
 	// UpdateWebhook changes the fields of a webhook its update_mask names,
-	// "url" and "event_types", and no other, under every rule CreateWebhook
-	// applies to them. Its place in the feed stays: a change of types applies
-	// from the next event it reads.
+	// "url", "event_types", "format", "mode", "credential" and
+	// "allow_identified" (an admin on the installation's alone, as is a URL
+	// of a webhook that has it), and no other,
+	// under every rule CreateWebhook applies to them, judged on the webhook
+	// as it would stand. Its place in the feed stays: a change of types or
+	// format applies from the next event it reads. A mode other than the
+	// FHIR server removes the credential held; a change of the URL of a
+	// webhook that holds a credential names "credential" too (given again,
+	// or empty to remove it), so a credential is never sent where it was not
+	// given.
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the webhook's name as its
-	// object, and its URL and event types after the change in details.
+	// object, and its URL, event types, format, mode and whether it holds a
+	// credential after the change in details.
 	// Errors: as CreateWebhook's, and invalid (an empty mask, a path that is
-	// not url or event_types), not found (the tenant has no webhook with that
-	// name); never conflict.
+	// not one of those; a URL changed without the credential it holds), not
+	// found (the tenant has no webhook with that name); never conflict.
 	UpdateWebhook(context.Context, *v1.UpdateWebhookRequest) (*v1.UpdateWebhookResponse, error)
 	// DeleteWebhook removes a webhook and its secrets; a delivery in flight
 	// finishes, and nothing is delivered after it. A repeated call is
@@ -439,6 +500,24 @@ type WebhookServiceHandler interface {
 	// name), unavailable (the tenant's database does not answer, the tenant
 	// is not ready, or the server delivers no webhooks yet).
 	TestWebhook(context.Context, *v1.TestWebhookRequest) (*v1.TestWebhookResponse, error)
+	// ListWebhookDeliveries answers a webhook's delivery log: its recent
+	// attempts at an event, newest first, each with when it was made, the HTTP
+	// status answered or the server's fixed words for why none came, how long
+	// it took and the event's cursor. The log keeps the newest 200 attempts of
+	// each webhook; the attempt that adds one removes the oldest past them. A
+	// row never holds a request's or an answer's body, a header's value or the
+	// webhook's URL. A test delivery (TestWebhook) is not in the log.
+	//
+	// Role: reader on the tenant; with no tenant, admin on the installation.
+	// Audit: one entry in the tenant's log, with the webhook's name as its
+	// object.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid (a
+	// name, a page size, a page token of another webhook or list), not found
+	// (the tenant has no webhook with that name; a tenant that does not exist,
+	// for a caller who may list every tenant), unavailable (the tenant's
+	// database does not answer, or the tenant is not ready).
+	ListWebhookDeliveries(context.Context, *v1.ListWebhookDeliveriesRequest) (*v1.ListWebhookDeliveriesResponse, error)
 }
 
 // RegisterWebhookServiceHandler registers svc as the nopacs.v1.WebhookService implementation on
@@ -456,6 +535,7 @@ func RegisterWebhookServiceHandler(server *connect.Server, svc WebhookServiceHan
 		connect.Method{Spec: webhookServiceResumeWebhookSpec(), Handler: adapter.resumeWebhook},
 		connect.Method{Spec: webhookServiceSkipWebhookEventSpec(), Handler: adapter.skipWebhookEvent},
 		connect.Method{Spec: webhookServiceTestWebhookSpec(), Handler: adapter.testWebhook},
+		connect.Method{Spec: webhookServiceListWebhookDeliveriesSpec(), Handler: adapter.listWebhookDeliveries},
 	)
 }
 
@@ -500,6 +580,10 @@ func (UnimplementedWebhookServiceHandler) SkipWebhookEvent(context.Context, *v1.
 
 func (UnimplementedWebhookServiceHandler) TestWebhook(context.Context, *v1.TestWebhookRequest) (*v1.TestWebhookResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.WebhookService.TestWebhook is not implemented")
+}
+
+func (UnimplementedWebhookServiceHandler) ListWebhookDeliveries(context.Context, *v1.ListWebhookDeliveriesRequest) (*v1.ListWebhookDeliveriesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.WebhookService.ListWebhookDeliveries is not implemented")
 }
 
 type webhookServiceClient struct {
@@ -581,6 +665,14 @@ func (c *webhookServiceClient) SkipWebhookEvent(ctx context.Context, req *v1.Ski
 func (c *webhookServiceClient) TestWebhook(ctx context.Context, req *v1.TestWebhookRequest) (*v1.TestWebhookResponse, error) {
 	var res v1.TestWebhookResponse
 	if err := c.client.CallUnary(ctx, webhookServiceTestWebhookSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *webhookServiceClient) ListWebhookDeliveries(ctx context.Context, req *v1.ListWebhookDeliveriesRequest) (*v1.ListWebhookDeliveriesResponse, error) {
+	var res v1.ListWebhookDeliveriesResponse
+	if err := c.client.CallUnary(ctx, webhookServiceListWebhookDeliveriesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -702,6 +794,18 @@ func (h webhookServiceHandler) testWebhook(ctx context.Context, _ connect.Spec, 
 		return err
 	}
 	res, err := h.svc.TestWebhook(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h webhookServiceHandler) listWebhookDeliveries(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListWebhookDeliveriesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListWebhookDeliveries(ctx, &req)
 	if err != nil {
 		return err
 	}

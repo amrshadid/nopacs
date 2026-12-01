@@ -3,6 +3,7 @@ package sqlkit
 import (
 	"context"
 
+	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -66,6 +67,10 @@ func IngestSummary(ctx context.Context, tx SendingTx, r tenant.Reception, scanLi
 	}
 	profile, err := ingestProfile(ctx, tx, r)
 	out.Profile, out.ProfileVersion = profile.Name, profile.Version
+	if err != nil {
+		return out, err
+	}
+	out.MPPS, err = mppsSummary(ctx, tx, r.StudyUID)
 	return out, err
 }
 
@@ -103,11 +108,19 @@ func ingestProfile(ctx context.Context, tx SendingTx, r tenant.Reception) (tenan
 }
 
 // SettledEvent returns the session_settled event of reception r, read as it
-// is in tx after the step that ended it.
-func SettledEvent(ctx context.Context, tx SendingTx, r tenant.Reception) (tenant.EventRecord, error) {
+// is in tx after the step that ended it, the driver's dialect d writing its
+// statements. A reception that ended done or quarantined also makes the
+// completed MPPS of its study that wait for instances due for a check at
+// once: it may have brought the last of them.
+func SettledEvent(ctx context.Context, tx SendingTx, d SendingDialect, r tenant.Reception) (tenant.EventRecord, error) {
 	s, err := IngestSummary(ctx, tx, r, tenant.MaxSettledScans)
 	if err != nil {
 		return tenant.EventRecord{}, err
+	}
+	if r.State == reception.Done || r.State == reception.Quarantined {
+		if err := checkMPPSOfStudy(ctx, tx, d, r.StudyUID, r.StepTime); err != nil {
+			return tenant.EventRecord{}, err
+		}
 	}
 	return tenant.SessionSettledEvent(r, s)
 }

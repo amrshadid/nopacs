@@ -127,6 +127,18 @@ bulk: a batch delete, its preview and the resume of one are refused to it
 (`PERMISSION_DENIED`, "a masked key may not delete in bulk; a person does"); how
 much of the archive goes at once is a person's choice too.
 
+Nor does a masked key, even an admin's, decide whether identified data enters
+the archive: a receiver that keeps files as received or has no profile, a
+profile change forced past its trial (`receiver set --force`, `route create
+--activate --force`), a held file released through a profile the request names
+and the setting `receiver.allow-as-received` are refused to it ("a masked key
+may not decide whether or how identified data enters the archive; a person
+does"). It changes only other masked keys and their grants, never to admin,
+and may revoke itself; a person's key, and its own grants, rules and expiry,
+are refused to it ("a masked key may change only other masked keys and their
+grants, never to admin; a person does the rest"). It never removes a tenant
+("a masked key may not make this decision; a person does").
+
 The flag is kept by every rotation and can never be removed (make a new key
 instead), a masked key can make and rotate only masked keys (a plain key's
 successor would hand it a plain secret), and every audit entry it makes carries the
@@ -173,7 +185,25 @@ of a *read* or a *refusal* is written in batches, and when the server is
 overwhelmed it is dropped, counted and reported, never blocking the request
 (`nopacs_audit_entries_dropped_*` in [the metrics](../reference/metrics.md)).
 
-`nopacs audit list` reads the log. **Sealing** makes it tamper-evident: every
+A **change of configuration says what it replaced**: a setting's value on the
+scope before and after; each field of a receiver, sender, storage, webhook or
+node that changed, before and after; a grant's role; a key's expiry, networks
+and client certificate. A credential or secret is recorded only as `replaced`,
+never its value, and the paths of the installation's disks
+(`storage.directory-roots`, `import.roots`; `nopacs setting list --definitions`
+marks them secret) only as `changed`. A value too long for one detail is
+recorded by its count, its SHA-256 and numbered pieces.
+
+A screen that reads the same thing again every few seconds would fill the log
+with identical reads. A caller that sends the header `Nopacs-Refresh: 1` (the
+interactive program does, on every call) has an identical read that succeeds
+within a minute of the last one written counted instead of written; the next
+entry written carries `repeated_reads` with the count. Changes, refusals and
+failures are always written.
+
+`nopacs audit list` reads the log; `--exclude-reads` leaves out the reads that
+succeeded, `--request-id` lists one request's entries, and the SEALED column
+says whether a signed checkpoint covers an entry yet. **Sealing** makes it tamper-evident: every
 `audit.seal-interval` the server gives each entry its place in a hash chain
 (SHA-256) and signs a checkpoint with Ed25519, using a key derived from the
 installation's key file and never stored. `nopacs audit verify` recomputes the chain

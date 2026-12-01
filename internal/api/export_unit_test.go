@@ -28,13 +28,13 @@ func writeExport(t *testing.T, req exportRequest, pages ...tenant.SearchResult) 
 	}
 	rows := 0
 	for _, p := range pages {
-		n, err := w.page(p, req.level)
+		n, err := w.page(p, req.level, -1)
 		if err != nil {
 			t.Fatal(err)
 		}
 		rows += n
 	}
-	if err := w.end(rows); err != nil {
+	if err := w.end(rows, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := bw.Flush(); err != nil {

@@ -2,8 +2,6 @@ package api
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"strconv"
 	"strings"
 	"time"
@@ -16,7 +14,6 @@ import (
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
-	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/trial"
@@ -33,6 +30,7 @@ var receiverMask = maskRules{
 		string(tenant.FieldDIMSETLSCert), string(tenant.FieldDIMSETLSKey), string(tenant.FieldDIMSETLSClientCA), string(tenant.FieldDIMSESOPClasses),
 		string(tenant.FieldDIMSESyntaxes), string(tenant.FieldSTOWKeys), string(tenant.FieldSTOWMaxRequest),
 		string(tenant.FieldForwardTo), string(tenant.FieldDeidentification), string(tenant.FieldDIMSEQueryRetrieve),
+		string(tenant.FieldDIMSECommitment), string(tenant.FieldDIMSEWorklist),
 	}, importMaskFields...),
 	refused: map[string]string{
 		"dimse":            "names a type's whole message: name its fields one by one",
@@ -113,6 +111,16 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 			}
 			r.DIMSE.QueryRetrieve = q
 		}
+		c, err := commitmentValues(field, dm.GetCommitment())
+		if err != nil {
+			return r, false, false, err
+		}
+		r.DIMSE.Commitment = c
+		w, err := worklistValues(field, dm.GetWorklist())
+		if err != nil {
+			return r, false, false, err
+		}
+		r.DIMSE.Worklist = w
 	}
 	if sm := m.GetStow(); sm != nil {
 		if len(sm.GetKeyIds()) > tenant.MaxSTOWKeys {
@@ -355,6 +363,8 @@ func receiverMessage(r tenant.Receiver, h Health) *v1.Receiver {
 			}
 			d.QueryRetrieve = qm
 		}
+		d.Commitment = commitmentMessage(r.DIMSE.Commitment)
+		d.Worklist = worklistMessage(r.DIMSE.Worklist)
 		m.Type = &v1.Receiver_Dimse{Dimse: d}
 	}
 	if r.Type == tenant.ReceiverSTOW {
@@ -434,16 +444,18 @@ const (
 // says who could read the archive, and where it could be sent, on each side
 // of it; a copy, never details itself. A caller is written TITLE@CIDR with
 // "+sha256:" and its certificate's digest when it names one; "none" is no
-// block. A list longer than one detail's value is recorded by its count
-// and the SHA-256 of the whole list (its items joined by ","), which proves
-// it, and split over numbered details (key_1, key_2, ...) as far as a
-// request's bound of details allows: every caller is named, or the digest
-// stands for those that are not.
+// block. A list longer than one detail's value is recorded as
+// access.WithLists records it: its count, the SHA-256 of the whole list
+// (its items joined by ","), and numbered pieces as far as a request's
+// bound of details allows, so every caller is named, or the digest stands
+// for those that are not.
 func withQRDetails(details map[string]string, before, after *tenant.QueryRetrieve) map[string]string {
-	out := make(map[string]string, access.MaxRequestDetails)
-	for k, v := range details {
-		out[k] = v
-	}
+	return access.WithLists(details, qrLists(before, after)...)
+}
+
+// qrLists returns the four lists withQRDetails records, for an entry that
+// records other lists beside them.
+func qrLists(before, after *tenant.QueryRetrieve) []access.DetailList {
 	callers := func(q *tenant.QueryRetrieve) []string {
 		if q == nil {
 			return nil
@@ -463,68 +475,10 @@ func withQRDetails(details map[string]string, before, after *tenant.QueryRetriev
 		}
 		return q.Destinations
 	}
-	lists := []struct {
-		key   string
-		none  bool
-		items []string
-	}{
-		{detailQRCallersBefore, before == nil, callers(before)}, {detailQRCallersAfter, after == nil, callers(after)},
-		{detailQRDestinationsBefore, before == nil, destinations(before)}, {detailQRDestinationsAfter, after == nil, destinations(after)},
+	return []access.DetailList{
+		{Key: detailQRCallersBefore, None: before == nil, Items: callers(before)},
+		{Key: detailQRCallersAfter, None: after == nil, Items: callers(after)},
+		{Key: detailQRDestinationsBefore, None: before == nil, Items: destinations(before)},
+		{Key: detailQRDestinationsAfter, None: after == nil, Items: destinations(after)},
 	}
-	type chunked struct {
-		key    string
-		chunks []string
-	}
-	var long []chunked
-	for _, l := range lists {
-		joined := strings.Join(l.items, ",")
-		switch {
-		case l.none:
-			out[l.key] = "none"
-		case len(joined) <= master.MaxAuditDetailValueLength:
-			out[l.key] = joined
-		default:
-			sum := sha256.Sum256([]byte(joined))
-			out[l.key+"_count"] = strconv.Itoa(len(l.items))
-			out[l.key+"_sha256"] = hex.EncodeToString(sum[:])
-			long = append(long, chunked{key: l.key, chunks: chunkList(l.items, master.MaxAuditDetailValueLength)})
-		}
-	}
-	// The pieces of the long lists, in turn, while the entry has room.
-	for i := 0; len(out) < access.MaxRequestDetails; i++ {
-		added := false
-		for _, l := range long {
-			if i < len(l.chunks) && len(out) < access.MaxRequestDetails {
-				out[l.key+"_"+strconv.Itoa(i+1)] = l.chunks[i]
-				added = true
-			}
-		}
-		if !added {
-			break
-		}
-	}
-	return out
-}
-
-// chunkList joins items by "," into pieces of at most n bytes, an item
-// never split; one longer than n is cut to n.
-func chunkList(items []string, n int) []string {
-	var out []string
-	cur := ""
-	for _, it := range items {
-		it = clip(it, n)
-		switch {
-		case cur == "":
-			cur = it
-		case len(cur)+1+len(it) <= n:
-			cur += "," + it
-		default:
-			out = append(out, cur)
-			cur = it
-		}
-	}
-	if cur != "" {
-		out = append(out, cur)
-	}
-	return out
 }

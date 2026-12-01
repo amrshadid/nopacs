@@ -13,6 +13,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/core/settings"
+	"github.com/amrshadid/nopacs/internal/master"
 )
 
 // pgTenant creates a tenant of the test's Postgres driver, whose store
@@ -69,7 +70,9 @@ func TestSealedSecretBoundToRow(t *testing.T) {
 // TestEndpointChangeNeedsCredentials guards SetStorage moving an S3
 // storage to another endpoint: a mask that names the endpoint without the
 // credentials is refused as invalid, so the credentials given for one host
-// never sign a request to another; with the credentials it is accepted.
+// never sign a request to another; with the credentials it is accepted,
+// and its entry tells the endpoint before and after and the secret only as
+// replaced.
 func TestEndpointChangeNeedsCredentials(t *testing.T) {
 	f := newPlaceFixture(t)
 	old := fakeS3(t)
@@ -93,6 +96,20 @@ func TestEndpointChangeNeedsCredentials(t *testing.T) {
 		Storage: s3Storage("cold", next, "secret-for-new-host"), UpdateMask: mask("s3.endpoint", "s3.access_key_id", "s3.secret_access_key")}))
 	if res.GetStorage().GetS3().GetEndpoint() != next {
 		t.Errorf("moved to %q", res.GetStorage().GetS3().GetEndpoint())
+	}
+	// The entry tells the endpoint before and after and the secret only as
+	// replaced; no entry holds a secret.
+	var moved *master.AuditEntry
+	for _, e := range f.tenantLog("pg1") {
+		if strings.HasSuffix(e.Method, "/SetStorage") && e.Outcome == master.OutcomeDone {
+			moved = &e
+		}
+		if strings.Contains(strings.Join(mapValues(e.Details), " "), "secret-for-") {
+			t.Errorf("an entry holds a secret: %v", e.Details)
+		}
+	}
+	if moved == nil || moved.Details["s3.endpoint_before"] != old || moved.Details["s3.endpoint_after"] != next || moved.Details["s3.secret_access_key"] != "replaced" {
+		t.Errorf("the entry of the move: %+v", moved)
 	}
 }
 

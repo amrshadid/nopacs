@@ -2,7 +2,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-import { Code, NopacsError, pages } from "../src/browser.js";
+import { Code, makeLinks, NopacsError, pages } from "../src/browser.js";
 import { createNopacsClient } from "../src/node.js";
 import type { ArchivedFile, ReadFilesResponse, ScanMarker } from "../src/gen/nopacs/v1/data_pb.js";
 import { findStorescu, read, sha256, startArchive, STUDY, TENANT } from "./archive.js";
@@ -130,6 +130,34 @@ describe.skipIf(!storescu)("reading an archived study", () => {
       if (m.part.case === "file") announced++;
     }
     expect(announced).toBe(STUDY.length);
+  });
+
+  it("makes download links that fetch each instance with no key, and refuses one past its end", async () => {
+    let made = 0;
+    for (const { sub, ses, scan } of await walk()) {
+      const links = await makeLinks(reader, {
+        baseUrl: `http://${server.address}`, tenant: TENANT, subjectLabel: sub.label, sessionLabel: ses.label, scanLabel: scan.label,
+      });
+      expect(links).toHaveLength(Number(scan.instanceCount));
+      for (const l of links) {
+        expect(l.url.startsWith(`http://${server.address}/tenants/${TENANT}/instances/`)).toBe(true);
+        expect(l.expires.getTime()).toBeGreaterThan(Date.now() + 14 * 60_000);
+        const res = await fetch(l.url);
+        expect(res.status).toBe(200);
+        expect(res.headers.get("content-disposition")).toBe(`attachment; filename="${l.instanceId}.dcm"`);
+        const body = new Uint8Array(await res.arrayBuffer());
+        expect(sha256(body)).toBe(l.sha256);
+        expect(BigInt(body.length)).toBe(l.length);
+        made++;
+      }
+    }
+    expect(made).toBe(STUDY.length);
+    const { sub, ses, scan } = (await walk())[0]!;
+    const [short] = await makeLinks(reader, {
+      baseUrl: `http://${server.address}`, tenant: TENANT, subjectLabel: sub.label, sessionLabel: ses.label, scanLabel: scan.label, lifetimeSeconds: 1,
+    });
+    await new Promise((r) => setTimeout(r, 2000));
+    expect((await fetch(short!.url)).status).toBe(401);
   });
 
   it("answers a scan that does not exist as not found", async () => {

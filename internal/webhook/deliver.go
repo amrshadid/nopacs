@@ -158,20 +158,34 @@ func (s *Supervisor) client(host string, port int) *http.Client {
 	}
 }
 
-// post makes one delivery request of body to url with the Standard
-// Webhooks headers, and reads at most MaxAnswer of the answer.
-func (s *Supervisor) post(ctx context.Context, c *http.Client, url, id string, ts int64, sig string, body []byte) result {
+// post makes one delivery request of out with the Standard Webhooks
+// headers, and reads at most MaxAnswer of the answer.
+func (s *Supervisor) post(ctx context.Context, c *http.Client, out outgoing, id string, ts int64, sig string) result {
 	ctx, cancel := context.WithTimeout(ctx, RequestTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	method, contentType := out.method, out.contentType
+	if method == "" {
+		method = http.MethodPost
+	}
+	if contentType == "" {
+		contentType = "application/json"
+	}
+	var body io.Reader
+	if out.body != nil {
+		body = bytes.NewReader(out.body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, out.url, body)
 	if err != nil {
 		return result{phrase: phraseBadURL}
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if out.body != nil {
+		req.Header.Set("Content-Type", contentType)
+	}
 	req.Header.Set("User-Agent", s.cfg.UserAgent)
 	req.Header.Set("Webhook-Id", id)
 	req.Header.Set("Webhook-Timestamp", strconv.FormatInt(ts, 10))
 	req.Header.Set("Webhook-Signature", sig)
+	out.header(req.Header)
 	resp, err := c.Do(req)
 	if err != nil {
 		return result{phrase: transportPhrase(ctx, err)}
@@ -220,7 +234,7 @@ func (s *Supervisor) signed(ctx context.Context, tenantName string, st Store, w 
 	if err != nil {
 		return "", err
 	}
-	tenantID, err := s.cfg.TenantID(ctx, tenantName)
+	tenantID, err := s.tenantID(ctx, tenantName)
 	if err != nil {
 		return "", err
 	}

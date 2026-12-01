@@ -38,6 +38,35 @@ var knownDerived = []struct {
 	{2, OwnerRecord, "92a81033ff033b7c658f3aa6f6e22c56f5107f594f66e9f208809380d75a0e92", ""},
 	{1, HoldRecord, "773d6eeaa6933c7bca02c4a8237a5436f838899a81e65ff643024f3b3b61b8bd", ""},
 	{2, HoldRecord, "8c10bed8c300b071a2955c64e2c27f4bdb5f7603b4f07d259bfff9caa930a297", ""},
+	{1, DownloadLink, "2ec1d1f183346443a241f839f5eef55ffceb44ee42e5e856ccdec163805bdfe2", ""},
+	{2, DownloadLink, "f83adb754593273539420b7b9765b9d08b8bb4f10076e0f7ba3c1684e052ae5d", ""},
+}
+
+// TestLinkMACKnownAnswer guards that LinkMAC is HMAC-SHA-256 under the key
+// derived for DownloadLink from the version named: each value equals
+// Python's hmac.new(okm, message, hashlib.sha256) with okm computed as
+// above, and differs from a hold record's MAC of the same message.
+func TestLinkMACKnownAnswer(t *testing.T) {
+	keys := mustKeys(t, keyLine(1, 1)+keyLine(2, 2))
+	for v, want := range map[uint32]string{
+		1: "ab9a882d11900e06e405da39416587b248bde87f0a0e65265fd011271e634683",
+		2: "f69ad4094d543ea964f2b6596cb4c76eabdf31163f0c97f913904bea0e6aedf6",
+	} {
+		got, err := keys.LinkMAC(v, []byte("link message"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hex.EncodeToString(got) != want {
+			t.Errorf("version %d: LinkMAC = %x, want %s", v, got, want)
+		}
+		other, _ := keys.HoldMAC(v, []byte("link message"))
+		if hex.EncodeToString(other) == want {
+			t.Errorf("version %d: a link's MAC equals a hold record's", v)
+		}
+	}
+	if _, err := keys.LinkMAC(3, []byte("x")); fault.KindOf(err) != fault.NotFound {
+		t.Errorf("a version the file does not hold: err = %v, want NotFound", err)
+	}
 }
 
 // TestHoldMACKnownAnswer guards that HoldMAC is HMAC-SHA-256 under the key
@@ -262,7 +291,7 @@ func TestPurposesNeverShareAKey(t *testing.T) {
 // version is missing), and no key at all.
 func TestDeriveRefuses(t *testing.T) {
 	keys := mustKeys(t, keyLine(1, 1))
-	for _, p := range []Purpose{0, HoldRecord + 1, 255} {
+	for _, p := range []Purpose{0, DownloadLink + 1, 255} {
 		if _, err := keys.DeriveVersion(p, 1); fault.KindOf(err) != fault.Internal {
 			t.Errorf("purpose %d: err = %v, want Internal", p, err)
 		}

@@ -83,9 +83,25 @@ func (c *core) downloadAnswer(ctx context.Context, w http.ResponseWriter, r *htt
 	if err != nil {
 		return err
 	}
+	// The check bound a link to its tenant, its scan and this route; its
+	// instance is compared here, before the instance is looked up, so a
+	// link learns nothing of the scan's other instances.
+	link, isLink := d.Principal().Link()
+	query := r.URL.RawQuery
+	if isLink {
+		if err := linkInstance(link, r.PathValue("instance")); err != nil {
+			return c.failIn(d, st, err)
+		}
+		query = withoutLink(query)
+	}
 	in, path, err := downloadInstance(ctx, p, r)
 	if err != nil {
 		return c.failIn(d, st, err)
+	}
+	if isLink {
+		if err := linkBytes(link, in); err != nil {
+			return c.failIn(d, st, err)
+		}
 	}
 	if err := refuseAsReceived(d, in); err != nil {
 		return c.failIn(d, st, err)
@@ -98,9 +114,18 @@ func (c *core) downloadAnswer(ctx context.Context, w http.ResponseWriter, r *htt
 		// instance is sent, whatever was asked (a range, a window, HEAD).
 		return c.failIn(d, st, instanceFailure(err, path))
 	}
-	win, err := windowOf(r.URL.RawQuery)
+	win, err := windowOf(query)
 	if err != nil {
 		return c.failIn(d, st, err)
+	}
+	if isLink && wholeGet(r, win) {
+		redirected, err := c.redirectDirect(ctx, w, d, st, stores, in, obj, details)
+		if err != nil {
+			return c.failIn(d, st, err)
+		}
+		if redirected {
+			return nil
+		}
 	}
 	release, err := c.reads.Take(ownerOf(d))
 	if err != nil {
@@ -124,6 +149,7 @@ func (c *core) downloadAnswer(ctx context.Context, w http.ResponseWriter, r *htt
 	}
 	tag := strongTag(in.ArchivedSHA256.String())
 	hd := w.Header()
+	setLinkCaching(hd, isLink)
 	if noneMatchFails(r.Header.Values("If-None-Match"), tag) {
 		hd.Set("ETag", tag)
 		hd.Set("Accept-Ranges", "bytes")
@@ -172,6 +198,13 @@ func (c *core) downloadAnswer(ctx context.Context, w http.ResponseWriter, r *htt
 		hd.Set("Content-Length", strconv.FormatInt(n, 10))
 		hd.Set("Accept-Ranges", "bytes")
 		hd.Set("ETag", tag)
+		if isLink {
+			// A link is pasted into a browser, which saves an attachment
+			// under its file name (RFC 6266 4.3) rather than show binary
+			// bytes; an instance id holds only characters a quoted name
+			// carries as they are.
+			hd.Set("Content-Disposition", `attachment; filename="`+in.SOPInstanceUID+`.dcm"`)
+		}
 		if status == http.StatusPartialContent {
 			hd.Set("Content-Range", "bytes "+strconv.FormatInt(span.first, 10)+"-"+strconv.FormatInt(span.last, 10)+"/"+strconv.FormatInt(size, 10))
 		}

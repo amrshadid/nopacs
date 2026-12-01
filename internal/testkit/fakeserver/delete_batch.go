@@ -128,7 +128,8 @@ func (h correctionHandler) ListDeleteBatchTargets(_ context.Context, req *v1.Lis
 	return &v1.ListDeleteBatchTargetsResponse{Targets: out, NextPageToken: next}, nil
 }
 
-// pauseJob sets a batch job's paused flag; another kind does not pause.
+// pauseJob sets a send or batch job's paused flag, and a send job's reason
+// "paused" while it is; another kind does not pause.
 func (s *Server) pauseJob(tenant, id string, paused bool) (*v1.Job, error) {
 	err := s.begin(tenant)
 	defer s.mu.Unlock()
@@ -139,9 +140,21 @@ func (s *Server) pauseJob(tenant, id string, paused bool) (*v1.Job, error) {
 	if err != nil {
 		return nil, err
 	}
+	if j.GetSend() != nil && !jobEnded(j.GetState()) {
+		if !paused {
+			if err := s.refuseMasked(messageMaskedBulk); err != nil {
+				return nil, err
+			}
+		}
+		j.Paused, j.Reason = paused, ""
+		if paused {
+			j.Reason = "paused"
+		}
+		return proto.Clone(j).(*v1.Job), nil
+	}
 	switch {
-	case j.GetDeleteBatch() == nil:
-		return nil, fault.New(fault.Precondition, "only a batch delete job pauses")
+	case j.GetDeleteBatch() == nil && j.GetSend() == nil:
+		return nil, fault.New(fault.Precondition, "only a send job or a batch delete job pauses")
 	case jobEnded(j.GetState()):
 		return nil, fault.New(fault.Precondition, "the job has ended")
 	case !paused:

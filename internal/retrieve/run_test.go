@@ -1,0 +1,306 @@
+package retrieve
+
+import (
+	"context"
+	"io"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/receive"
+	"github.com/amrshadid/nopacs/internal/remote"
+	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
+)
+
+// fakeStore is the part of a tenant's database a runner reads and writes,
+// in memory: one job, its studies, its node, its receiver and receptions.
+type fakeStore struct {
+	tenant.Retrieves
+	mu         sync.Mutex
+	job        tenant.RetrieveJob
+	studies    []tenant.RetrieveStudy
+	node       tenant.Node
+	receiver   tenant.Receiver
+	receptions []tenant.Reception
+	answers    []tenant.RetrieveAnswer
+	finished   []tenant.RetrieveArrival
+	ended      tenant.JobState
+	reason     string
+}
+
+func (f *fakeStore) RetrieveJob(context.Context, string) (tenant.RetrieveJob, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	j := f.job
+	if f.ended != "" {
+		j.Job.State = f.ended
+	}
+	return j, nil
+}
+
+func (f *fakeStore) RetrieveStudies(_ context.Context, _ string, after, _ int) ([]tenant.RetrieveStudy, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []tenant.RetrieveStudy
+	for _, s := range f.studies {
+		if s.Unit > after {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeStore) RetrieveSelection(context.Context, string) ([]byte, error) {
+	return []byte("sealed"), nil
+}
+
+func (f *fakeStore) StartRetrieveStudy(_ context.Context, _ string, unit int, now time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.studies[unit].State = tenant.RetrieveRetrieving
+	if f.studies[unit].Started.IsZero() {
+		f.studies[unit].Started = now
+	}
+	return nil
+}
+
+func (f *fakeStore) RecordRetrieveAnswer(_ context.Context, a tenant.RetrieveAnswer) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.answers = append(f.answers, a)
+	s := &f.studies[a.Unit]
+	s.State, s.Answered, s.Foreign = tenant.RetrieveArriving, a.Now, a.Foreign
+	if a.Failed {
+		s.State, s.Detail = tenant.RetrieveFailed, a.Detail
+	}
+	return nil
+}
+
+func (f *fakeStore) FinishRetrieveStudy(_ context.Context, a tenant.RetrieveArrival) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := a.Validate(); err != nil {
+		return err
+	}
+	f.finished = append(f.finished, a)
+	s := &f.studies[a.Unit]
+	s.State, s.Differs, s.Detail, s.ArchivedStudyUID, s.Received = tenant.RetrieveDone, a.Differs, a.Detail, a.ArchivedStudyUID, a.Received
+	return nil
+}
+
+func (f *fakeStore) EndRetrieve(_ context.Context, _ string, state tenant.JobState, reason string, _ time.Time) (tenant.Job, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ended, f.reason = state, reason
+	return f.job.Job, nil
+}
+
+func (f *fakeStore) Node(context.Context, string) (tenant.Node, error) { return f.node, nil }
+
+func (f *fakeStore) Receiver(context.Context, string) (tenant.Receiver, error) {
+	return f.receiver, nil
+}
+
+func (f *fakeStore) ListReceptions(_ context.Context, filter tenant.ReceptionFilter, _ master.Page) ([]tenant.Reception, string, error) {
+	var out []tenant.Reception
+	for _, r := range f.receptions {
+		if r.StudyUID == filter.StudyUID {
+			out = append(out, r)
+		}
+	}
+	return out, "", nil
+}
+
+func (f *fakeStore) ListQuarantined(context.Context, tenant.QuarantineFilter, master.Page) ([]tenant.QuarantinedFile, string, error) {
+	return nil, "", nil
+}
+
+func (f *fakeStore) FindTransferred(context.Context, []string) (map[string]tenant.TransferFound, error) {
+	return map[string]tenant.TransferFound{}, nil
+}
+
+// t0 is the fake clock's start.
+var t0 = time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
+
+// newFake returns a store of one job of n queued studies by method, with
+// its node and an enabled receiver of the type the method needs.
+func newFake(n int, method tenant.NodeMethod) *fakeStore {
+	f := &fakeStore{job: tenant.RetrieveJob{Job: tenant.Job{ID: "j1", Kind: tenant.JobRetrieve, State: tenant.JobQueued}, Node: "pacs",
+		Receiver: "scanner", Method: method}}
+	for i := range n {
+		f.studies = append(f.studies, tenant.RetrieveStudy{Unit: i, State: tenant.RetrieveQueued, Expected: tenant.UnknownExpected})
+	}
+	f.node = tenant.Node{Name: "pacs", Type: tenant.NodeDIMSE, MaxAssociations: 2, Receiver: "scanner",
+		DIMSE: tenant.DIMSENode{Method: method}}
+	f.receiver = tenant.Receiver{Name: "scanner", Type: tenant.ReceiverDIMSE, Enabled: true}
+	if method != tenant.NodeMove {
+		f.receiver.Type = tenant.ReceiverJob
+	}
+	return f
+}
+
+// runner returns a runner over f whose client is made by client.
+func runner(t *testing.T, f *fakeStore, client func(context.Context, tenant.Node) (*remote.Client, error), now *time.Time) *Runner {
+	t.Helper()
+	r, err := New(Config{Store: f, Selection: func(string, []byte) ([]string, error) {
+		out := make([]string, len(f.studies))
+		for i := range out {
+			out[i] = "1.2.840.10." + string(rune('1'+i))
+		}
+		return out, nil
+	}, Client: client, ArchivedUID: func(_ context.Context, _, uid string) (string, error) { return "2.25." + uid[len(uid)-1:], nil },
+		Accept: func(context.Context, receive.Arrival) receive.Outcome {
+			return receive.Outcome{Status: receive.Received}
+		},
+		Now: func() time.Time { return *now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// TestANodeThatCannotBeReachedForGoodFailsItsStudies guards a node whose
+// client cannot be made for a reason that stays (sender.destinations no
+// longer allows it): its queued studies end failed, said why, and the job
+// ends failed, rather than the job asking again for ever. A failure that
+// passes by itself leaves the studies queued.
+func TestANodeThatCannotBeReachedForGoodFailsItsStudies(t *testing.T) {
+	now := t0
+	f := newFake(2, tenant.NodeMove)
+	transient := runner(t, f, func(context.Context, tenant.Node) (*remote.Client, error) {
+		return nil, fault.New(fault.Unavailable, "not ready")
+	}, &now)
+	if _, err := transient.Run(context.Background(), "j1"); err == nil || f.studies[0].State != tenant.RetrieveQueued {
+		t.Fatalf("a passing failure: %v, %s", err, f.studies[0].State)
+	}
+	refused := runner(t, f, func(context.Context, tenant.Node) (*remote.Client, error) {
+		return nil, fault.New(fault.Precondition, "the host resolves to no address sender.destinations allows")
+	}, &now)
+	res, err := refused.Run(context.Background(), "j1")
+	if err != nil || !res.Ended || f.ended != tenant.JobFailed {
+		t.Fatalf("a node refused for good: %+v, %v, ended %s", res, err, f.ended)
+	}
+	for _, s := range f.studies {
+		if s.State != tenant.RetrieveFailed || s.Detail != tenant.RetrieveDetailUnreachable {
+			t.Errorf("study %d: %s %q", s.Unit, s.State, s.Detail)
+		}
+	}
+}
+
+// TestTheJobsMethodDecidesTheReceiversType guards that a study is retrieved
+// through a receiver of the type the job was made for: a node changed to
+// C-GET since a C-MOVE job was made does not make the job's DIMSE receiver
+// wrong, and a receiver of another type fails the study.
+func TestTheJobsMethodDecidesTheReceiversType(t *testing.T) {
+	now := t0
+	f := newFake(1, tenant.NodeMove)
+	f.node.DIMSE.Method = tenant.NodeGet
+	f.receiver.Type = tenant.ReceiverJob
+	r := runner(t, f, func(context.Context, tenant.Node) (*remote.Client, error) { return &remote.Client{}, nil }, &now)
+	if _, err := r.Run(context.Background(), "j1"); err != nil {
+		t.Fatal(err)
+	}
+	if f.studies[0].State != tenant.RetrieveFailed || f.studies[0].Detail != tenant.RetrieveDetailNoReceiver {
+		t.Fatalf("a job receiver for a C-MOVE job: %s %q", f.studies[0].State, f.studies[0].Detail)
+	}
+}
+
+// TestAStudyStillArrivingIsCountedPastTheBound guards the bound on a
+// study's wait: a reception that never ends is counted as it stands once
+// the node answered longer than MaxArriving ago, the study differing with
+// RetrieveDetailWaitedTooLong; before, the study waits. Its archived UID
+// is recorded only because something arrived.
+func TestAStudyStillArrivingIsCountedPastTheBound(t *testing.T) {
+	now := t0
+	f := newFake(1, tenant.NodeMove)
+	f.studies[0].State, f.studies[0].Started, f.studies[0].Answered = tenant.RetrieveArriving, t0, t0
+	f.receptions = []tenant.Reception{{ID: "r1", StudyUID: "2.25.1", State: "receiving", Started: t0.Add(time.Second), LastFile: t0.Add(time.Second),
+		Counts: tenant.ReceptionCounts{FilesReceived: 2}}}
+	r := runner(t, f, func(context.Context, tenant.Node) (*remote.Client, error) {
+		t.Error("a study arriving without a verification made a client")
+		return nil, fault.New(fault.Internal, "no client")
+	}, &now)
+	res, err := r.Run(context.Background(), "j1")
+	if err != nil || !res.Waiting || f.studies[0].State != tenant.RetrieveArriving {
+		t.Fatalf("before the bound: %+v, %v, %s", res, err, f.studies[0].State)
+	}
+	now = t0.Add(DefaultMaxArriving + time.Minute)
+	if _, err := r.Run(context.Background(), "j1"); err != nil {
+		t.Fatal(err)
+	}
+	s := f.studies[0]
+	if s.State != tenant.RetrieveDone || !s.Differs || s.Detail != tenant.RetrieveDetailWaitedTooLong || s.Received != 2 || s.ArchivedStudyUID != "2.25.1" {
+		t.Fatalf("past the bound: %+v", s)
+	}
+}
+
+// TestTakesFrom guards which receptions a study's count takes: those that
+// opened at or after its retrieve first began, and one receiving then whose
+// last file came after; not one that ended before.
+func TestTakesFrom(t *testing.T) {
+	cases := map[string]struct {
+		rc   tenant.Reception
+		want bool
+	}{
+		"opened after":            {tenant.Reception{Started: t0.Add(time.Second), LastFile: t0.Add(2 * time.Second)}, true},
+		"receiving when it began": {tenant.Reception{Started: t0.Add(-time.Minute), LastFile: t0.Add(time.Second)}, true},
+		"ended before":            {tenant.Reception{Started: t0.Add(-time.Hour), LastFile: t0.Add(-time.Minute)}, false},
+	}
+	for name, c := range cases {
+		if got := takesFrom(c.rc, t0); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+// TestLandCheckedRefusesAnotherStudy guards a C-GET or WADO-RS arrival:
+// a file of the study asked is handed on, placed by its first bytes; one of
+// another study is refused before anything is handed on, read to its end,
+// and counted.
+func TestLandCheckedRefusesAnotherStudy(t *testing.T) {
+	files := testkit.SearchFiles(t, filepath.Join("..", "receive", "testdata"), 1)
+	f := files[0]
+	var handed []receive.Arrival
+	accept := func(_ context.Context, a receive.Arrival) receive.Outcome {
+		b, _ := io.ReadAll(a.Body)
+		if len(b) != len(f.Bytes) {
+			t.Errorf("handed %d bytes, the file has %d", len(b), len(f.Bytes))
+		}
+		handed = append(handed, a)
+		return receive.Outcome{Status: receive.Received}
+	}
+	var foreign atomic.Int64
+	if !landChecked(context.Background(), accept, "pulled", f.Study, 1<<30, remote.Arrival{Body: bytesReader(f.Bytes)}, &foreign) {
+		t.Fatal("a file of the study asked was not kept")
+	}
+	if len(handed) != 1 || handed[0].StudyUID != f.Study || handed[0].SOPInstanceUID != f.SOP || foreign.Load() != 0 {
+		t.Fatalf("handed %+v, foreign %d", handed, foreign.Load())
+	}
+	if landChecked(context.Background(), accept, "pulled", "1.2.3.4.5", 1<<30, remote.Arrival{Body: bytesReader(f.Bytes)}, &foreign) {
+		t.Fatal("a file of another study was kept")
+	}
+	if len(handed) != 1 || foreign.Load() != 1 {
+		t.Fatalf("another study: handed %d, foreign %d", len(handed), foreign.Load())
+	}
+}
+
+// bytesReader is a reader of b that is not a *bytes.Reader, as a stream
+// is.
+func bytesReader(b []byte) io.Reader { return io.MultiReader(&onceReader{b: b}) }
+
+// onceReader yields b, then io.EOF.
+type onceReader struct{ b []byte }
+
+func (o *onceReader) Read(p []byte) (int, error) {
+	if len(o.b) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, o.b)
+	o.b = o.b[n:]
+	return n, nil
+}

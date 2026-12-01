@@ -420,25 +420,37 @@ func senderChanges(f, start formScreen, s *v1.Sender) (next *v1.Sender, paths []
 		}
 		setTLS = func(t *v1.SenderTls) { d.Tls = t }
 	}
+	tp, err := tlsEdit(f, changed, prefix, setTLS)
+	if err != nil {
+		return nil, nil, "", "", err
+	}
+	paths = append(paths, tp...)
+	return next, paths, credFile, typed, nil
+}
+
+// tlsEdit reads the TLS fields of an edit form of a sender or a node: the mask
+// paths of what changed, and the settings to send set through setTLS. Turning
+// TLS on names a file; turning it off names the whole settings, sent absent.
+func tlsEdit(f formScreen, changed func(string) bool, prefix string, setTLS func(*v1.SenderTls)) ([]string, error) {
+	var paths []string
 	switch tp := tlsPaths(f, changed, prefix); {
 	case f.valueOf(lblSTLS) == "on" && changed(lblSTLS) && len(tp) == 0:
 		// Said here: with no file named the change would send nothing and
 		// be answered "nothing changed", which hides what is missing.
 		if prefix == "dimse" {
-			return nil, nil, "", "", fault.New(fault.Invalid, "TLS on needs the CA file the peer's certificate must chain to: name it in "+lblSTLSCA+" (a file in the tenant's TLS directory on the server)")
+			return nil, fault.New(fault.Invalid, "TLS on needs the CA file the peer's certificate must chain to: name it in "+lblSTLSCA+" (a file in the tenant's TLS directory on the server)")
 		}
-		return nil, nil, "", "", fault.New(fault.Invalid, "TLS on names at least one file below (the CA file, or a client certificate and its key); an https URL alone already uses the system's authorities")
+		return nil, fault.New(fault.Invalid, "TLS on names at least one file below (the CA file, or a client certificate and its key); an https URL alone already uses the system's authorities")
 	case f.valueOf(lblSTLS) == "off":
-		// Turning TLS off names the whole settings, sent absent.
 		if changed(lblSTLS) {
-			add(prefix + ".tls")
+			paths = append(paths, prefix+".tls")
 		}
 	case len(tp) > 0:
 		setTLS(&v1.SenderTls{CaFile: f.valueOf(lblSTLSCA), CertificateFile: f.valueOf(lblSTLSCert),
 			PrivateKeyFile: f.valueOf(lblSTLSKey), ServerName: f.valueOf(lblSTLSName)})
 		paths = append(paths, tp...)
 	}
-	return next, paths, credFile, typed, nil
+	return paths, nil
 }
 
 // tlsPaths are the mask paths of the TLS fields a person changed. Turning TLS

@@ -82,6 +82,15 @@ func SetSenderTests(h Handlers, tester SenderTester) { h.c.senderTests = tester 
 // delivers would.
 func SetWebhooks(h Handlers, w WebhookDeliveries) { h.c.webhooks = w }
 
+// SetNodes sets what the handlers reach a tenant's nodes through.
+func SetNodes(h Handlers, n NodeClients) { h.c.nodes = n }
+
+// TakeNodeQuery takes a place among a tenant's queries of nodes running at
+// once, as a query does.
+func TakeNodeQuery(h Handlers, tenantName string) (release func(), err error) {
+	return h.c.takeNodeQuery(tenantName)
+}
+
 // Pending is the table of the methods whose service is not served yet,
 // with the methods of Methods, so a test holds each of its lines to the
 // method's Role line before the service is served.

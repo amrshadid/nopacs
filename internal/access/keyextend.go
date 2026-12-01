@@ -42,6 +42,9 @@ func (a *Access) ExtendKey(ctx context.Context, d Decision, id string, expires t
 	if expires.IsZero() {
 		return master.Key{}, a.failAfter(entry, fault.New(fault.Invalid, "expire_time is required"))
 	}
+	if err := a.refuseMaskedOverKey(ctx, d, entry, id, false); err != nil {
+		return master.Key{}, err
+	}
 	k, err := a.store.Key(ctx, id)
 	if err != nil {
 		if fault.KindOf(err) == fault.NotFound {

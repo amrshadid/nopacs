@@ -19,6 +19,7 @@ import "nopacs/v1/scope.proto";
 import "nopacs/v1/sender.proto";
 import "nopacs/v1/storage.proto";
 import "nopacs/v1/tenant.proto";
+import "nopacs/v1/worklist.proto";
 
 // MonitorService tells what a tenant is doing, in two forms: GetStatus, its
 // numbers now, in one answer; and Watch, a live stream of its events, from a
@@ -109,15 +110,23 @@ service MonitorService {
   // ends the stream with the answer a new call would get, and so does the
   // removal of the one tenant a stream watches.
   //
+  // With installation_feed, the stream is of the installation's own feed
+  // (keys, grants, tenants, the installation's settings and webhooks, and a
+  // copy of each tenant's changes of configuration), read as one tenant's
+  // is: one cursor, the history in each keep-alive, a cursor expired or of
+  // another history refused as with one tenant (a restore of the master
+  // begins a new history).
+  //
   // Role: reader on the tenant asked for; operator on the installation for
-  // every tenant.
+  // every tenant; admin on the installation for the installation's feed.
   // Audit: one entry in the log of the scope asked for when the stream
   // opens, with the cursors' presence and the event types in details, and
   // one when it ends, with how many events it carried.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid
   // (also a cursor not made by a Watch or status of the tenant it is given
-  // for, cursor with every tenant or tenant_cursors with one tenant), not
+  // for, cursor with every tenant or tenant_cursors with one tenant,
+  // installation_feed with a tenant, or with tenant_cursors or resume), not
   // found (a tenant that does not exist, for a caller who may list every
   // tenant), cursor expired (reason CURSOR_EXPIRED: a cursor points before
   // the oldest event its tenant keeps; reason EVENT_HISTORY_CHANGED: a
@@ -683,6 +692,177 @@ enum EventType {
   // one past a per-caller bound (QrRefused). At most one a minute for a
   // caller's refusals of one kind.
   EVENT_TYPE_QR_REFUSED = 25;
+
+  // A DIMSE receiver took a storage commitment request
+  // (CommitmentRequested).
+  EVENT_TYPE_COMMITMENT_REQUESTED = 26;
+
+  // A storage commitment ended: its report delivered to its requestor, or
+  // given up (CommitmentAnswered).
+  EVENT_TYPE_COMMITMENT_ANSWERED = 27;
+
+  // A DIMSE receiver refused a storage commitment request
+  // (CommitmentRefused).
+  EVENT_TYPE_COMMITMENT_REFUSED = 28;
+
+  // A worklist step was made (WorklistStepChanged).
+  EVENT_TYPE_WORKLIST_STEP_CREATED = 29;
+
+  // A worklist step's attributes were replaced, or its status moved by its
+  // MPPS (WorklistStepChanged).
+  EVENT_TYPE_WORKLIST_STEP_UPDATED = 30;
+
+  // A worklist step was canceled (WorklistStepChanged).
+  EVENT_TYPE_WORKLIST_STEP_CANCELED = 31;
+
+  // A worklist step was removed by retention (WorklistStepRemoved).
+  EVENT_TYPE_WORKLIST_STEP_REMOVED = 32;
+
+  // A DIMSE receiver refused worklist or MPPS attempts of a caller
+  // (WorklistRefused). At most one a minute for a caller's refusals of one
+  // kind.
+  EVENT_TYPE_WORKLIST_REFUSED = 33;
+
+  // A DIMSE receiver took an N-CREATE of an MPPS (MppsChanged).
+  EVENT_TYPE_MPPS_IN_PROGRESS = 34;
+
+  // An MPPS was completed (MppsChanged).
+  EVENT_TYPE_MPPS_COMPLETED = 35;
+
+  // An MPPS was discontinued (MppsChanged).
+  EVENT_TYPE_MPPS_DISCONTINUED = 36;
+
+  // A completed MPPS's every instance is archived or quarantined: its
+  // session is complete (SessionCompleted).
+  EVENT_TYPE_SESSION_COMPLETED = 37;
+
+  // A session became due under a retention rule (RetentionDue): once for a
+  // session under a rule.
+  EVENT_TYPE_RETENTION_DUE = 38;
+
+  // A key was created, revoked, rotated, its rules changed, extended,
+  // suspended, reinstated, or is expiring, expired or blocked
+  // (KeyChanged). Only in the installation's feed.
+  EVENT_TYPE_KEY_CHANGED = 39;
+
+  // A grant was set or removed (GrantChanged). Only in the installation's
+  // feed.
+  EVENT_TYPE_GRANT_CHANGED = 40;
+
+  // A tenant was created, removed or its state changed (TenantChanged).
+  // Only in the installation's feed.
+  EVENT_TYPE_TENANT_CHANGED = 41;
+
+  // A configuration was made, changed or removed (ConfigChanged): in a
+  // tenant's feed, the tenant's own; in the installation's feed, the
+  // installation's settings and webhooks, and a copy of every tenant's.
+  // It names the acting key and its audit entry, so a Watch tells it only
+  // to an admin of the tenant or of the installation: a reader's or an
+  // operator's stream leaves it out, as a filter leaves out a type.
+  EVENT_TYPE_CONFIG_CHANGED = 42;
+}
+
+// WorklistOperation is what a refused worklist caller asked for. A value
+// added in a later version is a new value.
+enum WorklistOperation {
+  // Never answered by the server.
+  WORKLIST_OPERATION_UNSPECIFIED = 0;
+
+  // An association, refused before any request.
+  WORKLIST_OPERATION_ASSOCIATE = 1;
+
+  // A Modality Worklist C-FIND.
+  WORKLIST_OPERATION_FIND = 2;
+
+  // An N-CREATE or N-SET of an MPPS.
+  WORKLIST_OPERATION_MPPS = 3;
+}
+
+// WorklistRefusal is why a DIMSE receiver refused a worklist or MPPS
+// caller. A value added in a later version is a new value.
+enum WorklistRefusal {
+  // Never answered by the server.
+  WORKLIST_REFUSAL_UNSPECIFIED = 0;
+
+  // A caller the receiver's worklist block does not list.
+  WORKLIST_REFUSAL_NOT_LISTED = 1;
+
+  // A caller on plain TCP where the block requires TLS.
+  WORKLIST_REFUSAL_TLS_REQUIRED = 2;
+
+  // A caller past qr.caller-associations.
+  WORKLIST_REFUSAL_CALLER_ASSOCIATIONS = 3;
+
+  // A caller past qr.caller-finds-per-minute.
+  WORKLIST_REFUSAL_CALLER_FINDS = 4;
+
+  // A request of a service the block does not turn on.
+  WORKLIST_REFUSAL_SERVICE_OFF = 5;
+}
+
+// WorklistRemoval is why retention removed a worklist step. A value added
+// in a later version is a new value.
+enum WorklistRemoval {
+  // Never answered by the server.
+  WORKLIST_REMOVAL_UNSPECIFIED = 0;
+
+  // worklist.keep after its study arrived or its MPPS ended.
+  WORKLIST_REMOVAL_KEPT = 1;
+
+  // worklist.expire after its scheduled start, never performed.
+  WORKLIST_REMOVAL_EXPIRED = 2;
+
+  // worklist.keep after it was canceled.
+  WORKLIST_REMOVAL_CANCELED = 3;
+}
+
+// CommitmentOutcome is how a storage commitment ended. A value added in a
+// later version is a new value.
+enum CommitmentOutcome {
+  // Never answered by the server.
+  COMMITMENT_OUTCOME_UNSPECIFIED = 0;
+
+  // Its requestor took the report (N-EVENT-REPORT answered success).
+  COMMITMENT_OUTCOME_REPORTED = 1;
+
+  // The report could not be delivered: every attempt for a day failed, or
+  // its request was to be answered on its association, which ended before
+  // it was decided, with no sender listed for the requestor.
+  COMMITMENT_OUTCOME_UNDELIVERED = 2;
+}
+
+// CommitmentRefusal is why a DIMSE receiver refused a storage commitment
+// request; the N-ACTION was answered with a failure status. A value added
+// in a later version is a new value.
+enum CommitmentRefusal {
+  // Never answered by the server.
+  COMMITMENT_REFUSAL_UNSPECIFIED = 0;
+
+  // A caller the receiver's commitment block does not list.
+  COMMITMENT_REFUSAL_NOT_LISTED = 1;
+
+  // A caller on plain TCP where the block requires TLS.
+  COMMITMENT_REFUSAL_TLS_REQUIRED = 2;
+
+  // A request naming no instance or more than 20,000, or with a reference
+  // or Transaction UID that is not a UID.
+  COMMITMENT_REFUSAL_MALFORMED = 3;
+
+  // A Transaction UID a request of the receiver that has not ended holds.
+  COMMITMENT_REFUSAL_DUPLICATE_TRANSACTION = 4;
+
+  // A requestor whose AE title no listed sender has, at a block that does
+  // not answer on the association (no wait).
+  COMMITMENT_REFUSAL_NO_DESTINATION = 5;
+
+  // The tenant could not keep the request now; the requestor asks again.
+  COMMITMENT_REFUSAL_NOT_READY = 6;
+
+  // A request past a bound, answered resource limitation (0213H): the
+  // receiver holds 100 requests not ended, or they and this one would name
+  // more than 200,000 instances, or the caller holds more associations open
+  // than qr.caller-associations.
+  COMMITMENT_REFUSAL_LIMIT = 7;
 }
 
 // QrRefusal is why a DIMSE receiver refused a Query/Retrieve attempt. A
@@ -1181,6 +1361,23 @@ message RetentionClock {
   google.protobuf.Timestamp last_pass_time = 3;
 }
 
+// RetentionDue is a session becoming due under a retention rule: its due
+// time passed by the tenant's retention clock. Written once for a session
+// under a rule, by the hourly check of retention's clock, so within about an
+// hour of the due time; never while retention is paused. A session a hold
+// keeps, or a review rule's, is due as well: the event says it may now be
+// disposed of or reviewed, not that it was.
+message RetentionDue {
+  // The session's subject label.
+  string subject_label = 1;
+
+  // The session's label.
+  string session_label = 2;
+
+  // The name of the rule it became due under.
+  string rule = 3;
+}
+
 // QuarantineAging is what a tenant holds in quarantine passing one of its
 // warnings (quarantine.warn-age, quarantine.warn-bytes), or no longer
 // being past one. One event for each change of which warnings stand, never
@@ -1364,7 +1561,9 @@ message Event {
   // When the change it reports was committed.
   google.protobuf.Timestamp time = 2;
 
-  // The name of the tenant it happened in.
+  // The name of the tenant it happened in; in the installation's feed
+  // (WatchRequest.installation_feed), empty for a change of the
+  // installation itself.
   string tenant = 3;
 
   // Its type: always the one that names the payload set.
@@ -1447,7 +1646,291 @@ message Event {
 
     // A DIMSE receiver refused Query/Retrieve attempts of a caller.
     QrRefused qr_refused = 29;
+
+    // A DIMSE receiver took a storage commitment request.
+    CommitmentRequested commitment_requested = 30;
+
+    // A storage commitment ended.
+    CommitmentAnswered commitment_answered = 31;
+
+    // A DIMSE receiver refused a storage commitment request.
+    CommitmentRefused commitment_refused = 32;
+
+    // A worklist step was made.
+    WorklistStepChanged worklist_step_created = 33;
+
+    // A worklist step was changed.
+    WorklistStepChanged worklist_step_updated = 34;
+
+    // A worklist step was canceled.
+    WorklistStepChanged worklist_step_canceled = 35;
+
+    // A worklist step was removed.
+    WorklistStepRemoved worklist_step_removed = 36;
+
+    // A DIMSE receiver refused worklist or MPPS attempts of a caller.
+    WorklistRefused worklist_refused = 37;
+
+    // An N-CREATE of an MPPS was taken.
+    MppsChanged mpps_in_progress = 38;
+
+    // An MPPS was completed.
+    MppsChanged mpps_completed = 39;
+
+    // An MPPS was discontinued.
+    MppsChanged mpps_discontinued = 40;
+
+    // A completed MPPS's session is complete.
+    SessionCompleted session_completed = 41;
+
+    // A session became due under a retention rule.
+    RetentionDue retention_due = 42;
+
+    // A key changed.
+    KeyChanged key_changed = 43;
+
+    // A grant was set or removed.
+    GrantChanged grant_changed = 44;
+
+    // A tenant was created, removed or its state changed.
+    TenantChanged tenant_changed = 45;
+
+    // A configuration was made, changed or removed.
+    ConfigChanged config_changed = 46;
   }
+}
+
+// KeyChange is what happened to a key. A value added in a later version is
+// a new value.
+enum KeyChange {
+  // Never answered by the server.
+  KEY_CHANGE_UNSPECIFIED = 0;
+
+  // It was created (AccessService.CreateKey).
+  KEY_CHANGE_CREATED = 1;
+
+  // It was revoked: it works no more.
+  KEY_CHANGE_REVOKED = 2;
+
+  // It was rotated: successor names the key that replaces it, and until
+  // when it stops working.
+  KEY_CHANGE_ROTATED = 3;
+
+  // Where it may be used from changed (SetKeyRules).
+  KEY_CHANGE_RULES_CHANGED = 4;
+
+  // Its expiry moved later: until is the new one.
+  KEY_CHANGE_EXTENDED = 5;
+
+  // A restore suspended it: it works no more until the local operator
+  // reinstates it.
+  KEY_CHANGE_SUSPENDED = 6;
+
+  // Its suspension was lifted.
+  KEY_CHANGE_REINSTATED = 7;
+
+  // It expires within the installation's key.expiry-warning: until is its
+  // expiry. Told once a day per key while that holds.
+  KEY_CHANGE_EXPIRING = 8;
+
+  // Its expiry passed: until is its expiry.
+  KEY_CHANGE_EXPIRED = 9;
+
+  // It was refused too often for its grants and is blocked until until;
+  // audit_entry is the refusal that blocked it.
+  KEY_CHANGE_BLOCKED = 10;
+}
+
+// KeyChanged is a change of a key: its id, never its value or its hash.
+message KeyChanged {
+  // The key's id.
+  string key = 1;
+
+  // What happened.
+  KeyChange change = 2;
+
+  // With KEY_CHANGE_ROTATED, the id of the key that replaces it; empty
+  // otherwise.
+  string successor = 3;
+
+  // When a rotated key stops working, an extended, expiring or expired
+  // key's expiry, or a blocked key's block ends; absent otherwise.
+  google.protobuf.Timestamp until = 4;
+
+  // The id of the key that made the change; empty for the local operator,
+  // the server, and a change the server tells (expiring, expired).
+  string actor_key = 5;
+
+  // The id of the audit entry that records the change (AuditService);
+  // empty for a key expiring or expired.
+  string audit_entry = 6;
+}
+
+// GrantChange is what happened to a grant. A value added in a later
+// version is a new value.
+enum GrantChange {
+  // Never answered by the server.
+  GRANT_CHANGE_UNSPECIFIED = 0;
+
+  // It was set, or its role replaced.
+  GRANT_CHANGE_SET = 1;
+
+  // It was removed.
+  GRANT_CHANGE_REMOVED = 2;
+}
+
+// GrantChanged is a grant set or removed. A tenant removed takes its grants
+// with it in its own change (TenantChanged), which tells no grant one by
+// one.
+message GrantChanged {
+  // The id of the key the grant is for.
+  string key = 1;
+
+  // The tenant it applies to, by name as the request named it; empty for
+  // the installation.
+  string tenant = 2;
+
+  // The tenant's id; empty for the installation.
+  string tenant_id = 3;
+
+  // What happened.
+  GrantChange change = 4;
+
+  // The role after the change; unspecified for one removed.
+  Role role = 5;
+
+  // The role before; unspecified for none.
+  Role previous_role = 6;
+
+  // The id of the key that made the change; empty for the local operator.
+  string actor_key = 7;
+
+  // The id of the audit entry that records it.
+  string audit_entry = 8;
+}
+
+// TenantChange is what happened to a tenant. A value added in a later
+// version is a new value.
+enum TenantChange {
+  // Never answered by the server.
+  TENANT_CHANGE_UNSPECIFIED = 0;
+
+  // It was created.
+  TENANT_CHANGE_CREATED = 1;
+
+  // It was removed, with every grant on it.
+  TENANT_CHANGE_REMOVED = 2;
+
+  // Its state changed.
+  TENANT_CHANGE_STATE_CHANGED = 3;
+}
+
+// TenantChanged is a tenant created, removed or its state changed.
+message TenantChanged {
+  // The tenant's name.
+  string tenant = 1;
+
+  // Its id.
+  string tenant_id = 2;
+
+  // What happened.
+  TenantChange change = 3;
+
+  // Its state after the change; unspecified for one removed.
+  TenantState state = 4;
+
+  // Its state before a change of state; unspecified otherwise.
+  TenantState previous_state = 5;
+
+  // The id of the key that made the change; empty for the local operator
+  // and the server.
+  string actor_key = 6;
+
+  // The id of the audit entry that records it.
+  string audit_entry = 7;
+}
+
+// ConfigKind is what a change of configuration changed. A value added in a
+// later version is a new value.
+enum ConfigKind {
+  // Never answered by the server.
+  CONFIG_KIND_UNSPECIFIED = 0;
+
+  // A storage (StorageService), or a replica attached, detached or made
+  // the primary (ReplicaService; a switch's own end is
+  // EVENT_TYPE_STORAGE_SWITCHED).
+  CONFIG_KIND_STORAGE = 1;
+
+  // A receiver (ReceiverService), its Query/Retrieve, storage commitment
+  // and worklist blocks included.
+  CONFIG_KIND_RECEIVER = 2;
+
+  // A sender (SenderService).
+  CONFIG_KIND_SENDER = 3;
+
+  // A node (NodeService).
+  CONFIG_KIND_NODE = 4;
+
+  // A webhook (WebhookService), made, changed, removed or its secret
+  // rotated.
+  CONFIG_KIND_WEBHOOK = 5;
+
+  // A receiver's rule set (RouteService).
+  CONFIG_KIND_ROUTE = 6;
+
+  // A retention rule (RetentionService).
+  CONFIG_KIND_RETENTION_RULE = 7;
+
+  // A de-identification profile version (ProfileService).
+  CONFIG_KIND_PROFILE = 8;
+
+  // A pixel template (DeidService).
+  CONFIG_KIND_PIXEL_TEMPLATE = 9;
+
+  // A setting (SettingsService), set or unset on the scope of the feed.
+  CONFIG_KIND_SETTING = 10;
+}
+
+// ConfigChange is whether a configuration was made, changed or removed. A
+// value added in a later version is a new value.
+enum ConfigChange {
+  // Never answered by the server.
+  CONFIG_CHANGE_UNSPECIFIED = 0;
+
+  // It was made.
+  CONFIG_CHANGE_CREATED = 1;
+
+  // It was changed.
+  CONFIG_CHANGE_UPDATED = 2;
+
+  // It was removed (a setting: unset).
+  CONFIG_CHANGE_REMOVED = 3;
+}
+
+// ConfigChanged is a change of configuration: what kind, its name, and the
+// names of the fields a change named, never a value (a credential, a URL's
+// query, a setting's value). In the installation's feed, Event.tenant names
+// the tenant a copied change was made in, empty for the installation's own.
+message ConfigChanged {
+  // What it changed.
+  ConfigKind kind = 1;
+
+  // The name of what it changed (a storage's, a setting's), as its audit
+  // entry's object names it; empty for none.
+  string name = 2;
+
+  // Whether it was made, changed or removed.
+  ConfigChange change = 3;
+
+  // The paths of the fields a change named (its update_mask), sorted, at
+  // most 32; none for a change that names none.
+  repeated string fields = 4;
+
+  // The id of the key that made it; empty for the local operator.
+  string actor_key = 5;
+
+  // The id of the audit entry that records it.
+  string audit_entry = 6;
 }
 
 // WebhookState is whether a webhook delivers. A value added in a later
@@ -1540,6 +2023,189 @@ message QrRefused {
   int64 count = 5;
 }
 
+// CommitmentRequested is a storage commitment request a DIMSE receiver
+// took (StorageCommitment), written with it. It names the requestor's AE
+// title and address and counts, never a UID of the request.
+message CommitmentRequested {
+  // The receiver's name.
+  string receiver = 1;
+
+  // The commitment's id, which its CommitmentAnswered names too.
+  string commitment = 2;
+
+  // Who asked: the host's address without its port, and its AE title.
+  Caller caller = 3;
+
+  // How many instances it names.
+  int64 instances = 4;
+
+  // The sender its report goes to on a new association; empty for one
+  // answered on the request's own association only.
+  string sender = 5;
+}
+
+// CommitmentAnswered is a storage commitment ended, written with its end.
+message CommitmentAnswered {
+  // The receiver's name.
+  string receiver = 1;
+
+  // The commitment's id.
+  string commitment = 2;
+
+  // How it ended.
+  CommitmentOutcome outcome = 3;
+
+  // The report went on the request's own association.
+  bool on_association = 4;
+
+  // The sender the report went to, or was owed to; empty on the
+  // association.
+  string sender = 5;
+
+  // How many instances were reported committed.
+  int64 committed = 6;
+
+  // How many instances were reported failed, each with its Failure Reason.
+  int64 failed = 7;
+}
+
+// CommitmentRefused is a storage commitment request a DIMSE receiver
+// refused. Every refusal is also an entry of the tenant's audit log.
+message CommitmentRefused {
+  // The receiver's name.
+  string receiver = 1;
+
+  // Who asked: the host's address without its port, and the AE titles.
+  Caller caller = 2;
+
+  // Why it was refused.
+  CommitmentRefusal refusal = 3;
+}
+
+// WorklistStepChanged is a worklist step made, changed or canceled, written
+// with the change. It names the step's id, status, modality and stations,
+// never a patient's value, an accession number or a scheduled time.
+message WorklistStepChanged {
+  // The step's id.
+  string step = 1;
+
+  // Its status after the change.
+  WorklistStepStatus status = 2;
+
+  // Its modality.
+  string modality = 3;
+
+  // Its scheduled stations' AE titles.
+  repeated string stations = 4;
+}
+
+// WorklistStepRemoved is a worklist step retention removed, its sealed
+// values with it.
+message WorklistStepRemoved {
+  // The step's id.
+  string step = 1;
+
+  // Its status when it was removed.
+  WorklistStepStatus status = 2;
+
+  // Why.
+  WorklistRemoval reason = 3;
+}
+
+// WorklistRefused is worklist or MPPS attempts of one caller a DIMSE
+// receiver refused for one reason; every refusal is also an entry of the
+// tenant's audit log.
+message WorklistRefused {
+  // The receiver's name.
+  string receiver = 1;
+
+  // Who called: the host's address without its port, and the AE titles.
+  Caller caller = 2;
+
+  // What the last attempt the event stands for asked for.
+  WorklistOperation operation = 3;
+
+  // Why it was refused.
+  WorklistRefusal refusal = 4;
+
+  // How many attempts the event stands for, at least 1.
+  int64 count = 5;
+}
+
+// MppsChanged is an MPPS taken in progress, completed or discontinued,
+// written with the change. It names the MPPS by the archive's id and its
+// session by labels, never by a UID.
+message MppsChanged {
+  // The receiver that took it.
+  string receiver = 1;
+
+  // The MPPS's id in the archive.
+  string mpps = 2;
+
+  // The modality: the host's address without its port, and its AE title.
+  Caller caller = 3;
+
+  // Its modality, empty when it gave none.
+  string modality = 4;
+
+  // The worklist step it performs, empty for none found.
+  string step = 5;
+
+  // The labels of the session of its first study the catalog holds; empty
+  // while it holds none (an N-CREATE usually comes before any image).
+  string subject_label = 6;
+
+  // The session's label.
+  string session_label = 7;
+
+  // How many instances it names.
+  int64 instances = 8;
+
+  // How many series it names.
+  int64 series = 9;
+
+  // The code value of its discontinuation reason (PS3.16 CID 9300); empty
+  // for none.
+  string reason_code = 10;
+
+  // The reason is 110514, "Incorrect Worklist Entry Selected": its images
+  // belong to another order. The archive hides nothing; the platform
+  // decides whether to delete or correct them.
+  bool incorrect_worklist_entry = 11;
+}
+
+// SessionCompleted is a session whose completed MPPS's every instance is
+// archived (or a duplicate of one held) or quarantined, written once per
+// session and MPPS, when the final N-SET came or when the last image
+// arrived after it.
+message SessionCompleted {
+  // The receiver that took the MPPS.
+  string receiver = 1;
+
+  // The MPPS's id in the archive.
+  string mpps = 2;
+
+  // The session's labels; empty for a study of the MPPS every file of which
+  // was quarantined.
+  string subject_label = 3;
+
+  // The session's label.
+  string session_label = 4;
+
+  // How many instances the MPPS names (series, for one that names series
+  // alone).
+  int64 expected = 5;
+
+  // How many of them the catalog holds.
+  int64 archived = 6;
+
+  // Those quarantined, by reason, each reason once.
+  repeated IngestQuarantine quarantined = 7;
+
+  // How many are neither: 0.
+  int64 missing = 8;
+}
+
 // WatchKeepAlive opens every stream, and is sent again when no event has
 // been sent for 15 seconds.
 message WatchKeepAlive {
@@ -1596,8 +2262,10 @@ message WatchRequest {
   Scope scope = 1;
 
   // With one tenant, start after this cursor: an event's cursor, a
-  // keep-alive's, or a status's event_cursor, of the same tenant. Empty to
-  // start from now. Opaque; at most 1 KiB. Must be empty with every tenant.
+  // keep-alive's, or a status's event_cursor, of the same tenant; with
+  // installation_feed, an event's or keep-alive's cursor of that feed.
+  // Empty to start from now. Opaque; at most 1 KiB. Must be empty with
+  // every tenant.
   string cursor = 2;
 
   // Only events of these types. Empty for every type; at most 16 values,
@@ -1619,6 +2287,17 @@ message WatchRequest {
   // resumed stream loses none of its events. A client that resumes sets it,
   // even with no cursors at all. Must be false with one tenant.
   bool resume = 5;
+
+  // With the installation scope, stream the installation's own feed rather
+  // than every tenant's: the changes of keys, grants, tenants, and the
+  // installation's settings and webhooks, each written with its audit
+  // entry, and a copy of every tenant's changes of configuration
+  // (EVENT_TYPE_CONFIG_CHANGED, Event.tenant naming the tenant), in one
+  // order with one cursor, as one tenant's stream is: cursor starts it, and
+  // each keep-alive carries cursor and event_history. tenant_cursors and
+  // resume must be unset. A copy follows its tenant's change by up to a
+  // second or two. Admin on the installation.
+  bool installation_feed = 6;
 }
 
 // WatchResponse is one message of the stream: an event or a keep-alive.

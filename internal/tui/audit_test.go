@@ -30,7 +30,7 @@ var readExceptions = map[string]string{
 var serverMethods = []string{
 	"GET /metrics", "GET /tenants/{tenant}/instances/{subject}/{session}/{scan}/{instance}", "GET /tenants/{tenant}/export",
 	"GET /tenants/{tenant}/dicom-web/{rest...}", "POST /tenants/{tenant}/dicom-web/{rest...}",
-	"dimse.CFind", "dimse.CMove", "dimse.CGet",
+	"dimse.CFind", "dimse.CMove", "dimse.CGet", "dimse.NCreate", "dimse.NSet", "dimse.NAction", "dimse.NEventReport", "dimse.Associate",
 	"scrub.schedule", "scrub.request", "correction.profile_rerun", "correction.delete_batch", "transfer.delete_source",
 	"retention.dispose", "hold.adopt", "storage.switch", "repair.object", "repair.automatic", "AuditRetention",
 	"access.AuditWriter", "nopacs init", "nopacs tenant import", "nopacs backup restore",
@@ -98,43 +98,25 @@ func TestServerMethodsAndUnknownOnes(t *testing.T) {
 	if got := methodOf(""); got.words == "" || got.read {
 		t.Errorf("an empty method = %+v", got)
 	}
-	unknown := &v1.AuditEntry{Method: "/nopacs.v1.FutureService/DoThing", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE}
-	if !(auditFilter{view: viewChanges}).shows(unknown) {
-		t.Errorf("an unknown method is hidden from the changes")
-	}
 }
 
-// TestAuditViewsAndRequest guards which entries each view keeps and what it
-// asks the server for: refusals by their outcome, the others unfiltered.
+// TestAuditViewsAndRequest guards what each view asks the server for, so
+// the server answers exactly what it shows: the changes without the reads,
+// refusals by their outcome, everything unfiltered, and one request by its
+// id.
 func TestAuditViewsAndRequest(t *testing.T) {
-	read := &v1.AuditEntry{Method: "/nopacs.v1.MonitorService/GetStatus", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE}
-	change := &v1.AuditEntry{Method: "/nopacs.v1.AccessService/CreateKey", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE}
-	refusedRead := &v1.AuditEntry{Method: "/nopacs.v1.AccessService/GetKey", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_REFUSED}
-	failedRead := &v1.AuditEntry{Method: "/nopacs.v1.AccessService/GetKey", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_FAILED}
-	cases := []struct {
-		view auditView
-		want [4]bool
-	}{
-		{viewChanges, [4]bool{false, true, true, true}},
-		{viewEverything, [4]bool{true, true, true, true}},
-		{viewRefusals, [4]bool{false, false, true, false}},
+	changes := (auditFilter{view: viewChanges}).request("")
+	if !changes.GetExcludeReads() || changes.GetOutcome() != v1.AuditOutcome_AUDIT_OUTCOME_UNSPECIFIED {
+		t.Errorf("the changes view asks %v", changes)
 	}
-	for _, tc := range cases {
-		f := auditFilter{view: tc.view}
-		for i, e := range []*v1.AuditEntry{read, change, refusedRead, failedRead} {
-			if got := f.shows(e); got != tc.want[i] {
-				t.Errorf("view %s, entry %d: shows = %v, want %v", tc.view.name(), i, got, tc.want[i])
-			}
-		}
+	if got := (auditFilter{view: viewEverything}).request(""); got.GetExcludeReads() || got.GetOutcome() != v1.AuditOutcome_AUDIT_OUTCOME_UNSPECIFIED {
+		t.Errorf("the everything view asks %v", got)
 	}
-	if got := (auditFilter{view: viewRefusals}).request("").GetOutcome(); got != v1.AuditOutcome_AUDIT_OUTCOME_REFUSED {
-		t.Errorf("the refusals view asks for outcome %v", got)
+	if got := (auditFilter{view: viewRefusals}).request(""); got.GetOutcome() != v1.AuditOutcome_AUDIT_OUTCOME_REFUSED || got.GetExcludeReads() {
+		t.Errorf("the refusals view asks %v", got)
 	}
-	if got := (auditFilter{view: viewChanges}).request("").GetOutcome(); got != v1.AuditOutcome_AUDIT_OUTCOME_UNSPECIFIED {
-		t.Errorf("the changes view asks for outcome %v", got)
-	}
-	if (auditFilter{view: viewEverything, requestID: "r1"}).shows(&v1.AuditEntry{RequestId: "r2"}) {
-		t.Errorf("an entry of another request is kept")
+	if got := (auditFilter{view: viewEverything, requestID: "r1"}).request(""); got.GetRequestId() != "r1" {
+		t.Errorf("one request's list asks %v", got)
 	}
 }
 
@@ -161,7 +143,7 @@ func addAuditMix(f *fakeserver.Server) {
 }
 
 // TestAuditListToggle guards the audit list's views: it opens on changes and
-// refusals with the reads left out and counted, names a key by its holder,
+// refusals with the reads left out by the server, names a key by its holder,
 // keeps a method it does not know, and the view key steps to everything, to
 // refusals only, and back.
 func TestAuditListToggle(t *testing.T) {
@@ -177,7 +159,7 @@ func auditToggle(t *testing.T, w, h int) {
 	r.key("4")
 	r.expect("Audit log of the installation · changes and refusals  [4 rows]", "made a key", "gave a key a role",
 		"revoked a key", "refused", "FutureService/DoThing", "holder 0", "WHO", "WHAT",
-		"changes and refusals: 4 shown of 9 entries read", "s show everything")
+		"changes and refusals: 4 shown; the server leaves the reads out", "s show everything")
 	r.refuse("read the status")
 	r.key("s")
 	r.expect("Audit log of the installation · everything  [9 rows]", "read the status", "made a key", "s show refusals only")
@@ -190,10 +172,10 @@ func auditToggle(t *testing.T, w, h int) {
 	r.expect("s", "shows the next view")
 }
 
-// TestAuditListReadsUntilBound guards the reading: a log of reads is followed
-// page after page until the bound, which the screen says, and moving down
-// reads on to the change past it; a log of changes is read one page at a time.
-func TestAuditListReadsUntilBound(t *testing.T) {
+// TestAuditListReadsOnePage guards the reading: the server leaves the reads
+// out, so a change behind a thousand reads is the first row of one call,
+// and a log of changes is read one page at a time.
+func TestAuditListReadsOnePage(t *testing.T) {
 	r := newRig(t, 80, 24, func(f *fakeserver.Server) {
 		for i := range 1200 {
 			f.AddAudit(&v1.AuditEntry{Id: fmt.Sprintf("s%04d", i), Time: timestamp(-1), Method: "/nopacs.v1.MonitorService/GetStatus",
@@ -203,14 +185,11 @@ func TestAuditListReadsUntilBound(t *testing.T) {
 			Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE, LocalUserId: "501", Object: "key.default-lifetime"})
 	})
 	r.key("4")
-	if got := r.calls("ListAuditEntries"); got != auditReadPages {
-		t.Errorf("the first read asked for %d pages, want the bound %d", got, auditReadPages)
+	if got := r.calls("ListAuditEntries"); got != 1 {
+		t.Errorf("the first read asked for %d pages, want 1", got)
 	}
-	// The lines wrap at spaces on 80 columns, so they are matched in parts.
-	r.expect("no change or refusal among the 1,000 newest entries read;", "move down to read", "stopped", "after 10 pages")
-	r.refuse(ellipsis)
-	r.key("down")
-	r.expect("set a setting", "1 shown of 1,201 entries read", "whole log")
+	r.expect("set a setting", "1 shown", "whole log")
+	r.refuse("read the status")
 
 	r = newRig(t, 80, 24, func(f *fakeserver.Server) {
 		for i := range 300 {

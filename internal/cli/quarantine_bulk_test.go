@@ -147,8 +147,8 @@ func TestQuarantineRejectAll(t *testing.T) {
 	}
 }
 
-// TestQuarantineAllStopsWhenUnavailable guards that a bulk decision stops at
-// a server that cannot be reached, with what it did and what it left: the
+// TestQuarantineAllStopsWhenUnavailable guards that a bulk decision of one
+// call a file (a release naming a storage) stops at a server that cannot be reached, with what it did and what it left: the
 // first file is released, the second is answered unavailable, and the
 // summary says two files were not asked; the exit status is the error's,
 // and the files left are still held so running it again goes on.
@@ -156,7 +156,7 @@ func TestQuarantineAllStopsWhenUnavailable(t *testing.T) {
 	r := newArchiveRig(t)
 	seedBulk(r)
 	r.fake.FailAfter(nopacsv1connect.QuarantineServiceReleaseQuarantinedFileProcedure, 1, connect.CodeUnavailable, "the tenant's database does not answer")
-	res := r.run("quarantine", "release", "lab1", "--all", "--yes", "--quarantine-reason", "bad-label")
+	res := r.run("quarantine", "release", "lab1", "--all", "--yes", "--quarantine-reason", "bad-label", "--storage", "main")
 	if res.code != 1 || !strings.HasPrefix(res.stdout, "released 1 of 3 files of tenant lab1\nnot asked 2: stopped (the tenant's database does not answer)") ||
 		!strings.Contains(res.stderr, "the tenant's database does not answer") {
 		t.Errorf("--all against a server that stops answering: %+v", res)
@@ -167,7 +167,8 @@ func TestQuarantineAllStopsWhenUnavailable(t *testing.T) {
 }
 
 // TestQuarantineAllStopsWhenTenantMoved guards that a precondition failure
-// naming the tenant (moved or fenced) stops a bulk decision after the first
+// naming the tenant (moved or fenced) stops a bulk decision of one call a
+// file (a release naming a storage) after the first
 // file rather than being counted as a refusal of each file: nothing more is
 // asked, the summary says how many were not asked, and the exit status is 5.
 func TestQuarantineAllStopsWhenTenantMoved(t *testing.T) {
@@ -176,7 +177,7 @@ func TestQuarantineAllStopsWhenTenantMoved(t *testing.T) {
 		seedBulk(r)
 		r.fake.FailWithReason(nopacsv1connect.QuarantineServiceReleaseQuarantinedFileProcedure, fault.Precondition, "the tenant cannot be changed", reason, 0)
 		before := r.fake.Requests()
-		res := r.run("quarantine", "release", "lab1", "--all", "--yes", "--quarantine-reason", "bad-label")
+		res := r.run("quarantine", "release", "lab1", "--all", "--yes", "--quarantine-reason", "bad-label", "--storage", "main")
 		if res.code != 5 || !strings.HasPrefix(res.stdout, "released 0 of 3 files of tenant lab1\nnot asked 3: stopped (") || strings.Contains(res.stdout, "refused") {
 			t.Errorf("%s: %+v, want exit 5 and a stop with three files not asked", reason, res)
 		}
@@ -184,6 +185,35 @@ func TestQuarantineAllStopsWhenTenantMoved(t *testing.T) {
 		if got := r.fake.Requests() - before; got != 2 {
 			t.Errorf("%s: %d requests were sent, want 2", reason, got)
 		}
+	}
+}
+
+// TestQuarantineAllDecidedByTheServer guards that a bulk decision the
+// server's bulk call takes is one list, one preview and one confirm, not a
+// call a file; and that a server that stops answering between the preview
+// and its confirm stops the command with every file still held and named
+// not asked.
+func TestQuarantineAllDecidedByTheServer(t *testing.T) {
+	r := newArchiveRig(t)
+	seedBulk(r)
+	before := r.fake.Requests()
+	if res := r.run("quarantine", "reject", "lab1", "--all", "--yes", "--quarantine-reason", "bad-label", "--reason", "stray files"); res.code != 0 ||
+		res.stdout != "rejected 3 of 3 files of tenant lab1\n" {
+		t.Errorf("reject --all: %+v", res)
+	}
+	if got := r.fake.Requests() - before; got != 3 {
+		t.Errorf("reject --all of 3 files sent %d requests, want a list, a preview and a confirm", got)
+	}
+
+	r = newArchiveRig(t)
+	seedBulk(r)
+	r.fake.FailAfter(nopacsv1connect.QuarantineServiceDecideQuarantinedFilesProcedure, 1, connect.CodeUnavailable, "the tenant's database does not answer")
+	res := r.run("quarantine", "release", "lab1", "--all", "--yes", "--quarantine-reason", "bad-label")
+	if res.code != 1 || !strings.HasPrefix(res.stdout, "released 0 of 3 files of tenant lab1\nnot asked 3: stopped (the tenant's database does not answer)") {
+		t.Errorf("--all against a server that stops answering: %+v", res)
+	}
+	if got := stateOf(t, r); got != "hhhhhr" {
+		t.Errorf("states after the stop: %s, want every bad-label file still held", got)
 	}
 }
 

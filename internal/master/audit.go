@@ -1,6 +1,7 @@
 package master
 
 import (
+	"context"
 	"strconv"
 	"time"
 )
@@ -41,6 +42,13 @@ type AuditEntry struct {
 	Details map[string]string
 	// RequestID is the request's id, which also appears in the log.
 	RequestID string
+	// Seq is the entry's place in its log's hash chain, 0 while the chain
+	// has not yet taken it in. Read by ListAudit; never written by a caller.
+	Seq int64
+	// Sealed reports that a signed checkpoint covers the entry, so changing
+	// it would be found by a verify. Read by ListAudit; never written by a
+	// caller.
+	Sealed bool
 }
 
 // Validate returns an Invalid error when e cannot be stored.
@@ -148,6 +156,67 @@ func (e AuditEntry) ValidateWith(keys ...string) error {
 	return e.WithDetails(pairs...).Validate()
 }
 
+// DetailClientRequestID is the detail that holds the id a caller gave a
+// request it may send again (a create's request_id). The change whose
+// entry carries it is taken once: a store writes the entry with a claim of
+// (caller, method, id), and a second change of the same claim within
+// RequestRepeatWindow is refused with a RequestRepeated naming what the
+// first one made, so a retry after a lost answer makes nothing twice.
+const DetailClientRequestID = "client_request_id"
+
+// RequestRepeatWindow is how long a claimed request id answers its first
+// result; past it the id may be used again.
+const RequestRepeatWindow = 24 * time.Hour
+
+// MaxClientRequestIDLength bounds a request id a caller gives.
+const MaxClientRequestIDLength = 64
+
+// ValidateClientRequestID returns an Invalid error unless id is a request
+// id a caller may give: 1 to MaxClientRequestIDLength of A-Z, a-z, 0-9,
+// ".", "_", ":" and "-", so it is written into an entry as it is.
+func ValidateClientRequestID(id string) error {
+	if id == "" || len(id) > MaxClientRequestIDLength {
+		return invalid("a request id is 1 to " + strconv.Itoa(MaxClientRequestIDLength) + " characters")
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '.' && c != '_' && c != ':' && c != '-' {
+			return invalid("a request id is A-Z, a-z, 0-9, '.', '_', ':' and '-'")
+		}
+	}
+	return nil
+}
+
+// RequestRepeated is the cause of the Conflict a store answers for a change
+// whose request id (DetailClientRequestID) the same caller and method
+// claimed within RequestRepeatWindow. Result is the object of the first
+// change's entry: what it made.
+type RequestRepeated struct {
+	// Result is what the first change made, its entry's object.
+	Result string
+}
+
+// Error says the request was made before.
+func (e *RequestRepeated) Error() string { return "this request id was used for " + e.Result }
+
+// RequestClaims reads the request ids a log's changes claimed. Every
+// database driver's master and tenant stores implement it, so a handler
+// answers a repeat without making the change; the claim itself, in the
+// change's transaction, holds when two retries race.
+type RequestClaims interface {
+	// RequestClaim returns the result a change of caller (RequestCaller),
+	// method and id made at or after since; NotFound when none did.
+	RequestClaim(ctx context.Context, caller, method, id string, since time.Time) (string, error)
+}
+
+// RequestCaller is who claims a request id: the key, or the local user.
+func RequestCaller(e AuditEntry) string {
+	if e.KeyID != "" {
+		return "key:" + e.KeyID
+	}
+	return "local:" + e.LocalUser
+}
+
 // AuditFilter narrows ListAudit. A zero field matches every entry.
 type AuditFilter struct {
 	// TenantName keeps entries that named this tenant.
@@ -160,7 +229,18 @@ type AuditFilter struct {
 	Since time.Time
 	// Until keeps entries before this time.
 	Until time.Time
+	// RequestID keeps the entries of the request with this id.
+	RequestID string
+	// ExcludeDoneMethods leaves out the entries, done, of these methods: a
+	// caller names the methods that change nothing, so a listing shows the
+	// changes and every refusal and failure without the reads. At most
+	// MaxAuditExcludedMethods.
+	ExcludeDoneMethods []string
 }
+
+// MaxAuditExcludedMethods bounds AuditFilter.ExcludeDoneMethods: the API's
+// methods that change nothing are fewer than half of its about two hundred.
+const MaxAuditExcludedMethods = 256
 
 // Validate returns an Invalid error when f cannot be applied.
 func (f AuditFilter) Validate() error {
@@ -174,6 +254,17 @@ func (f AuditFilter) Validate() error {
 	}
 	if f.Outcome != "" && !f.Outcome.Valid() {
 		return invalid("an outcome is done, refused or failed")
+	}
+	if err := validateText("request id", f.RequestID, 0, MaxAuditFieldLength); err != nil {
+		return err
+	}
+	if len(f.ExcludeDoneMethods) > MaxAuditExcludedMethods {
+		return invalid("an audit filter leaves out at most " + strconv.Itoa(MaxAuditExcludedMethods) + " methods")
+	}
+	for _, m := range f.ExcludeDoneMethods {
+		if err := validateText("method", m, 1, MaxAuditFieldLength); err != nil {
+			return err
+		}
 	}
 	for _, t := range []struct {
 		name string

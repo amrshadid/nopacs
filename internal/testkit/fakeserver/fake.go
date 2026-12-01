@@ -37,6 +37,10 @@ var settingName = regexp.MustCompile(`^[a-z0-9._-]{1,128}$`)
 type Server struct {
 	// Now is the clock; the real time when nil.
 	Now func() time.Time
+	// LinkPage, when positive, bounds the links one MakeLinks answers,
+	// whatever page size is asked, so a test sees a scan's links over
+	// several pages.
+	LinkPage int
 	// RequireKey, when not empty, is the one key the server accepts, as
 	// "Authorization: Bearer <RequireKey>"; any other request is answered
 	// UNAUTHENTICATED. When empty the caller is the local operator, as on the
@@ -71,6 +75,7 @@ type Server struct {
 	fail      map[string]*connect.Error
 	failSkip  map[string]int
 	auth      []string
+	refresh   []string
 	health    *grpchealth.StaticChecker
 	healthHdr []string
 	requests  int
@@ -90,6 +95,10 @@ type Server struct {
 	xfers     transfers
 	srch      searchData
 	hooks     webhooks
+	nds       nodes
+	wl        worklist
+	instFeed  []*v1.Event
+	mpps      map[string]*v1.MppsSummary
 }
 
 // keyRecord is a key and the secret it was made with.
@@ -211,6 +220,14 @@ func (s *Server) AuthorizationHeaders() []string {
 	return append([]string(nil), s.auth...)
 }
 
+// RefreshHeaders returns the Nopacs-Refresh header of every request seen,
+// in order, "" where a request carried none.
+func (s *Server) RefreshHeaders() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.refresh...)
+}
+
 // Requests returns how many API calls the server has answered.
 func (s *Server) Requests() int {
 	s.mu.Lock()
@@ -236,6 +253,8 @@ func (s *Server) Register(srv *connect.Server) {
 	s.registerTransfers(srv)
 	s.registerSearch(srv)
 	s.registerWebhooks(srv)
+	s.registerNodes(srv)
+	s.registerWorklist(srv)
 	nopacsv1connect.RegisterBackupServiceHandler(srv, backupHandler{s})
 	grpchealth.Register(srv, s.health)
 }
@@ -260,6 +279,7 @@ func (s *Server) interceptor(next connect.ServerFunc) connect.ServerFunc {
 		id := fmt.Sprintf("req-%06d", s.requests)
 		header := info.RequestHeader().Get("Authorization")
 		s.auth = append(s.auth, header)
+		s.refresh = append(s.refresh, info.RequestHeader().Get("Nopacs-Refresh"))
 		forced := s.fail[spec.Procedure]
 		if forced != nil && s.failSkip[spec.Procedure] > 0 {
 			s.failSkip[spec.Procedure]--

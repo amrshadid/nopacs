@@ -322,7 +322,9 @@ func (h correctionHandler) AllowArrivals(_ context.Context, req *v1.AllowArrival
 	return &v1.AllowArrivalsResponse{Correction: c}, nil
 }
 
-// ResolveInstances answers every pair unknown: the fake holds no instance.
+// ResolveInstances answers revision 1 of an instance the tenant's catalog
+// holds (AddScan) as current, with its checksum and labels, and every other
+// pair unknown: the fake makes no revision past the first.
 func (h correctionHandler) ResolveInstances(_ context.Context, req *v1.ResolveInstancesRequest) (*v1.ResolveInstancesResponse, error) {
 	s := h.s
 	err := s.beginCorrection(req.GetTenant(), "", false)
@@ -330,11 +332,33 @@ func (h correctionHandler) ResolveInstances(_ context.Context, req *v1.ResolveIn
 	if err != nil {
 		return nil, err
 	}
+	held := s.heldInstances(req.GetTenant())
 	out := &v1.ResolveInstancesResponse{}
 	for _, m := range req.GetMembers() {
-		out.Instances = append(out.Instances, &v1.ResolvedInstance{Member: m, Disposition: v1.InstanceDisposition_INSTANCE_DISPOSITION_UNKNOWN})
+		r := &v1.ResolvedInstance{Member: m, Disposition: v1.InstanceDisposition_INSTANCE_DISPOSITION_UNKNOWN}
+		if f, ok := held[m.GetInstanceId()]; ok && m.GetRevision() == 1 {
+			r.Disposition, r.CurrentRevision, r.Sha256 = v1.InstanceDisposition_INSTANCE_DISPOSITION_CURRENT, 1, f.GetSha256()
+			r.SubjectLabel, r.SessionLabel, r.ScanLabel = f.GetSubjectLabel(), f.GetSessionLabel(), f.GetScanLabel()
+		}
+		out.Instances = append(out.Instances, r)
 	}
 	return out, nil
+}
+
+// heldInstances returns the instances of a tenant's catalog by id, each as
+// an archived file with its labels and checksum.
+func (s *Server) heldInstances(tenant string) map[string]*v1.ArchivedFile {
+	s.read.mu.Lock()
+	defer s.read.mu.Unlock()
+	s.read.ensure()
+	out := map[string]*v1.ArchivedFile{}
+	for _, sc := range s.read.scans[tenant] {
+		for _, in := range s.read.insts[tenant+"/"+sc.GetSubjectLabel()+"/"+sc.GetSessionLabel()+"/"+sc.GetLabel()] {
+			out[in.ID] = &v1.ArchivedFile{InstanceId: in.ID, SubjectLabel: sc.GetSubjectLabel(), SessionLabel: sc.GetSessionLabel(),
+				ScanLabel: sc.GetLabel(), Sha256: in.sha(), Revision: 1}
+		}
+	}
+	return out
 }
 
 // Corrections returns copies of a tenant's corrections as the fake holds them

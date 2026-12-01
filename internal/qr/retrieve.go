@@ -36,15 +36,72 @@ func (r RetrieveRequest) op() string {
 }
 
 // Item is one instance a retrieve sends: the identity of its C-STORE, in
-// the transfer syntax it is stored in, and the opener of its stored data
-// set.
+// the transfer syntax it is stored in, the opener of its stored data set,
+// and what to call with how its sub-operation ended.
 type Item struct {
 	// SOPClassUID, SOPInstanceUID and TransferSyntaxUID are the instance's.
 	SOPClassUID, SOPInstanceUID, TransferSyntaxUID string
 	// Open opens the data set as stored, after its file meta information,
-	// checked as it is read; the reader is always closed.
-	Open func(ctx context.Context) (io.ReadCloser, error)
+	// checked as it is read; the reader is always closed. asStored says the
+	// association it goes on accepted a context of its class in its stored
+	// syntax, so it is sent as stored and streamed; false, that the library
+	// decodes or re-encodes it, reading it whole. It is read for a C-GET
+	// only: a C-MOVE's destination is seen by the library alone.
+	Open func(ctx context.Context, asStored bool) (io.ReadCloser, error)
+	// Done records the outcome of the instance's sub-operation, as the DICOM
+	// library reports it once for every item it took (RetrieveItem.Done).
+	Done func(Outcome)
 }
+
+// Outcome is how the sub-operation of one instance ended.
+type Outcome struct {
+	// NotSent is why the peer gave no status; Answered when it gave one.
+	NotSent NotSent
+	// Status is the peer's C-STORE status, when it answered.
+	Status uint16
+	// TransferSyntaxUID is the syntax the instance went out in: its stored
+	// one, or the one it was decoded or re-encoded in; empty when nothing
+	// was sent.
+	TransferSyntaxUID string
+}
+
+// NotSent is why an instance's sub-operation has no status of its peer.
+type NotSent int
+
+// The reasons.
+const (
+	// Answered: the peer answered the C-STORE; Outcome.Status says how.
+	Answered NotSent = iota
+	// NoContext: the peer accepted no presentation context the instance
+	// could go on, for its class in its syntax or in one it could be
+	// decoded or re-encoded in.
+	NoContext
+	// Undecodable: its stored syntax is one the library does not decode
+	// (JPEG 2000 Part 2, JPEG XL), and the peer accepted no context of it.
+	Undecodable
+	// DestinationUnreachable: a C-MOVE's destination could not be
+	// associated with.
+	DestinationUnreachable
+	// Canceled: the requestor's C-CANCEL came before it was sent.
+	Canceled
+	// RequestorGone: the requestor's association ended before it was sent.
+	RequestorGone
+	// SendFailed: anything else: its bytes could not be opened, read or
+	// re-encoded, or the connection failed.
+	SendFailed
+)
+
+// The C-STORE statuses an outcome is counted by.
+const (
+	// storeSuccess is Success.
+	storeSuccess uint16 = 0x0000
+	// storeWarning is the general warning (PS3.7 C.4); B000 to BFFF are
+	// warnings too (PS3.4 B.2.3).
+	storeWarning uint16 = 0x0001
+)
+
+// warning reports whether a C-STORE status is a warning.
+func warning(status uint16) bool { return status == storeWarning || status&0xF000 == 0xB000 }
 
 // Context is a SOP class in one transfer syntax, as stored: a presentation
 // context a C-MOVE proposes (PS3.8 9.3.2.2).
@@ -59,6 +116,15 @@ type Retrieval struct {
 	Contexts []Context
 	// Destination is a C-MOVE's sender; the zero sender for a C-GET.
 	Destination tenant.Sender
+	// Transcode lets the DICOM library decode or re-encode an instance for
+	// a peer that accepted no context of its stored syntax
+	// (RetrievePlan.Transcode); the archive's copy is never changed. Set
+	// for every C-GET, whose instance too large for it is refused as it
+	// is opened, from the requestor's accepted contexts; and for a C-MOVE
+	// only when no instance is past qr.transcode-max-bytes, since which
+	// context its destination accepts is not seen before an instance is
+	// read.
+	Transcode bool
 
 	s     *Service
 	r     RetrieveRequest
@@ -66,6 +132,8 @@ type Retrieval struct {
 	level matching.Level
 	items []planned
 	bytes int64
+	// transcodeMax is qr.transcode-max-bytes as the plan read it.
+	transcodeMax int64
 }
 
 // Count is how many instances it sends.
@@ -77,7 +145,15 @@ type planned struct {
 	series        string
 	in            tenant.ScanInstance
 	class, syntax string
+	// decoded is the size of its pixels decoded, as its metadata line's
+	// image attributes give it; zero when they do not.
+	decoded int64
 }
+
+// held is the memory the instance takes when the library reads it whole
+// to decode or re-encode it: the larger of its stored bytes and its pixels
+// decoded.
+func (pl planned) held() int64 { return max(pl.in.Size, pl.decoded) }
 
 // Plan plans a C-MOVE or C-GET: the instances the identifier names, at the
 // level it names, each with the SOP class and transfer syntax it is stored
@@ -170,6 +246,9 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 			}
 		}
 	}
+	if rv.transcodeMax, err = s.cfg.TranscodeMaxBytes(ctx); err != nil {
+		return rv, err
+	}
 	stores := s.cfg.Stores(p)
 	defer stores.Close()
 	seen := map[Context]bool{}
@@ -187,7 +266,7 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 				return tooMany
 			}
 			line := lines[in.SOPInstanceUID]
-			it := planned{path: path, series: sc.scan.SeriesUID, in: in, class: line.sopClass, syntax: line.syntax}
+			it := planned{path: path, series: sc.scan.SeriesUID, in: in, class: line.sopClass, syntax: line.syntax, decoded: line.decoded}
 			if it.class == "" || it.syntax == "" {
 				// A line written without its data set, or before the
 				// transfer syntax was recorded: the file's own meta
@@ -209,7 +288,27 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 			return rv, err
 		}
 	}
+	rv.Transcode = transcodes(r.Get, rv.items, rv.transcodeMax)
 	return rv, nil
+}
+
+// transcodes reports whether a retrieve may have the library decode or
+// re-encode its instances: a C-GET always, each instance too large for it
+// refused as it is opened (Item.Open); a C-MOVE only when none is larger
+// than most, since the destination's accepted contexts are the library's
+// alone and an instance's open cannot tell whether it will be read whole.
+// A move with a larger instance sends each as stored, or fails it, as
+// before transcoding was possible.
+func transcodes(get bool, items []planned, most int64) bool {
+	if get {
+		return true
+	}
+	for _, it := range items {
+		if it.held() > most {
+			return false
+		}
+	}
+	return true
 }
 
 // retrieveKeys refuses a retrieve identifier whose unique keys do not each
@@ -386,7 +485,8 @@ func (s *Service) staleEntry(j tenant.QRJob) master.AuditEntry {
 		op = opGet
 	}
 	d := map[string]string{detailCallingAE: j.CallingAE, detailJob: j.Job.ID, detailInstances: strconv.FormatInt(j.Job.Counts.Instances, 10),
-		detailSent: strconv.FormatInt(j.Job.Counts.InstancesSent, 10), detailRefused: strconv.FormatInt(j.Job.Counts.InstancesRefused, 10)}
+		detailSent: strconv.FormatInt(j.Job.Counts.InstancesSent, 10), detailWarned: strconv.FormatInt(j.Job.Counts.InstancesWarned, 10),
+		detailRefused: strconv.FormatInt(j.Job.Counts.InstancesRefused, 10)}
 	if j.Level != "" {
 		d[detailLevel] = j.Level
 	}
@@ -398,10 +498,11 @@ func (s *Service) staleEntry(j tenant.QRJob) master.AuditEntry {
 		Details: d}
 }
 
-// stateOf returns how a retrieve that sent and refused what it did of
-// planned ends: canceled when the requestor canceled it, failed when its
-// receiver stopped or nothing was sent, partial when some instances failed
-// or were never sent, done when every one was sent.
+// stateOf returns how a retrieve that sent (the peer accepted, with a
+// warning or not) and refused what it did of planned ends: canceled when
+// the requestor canceled it, failed when its receiver stopped or nothing
+// was sent, partial when some instances failed or were never sent, done
+// when every one was sent.
 func stateOf(planned, sent, refused int64, canceled, stopped bool) (tenant.JobState, string) {
 	switch {
 	case stopped:

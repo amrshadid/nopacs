@@ -108,8 +108,23 @@ type Webhook struct {
 	// URL is where it delivers, https unless the installation allows
 	// http.
 	URL string
-	// EventTypes are the types it delivers; none means every type.
+	// EventTypes are the types it delivers; none means every type
+	// (WebhookDeliveredTypes).
 	EventTypes []EventType
+	// Format is what a delivery's body holds, and Mode how it is sent
+	// (webhook_fhir.go).
+	Format WebhookFormat
+	// Mode is how a delivery is sent.
+	Mode WebhookMode
+	// SealedCredential is the bearer credential of a FHIR server, as the
+	// caller sealed it (place.WebhookCredentialContext); empty for none.
+	// Never answered: a read says only whether one is held.
+	SealedCredential []byte
+	// AllowIdentified lets a FHIR body carry the values of sessions and
+	// scans archived as received (their UIDs, dates and descriptions); set
+	// only by the installation's admin, as a sender's mark. Without it those
+	// values are left out (fhir.Load).
+	AllowIdentified bool
 	// State is whether it delivers.
 	State WebhookState
 	// Reason is why it is not active; empty when it is.
@@ -171,6 +186,16 @@ type NewWebhook struct {
 	URL string
 	// EventTypes are the types it delivers; none for every type.
 	EventTypes []EventType
+	// Format and Mode are its body and how it is sent; empty for
+	// WebhookFormatEventJSON and WebhookModeNotify.
+	Format WebhookFormat
+	// Mode is how it is sent.
+	Mode WebhookMode
+	// SealedCredential is its FHIR server's bearer credential, sealed by
+	// the caller; empty for none.
+	SealedCredential []byte
+	// AllowIdentified is its mark (Webhook.AllowIdentified).
+	AllowIdentified bool
 	// Cursor is the feed's cursor it starts after, as the feed made it
 	// (Events.EventCursor): a webhook delivers what happens after it is
 	// made, never the feed's past.
@@ -190,6 +215,15 @@ const (
 	WebhookFieldURL WebhookField = "url"
 	// WebhookFieldEventTypes is the event types.
 	WebhookFieldEventTypes WebhookField = "event_types"
+	// WebhookFieldFormat is the body's format.
+	WebhookFieldFormat WebhookField = "format"
+	// WebhookFieldMode is how a delivery is sent.
+	WebhookFieldMode WebhookField = "mode"
+	// WebhookFieldCredential is the FHIR server's bearer credential.
+	WebhookFieldCredential WebhookField = "credential"
+	// WebhookFieldAllowIdentified is the mark that lets values archived as
+	// received leave in a FHIR body.
+	WebhookFieldAllowIdentified WebhookField = "allow_identified"
 )
 
 // WebhookChange is what SetWebhook changes.
@@ -202,6 +236,15 @@ type WebhookChange struct {
 	URL string
 	// EventTypes are the new types, when Fields names them.
 	EventTypes []EventType
+	// Format is the new format, when Fields names it.
+	Format WebhookFormat
+	// Mode is the new mode, when Fields names it.
+	Mode WebhookMode
+	// SealedCredential is the new credential, sealed by the caller, when
+	// Fields names it; empty removes the one held.
+	SealedCredential []byte
+	// AllowIdentified is the new mark, when Fields names it.
+	AllowIdentified bool
 	// Now is when it is changed.
 	Now time.Time
 }
@@ -279,6 +322,17 @@ type WebhookDelivery struct {
 	NextAttempt time.Time
 	// Now is when the attempt was made.
 	Now time.Time
+	// Attempted says the write follows an attempt at an event: a request
+	// made to the endpoint, answered or not, or refused before it by the
+	// installation's rules. The store adds a row to the webhook's delivery log
+	// (WebhookAttempt) in the same transaction, and keeps its newest
+	// MaxWebhookAttemptsKept. A pass, a restart or a stop without a request
+	// is not an attempt.
+	Attempted bool
+	// Latency is how long the attempt took, for Attempted.
+	Latency time.Duration
+	// Event is the cursor of the event the attempt carried, for Attempted.
+	Event string
 }
 
 // Webhooks keeps the tenant's webhooks, as a person makes and changes them.
@@ -297,8 +351,8 @@ type Webhooks interface {
 	// SetWebhook changes the fields c names, keeping its place in the feed;
 	// Updated becomes c.Now.
 	SetWebhook(ctx context.Context, c WebhookChange, audit master.AuditEntry, guard Guard) (Webhook, error)
-	// RemoveWebhook removes the webhook and every secret of it, and returns
-	// it as it was.
+	// RemoveWebhook removes the webhook, every secret of it and its delivery
+	// log, and returns it as it was.
 	RemoveWebhook(ctx context.Context, name string, audit master.AuditEntry, guard Guard) (Webhook, error)
 }
 
@@ -339,6 +393,9 @@ type WebhookDeliveries interface {
 	// workers can never both move one webhook, and returns the webhook
 	// after it.
 	RecordWebhookDelivery(ctx context.Context, d WebhookDelivery) (Webhook, error)
+	// ListWebhookAttempts returns a page of the webhook's delivery log,
+	// newest first. NotFound for a webhook not there.
+	ListWebhookAttempts(ctx context.Context, name string, page master.Page) ([]WebhookAttempt, string, error)
 }
 
 // WebhookStore is every webhook interface, which PipelineParts embeds.
@@ -364,4 +421,14 @@ const (
 	DetailWebhookFromNow = "from_now"
 	// DetailWebhookSkipped is the type of the event a skip passed.
 	DetailWebhookSkipped = "skipped_event_type"
+	// DetailWebhookFormat is a webhook's format after the change.
+	DetailWebhookFormat = "format"
+	// DetailWebhookMode is a webhook's mode after the change.
+	DetailWebhookMode = "mode"
+	// DetailWebhookCredentialSet is "true" when a webhook holds a FHIR
+	// server's credential after the change; never the credential.
+	DetailWebhookCredentialSet = "credential_set" //nolint:gosec // G101: the name of an audit detail, not a credential.
+	// DetailWebhookAllowIdentified is "true" when a webhook is marked
+	// allow_identified after the change.
+	DetailWebhookAllowIdentified = "allow_identified"
 )

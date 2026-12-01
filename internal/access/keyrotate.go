@@ -2,8 +2,10 @@ package access
 
 import (
 	"context"
+	"strings"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/secret"
@@ -43,16 +45,36 @@ const reasonNotAdminNorSelf = "the decision carries neither admin on the install
 const reasonMaskedRotatesPlain = "a masked key may rotate only masked keys"
 
 // addRuleDetails writes a key's rules into an audit entry's details: the
-// networks as they are written, cut to a detail's bound, and the client
-// certificate's fingerprint, which is not a secret.
+// networks as they are written, a list longer than one detail recorded as
+// WithLists records one (its count, its SHA-256 and numbered pieces), and
+// the client certificate's fingerprint, which is not a secret.
 func addRuleDetails(details map[string]string, r master.KeyRules) {
-	if len(r.Networks) > 0 {
-		details[detailNetworks] = auditText(r.Networks.String(), master.MaxAuditDetailValueLength)
-	}
 	if r.ClientCert != "" {
 		details[detailClientCert] = r.ClientCert
 	}
+	if len(r.Networks) > 0 {
+		for k, v := range WithLists(nil, networkList(detailNetworks, r.Networks)) {
+			details[k] = v
+		}
+	}
 }
+
+// networkList returns a key's networks as a list of details under key.
+func networkList(key string, n settings.Networks) DetailList {
+	items := make([]string, len(n))
+	for i, p := range n {
+		items[i] = settings.FormatNetwork(p)
+	}
+	return DetailList{Key: key, Items: items}
+}
+
+// The details SetKeyRules adds for the rules a key had before the change,
+// beside those it is given (detailNetworks, detailClientCert), each
+// written empty when the key had none, so the entry tells both sides.
+const (
+	detailPreviousNetworks   = "previous_networks"
+	detailPreviousClientCert = "previous_client_cert_sha256"
+)
 
 // SetKeyRules replaces where the key id may be used from with rules, and
 // returns the key with them. It needs the installation's admin. Rules that
@@ -72,8 +94,28 @@ func (a *Access) SetKeyRules(ctx context.Context, d Decision, id string, rules m
 	if err := rules.Validate(); err != nil {
 		return master.Key{}, a.failAfter(entry, err)
 	}
+	if err := a.refuseMaskedOverKey(ctx, d, entry, id, false); err != nil {
+		return master.Key{}, err
+	}
 	k, err := a.store.Key(ctx, id)
 	if err == nil {
+		// The rules before, read just above: keys are changed by the
+		// installation's admin alone, and a race of two such changes
+		// leaves at worst an entry whose "before" is one change old.
+		// Both lists of networks are written in one WithLists, so a long
+		// one leaves room for the other's pieces.
+		details := make(map[string]string, MaxRequestDetails)
+		for k, v := range entry.Details {
+			if !strings.HasPrefix(k, detailNetworks) {
+				details[k] = v
+			}
+		}
+		details[detailPreviousClientCert] = k.Rules.ClientCert
+		lists := []DetailList{networkList(detailPreviousNetworks, k.Rules.Networks)}
+		if len(rules.Networks) > 0 {
+			lists = append(lists, networkList(detailNetworks, rules.Networks))
+		}
+		entry.Details = WithLists(details, lists...)
 		err = a.store.SetKeyRules(ctx, id, rules, entry, by)
 	}
 	if err != nil {

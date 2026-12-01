@@ -9,6 +9,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // The names of the lists, as their cursors carry them, so a cursor from one
@@ -66,7 +67,11 @@ func (m *Master) CreateTenant(ctx context.Context, t master.Tenant, audit master
 		case err != nil:
 			return err
 		}
-		return insertAudit(ctx, tx, m.red, audit)
+		e, err := tenant.LifecycleEvent(audit, t, tenant.TenantCreated, "", t.State)
+		if err != nil {
+			return err
+		}
+		return m.auditWithEvent(ctx, tx, audit, e)
 	})
 }
 
@@ -149,8 +154,8 @@ func (m *Master) SetTenantState(ctx context.Context, id string, state master.Ten
 		// share (checkActor) does not wait for: two such changes of one
 		// tenant are ordered by this lock instead of each waiting for the
 		// other's share.
-		var old string
-		if err := tx.QueryRow(ctx, `SELECT state FROM tenants WHERE id = $1 `+lockNoKeyUpdate, id).Scan(&old); err != nil {
+		var old, name string
+		if err := tx.QueryRow(ctx, `SELECT state, name FROM tenants WHERE id = $1 `+lockNoKeyUpdate, id).Scan(&old, &name); err != nil {
 			return notFoundIn(err, "no such tenant")
 		}
 		if err := master.CheckStateChange(master.TenantState(old), state, by); err != nil {
@@ -160,7 +165,16 @@ func (m *Master) SetTenantState(ctx context.Context, id string, state master.Ten
 		if err := oneRow(tag, err, "no such tenant"); err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, m.red, audit.WithStateChange(master.TenantState(old), state))
+		entry := audit.WithStateChange(master.TenantState(old), state)
+		if master.TenantState(old) == state {
+			// The tenant was in that state already: nothing changed to tell.
+			return insertAudit(ctx, tx, m.red, entry)
+		}
+		e, err := tenant.LifecycleEvent(audit, master.Tenant{ID: id, Name: name}, tenant.TenantStateChanged, master.TenantState(old), state)
+		if err != nil {
+			return err
+		}
+		return m.auditWithEvent(ctx, tx, entry, e)
 	})
 }
 
@@ -184,8 +198,8 @@ func (m *Master) RemoveTenant(ctx context.Context, id string, audit master.Audit
 		// to exist and then removes it with the others; one that starts
 		// after this finds no tenant. Without the lock a grant added between
 		// the two deletes would make the second fail on the foreign key.
-		var one int
-		if err := tx.QueryRow(ctx, `SELECT 1 FROM tenants WHERE id = $1 `+lockUpdate, id).Scan(&one); err != nil {
+		var name string
+		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1 `+lockUpdate, id).Scan(&name); err != nil {
 			return notFoundIn(err, "no such tenant")
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM grants WHERE scope = $1`, id); err != nil {
@@ -195,7 +209,15 @@ func (m *Master) RemoveTenant(ctx context.Context, id string, audit master.Audit
 		if err := oneRow(tag, err, "no such tenant"); err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, m.red, audit)
+		// Its feed is gone with it: where its copy stood is of no use.
+		if _, err := tx.Exec(ctx, `DELETE FROM event_relays WHERE tenant = $1`, name); err != nil {
+			return err
+		}
+		e, err := tenant.LifecycleEvent(audit, master.Tenant{ID: id, Name: name}, tenant.TenantRemoved, "", "")
+		if err != nil {
+			return err
+		}
+		return m.auditWithEvent(ctx, tx, audit, e)
 	})
 }
 

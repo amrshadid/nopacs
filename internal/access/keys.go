@@ -157,6 +157,9 @@ func (a *Access) actFor(d Decision, needAdmin bool, object string, details map[s
 	}
 	if details != nil {
 		e.Details = details
+		if d.requestID != "" {
+			e.Details[master.DetailClientRequestID] = d.requestID
+		}
 		e = d.principal.markMasked(e)
 	}
 	role := master.Role("")
@@ -568,6 +571,9 @@ func (a *Access) RevokeKey(ctx context.Context, d Decision, id string) (master.K
 	if err := master.ValidateKeyRef("key id", id); err != nil {
 		return master.Key{}, a.failAfter(entry, err)
 	}
+	if err := a.refuseMaskedOverKey(ctx, d, entry, id, true); err != nil {
+		return master.Key{}, err
+	}
 	k, err := a.store.Key(ctx, id)
 	if err == nil {
 		k.Revoked, err = a.store.RevokeKey(ctx, id, a.clock(), entry, by)
@@ -624,6 +630,13 @@ func (a *Access) SetGrant(ctx context.Context, d Decision, keyID string, scope S
 	if role == master.RoleWriter && scope.IsInstallation() {
 		return Grant{}, "", a.failAfter(entry, fault.New(fault.Invalid, "writer is not a role on the installation"))
 	}
+	if d.principal.Masked() && role == master.RoleAdmin {
+		// Who holds admin is a person's decision.
+		return Grant{}, "", a.refuseMaskedKeys(entry)
+	}
+	if err := a.refuseMaskedOverKey(ctx, d, entry, keyID, false); err != nil {
+		return Grant{}, "", err
+	}
 	ms, err := a.resolve(ctx, scope)
 	if err != nil {
 		return Grant{}, "", a.failAfter(entry, err)
@@ -652,6 +665,9 @@ func (a *Access) RemoveGrant(ctx context.Context, d Decision, keyID string, scop
 	}
 	if err := master.ValidateKeyRef("key id", keyID); err != nil {
 		return "", a.failAfter(entry, err)
+	}
+	if err := a.refuseMaskedOverKey(ctx, d, entry, keyID, false); err != nil {
+		return "", err
 	}
 	ms, err := a.resolve(ctx, scope)
 	if err != nil {

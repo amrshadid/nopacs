@@ -428,7 +428,13 @@ type CreateTransferRequest struct {
 	// Why. Required, 1 to 1024 bytes of UTF-8 without control characters.
 	Reason string `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
 	// Preview only: make nothing.
-	ValidateOnly  bool `protobuf:"varint,8,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	ValidateOnly bool `protobuf:"varint,8,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// An id the caller gives the request so it may send it again after a lost
+	// answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for none.
+	// The same id from the same key within 24 hours answers the transfer the
+	// first request made instead of making a second; a preview claims
+	// nothing. The id is kept with the audit entry.
+	RequestId     string `protobuf:"bytes,9,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -517,6 +523,13 @@ func (x *CreateTransferRequest) GetValidateOnly() bool {
 		return x.ValidateOnly
 	}
 	return false
+}
+
+func (x *CreateTransferRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
 }
 
 // CreateTransferResponse answers a preview, or the transfer made.
@@ -824,7 +837,7 @@ const file_nopacs_v1_transfer_proto_rawDesc = "" +
 	"\breceiver\x18\x05 \x01(\tR\breceiver\x123\n" +
 	"\x15receiver_deidentifies\x18\x06 \x01(\bR\x14receiverDeidentifies\x12+\n" +
 	"\x11refused_instances\x18\a \x01(\x03R\x10refusedInstances\x12)\n" +
-	"\x10refusals_counted\x18\b \x01(\bR\x0frefusalsCounted\"\x8b\x02\n" +
+	"\x10refusals_counted\x18\b \x01(\bR\x0frefusalsCounted\"\xaa\x02\n" +
 	"\x15CreateTransferRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
@@ -833,7 +846,9 @@ const file_nopacs_v1_transfer_proto_rawDesc = "" +
 	"\breceiver\x18\x05 \x01(\tR\breceiver\x12\x12\n" +
 	"\x04move\x18\x06 \x01(\bR\x04move\x12\x16\n" +
 	"\x06reason\x18\a \x01(\tR\x06reason\x12#\n" +
-	"\rvalidate_only\x18\b \x01(\bR\fvalidateOnly\"\x7f\n" +
+	"\rvalidate_only\x18\b \x01(\bR\fvalidateOnly\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\t \x01(\tR\trequestId\"\x7f\n" +
 	"\x16CreateTransferResponse\x124\n" +
 	"\apreview\x18\x01 \x01(\v2\x1a.nopacs.v1.TransferPreviewR\apreview\x12/\n" +
 	"\btransfer\x18\x02 \x01(\v2\x13.nopacs.v1.TransferR\btransfer\"<\n" +

@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/audit.proto.
  */
 export const file_nopacs_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("ChVub3BhY3MvdjEvYXVkaXQucHJvdG8SCW5vcGFjcy52MSLkAgoKQXVkaXRFbnRyeRIKCgJpZBgBIAEoCRIoCgR0aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZrZXlfaWQYAyABKAkSFQoNbG9jYWxfdXNlcl9pZBgEIAEoCRIWCg5jbGllbnRfYWRkcmVzcxgFIAEoCRIOCgZtZXRob2QYBiABKAkSDgoGdGVuYW50GAcgASgJEg4KBm9iamVjdBgIIAEoCRIoCgdvdXRjb21lGAkgASgOMhcubm9wYWNzLnYxLkF1ZGl0T3V0Y29tZRISCgpyZXF1ZXN0X2lkGAogASgJEjMKB2RldGFpbHMYCyADKAsyIi5ub3BhY3MudjEuQXVkaXRFbnRyeS5EZXRhaWxzRW50cnkSDgoGcmVhc29uGAwgASgJGi4KDERldGFpbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIvkBChdMaXN0QXVkaXRFbnRyaWVzUmVxdWVzdBIfCgVzY29wZRgBIAEoCzIQLm5vcGFjcy52MS5TY29wZRIOCgZrZXlfaWQYAiABKAkSKAoHb3V0Y29tZRgDIAEoDjIXLm5vcGFjcy52MS5BdWRpdE91dGNvbWUSLgoKc3RhcnRfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXBhZ2Vfc2l6ZRgGIAEoBRISCgpwYWdlX3Rva2VuGAcgASgJIlsKGExpc3RBdWRpdEVudHJpZXNSZXNwb25zZRImCgdlbnRyaWVzGAEgAygLMhUubm9wYWNzLnYxLkF1ZGl0RW50cnkSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJKnoKDEF1ZGl0T3V0Y29tZRIdChlBVURJVF9PVVRDT01FX1VOU1BFQ0lGSUVEEAASFgoSQVVESVRfT1VUQ09NRV9ET05FEAESGQoVQVVESVRfT1VUQ09NRV9SRUZVU0VEEAISGAoUQVVESVRfT1VUQ09NRV9GQUlMRUQQAzJwCgxBdWRpdFNlcnZpY2USYAoQTGlzdEF1ZGl0RW50cmllcxIiLm5vcGFjcy52MS5MaXN0QXVkaXRFbnRyaWVzUmVxdWVzdBojLm5vcGFjcy52MS5MaXN0QXVkaXRFbnRyaWVzUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_timestamp, file_nopacs_v1_scope]);
+  fileDesc("ChVub3BhY3MvdjEvYXVkaXQucHJvdG8SCW5vcGFjcy52MSKPAwoKQXVkaXRFbnRyeRIKCgJpZBgBIAEoCRIoCgR0aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZrZXlfaWQYAyABKAkSFQoNbG9jYWxfdXNlcl9pZBgEIAEoCRIWCg5jbGllbnRfYWRkcmVzcxgFIAEoCRIOCgZtZXRob2QYBiABKAkSDgoGdGVuYW50GAcgASgJEg4KBm9iamVjdBgIIAEoCRIoCgdvdXRjb21lGAkgASgOMhcubm9wYWNzLnYxLkF1ZGl0T3V0Y29tZRISCgpyZXF1ZXN0X2lkGAogASgJEjMKB2RldGFpbHMYCyADKAsyIi5ub3BhY3MudjEuQXVkaXRFbnRyeS5EZXRhaWxzRW50cnkSDgoGcmVhc29uGAwgASgJEgwKBHJlYWQYDSABKAgSCwoDc2VxGA4gASgDEg4KBnNlYWxlZBgPIAEoCBouCgxEZXRhaWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASKkAgoXTGlzdEF1ZGl0RW50cmllc1JlcXVlc3QSHwoFc2NvcGUYASABKAsyEC5ub3BhY3MudjEuU2NvcGUSDgoGa2V5X2lkGAIgASgJEigKB291dGNvbWUYAyABKA4yFy5ub3BhY3MudjEuQXVkaXRPdXRjb21lEi4KCnN0YXJ0X3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglwYWdlX3NpemUYBiABKAUSEgoKcGFnZV90b2tlbhgHIAEoCRIVCg1leGNsdWRlX3JlYWRzGAggASgIEhIKCnJlcXVlc3RfaWQYCSABKAkiWwoYTGlzdEF1ZGl0RW50cmllc1Jlc3BvbnNlEiYKB2VudHJpZXMYASADKAsyFS5ub3BhY3MudjEuQXVkaXRFbnRyeRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkqegoMQXVkaXRPdXRjb21lEh0KGUFVRElUX09VVENPTUVfVU5TUEVDSUZJRUQQABIWChJBVURJVF9PVVRDT01FX0RPTkUQARIZChVBVURJVF9PVVRDT01FX1JFRlVTRUQQAhIYChRBVURJVF9PVVRDT01FX0ZBSUxFRBADMnAKDEF1ZGl0U2VydmljZRJgChBMaXN0QXVkaXRFbnRyaWVzEiIubm9wYWNzLnYxLkxpc3RBdWRpdEVudHJpZXNSZXF1ZXN0GiMubm9wYWNzLnYxLkxpc3RBdWRpdEVudHJpZXNSZXNwb25zZSIDkAIBYgZwcm90bzM", [file_google_protobuf_timestamp, file_nopacs_v1_scope]);
 
 /**
  * AuditEntry records one request: when, who, from where, what, and how it
@@ -112,8 +112,8 @@ export type AuditEntry = Message<"nopacs.v1.AuditEntry"> & {
   /**
    * What each method's comment says it records, beside the object: a
    * database type, a scope, a previous and a new role, the filters of a
-   * listing. Keys are short lowercase words. Values are never a secret and
-   * never a setting's value: a setting's value is not recorded.
+   * listing, the fields a change of configuration replaced before and
+   * after. Keys are short lowercase words. Values are never a secret.
    *
    * @generated from field: map<string, string> details = 11;
    */
@@ -129,6 +129,31 @@ export type AuditEntry = Message<"nopacs.v1.AuditEntry"> & {
    * @generated from field: string reason = 12;
    */
   reason: string;
+
+  /**
+   * True for the entry of a read that succeeded, which changed nothing: a
+   * done entry of a method marked NO_SIDE_EFFECTS, or of one of the HTTP
+   * routes that answer GET (DICOMweb, a download, an export, the metrics).
+   *
+   * @generated from field: bool read = 13;
+   */
+  read: boolean;
+
+  /**
+   * The entry's place in its log's hash chain, from 1; 0 while the next
+   * sealing pass has not yet taken it in.
+   *
+   * @generated from field: int64 seq = 14;
+   */
+  seq: bigint;
+
+  /**
+   * True when a signed checkpoint covers the entry, so a change to it would
+   * be found by AuditSealService's verify.
+   *
+   * @generated from field: bool sealed = 15;
+   */
+  sealed: boolean;
 };
 
 /**
@@ -198,6 +223,24 @@ export type ListAuditEntriesRequest = Message<"nopacs.v1.ListAuditEntriesRequest
    * @generated from field: string page_token = 7;
    */
   pageToken: string;
+
+  /**
+   * Leaves out the entries of reads that succeeded (AuditEntry.read): what
+   * is left is every change, refusal and failure. A program that reads the
+   * log often sets it, so its own reads do not crowd out what it looks for.
+   *
+   * @generated from field: bool exclude_reads = 8;
+   */
+  excludeReads: boolean;
+
+  /**
+   * Only the entries of the request with this id (AuditEntry.request_id,
+   * the response header Nopacs-Request-Id); at most 256 bytes. Empty for
+   * every request.
+   *
+   * @generated from field: string request_id = 9;
+   */
+  requestId: string;
 };
 
 /**
@@ -303,7 +346,13 @@ export const AuditOutcomeSchema: GenEnum<AuditOutcome> = /*@__PURE__*/
  * writes to the installation's log how many it dropped, and a server that is
  * killed may lose those of its last moment.
  *
- * No entry holds a key's secret, a database's address or a setting's value.
+ * No entry holds a key's secret, a database's address, a credential, a value
+ * read from a file or a header, or the value of a setting marked secret
+ * (SettingDefinition.secret). A change of configuration records what each
+ * field it changed held before and holds after (a setting, a receiver, a
+ * sender, a storage, a webhook, a node, a grant's role, a key's expiry,
+ * networks and certificate), a secret field only as "replaced" or
+ * "changed"; each method's comment names its details.
  *
  * Entries the server makes itself. Some changes are made by the server, not
  * by a request: a naming key made, a forward job, a sealing pass, a purge
@@ -319,7 +368,8 @@ export const AuditOutcomeSchema: GenEnum<AuditOutcome> = /*@__PURE__*/
 export const AuditService: GenService<{
   /**
    * ListAuditEntries answers the entries of the installation's log or of one
-   * tenant's log, newest first, filtered by key, by outcome and by time.
+   * tenant's log, newest first, filtered by key, by outcome, by time, by a
+   * request's id, and, with exclude_reads, without the reads that succeeded.
    *
    * Role: admin on the scope asked for.
    * Audit: one entry in the log of the scope asked for, with the filters in

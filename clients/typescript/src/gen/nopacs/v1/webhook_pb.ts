@@ -6,8 +6,8 @@
 // kinds, limits, paging, secrets, partial updates) is said on the package in
 // access.proto.
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Duration, FieldMask, Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { EventType, WebhookReason, WebhookState } from "./monitor_pb.js";
@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/webhook.proto.
  */
 export const file_nopacs_v1_webhook: GenFile = /*@__PURE__*/
-  fileDesc("Chdub3BhY3MvdjEvd2ViaG9vay5wcm90bxIJbm9wYWNzLnYxIqMECgdXZWJob29rEgwKBG5hbWUYASABKAkSCwoDdXJsGAIgASgJEikKC2V2ZW50X3R5cGVzGAMgAygOMhQubm9wYWNzLnYxLkV2ZW50VHlwZRImCgVzdGF0ZRgEIAEoDjIXLm5vcGFjcy52MS5XZWJob29rU3RhdGUSKAoGcmVhc29uGAUgASgOMhgubm9wYWNzLnYxLldlYmhvb2tSZWFzb24SDwoHaGlzdG9yeRgGIAEoCRIOCgZjdXJzb3IYByABKAkSDwoHYXR0ZW1wdBgIIAEoBRI1ChFuZXh0X2F0dGVtcHRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoRbGFzdF9hdHRlbXB0X3RpbWUYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCWxhc3RfY29kZRgLIAEoBRITCgtsYXN0X3BocmFzZRgMIAEoCRIcChRjb25zZWN1dGl2ZV9mYWlsdXJlcxgNIAEoAxI4Cg9zZWNyZXRfdmVyc2lvbnMYDiADKAsyHy5ub3BhY3MudjEuV2ViaG9va1NlY3JldFZlcnNpb24SLwoLY3JlYXRlX3RpbWUYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJbChRXZWJob29rU2VjcmV0VmVyc2lvbhIPCgd2ZXJzaW9uGAEgASgFEjIKDm5vdF9hZnRlcl90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJsChRDcmVhdGVXZWJob29rUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRILCgN1cmwYAyABKAkSKQoLZXZlbnRfdHlwZXMYBCADKA4yFC5ub3BhY3MudjEuRXZlbnRUeXBlIlEKFUNyZWF0ZVdlYmhvb2tSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2sSEwoGc2VjcmV0GAIgASgJQgOAAQEiMQoRR2V0V2ViaG9va1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiOQoSR2V0V2ViaG9va1Jlc3BvbnNlEiMKB3dlYmhvb2sYASABKAsyEi5ub3BhY3MudjEuV2ViaG9vayJMChNMaXN0V2ViaG9va3NSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJVChRMaXN0V2ViaG9va3NSZXNwb25zZRIkCgh3ZWJob29rcxgBIAMoCzISLm5vcGFjcy52MS5XZWJob29rEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJ8ChRVcGRhdGVXZWJob29rUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSIwoHd2ViaG9vaxgCIAEoCzISLm5vcGFjcy52MS5XZWJob29rEi8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayI8ChVVcGRhdGVXZWJob29rUmVzcG9uc2USIwoHd2ViaG9vaxgBIAEoCzISLm5vcGFjcy52MS5XZWJob29rIjQKFERlbGV0ZVdlYmhvb2tSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIjwKFURlbGV0ZVdlYmhvb2tSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2siZgoaUm90YXRlV2ViaG9va1NlY3JldFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkSKgoHb3ZlcmxhcBgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiJXChtSb3RhdGVXZWJob29rU2VjcmV0UmVzcG9uc2USIwoHd2ViaG9vaxgBIAEoCzISLm5vcGFjcy52MS5XZWJob29rEhMKBnNlY3JldBgCIAEoCUIDgAEBIjMKE1BhdXNlV2ViaG9va1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiOwoUUGF1c2VXZWJob29rUmVzcG9uc2USIwoHd2ViaG9vaxgBIAEoCzISLm5vcGFjcy52MS5XZWJob29rIkYKFFJlc3VtZVdlYmhvb2tSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCGZyb21fbm93GAMgASgIIjwKFVJlc3VtZVdlYmhvb2tSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2siRwoXU2tpcFdlYmhvb2tFdmVudFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkSDgoGY3Vyc29yGAMgASgJIoMBChhTa2lwV2ViaG9va0V2ZW50UmVzcG9uc2USIwoHd2ViaG9vaxgBIAEoCzISLm5vcGFjcy52MS5XZWJob29rEioKDHNraXBwZWRfdHlwZRgCIAEoDjIULm5vcGFjcy52MS5FdmVudFR5cGUSFgoOc2tpcHBlZF9jdXJzb3IYAyABKAkiMgoSVGVzdFdlYmhvb2tSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIocBChNUZXN0V2ViaG9va1Jlc3BvbnNlEhEKCWRlbGl2ZXJlZBgBIAEoCBIMCgRjb2RlGAIgASgFEg4KBnBocmFzZRgDIAEoCRIrCghkdXJhdGlvbhgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhISCgp3ZWJob29rX2lkGAUgASgJMoEHCg5XZWJob29rU2VydmljZRJSCg1DcmVhdGVXZWJob29rEh8ubm9wYWNzLnYxLkNyZWF0ZVdlYmhvb2tSZXF1ZXN0GiAubm9wYWNzLnYxLkNyZWF0ZVdlYmhvb2tSZXNwb25zZRJOCgpHZXRXZWJob29rEhwubm9wYWNzLnYxLkdldFdlYmhvb2tSZXF1ZXN0Gh0ubm9wYWNzLnYxLkdldFdlYmhvb2tSZXNwb25zZSIDkAIBElQKDExpc3RXZWJob29rcxIeLm5vcGFjcy52MS5MaXN0V2ViaG9va3NSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RXZWJob29rc1Jlc3BvbnNlIgOQAgESVwoNVXBkYXRlV2ViaG9vaxIfLm5vcGFjcy52MS5VcGRhdGVXZWJob29rUmVxdWVzdBogLm5vcGFjcy52MS5VcGRhdGVXZWJob29rUmVzcG9uc2UiA5ACAhJXCg1EZWxldGVXZWJob29rEh8ubm9wYWNzLnYxLkRlbGV0ZVdlYmhvb2tSZXF1ZXN0GiAubm9wYWNzLnYxLkRlbGV0ZVdlYmhvb2tSZXNwb25zZSIDkAICEmQKE1JvdGF0ZVdlYmhvb2tTZWNyZXQSJS5ub3BhY3MudjEuUm90YXRlV2ViaG9va1NlY3JldFJlcXVlc3QaJi5ub3BhY3MudjEuUm90YXRlV2ViaG9va1NlY3JldFJlc3BvbnNlElQKDFBhdXNlV2ViaG9vaxIeLm5vcGFjcy52MS5QYXVzZVdlYmhvb2tSZXF1ZXN0Gh8ubm9wYWNzLnYxLlBhdXNlV2ViaG9va1Jlc3BvbnNlIgOQAgISVwoNUmVzdW1lV2ViaG9vaxIfLm5vcGFjcy52MS5SZXN1bWVXZWJob29rUmVxdWVzdBogLm5vcGFjcy52MS5SZXN1bWVXZWJob29rUmVzcG9uc2UiA5ACAhJbChBTa2lwV2ViaG9va0V2ZW50EiIubm9wYWNzLnYxLlNraXBXZWJob29rRXZlbnRSZXF1ZXN0GiMubm9wYWNzLnYxLlNraXBXZWJob29rRXZlbnRSZXNwb25zZRJRCgtUZXN0V2ViaG9vaxIdLm5vcGFjcy52MS5UZXN0V2ViaG9va1JlcXVlc3QaHi5ub3BhY3MudjEuVGVzdFdlYmhvb2tSZXNwb25zZSIDkAICYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_monitor]);
+  fileDesc("Chdub3BhY3MvdjEvd2ViaG9vay5wcm90bxIJbm9wYWNzLnYxIr4FCgdXZWJob29rEgwKBG5hbWUYASABKAkSCwoDdXJsGAIgASgJEikKC2V2ZW50X3R5cGVzGAMgAygOMhQubm9wYWNzLnYxLkV2ZW50VHlwZRImCgVzdGF0ZRgEIAEoDjIXLm5vcGFjcy52MS5XZWJob29rU3RhdGUSKAoGcmVhc29uGAUgASgOMhgubm9wYWNzLnYxLldlYmhvb2tSZWFzb24SDwoHaGlzdG9yeRgGIAEoCRIOCgZjdXJzb3IYByABKAkSDwoHYXR0ZW1wdBgIIAEoBRI1ChFuZXh0X2F0dGVtcHRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoRbGFzdF9hdHRlbXB0X3RpbWUYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCWxhc3RfY29kZRgLIAEoBRITCgtsYXN0X3BocmFzZRgMIAEoCRIcChRjb25zZWN1dGl2ZV9mYWlsdXJlcxgNIAEoAxI4Cg9zZWNyZXRfdmVyc2lvbnMYDiADKAsyHy5ub3BhY3MudjEuV2ViaG9va1NlY3JldFZlcnNpb24SLwoLY3JlYXRlX3RpbWUYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIoCgZmb3JtYXQYESABKA4yGC5ub3BhY3MudjEuV2ViaG9va0Zvcm1hdBIkCgRtb2RlGBIgASgOMhYubm9wYWNzLnYxLldlYmhvb2tNb2RlEhcKCmNyZWRlbnRpYWwYEyABKAlCA4ABARIWCg5jcmVkZW50aWFsX3NldBgUIAEoCBIYChBhbGxvd19pZGVudGlmaWVkGBUgASgIIlsKFFdlYmhvb2tTZWNyZXRWZXJzaW9uEg8KB3ZlcnNpb24YASABKAUSMgoObm90X2FmdGVyX3RpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIu8BChRDcmVhdGVXZWJob29rUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRILCgN1cmwYAyABKAkSKQoLZXZlbnRfdHlwZXMYBCADKA4yFC5ub3BhY3MudjEuRXZlbnRUeXBlEigKBmZvcm1hdBgFIAEoDjIYLm5vcGFjcy52MS5XZWJob29rRm9ybWF0EiQKBG1vZGUYBiABKA4yFi5ub3BhY3MudjEuV2ViaG9va01vZGUSFwoKY3JlZGVudGlhbBgHIAEoCUIDgAEBEhgKEGFsbG93X2lkZW50aWZpZWQYCCABKAgiUQoVQ3JlYXRlV2ViaG9va1Jlc3BvbnNlEiMKB3dlYmhvb2sYASABKAsyEi5ub3BhY3MudjEuV2ViaG9vaxITCgZzZWNyZXQYAiABKAlCA4ABASIxChFHZXRXZWJob29rUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI5ChJHZXRXZWJob29rUmVzcG9uc2USIwoHd2ViaG9vaxgBIAEoCzISLm5vcGFjcy52MS5XZWJob29rIkwKE0xpc3RXZWJob29rc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIlUKFExpc3RXZWJob29rc1Jlc3BvbnNlEiQKCHdlYmhvb2tzGAEgAygLMhIubm9wYWNzLnYxLldlYmhvb2sSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJInwKFFVwZGF0ZVdlYmhvb2tSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIjCgd3ZWJob29rGAIgASgLMhIubm9wYWNzLnYxLldlYmhvb2sSLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIjwKFVVwZGF0ZVdlYmhvb2tSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2siNAoURGVsZXRlV2ViaG9va1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiPAoVRGVsZXRlV2ViaG9va1Jlc3BvbnNlEiMKB3dlYmhvb2sYASABKAsyEi5ub3BhY3MudjEuV2ViaG9vayJmChpSb3RhdGVXZWJob29rU2VjcmV0UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIqCgdvdmVybGFwGAMgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uIlcKG1JvdGF0ZVdlYmhvb2tTZWNyZXRSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2sSEwoGc2VjcmV0GAIgASgJQgOAAQEiMwoTUGF1c2VXZWJob29rUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI7ChRQYXVzZVdlYmhvb2tSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2siRgoUUmVzdW1lV2ViaG9va1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkSEAoIZnJvbV9ub3cYAyABKAgiPAoVUmVzdW1lV2ViaG9va1Jlc3BvbnNlEiMKB3dlYmhvb2sYASABKAsyEi5ub3BhY3MudjEuV2ViaG9vayJHChdTa2lwV2ViaG9va0V2ZW50UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZjdXJzb3IYAyABKAkigwEKGFNraXBXZWJob29rRXZlbnRSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2sSKgoMc2tpcHBlZF90eXBlGAIgASgOMhQubm9wYWNzLnYxLkV2ZW50VHlwZRIWCg5za2lwcGVkX2N1cnNvchgDIAEoCSIyChJUZXN0V2ViaG9va1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkihwEKE1Rlc3RXZWJob29rUmVzcG9uc2USEQoJZGVsaXZlcmVkGAEgASgIEgwKBGNvZGUYAiABKAUSDgoGcGhyYXNlGAMgASgJEisKCGR1cmF0aW9uGAQgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhIKCndlYmhvb2tfaWQYBSABKAkiowEKD1dlYmhvb2tEZWxpdmVyeRIwCgxhdHRlbXB0X3RpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGNvZGUYAiABKAUSDgoGcGhyYXNlGAMgASgJEioKB2xhdGVuY3kYBCABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SFAoMZXZlbnRfY3Vyc29yGAUgASgJImMKHExpc3RXZWJob29rRGVsaXZlcmllc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAkiaAodTGlzdFdlYmhvb2tEZWxpdmVyaWVzUmVzcG9uc2USLgoKZGVsaXZlcmllcxgBIAMoCzIaLm5vcGFjcy52MS5XZWJob29rRGVsaXZlcnkSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJKnQKDVdlYmhvb2tGb3JtYXQSHgoaV0VCSE9PS19GT1JNQVRfVU5TUEVDSUZJRUQQABIdChlXRUJIT09LX0ZPUk1BVF9FVkVOVF9KU09OEAESJAogV0VCSE9PS19GT1JNQVRfRkhJUl9JTUFHSU5HU1RVRFkQAipiCgtXZWJob29rTW9kZRIcChhXRUJIT09LX01PREVfVU5TUEVDSUZJRUQQABIXChNXRUJIT09LX01PREVfTk9USUZZEAESHAoYV0VCSE9PS19NT0RFX0ZISVJfU0VSVkVSEAIy8gcKDldlYmhvb2tTZXJ2aWNlElIKDUNyZWF0ZVdlYmhvb2sSHy5ub3BhY3MudjEuQ3JlYXRlV2ViaG9va1JlcXVlc3QaIC5ub3BhY3MudjEuQ3JlYXRlV2ViaG9va1Jlc3BvbnNlEk4KCkdldFdlYmhvb2sSHC5ub3BhY3MudjEuR2V0V2ViaG9va1JlcXVlc3QaHS5ub3BhY3MudjEuR2V0V2ViaG9va1Jlc3BvbnNlIgOQAgESVAoMTGlzdFdlYmhvb2tzEh4ubm9wYWNzLnYxLkxpc3RXZWJob29rc1JlcXVlc3QaHy5ub3BhY3MudjEuTGlzdFdlYmhvb2tzUmVzcG9uc2UiA5ACARJXCg1VcGRhdGVXZWJob29rEh8ubm9wYWNzLnYxLlVwZGF0ZVdlYmhvb2tSZXF1ZXN0GiAubm9wYWNzLnYxLlVwZGF0ZVdlYmhvb2tSZXNwb25zZSIDkAICElcKDURlbGV0ZVdlYmhvb2sSHy5ub3BhY3MudjEuRGVsZXRlV2ViaG9va1JlcXVlc3QaIC5ub3BhY3MudjEuRGVsZXRlV2ViaG9va1Jlc3BvbnNlIgOQAgISZAoTUm90YXRlV2ViaG9va1NlY3JldBIlLm5vcGFjcy52MS5Sb3RhdGVXZWJob29rU2VjcmV0UmVxdWVzdBomLm5vcGFjcy52MS5Sb3RhdGVXZWJob29rU2VjcmV0UmVzcG9uc2USVAoMUGF1c2VXZWJob29rEh4ubm9wYWNzLnYxLlBhdXNlV2ViaG9va1JlcXVlc3QaHy5ub3BhY3MudjEuUGF1c2VXZWJob29rUmVzcG9uc2UiA5ACAhJXCg1SZXN1bWVXZWJob29rEh8ubm9wYWNzLnYxLlJlc3VtZVdlYmhvb2tSZXF1ZXN0GiAubm9wYWNzLnYxLlJlc3VtZVdlYmhvb2tSZXNwb25zZSIDkAICElsKEFNraXBXZWJob29rRXZlbnQSIi5ub3BhY3MudjEuU2tpcFdlYmhvb2tFdmVudFJlcXVlc3QaIy5ub3BhY3MudjEuU2tpcFdlYmhvb2tFdmVudFJlc3BvbnNlElEKC1Rlc3RXZWJob29rEh0ubm9wYWNzLnYxLlRlc3RXZWJob29rUmVxdWVzdBoeLm5vcGFjcy52MS5UZXN0V2ViaG9va1Jlc3BvbnNlIgOQAgISbwoVTGlzdFdlYmhvb2tEZWxpdmVyaWVzEicubm9wYWNzLnYxLkxpc3RXZWJob29rRGVsaXZlcmllc1JlcXVlc3QaKC5ub3BhY3MudjEuTGlzdFdlYmhvb2tEZWxpdmVyaWVzUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_monitor]);
 
 /**
  * Webhook is one webhook of a tenant and where its delivery stands. It
@@ -150,6 +150,60 @@ export type Webhook = Message<"nopacs.v1.Webhook"> & {
    * @generated from field: google.protobuf.Timestamp update_time = 16;
    */
   updateTime?: Timestamp | undefined;
+
+  /**
+   * What a delivery's body holds; unspecified in a request for
+   * WEBHOOK_FORMAT_EVENT_JSON, which an answer names. A webhook of the
+   * installation is always WEBHOOK_FORMAT_EVENT_JSON: its feed names no
+   * session.
+   *
+   * @generated from field: nopacs.v1.WebhookFormat format = 17;
+   */
+  format: WebhookFormat;
+
+  /**
+   * How a delivery is sent; unspecified in a request for
+   * WEBHOOK_MODE_NOTIFY, which an answer names. WEBHOOK_MODE_FHIR_SERVER
+   * only with WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY and a URL without a query.
+   *
+   * @generated from field: nopacs.v1.WebhookMode mode = 18;
+   */
+  mode: WebhookMode;
+
+  /**
+   * SECRET. The bearer credential a FHIR server is sent (RFC 6750,
+   * "Authorization: Bearer"), with WEBHOOK_MODE_FHIR_SERVER only: it only
+   * comes in, sealed with the installation key by the server, and is always
+   * empty in an answer; credential_set says whether one is held. Never in
+   * a log, an event, an error or an audit entry.
+   *
+   * @generated from field: string credential = 19;
+   */
+  credential: string;
+
+  /**
+   * Whether the server holds a credential for this webhook. Answered by the
+   * server; ignored in a request.
+   *
+   * @generated from field: bool credential_set = 20;
+   */
+  credentialSet: boolean;
+
+  /**
+   * Lets a body of WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY carry the values of
+   * sessions and scans archived as received (a receiver without a profile):
+   * their Study, Series and SOP Instance UIDs, study date and series
+   * descriptions, which are the sender's own. Without it such a session is
+   * sent without its Study Instance UID and date, its scans archived as
+   * received are left out of the series and only counted, and a session
+   * with nothing de-identified is not sent. Only an admin on the
+   * installation, or the local operator, sets or clears it, or changes the
+   * URL of a webhook that has it, as a sender's allow_identified; never a
+   * masked key. Never on the installation's webhooks.
+   *
+   * @generated from field: bool allow_identified = 21;
+   */
+  allowIdentified: boolean;
 };
 
 /**
@@ -196,7 +250,7 @@ export const WebhookSecretVersionSchema: GenMessage<WebhookSecretVersion> = /*@_
  */
 export type CreateWebhookRequest = Message<"nopacs.v1.CreateWebhookRequest"> & {
   /**
-   * The tenant's name. Required.
+   * The tenant's name; empty for the installation's webhooks.
    *
    * @generated from field: string tenant = 1;
    */
@@ -222,6 +276,35 @@ export type CreateWebhookRequest = Message<"nopacs.v1.CreateWebhookRequest"> & {
    * @generated from field: repeated nopacs.v1.EventType event_types = 4;
    */
   eventTypes: EventType[];
+
+  /**
+   * What its body holds (Webhook.format); unspecified for event JSON.
+   *
+   * @generated from field: nopacs.v1.WebhookFormat format = 5;
+   */
+  format: WebhookFormat;
+
+  /**
+   * How it is sent (Webhook.mode); unspecified for a notification.
+   *
+   * @generated from field: nopacs.v1.WebhookMode mode = 6;
+   */
+  mode: WebhookMode;
+
+  /**
+   * SECRET. The FHIR server's bearer credential (Webhook.credential); empty
+   * for none.
+   *
+   * @generated from field: string credential = 7;
+   */
+  credential: string;
+
+  /**
+   * Webhook.allow_identified: an admin on the installation's alone.
+   *
+   * @generated from field: bool allow_identified = 8;
+   */
+  allowIdentified: boolean;
 };
 
 /**
@@ -267,7 +350,7 @@ export const CreateWebhookResponseSchema: GenMessage<CreateWebhookResponse> = /*
  */
 export type GetWebhookRequest = Message<"nopacs.v1.GetWebhookRequest"> & {
   /**
-   * The tenant's name. Required.
+   * The tenant's name; empty for the installation's webhooks.
    *
    * @generated from field: string tenant = 1;
    */
@@ -316,7 +399,7 @@ export const GetWebhookResponseSchema: GenMessage<GetWebhookResponse> = /*@__PUR
  */
 export type ListWebhooksRequest = Message<"nopacs.v1.ListWebhooksRequest"> & {
   /**
-   * The tenant's name. Required.
+   * The tenant's name; empty for the installation's webhooks.
    *
    * @generated from field: string tenant = 1;
    */
@@ -379,7 +462,7 @@ export const ListWebhooksResponseSchema: GenMessage<ListWebhooksResponse> = /*@_
  */
 export type UpdateWebhookRequest = Message<"nopacs.v1.UpdateWebhookRequest"> & {
   /**
-   * The tenant's name. Required.
+   * The tenant's name; empty for the installation's webhooks.
    *
    * @generated from field: string tenant = 1;
    */
@@ -394,7 +477,8 @@ export type UpdateWebhookRequest = Message<"nopacs.v1.UpdateWebhookRequest"> & {
   webhook?: Webhook | undefined;
 
   /**
-   * The fields to change: "url", "event_types". Required, not empty.
+   * The fields to change: "url", "event_types", "format", "mode",
+   * "credential", "allow_identified". Required, not empty.
    *
    * @generated from field: google.protobuf.FieldMask update_mask = 3;
    */
@@ -436,7 +520,7 @@ export const UpdateWebhookResponseSchema: GenMessage<UpdateWebhookResponse> = /*
  */
 export type DeleteWebhookRequest = Message<"nopacs.v1.DeleteWebhookRequest"> & {
   /**
-   * The tenant's name. Required.
+   * The tenant's name; empty for the installation's webhooks.
    *
    * @generated from field: string tenant = 1;
    */
@@ -485,7 +569,7 @@ export const DeleteWebhookResponseSchema: GenMessage<DeleteWebhookResponse> = /*
  */
 export type RotateWebhookSecretRequest = Message<"nopacs.v1.RotateWebhookSecretRequest"> & {
   /**
-   * The tenant's name. Required.
+   * The tenant's name; empty for the installation's webhooks.
    *
    * @generated from field: string tenant = 1;
    */
@@ -550,7 +634,7 @@ export const RotateWebhookSecretResponseSchema: GenMessage<RotateWebhookSecretRe
  */
 export type PauseWebhookRequest = Message<"nopacs.v1.PauseWebhookRequest"> & {
   /**
-   * The tenant's name. Required.
+   * The tenant's name; empty for the installation's webhooks.
    *
    * @generated from field: string tenant = 1;
    */
@@ -599,7 +683,7 @@ export const PauseWebhookResponseSchema: GenMessage<PauseWebhookResponse> = /*@_
  */
 export type ResumeWebhookRequest = Message<"nopacs.v1.ResumeWebhookRequest"> & {
   /**
-   * The tenant's name. Required.
+   * The tenant's name; empty for the installation's webhooks.
    *
    * @generated from field: string tenant = 1;
    */
@@ -656,7 +740,7 @@ export const ResumeWebhookResponseSchema: GenMessage<ResumeWebhookResponse> = /*
  */
 export type SkipWebhookEventRequest = Message<"nopacs.v1.SkipWebhookEventRequest"> & {
   /**
-   * The tenant's name. Required.
+   * The tenant's name; empty for the installation's webhooks.
    *
    * @generated from field: string tenant = 1;
    */
@@ -727,7 +811,7 @@ export const SkipWebhookEventResponseSchema: GenMessage<SkipWebhookEventResponse
  */
 export type TestWebhookRequest = Message<"nopacs.v1.TestWebhookRequest"> & {
   /**
-   * The tenant's name. Required.
+   * The tenant's name; empty for the installation's webhooks.
    *
    * @generated from field: string tenant = 1;
    */
@@ -796,6 +880,234 @@ export type TestWebhookResponse = Message<"nopacs.v1.TestWebhookResponse"> & {
  */
 export const TestWebhookResponseSchema: GenMessage<TestWebhookResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_webhook, 21);
+
+/**
+ * WebhookDelivery is one attempt of a webhook's delivery log.
+ *
+ * @generated from message nopacs.v1.WebhookDelivery
+ */
+export type WebhookDelivery = Message<"nopacs.v1.WebhookDelivery"> & {
+  /**
+   * When the attempt was made.
+   *
+   * @generated from field: google.protobuf.Timestamp attempt_time = 1;
+   */
+  attemptTime?: Timestamp | undefined;
+
+  /**
+   * The HTTP status answered; 0 for no answer.
+   *
+   * @generated from field: int32 code = 2;
+   */
+  code: number;
+
+  /**
+   * The server's fixed words for the outcome (as Webhook.last_phrase): what
+   * failed when no answer came, such as "the host name did not resolve" or
+   * "the endpoint could not be reached in time". Never a value the endpoint
+   * sent.
+   *
+   * @generated from field: string phrase = 3;
+   */
+  phrase: string;
+
+  /**
+   * How long the attempt took, from the request's start to the answer read
+   * or to the failure.
+   *
+   * @generated from field: google.protobuf.Duration latency = 4;
+   */
+  latency?: Duration | undefined;
+
+  /**
+   * The cursor of the event the attempt carried (as Event.cursor); opaque.
+   *
+   * @generated from field: string event_cursor = 5;
+   */
+  eventCursor: string;
+};
+
+/**
+ * Describes the message nopacs.v1.WebhookDelivery.
+ * Use `create(WebhookDeliverySchema)` to create a new message.
+ */
+export const WebhookDeliverySchema: GenMessage<WebhookDelivery> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_webhook, 22);
+
+/**
+ * ListWebhookDeliveriesRequest asks for a page of a webhook's delivery log.
+ *
+ * @generated from message nopacs.v1.ListWebhookDeliveriesRequest
+ */
+export type ListWebhookDeliveriesRequest = Message<"nopacs.v1.ListWebhookDeliveriesRequest"> & {
+  /**
+   * The tenant's name; empty for the installation's webhooks.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The webhook's name. Required.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * The most attempts to answer, 1 to 1000; 0 for 100.
+   *
+   * @generated from field: int32 page_size = 3;
+   */
+  pageSize: number;
+
+  /**
+   * The next_page_token of the page before; empty for the first page.
+   *
+   * @generated from field: string page_token = 4;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ListWebhookDeliveriesRequest.
+ * Use `create(ListWebhookDeliveriesRequestSchema)` to create a new message.
+ */
+export const ListWebhookDeliveriesRequestSchema: GenMessage<ListWebhookDeliveriesRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_webhook, 23);
+
+/**
+ * ListWebhookDeliveriesResponse answers a page of a webhook's delivery log.
+ *
+ * @generated from message nopacs.v1.ListWebhookDeliveriesResponse
+ */
+export type ListWebhookDeliveriesResponse = Message<"nopacs.v1.ListWebhookDeliveriesResponse"> & {
+  /**
+   * The attempts, newest first.
+   *
+   * @generated from field: repeated nopacs.v1.WebhookDelivery deliveries = 1;
+   */
+  deliveries: WebhookDelivery[];
+
+  /**
+   * The token of the next page; empty after the last.
+   *
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ListWebhookDeliveriesResponse.
+ * Use `create(ListWebhookDeliveriesResponseSchema)` to create a new message.
+ */
+export const ListWebhookDeliveriesResponseSchema: GenMessage<ListWebhookDeliveriesResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_webhook, 24);
+
+/**
+ * WebhookFormat is what a webhook's delivery body holds.
+ *
+ * @generated from enum nopacs.v1.WebhookFormat
+ */
+export enum WebhookFormat {
+  /**
+   * Not set: WEBHOOK_FORMAT_EVENT_JSON in a request.
+   *
+   * @generated from enum value: WEBHOOK_FORMAT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The Standard Webhooks envelope of each event, as WebhookService says.
+   *
+   * @generated from enum value: WEBHOOK_FORMAT_EVENT_JSON = 1;
+   */
+  EVENT_JSON = 1,
+
+  /**
+   * An HL7 FHIR 4.0.1 ImagingStudy resource (hl7.org/fhir/r4/imagingstudy.html)
+   * of the session a completion event names, application/fhir+json, built
+   * from the catalog when it is delivered. Such a webhook delivers
+   * EVENT_TYPE_SESSION_SETTLED and EVENT_TYPE_SESSION_COMPLETED only (the
+   * event_types it names are among them; none for both), and each sends the
+   * study whole as it stands, so a study told complete twice is sent twice.
+   * The resource holds what the tenant archives: identifier the Study
+   * Instance UID ("urn:dicom:uid", "urn:oid:<uid>", official) and the
+   * session's label ("urn:nopacs:<tenant>:session", "<subject>/<session>",
+   * secondary); status "available"; subject a logical reference to a
+   * Patient by identifier, the subject's label ("urn:nopacs:<tenant>:subject"),
+   * no Patient resource made; started the archived study date when it is a
+   * date; the modalities (system "http://dicom.nema.org/resources/ontology/DCM",
+   * "OT" for a series of none); numberOfSeries and numberOfInstances; each
+   * series with its uid, number, modality, description and
+   * numberOfInstances, and its instances with uid, sopClass
+   * ("urn:ietf:rfc:3986", "urn:oid:<uid>") and number while the session
+   * holds at most 10,000 instances in at most 500 scans (a scan whose
+   * metadata file cannot be read is sent without its instances). In a
+   * tenant that de-identifies, every UID, date and label is the archived
+   * one; the values of rows archived as received are left out unless the
+   * webhook is marked allow_identified. A body is at most 4 MiB: past it
+   * the instances are left out, and past it even so the webhook is paused
+   * (WEBHOOK_REASON_BODY_TOO_LARGE). A completion of a session the catalog
+   * no longer holds, or that holds nothing the webhook may carry, is passed.
+   *
+   * @generated from enum value: WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY = 2;
+   */
+  FHIR_IMAGINGSTUDY = 2,
+}
+
+/**
+ * Describes the enum nopacs.v1.WebhookFormat.
+ */
+export const WebhookFormatSchema: GenEnum<WebhookFormat> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_webhook, 0);
+
+/**
+ * WebhookMode is how a webhook's delivery is sent.
+ *
+ * @generated from enum nopacs.v1.WebhookMode
+ */
+export enum WebhookMode {
+  /**
+   * Not set: WEBHOOK_MODE_NOTIFY in a request.
+   *
+   * @generated from enum value: WEBHOOK_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * One POST of the body to the URL, signed by the Standard Webhooks scheme.
+   *
+   * @generated from enum value: WEBHOOK_MODE_NOTIFY = 1;
+   */
+  NOTIFY = 1,
+
+  /**
+   * A conditional update of the study on a FHIR server whose base the URL
+   * is (FHIR 4.0.1 RESTful API, conditional update): PUT
+   * <url>/ImagingStudy?identifier=urn:dicom:uid|urn:oid:<Study Instance UID>&identifier=urn:nopacs:<tenant>:session|<subject>/<session>
+   * of the ImagingStudy (both identifiers, which the server joins with AND,
+   * so two tenants that hold one Study Instance UID never overwrite each
+   * other; the session's alone when the Study Instance UID is left out),
+   * which the server answers 201 the first time and 200 after, so one study
+   * is one resource however often it completes. An answer of 4xx is a
+   * failure as for any webhook: tried again on the schedule, then the
+   * webhook is paused. Sent
+   * with Accept application/fhir+json, Prefer return=minimal, the bearer
+   * credential when one is held, and the Standard Webhooks headers. A test
+   * delivery reads <url>/metadata instead, writing nothing. With
+   * WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY only.
+   *
+   * @generated from enum value: WEBHOOK_MODE_FHIR_SERVER = 2;
+   */
+  FHIR_SERVER = 2,
+}
+
+/**
+ * Describes the enum nopacs.v1.WebhookMode.
+ */
+export const WebhookModeSchema: GenEnum<WebhookMode> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_webhook, 1);
 
 /**
  * WebhookService makes, reads, changes and controls a tenant's webhooks. A
@@ -875,6 +1187,17 @@ export const TestWebhookResponseSchema: GenMessage<TestWebhookResponse> = /*@__P
  * named by the request's tenant field, so a request into a tenant that is
  * not ready is answered UNAVAILABLE.
  *
+ * With the tenant field empty, every method acts on the installation's
+ * webhooks instead, kept in the master database, which deliver the
+ * installation's own feed (MonitorService.Watch with installation_feed):
+ * keys, grants and tenants changed, the installation's settings and
+ * webhooks changed, and a copy of every tenant's changes of configuration.
+ * They are the installation's admin's alone, to make, change and read,
+ * since they deliver every change of keys and grants; delivery, signing, retries and states are a
+ * tenant's webhook's, and a body's data.tenant is the tenant a copied change
+ * was made in, empty for the installation's own. A restore of the master
+ * begins a new history of that feed, delivered from its first event.
+ *
  * @generated from service nopacs.v1.WebhookService
  */
 export const WebhookService: GenService<{
@@ -884,12 +1207,20 @@ export const WebhookService: GenService<{
    *
    * Role: admin on the tenant.
    * Audit: one entry in the tenant's log, with the webhook's name as its
-   * object, and its URL and event types in details; never the secret.
+   * object, and its URL, event types, format, mode and whether it holds a
+   * credential in details; never the secret or the credential.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant; also a
    * masked key), invalid (a name, a URL that is not absolute http or https
    * with a host, or that holds a user name, a password or a fragment, an
-   * event type unspecified or named twice, more than 16 types), not found
+   * event type unspecified or named twice, more than 16 types; a format or
+   * mode this version does not know, the FHIR server mode without the FHIR
+   * format or with a URL that has a query, the FHIR format with an event
+   * type other than session_settled and session_completed, a credential
+   * without the FHIR server mode or longer than 4096 bytes, a format other
+   * than event JSON, or allow_identified, for the installation's webhooks),
+   * permission denied also for allow_identified from a caller who is not an
+   * admin on the installation (recorded in the installation's log), not found
    * (a tenant that does not exist, for a caller who may list every tenant),
    * conflict (the tenant has a webhook with that name), precondition (a host
    * or port webhook.destinations does not allow; an http URL while
@@ -907,7 +1238,7 @@ export const WebhookService: GenService<{
    * GetWebhook answers one webhook of a tenant, with where its delivery
    * stands; never its secret.
    *
-   * Role: reader on the tenant.
+   * Role: reader on the tenant; with no tenant, admin on the installation.
    * Audit: one entry in the tenant's log, with the webhook's name as its
    * object.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
@@ -927,7 +1258,7 @@ export const WebhookService: GenService<{
    * ListWebhooks answers the webhooks of a tenant, ordered by name, each
    * without its secret.
    *
-   * Role: reader on the tenant.
+   * Role: reader on the tenant; with no tenant, admin on the installation.
    * Audit: one entry in the tenant's log.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid,
@@ -944,16 +1275,24 @@ export const WebhookService: GenService<{
   },
   /**
    * UpdateWebhook changes the fields of a webhook its update_mask names,
-   * "url" and "event_types", and no other, under every rule CreateWebhook
-   * applies to them. Its place in the feed stays: a change of types applies
-   * from the next event it reads.
+   * "url", "event_types", "format", "mode", "credential" and
+   * "allow_identified" (an admin on the installation's alone, as is a URL
+   * of a webhook that has it), and no other,
+   * under every rule CreateWebhook applies to them, judged on the webhook
+   * as it would stand. Its place in the feed stays: a change of types or
+   * format applies from the next event it reads. A mode other than the
+   * FHIR server removes the credential held; a change of the URL of a
+   * webhook that holds a credential names "credential" too (given again,
+   * or empty to remove it), so a credential is never sent where it was not
+   * given.
    *
    * Role: admin on the tenant.
    * Audit: one entry in the tenant's log, with the webhook's name as its
-   * object, and its URL and event types after the change in details.
+   * object, and its URL, event types, format, mode and whether it holds a
+   * credential after the change in details.
    * Errors: as CreateWebhook's, and invalid (an empty mask, a path that is
-   * not url or event_types), not found (the tenant has no webhook with that
-   * name); never conflict.
+   * not one of those; a URL changed without the credential it holds), not
+   * found (the tenant has no webhook with that name); never conflict.
    *
    * @generated from rpc nopacs.v1.WebhookService.UpdateWebhook
    */
@@ -1102,6 +1441,32 @@ export const WebhookService: GenService<{
     methodKind: "unary";
     input: typeof TestWebhookRequestSchema;
     output: typeof TestWebhookResponseSchema;
+  },
+  /**
+   * ListWebhookDeliveries answers a webhook's delivery log: its recent
+   * attempts at an event, newest first, each with when it was made, the HTTP
+   * status answered or the server's fixed words for why none came, how long
+   * it took and the event's cursor. The log keeps the newest 200 attempts of
+   * each webhook; the attempt that adds one removes the oldest past them. A
+   * row never holds a request's or an answer's body, a header's value or the
+   * webhook's URL. A test delivery (TestWebhook) is not in the log.
+   *
+   * Role: reader on the tenant; with no tenant, admin on the installation.
+   * Audit: one entry in the tenant's log, with the webhook's name as its
+   * object.
+   * Errors: unauthenticated, permission denied (no grant; also a tenant that
+   * does not exist, for a caller who may not list every tenant), invalid (a
+   * name, a page size, a page token of another webhook or list), not found
+   * (the tenant has no webhook with that name; a tenant that does not exist,
+   * for a caller who may list every tenant), unavailable (the tenant's
+   * database does not answer, or the tenant is not ready).
+   *
+   * @generated from rpc nopacs.v1.WebhookService.ListWebhookDeliveries
+   */
+  listWebhookDeliveries: {
+    methodKind: "unary";
+    input: typeof ListWebhookDeliveriesRequestSchema;
+    output: typeof ListWebhookDeliveriesResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_webhook, 0);

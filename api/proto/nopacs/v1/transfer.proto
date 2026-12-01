@@ -249,6 +249,13 @@ message CreateTransferRequest {
 
   // Preview only: make nothing.
   bool validate_only = 8;
+
+  // An id the caller gives the request so it may send it again after a lost
+  // answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for none.
+  // The same id from the same key within 24 hours answers the transfer the
+  // first request made instead of making a second; a preview claims
+  // nothing. The id is kept with the audit entry.
+  string request_id = 9;
 }
 
 // CreateTransferResponse answers a preview, or the transfer made.

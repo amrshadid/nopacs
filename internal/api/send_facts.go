@@ -109,6 +109,9 @@ func createJobDetails(r *v1.CreateJobRequest) map[string]string {
 		}
 		return d
 	}
+	if b := r.GetSendBatch(); b != nil {
+		return sendBatchDetails(b)
+	}
 	send := r.GetSend()
 	if send == nil {
 		return map[string]string{detailKind: "none"}

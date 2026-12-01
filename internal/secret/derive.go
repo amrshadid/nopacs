@@ -52,6 +52,11 @@ const (
 	// hold record's MAC is never a correction record's, whatever the two
 	// encodings have in common.
 	HoldRecord
+	// DownloadLink derives the HMAC-SHA-256 key (RFC 2104) that signs a
+	// download link (see LinkMAC): a key of its own, so a link's signature
+	// is never a delete's confirm token, which a caller holding one could
+	// otherwise present as the other.
+	DownloadLink
 )
 
 // labels holds each purpose's HKDF info string, in ASCII.
@@ -62,6 +67,7 @@ var labels = map[Purpose]string{ //nolint:gosec // G101: public HKDF info string
 	CorrectionRecord: "nopacs/correction-record/v1",
 	OwnerRecord:      "nopacs/owner-record/v1",
 	HoldRecord:       "nopacs/hold-record/v1",
+	DownloadLink:     "nopacs/download-link/v1",
 }
 
 // derivedSize is the length of every derived key: 32 bytes, which is the
@@ -252,6 +258,26 @@ func (k *Keys) HoldMAC(version uint32, message []byte) ([]byte, error) {
 		return nil, err
 	}
 	dd, err := d.need(HoldRecord)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(dd.key[:])
+	return hmacSHA256(dd.key, message), nil
+}
+
+// LinkMAC returns the HMAC-SHA-256 (RFC 2104) of message under the key
+// derived for DownloadLink from the given version of the installation key,
+// as RecordMAC does for a correction record: the maker of a link passes
+// SealVersion and puts it in the link, its checker the version the link
+// names, so a link made before a newer key version was added still
+// verifies until it expires. A version the key file does not hold is
+// NotFound.
+func (k *Keys) LinkMAC(version uint32, message []byte) ([]byte, error) {
+	d, err := k.DeriveVersion(DownloadLink, version)
+	if err != nil {
+		return nil, err
+	}
+	dd, err := d.need(DownloadLink)
 	if err != nil {
 		return nil, err
 	}

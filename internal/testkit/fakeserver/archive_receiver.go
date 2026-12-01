@@ -195,6 +195,19 @@ func (h receiverHandler) SetReceiver(_ context.Context, req *v1.SetReceiverReque
 			if err := s.checkQR(req.GetTenant(), next); err != nil {
 				return nil, err
 			}
+		case "dimse.worklist":
+			if err := s.refuseMasked(messageMaskedDestination); err != nil {
+				return nil, err
+			}
+			next.GetDimse().Worklist = in.GetDimse().GetWorklist()
+		case "dimse.commitment":
+			if err := s.refuseMasked(messageMaskedDestination); err != nil {
+				return nil, err
+			}
+			if err := s.checkCommitment(req.GetTenant(), in.GetDimse().GetCommitment()); err != nil {
+				return nil, err
+			}
+			next.GetDimse().Commitment = in.GetDimse().GetCommitment()
 		case "stow.key_ids", "stow.max_request_bytes":
 			if next.GetStow() == nil {
 				return nil, fault.New(fault.Invalid, "update_mask: "+p+" names a field of another type")
@@ -235,8 +248,14 @@ func (h receiverHandler) RemoveReceiver(_ context.Context, req *v1.RemoveReceive
 }
 
 // forwardable refuses, as a precondition, a list of senders to forward to that
-// names one the tenant does not have.
+// names one the tenant does not have, and refuses a masked key any list, as
+// the server does: forwarding chooses where received data goes.
 func (s *Server) forwardable(tenant string, senders []string) error {
+	if len(senders) > 0 {
+		if err := s.refuseMasked(messageMaskedDestination); err != nil {
+			return err
+		}
+	}
 	for _, name := range senders {
 		if _, ok := s.arch.senders[key(tenant, name)]; !ok {
 			return fault.New(fault.Precondition, "forward_to: the tenant has no sender named "+name)

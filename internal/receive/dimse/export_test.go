@@ -83,3 +83,25 @@ func Untrack(l *Listener, remote string) { l.untrack(remote) }
 
 // CallerOn exposes the Query/Retrieve caller of an association.
 func CallerOn(l *Listener, info *network.AssociationInfo) qr.Caller { return l.callerOn(info) }
+
+// OutcomeOf exposes the reading of the library's report of a retrieve's
+// sub-operation.
+func OutcomeOf(o network.RetrieveOutcome) qr.Outcome { return outcomeOf(o) }
+
+// AcceptedAsStored exposes whether an association accepted a context of
+// exactly a class and syntax.
+func AcceptedAsStored(ctx context.Context, class, syntax string) bool {
+	return acceptedAsStored(ctx, class, syntax)
+}
+
+// CommitmentSyntaxes exposes the abstract syntaxes a receiver's storage
+// commitment block adds to what the listener supports.
+func CommitmentSyntaxes(d tenant.DIMSEReceiver, abstract []string) []string {
+	return commitmentSyntaxes(d, abstract)
+}
+
+// HandleStorageCommitment exposes the listener's answer to a storage
+// commitment request.
+func HandleStorageCommitment(l *Listener, ctx context.Context, req *network.StorageCommitmentRequest) (*network.StorageCommitmentResult, error) { //nolint:revive // the listener first, as the other exposures take it.
+	return (&handler{l: l}).HandleStorageCommitment(ctx, req)
+}

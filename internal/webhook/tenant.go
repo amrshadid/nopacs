@@ -260,7 +260,7 @@ func (h *hookRun) step() time.Duration {
 func (h *hookRun) deliver(st Store, w tenant.Webhook) time.Duration {
 	s := h.t.sup
 	ctx, cancel := context.WithTimeout(s.hard, opTimeout)
-	page, err := st.ReadEvents(ctx, w.Cursor, w.EventTypes, 1)
+	page, err := st.ReadEvents(ctx, w.Cursor, tenant.WebhookDeliveredTypes(w), 1)
 	cancel()
 	now := s.cfg.seams.now()
 	switch {
@@ -268,7 +268,7 @@ func (h *hookRun) deliver(st Store, w tenant.Webhook) time.Duration {
 		// A new history: delivered from its first event, catalog_rebuilt,
 		// which tells the platform to read the catalog again.
 		ctx, cancel := context.WithTimeout(s.hard, opTimeout)
-		first, err := st.ReadEvents(ctx, "", w.EventTypes, 1)
+		first, err := st.ReadEvents(ctx, "", tenant.WebhookDeliveredTypes(w), 1)
 		cancel()
 		if err != nil {
 			return s.cfg.PollInterval
@@ -298,21 +298,15 @@ func (h *hookRun) deliver(st Store, w tenant.Webhook) time.Duration {
 		return s.cfg.PollInterval
 	}
 	ev := page.Events[0]
-	var event []byte
-	if ev.Payload != nil {
-		event, err = s.cfg.EventJSON(h.t.name, ev)
-	}
-	if ev.Payload == nil || err != nil {
-		// A type this version does not know, or a row it cannot read: no
-		// body can carry it, so it is passed, as every reader of the feed
-		// passes it (tenant.Events).
+	if ev.Payload == nil {
+		// A type this version does not know: no body can carry it, so it is
+		// passed, as every reader of the feed passes it (tenant.Events).
 		h.log.Warn("webhooks: an event this version cannot read is passed", "type", string(ev.Type))
 		return h.record(st, tenant.WebhookDelivery{Name: w.Name, From: w.Cursor, Outcome: tenant.WebhookPassed, To: ev.Cursor, Now: now})
 	}
-	body, err := bodyOf(string(ev.Type), h.t.name, page.History, ev.Time, event)
-	if err != nil || len(body) > tenant.MaxWebhookBody {
-		return h.record(st, tenant.WebhookDelivery{Name: w.Name, From: w.Cursor, Outcome: tenant.WebhookStopped,
-			State: tenant.WebhookPaused, Reason: tenant.WebhookReasonBodyTooLarge, Phrase: phraseBodyTooLarge, Now: now})
+	out, early, ok := h.outgoing(w, page.History, ev, now)
+	if !ok {
+		return h.record(st, early)
 	}
 	if h.client == nil || h.clientURL != w.URL {
 		h.closeClient()
@@ -321,8 +315,13 @@ func (h *hookRun) deliver(st Store, w tenant.Webhook) time.Duration {
 		}
 	}
 	h.dropConnectionsOnNewDestinations()
-	res := s.attempt(s.hard, st, h.t.name, w, h.client, messageID(page.History, ev.Cursor), body)
-	return h.record(st, h.outcome(w, ev, res))
+	start := s.cfg.seams.now()
+	res := s.attempt(s.hard, st, h.t.name, w, h.client, messageID(page.History, ev.Cursor), out)
+	d := h.outcome(w, ev, res)
+	// Every attempt is a row of the webhook's delivery log, written with the
+	// outcome: what the server measured and its fixed phrase only.
+	d.Attempted, d.Event, d.Latency = true, ev.Cursor, max(s.cfg.seams.now().Sub(start), 0)
+	return h.record(st, d)
 }
 
 // outcome returns the delivery's write for what an attempt at ev was
@@ -380,11 +379,12 @@ func (h *hookRun) record(st Store, d tenant.WebhookDelivery) time.Duration {
 	return 0
 }
 
-// attempt makes one delivery request of body, signed under the webhook's
+// attempt makes one delivery request of out, signed under the webhook's
 // secrets that sign now, after the checks of where it may go: a URL a
 // webhook may have, plain http only where the installation allows it (the
-// address itself is checked at the connection).
-func (s *Supervisor) attempt(ctx context.Context, st Store, tenantName string, w tenant.Webhook, c *http.Client, id string, body []byte) result {
+// address itself is checked at the connection). A request to a FHIR
+// server carries the webhook's credential, opened just before it.
+func (s *Supervisor) attempt(ctx context.Context, st Store, tenantName string, w tenant.Webhook, c *http.Client, id string, out outgoing) result {
 	ep, err := tenant.ParseWebhookURL(w.URL)
 	if err != nil || c == nil {
 		return result{phrase: phraseBadURL}
@@ -399,11 +399,20 @@ func (s *Supervisor) attempt(ctx context.Context, st Store, tenantName string, w
 	}
 	ts := s.cfg.seams.now().Unix()
 	rctx, cancel := context.WithTimeout(ctx, opTimeout)
-	sig, err := s.signed(rctx, tenantName, st, w, id, ts, body)
+	sig, err := s.signed(rctx, tenantName, st, w, id, ts, out.body)
 	cancel()
 	if err != nil {
 		s.log.Warn("webhooks: the webhook's secret could not be opened", "tenant", tenantName, "webhook", w.Name, "reason", fault.Message(err))
 		return result{phrase: phraseSecret}
 	}
-	return s.post(ctx, c, w.URL, id, ts, sig, body)
+	if out.bearer && len(w.SealedCredential) > 0 {
+		rctx, cancel := context.WithTimeout(ctx, opTimeout)
+		out.credential, err = s.credential(rctx, tenantName, w)
+		cancel()
+		if err != nil {
+			s.log.Warn("webhooks: the webhook's credential could not be opened", "tenant", tenantName, "webhook", w.Name, "reason", fault.Message(err))
+			return result{phrase: phraseCredential}
+		}
+	}
+	return s.post(ctx, c, out, id, ts, sig)
 }

@@ -157,12 +157,30 @@ func lockConfig(ctx context.Context, tx pgx.Tx) error {
 }
 
 // audited ends a change a person or a key asked for: its audit entry is
-// written in its transaction, then its Guard runs, last, as Store says.
+// written in its transaction, then its Guard runs, then, when it changes the
+// tenant's configuration, its config_changed event (tenant.ConfigEvent) is
+// written last. The Guard asks the master on another connection; the event
+// takes the feed's lock, so it comes after, and the feed's lock is never
+// held across that round trip.
 func (t *Tenant) audited(ctx context.Context, tx pgx.Tx, audit master.AuditEntry, guard tenant.Guard) error {
 	if err := insertAudit(ctx, tx, t.red, audit); err != nil {
 		return err
 	}
-	return runLast(ctx, tx, guarded(guard))
+	if err := runLast(ctx, tx, guarded(guard)); err != nil {
+		return err
+	}
+	return configEvent(ctx, tx, audit)
+}
+
+// configEvent writes the config_changed event of a change of configuration
+// whose audit entry is audit, taking the feed's lock (writeEvents), and
+// nothing for any other change.
+func configEvent(ctx context.Context, tx pgx.Tx, audit master.AuditEntry) error {
+	e, ok, err := tenant.ConfigEvent(audit)
+	if err != nil || !ok {
+		return err
+	}
+	return writeEvents(ctx, tx, e)
 }
 
 // exists reports whether query, run in tx with args, returns a row.

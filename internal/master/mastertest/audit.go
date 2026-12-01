@@ -1,7 +1,9 @@
 package mastertest
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,10 +70,51 @@ func testAudit(e *env) {
 	e.wantKind("AppendAudit, too many", e.s.AppendAudit(e.ctx, batch...), fault.Invalid)
 }
 
+// testRequestRepeats guards the claim of a request id a change's entry
+// carries: the first change is made; a second of the same caller, method
+// and id within the window is a Conflict naming what the first made, and
+// changes nothing; another caller, method or id is its own; past the window
+// the id is free again; an id that is not valid is Invalid; and the claim
+// reads back (RequestClaims) from the time given, NotFound before it.
+func testRequestRepeats(e *env) {
+	set := func(value, by, method, id string, at time.Time) error {
+		a := e.audit()
+		a.Time, a.LocalUser, a.Method, a.Object = at, by, method, "repeat.object-"+value
+		a = a.WithDetails(master.DetailClientRequestID, id)
+		return e.s.SetSetting(e.ctx, "repeat.test", value, a, master.LocalOperator())
+	}
+	e.ok("SetSetting, first", set("1", "501", "M", "req-a", T0))
+	err := set("2", "501", "M", "req-a", T0.Add(time.Hour))
+	var rep *master.RequestRepeated
+	if fault.KindOf(err) != fault.Conflict || !errors.As(err, &rep) || rep.Result != "repeat.object-1" {
+		e.Errorf("SetSetting, repeated: %v, want Conflict naming repeat.object-1", err)
+	}
+	if v, err := e.s.Setting(e.ctx, "repeat.test"); err != nil || v != "1" {
+		e.Errorf("the repeated change was made: %q, %v", v, err)
+	}
+	rc, ok := e.s.(master.RequestClaims)
+	if !ok {
+		e.Fatalf("the store reads no request claims")
+	}
+	if r, err := rc.RequestClaim(e.ctx, "local:501", "M", "req-a", T0); err != nil || r != "repeat.object-1" {
+		e.Errorf("RequestClaim = %q, %v; want repeat.object-1", r, err)
+	}
+	if _, err := rc.RequestClaim(e.ctx, "local:501", "M", "req-a", T0.Add(time.Second)); fault.KindOf(err) != fault.NotFound {
+		e.Errorf("RequestClaim of a claim older than since: %v, want NotFound", err)
+	}
+	e.ok("SetSetting, another caller", set("3", "502", "M", "req-a", T0.Add(time.Hour)))
+	e.ok("SetSetting, another method", set("4", "501", "N", "req-a", T0.Add(time.Hour)))
+	e.ok("SetSetting, another id", set("5", "501", "M", "req-b", T0.Add(time.Hour)))
+	e.ok("SetSetting, past the window", set("6", "501", "M", "req-a", T0.Add(master.RequestRepeatWindow+time.Second)))
+	e.wantKind("SetSetting, an id not valid", set("7", "501", "M", "req a", T0.Add(48*time.Hour)), fault.Invalid)
+}
+
 // testAuditFilters guards each filter of the audit listing, alone and
-// together, and the order newest first with the id breaking ties.
+// together (a request's id, and methods whose done entries are left out,
+// among them), and the order newest first with the id breaking ties.
 func testAuditFilters(e *env) {
 	var all []master.AuditEntry
+	methods := []string{"/nopacs.v1.S/Read", "/nopacs.v1.S/Change"}
 	tenants := []string{"lab", "clinic", ""}
 	keys := []string{"KA", "KB", ""}
 	outcomes := []master.Outcome{master.OutcomeDone, master.OutcomeRefused, master.OutcomeFailed}
@@ -81,6 +124,8 @@ func testAuditFilters(e *env) {
 		a.TenantName = tenants[i%3]
 		a.KeyID, a.LocalUser = keys[(i/3)%3], ""
 		a.Outcome = outcomes[(i/9)%3]
+		a.Method = methods[i%2]
+		a.RequestID = fmt.Sprintf("req-%d", i/4)
 		all = append(all, a)
 	}
 	e.ok("AppendAudit", e.s.AppendAudit(e.ctx, all...))
@@ -97,6 +142,12 @@ func testAuditFilters(e *env) {
 		{TenantName: "lab", Outcome: master.OutcomeFailed, Since: T0.Add(30 * time.Second)},
 		{KeyID: "KA", Since: T0.Add(3 * time.Second), Until: T0.Add(40 * time.Second)},
 		{TenantName: "nobody"},
+		{RequestID: "req-3"},
+		{RequestID: "req-nobody"},
+		{ExcludeDoneMethods: methods[:1]},
+		{ExcludeDoneMethods: methods},
+		{ExcludeDoneMethods: methods[:1], TenantName: "lab", Since: T0.Add(4 * time.Second)},
+		{RequestID: "req-20", ExcludeDoneMethods: methods[1:]},
 	}
 	for _, f := range filters {
 		var want []master.AuditEntry
@@ -106,7 +157,9 @@ func testAuditFilters(e *env) {
 				(f.KeyID == "" || a.KeyID == f.KeyID) &&
 				(f.Outcome == "" || a.Outcome == f.Outcome) &&
 				(f.Since.IsZero() || !a.Time.Before(f.Since)) &&
-				(f.Until.IsZero() || a.Time.Before(f.Until)) {
+				(f.Until.IsZero() || a.Time.Before(f.Until)) &&
+				(f.RequestID == "" || a.RequestID == f.RequestID) &&
+				(a.Outcome != master.OutcomeDone || !slices.Contains(f.ExcludeDoneMethods, a.Method)) {
 				want = append(want, a)
 			}
 		}

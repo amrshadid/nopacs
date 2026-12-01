@@ -227,6 +227,10 @@ func (a *app) open(cmd *cobra.Command) (*client.Client, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if a.shared != nil {
+		// The run that made the client closes it.
+		return c, func() {}, nil
+	}
 	return c, c.Close, nil
 }
 
@@ -329,7 +333,7 @@ func (a *app) confirmTyped(yes bool, id, done, effect string) error {
 }
 
 // confirmTypedNamed is confirmTyped asking for what ("the id", "the name of
-// tenant") to be typed again.
+// tenant", "the name of webhook") to be typed again.
 func (a *app) confirmTypedNamed(yes bool, what, id, done, effect string) error {
 	if yes {
 		return nil
@@ -343,10 +347,13 @@ func (a *app) confirmTypedNamed(yes bool, what, id, done, effect string) error {
 		return fault.New(fault.Invalid, fmt.Sprintf("nothing was %s: no confirmation was typed", done))
 	}
 	if strings.TrimSpace(line) != id {
-		if what != "the id" {
+		switch what {
+		case "the id":
+			return fault.New(fault.Invalid, fmt.Sprintf("nothing was %s: the id typed is not the id given", done))
+		case "the name of tenant":
 			return fault.New(fault.Invalid, fmt.Sprintf("nothing was %s: the name typed is not the tenant's name", done))
 		}
-		return fault.New(fault.Invalid, fmt.Sprintf("nothing was %s: the id typed is not the id given", done))
+		return fault.New(fault.Invalid, fmt.Sprintf("nothing was %s: the name typed is not the name given", done))
 	}
 	return nil
 }

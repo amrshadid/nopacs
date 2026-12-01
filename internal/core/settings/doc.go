@@ -28,7 +28,9 @@
 // it. The rules it shares with the rest of the server (the rule of a name,
 // the nesting of paths) it takes from the core's packages pathname and
 // ascii, so they are written once. It must never
-// hold a setting whose value is a secret: a value is kept in plain text in
-// the databases and answered to any reader of its scope (settings.proto: "A
-// setting never holds a secret").
+// hold a setting whose value is a password or a key: a value is kept in
+// plain text in the databases (settings.proto: "A setting never holds a
+// secret"). A value shown only to whoever sets it, such as the paths of
+// the installation's disks, is marked Secret, the one list the audit reads
+// so that no such value enters an entry.
 package settings

@@ -237,6 +237,8 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver) error {
 			output.Pair{Label: "SOP classes", Value: countText(d.GetSopClasses())},
 			output.Pair{Label: "Transfer syntaxes", Value: countText(d.GetTransferSyntaxes())})
 		pairs = append(pairs, qrDetails(d.GetQueryRetrieve())...)
+		pairs = append(pairs, commitDetails(d.GetCommitment())...)
+		pairs = append(pairs, wlDetails(d.GetWorklist())...)
 	}
 	if s := r.GetStow(); s != nil {
 		keys := "no key"
@@ -426,9 +428,9 @@ running.`,
 
 // newReceiverRemove builds "receiver remove".
 func (a *app) newReceiverRemove() *cobra.Command {
-	var yes bool
+	var cf confirmFlags
 	cmd := &cobra.Command{
-		Use:   "remove <tenant> <name> --yes",
+		Use:   "remove <tenant> <name> [--yes | --dry-run]",
 		Short: "Stop a receiver and remove its configuration",
 		Long: `Stop a receiver, after the stores in flight finish, and remove its
 configuration. Its receptions stay and those in progress go on to their end,
@@ -436,13 +438,16 @@ and its name stays held, so a name in a record always means one receiver, while
 a reception or a quarantined file names it. A repeated command finds no
 receiver and exits 4.
 
-Without --yes nothing is sent: the command says what it would do and exits 2.`,
-		Example: `  nopacs receiver remove lab1 scanner1          # says what would happen, exits 2
+On a terminal the command asks for the receiver's name to be typed again;
+--yes skips the question, and without a terminal --yes is required (exit 2
+otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
+		Example: `  nopacs receiver remove lab1 scanner1 --dry-run
   nopacs receiver remove lab1 scanner1 --yes`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if !yes {
-				return fault.New(fault.Invalid, fmt.Sprintf("nothing was removed: this would stop receiver %q of tenant %q and remove its configuration; its receptions stay; run it again with --yes to do it", output.Clean(args[1]), output.Clean(args[0])))
+			if ok, err := a.gate(cf, "the name of receiver", args[1], "removed",
+				fmt.Sprintf("stop receiver %q of tenant %q and remove its configuration; its receptions stay", output.Clean(args[1]), output.Clean(args[0]))); !ok {
+				return err
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -461,6 +466,6 @@ Without --yes nothing is sent: the command says what it would do and exits 2.`,
 			})
 		}),
 	}
-	cmd.Flags().BoolVar(&yes, "yes", false, "really stop and remove the receiver; without it the command only says what it would do")
+	cf.add(cmd)
 	return cmd
 }

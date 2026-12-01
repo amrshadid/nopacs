@@ -19,27 +19,33 @@ import (
 // Desktop viewers do not all send what hierarchical matching (PS3.4
 // C.4.1.2.2) asks. Horos opens a study with a SERIES query that carries
 // study keys as return keys, and lists a study's images with an IMAGE query
-// whose series key is universal; Slicer sends Patient ID in every Study
-// Root retrieve; Horos with one preference off sends Modality at the STUDY
-// level. The standard lets an SCP treat keys of other levels as keys it does
-// not support (C.4.1.2.2.1, C.2.2.1.2), and the strictest common SCP,
-// dcmqrscp, answers all of these. So an identifier is made fit for the
-// library's strict check before it runs: each such key is moved aside
-// through the data set's own API, never parsed here, and answered after,
-// from the row's values or matched against them. What the library refuses
-// otherwise stays refused. The relational shapes (a PATIENT query on Study
-// Root, a SERIES or IMAGE query without its study) are answered Unable to
-// process with an Error Comment, as dcmqrscp answers them.
+// whose series key is universal; Slicer sends Patient ID in its series and
+// image queries and in every Study Root retrieve; Horos with one preference
+// off sends Modality at the STUDY level. The standard lets an SCP treat
+// keys of other levels as keys it does not support (C.4.1.2.2.1,
+// C.2.2.1.2), and the strictest common SCP, dcmqrscp, answers all of these.
+//
+// The library's lenient check (matching.CheckHierarchyWith) allows a C-FIND
+// key of a level above the one asked, listing it as a parent key, and an
+// IMAGE query of a whole study, and refuses the relational shapes (a
+// PATIENT query on Study Root, a SERIES or IMAGE query without its study)
+// with Unable to process and an Error Comment, as dcmqrscp answers them.
+// Each parent key is taken out of the identifier through the data set's own
+// API and answered after, from the row's values, or matched against them.
+// What the library does not cover is done here, before its check: Modality
+// at the STUDY level read as Modalities in Study, a Patient ID in a Study
+// Root retrieve (which the library keeps strict) checked against what the
+// identifier names, and a space in a name matching "^" too.
 
-// prepared is a request's identifier made fit for the strict check.
+// prepared is a request's identifier made fit for matching.
 type prepared struct {
 	// ds is what is matched and answered: the request's identifier, its
-	// keys moved aside removed and Modality at the STUDY level renamed.
+	// parent keys removed and Modality at the STUDY level renamed.
 	ds *dataset.Dataset
 	// level is the level asked.
 	level matching.Level
-	// aside are the keys moved aside, with their text as the request gave
-	// it.
+	// aside are the parent keys taken out, with their text as the request
+	// gave it.
 	aside []asideKey
 	// modality says Modality (0008,0060) was asked at the STUDY level and is
 	// matched as Modalities in Study (0008,0061), and answered as both.
@@ -49,24 +55,17 @@ type prepared struct {
 	patientID string
 }
 
-// asideKey is a key moved aside: its tag and its text.
+// asideKey is a parent key taken out: its tag and its text.
 type asideKey struct {
 	tag  uint32
 	text string
 }
 
-// relational is the refusal of a query this archive does not answer:
-// relational matching (PS3.4 C.4.1.2.3) is not negotiated.
-func relational(comment string) error {
-	return &Refusal{Status: StatusUnableToProcess, Comment: comment}
-}
-
-// maxAside bounds the keys an identifier may have moved aside: one per
-// element the strict check names, each removed, so the loop ends.
-const maxAside = 256
-
-// prepare makes an identifier fit for matching.CheckHierarchy, checks it,
-// and returns it with its level.
+// prepare makes an identifier fit for matching, checks it with the
+// library's lenient check for a C-FIND and its strict one for a retrieve,
+// and returns it with its level. A refusal is the library's: a
+// *matching.HierarchyError (A900) or, for a relational C-FIND, a
+// *matching.RelationalQueryError (C000), each with its Error Comment.
 func prepare(ident *dataset.Dataset, model matching.Model, op matching.Operation) (prepared, error) {
 	if ident == nil {
 		ident = dataset.NewDataset()
@@ -76,9 +75,9 @@ func prepare(ident *dataset.Dataset, model matching.Model, op matching.Operation
 	if err != nil {
 		return id, err
 	}
-	if op == matching.OperationFind && model == matching.StudyRoot && level == matching.LevelPatient {
-		return id, relational("a PATIENT query on Study Root is relational and not answered; ask at the STUDY level")
-	}
+	// The library's check does not know Modality at the STUDY level, which
+	// it refuses as a key of a level below (Horos sends it with one
+	// preference off); Modalities in Study is the study's key for it.
 	if op == matching.OperationFind && level == matching.LevelStudy {
 		if _, has := id.ds.Get(tag.Tag(tagModalitiesInStudy)); !has {
 			if text, ok := textValue(id.ds, tagModality); ok {
@@ -88,6 +87,10 @@ func prepare(ident *dataset.Dataset, model matching.Model, op matching.Operation
 			}
 		}
 	}
+	// A retrieve's identifier holds unique keys only, and the library's
+	// check stays strict for it; a Patient ID in a Study Root retrieve
+	// (Slicer sends one) is no key of that model, so it is taken out and
+	// checked against the patient of what the identifier names (plan).
 	if op == matching.OperationRetrieve && model == matching.StudyRoot {
 		if text, ok := textValue(id.ds, tagPatientID); ok {
 			id.ds.Remove(tag.Tag(tagPatientID))
@@ -95,53 +98,26 @@ func prepare(ident *dataset.Dataset, model matching.Model, op matching.Operation
 		}
 	}
 	spacesInNames(id.ds)
-	// An IMAGE query of every image of one study (Horos) has no single
-	// series key: the check is shown one, and the search reads the study.
-	studyImages := false
-	if op == matching.OperationFind && level == matching.LevelImage && single(id.ds, tagStudyInstanceUID) {
-		if v, _ := textValue(id.ds, tagSeriesInstanceUID); v == "" || v == "*" {
-			studyImages = true
+	// A series key of "*" alone in an IMAGE query matches every series as
+	// an empty one does (C.2.2.2.4); the library allows an IMAGE query of a
+	// whole study only with the key empty or absent.
+	if op == matching.OperationFind && level == matching.LevelImage {
+		if v, _ := textValue(id.ds, tagSeriesInstanceUID); v == "*" {
+			id.ds.Remove(tag.Tag(tagSeriesInstanceUID))
+			_ = id.ds.Add(dataelem.NewDataElement(tag.Tag(tagSeriesInstanceUID), dataelem.UI, ""))
 		}
 	}
-	for range maxAside {
-		check := id.ds
-		if studyImages {
-			check = id.ds.CloneWithSequences()
-			check.Remove(tag.Tag(tagSeriesInstanceUID))
-			_ = check.Add(dataelem.NewDataElement(tag.Tag(tagSeriesInstanceUID), dataelem.UI, "1.2.840.10008"))
-		}
-		got, err := matching.CheckHierarchy(check, model, op)
-		if err == nil {
-			id.level = got
-			return id, nil
-		}
-		var h *matching.HierarchyError
-		if !errors.As(err, &h) || h.Tag == 0 || h.Tag == tag.Tag(tagQueryRetrieveLevel) {
-			return id, err
-		}
-		t := uint32(h.Tag)
-		if uniqueKey(t, model) {
-			if v, present := textValue(id.ds, t); op == matching.OperationFind && (!present || v == "") {
-				return id, relational("a " + string(level) + " query without the unique key of each level above is relational and not answered; give its study's Study Instance UID")
-			}
-			return id, err
-		}
-		text, _ := textValue(id.ds, t)
-		id.ds.Remove(h.Tag)
-		id.aside = append(id.aside, asideKey{tag: t, text: text})
+	h, err := matching.CheckHierarchyWith(id.ds, model, op, matching.HierarchyOptions{Lenient: true})
+	if err != nil {
+		return id, err
 	}
-	return id, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: "the identifier holds too many keys of other levels"}
-}
-
-// uniqueKey reports whether t is the unique key of a level of the model.
-func uniqueKey(t uint32, model matching.Model) bool {
-	switch t {
-	case tagStudyInstanceUID, tagSeriesInstanceUID, tagSOPInstanceUID:
-		return true
-	case tagPatientID:
-		return model == matching.PatientRoot
+	id.level = h.Level
+	for _, t := range h.ParentKeys {
+		text, _ := textValue(id.ds, uint32(t))
+		id.ds.Remove(t)
+		id.aside = append(id.aside, asideKey{tag: uint32(t), text: text})
 	}
-	return false
+	return id, nil
 }
 
 // textValue returns an attribute's text, without its padding, and whether
@@ -171,13 +147,6 @@ func textValue(ds *dataset.Dataset, t uint32) (string, bool) {
 		}
 	}
 	return strings.TrimSpace(v), true
-}
-
-// single reports whether the identifier holds one value of t, no list
-// and no wildcard.
-func single(ds *dataset.Dataset, t uint32) bool {
-	v, _ := textValue(ds, t)
-	return v != "" && !strings.ContainsAny(v, `\*?`)
 }
 
 // spacesInNames lets a space in a person's name of the identifier match
@@ -283,15 +252,17 @@ func (id prepared) answerAside(answer *dataset.Dataset, c candidate) {
 }
 
 // commented returns err as the end of an operation the requestor reads:
-// a refusal, a hierarchy error, a cancel and nil as they are; any other
-// error, the archive's own, as Unable to process (C000) with a fixed Error
-// Comment, since a viewer shows the comment as the reason and an error's
-// own text is not for the caller (it is logged by its kind).
+// a refusal, the library's refusal of an identifier (a hierarchy error, a
+// relational query), a cancel and nil as they are; any other error, the
+// archive's own, as Unable to process (C000) with a fixed Error Comment,
+// since a viewer shows the comment as the reason and an error's own text is
+// not for the caller (it is logged by its kind).
 func (s *Service) commented(ctx context.Context, err error) error {
 	var r *Refusal
 	var h *matching.HierarchyError
+	var rel *matching.RelationalQueryError
 	switch {
-	case err == nil, ctx.Err() != nil, errors.As(err, &r), errors.As(err, &h):
+	case err == nil, ctx.Err() != nil, errors.As(err, &r), errors.As(err, &h), errors.As(err, &rel):
 		return err
 	}
 	s.log.Warn("qr: an operation failed", "kind", fault.KindOf(err).String())

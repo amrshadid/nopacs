@@ -71,8 +71,10 @@ func TestAddANodeWalksThroughTheDirection(t *testing.T) {
 	r.fill("CT2", "11200", "", "CT2")
 	r.key("enter")
 	r.expect("DICOM nodes of lab1  [3 rows]", "ct-2", "receiver ct-2 added, switched off")
+	// The sender is the fifth of seven directions, reached from the first by
+	// going left past the two nodes.
 	r.key("a")
-	r.key("left")
+	r.key("left", "left", "left")
 	r.key("tab")
 	r.typeText("pacs2")
 	r.key("enter")
@@ -99,15 +101,17 @@ func openNodes(t *testing.T, grants []keyGrant, setup func(*fakeserver.Server)) 
 }
 
 // TestNodeKeysFollowTheRoleAndTheMaskOfTheCaller guards the keys of the nodes
-// list: test, on/off and add are the admin's, a reader sees the nodes and is
-// offered none of them; a masked admin may switch a receiver and add one, but
+// list: on/off and add are the admin's, test an operator's (a sender's test
+// is still an admin's, said on press); an operator sees the nodes and is
+// offered test alone; a masked admin may switch a receiver and add one, but
 // is refused, before any call, a sender, where the server refuses it.
 func TestNodeKeysFollowTheRoleAndTheMaskOfTheCaller(t *testing.T) {
 	keys := []string{"on/off", "add a node", "test"}
 
 	r := openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_OPERATOR}}, addPeers)
 	helpOf(r, "DICOM nodes of lab1")
-	r.refuse(keys...)
+	r.refuse(keys[:2]...)
+	r.expect("test")
 	r.key("esc", "e")
 	r.refuse("Switch")
 	r.key("a")
@@ -116,7 +120,7 @@ func TestNodeKeysFollowTheRoleAndTheMaskOfTheCaller(t *testing.T) {
 	r = openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, addPeers)
 	helpOf(r, "DICOM nodes of lab1")
 	r.expect(keys...)
-	r.key("esc", "a", "left")
+	r.key("esc", "a", "left", "left", "left")
 	r.expect("a sender: it sends to a DICOM peer")
 
 	r = openNodes(t, []keyGrant{{role: v1.Role_ROLE_ADMIN}}, maskedKeySetup(addPeers))

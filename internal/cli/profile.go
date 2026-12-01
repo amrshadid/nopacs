@@ -34,10 +34,11 @@ try it on sample files (try), see why each element is treated as it is
 (explain), and see what a new version changes (diff). Nothing a trial run does
 is stored; its audit entry keeps the counts as evidence that it was tried.
 
-Every command takes the tenant first. create needs the admin role on the
-tenant; the others need the operator role (a trial run answers the values of
-the files it is given, and can read held files). Every command takes --json.`,
-		a.newProfileCreate(), a.newProfileGet(), a.newProfileList(), a.newProfileVersions(), a.newProfileExport(),
+Every command but bases takes the tenant first. create needs the admin role on
+the tenant; bases needs only a key the server knows; the others need the
+operator role (a trial run answers the values of the files it is given, and can
+read held files). Every command takes --json.`,
+		a.newProfileCreate(), a.newProfileGet(), a.newProfileList(), a.newProfileBases(), a.newProfileVersions(), a.newProfileExport(),
 		a.newProfileValidate(), a.newProfileDescribe(), a.newProfileTry(), a.newProfileExplain(), a.newProfileDiff(), a.newProfileLookup())
 }
 

@@ -276,9 +276,12 @@ its id: --state (held when left out), --quarantine-reason, --from-receiver,
 list" (where they are --reason and --receiver, names a release uses for other
 things). The command lists the files, shows how many there are of each reason and
 asks for the tenant's name to be typed (--yes skips that; with no terminal and no
---yes it sends nothing and exits 2). Then each file is released by the same call
-as one file is, at the receiver it first came to (--receiver is for one file),
-with the --storage, --profile and --reason given. A summary says how many were
+--yes it sends nothing and exits 2). Then the server releases the held files
+itself, a thousand a call, each at the receiver it first came to (--receiver is
+for one file), with the --reason given: a preview, then its confirm, so it
+decides exactly the files it counted. With --storage or --profile, or a --state
+other than held, each file is released by the same call as one file is
+instead. A summary says how many were
 released, how many were refused and why (left as they were), and how many failed.
 It stops when the server cannot be reached or refuses the key, and says how many
 files it did not ask; the files not asked are still held, so running it again
@@ -315,7 +318,14 @@ goes on. Exit 5 when a file was refused. At most 100000 files at once.`,
 				version = &v1.ProfileVersionRef{Name: ref.Name, Version: ref.Version}
 			}
 			if all {
-				return a.quarantineAll(ctx, cmd, args[0], &f, yes, bulkKind{verb: "release", done: "released",
+				// The server decides every file in one call a thousand,
+				// but for a release naming a storage or a profile version,
+				// which its bulk call does not take: one call a file then.
+				server := v1.QuarantineDecision_QUARANTINE_DECISION_RELEASE
+				if storage != "" || version != nil {
+					server = v1.QuarantineDecision_QUARANTINE_DECISION_UNSPECIFIED
+				}
+				return a.quarantineAll(ctx, cmd, args[0], &f, yes, bulkKind{verb: "release", done: "released", server: server, reason: reason,
 					effect: func(n int, tenant, state string) string {
 						if state != "held" {
 							return fmt.Sprintf("ask the server to release %d %s files of tenant %s: a released file is answered as it stands, and a rejected one is refused", n, state, tenant)
@@ -390,7 +400,9 @@ reject the files of one reception alone: a receiver's name that was removed and
 made again selects the files of both. The command lists the files, shows how
 many there are of each reason and asks for the tenant's name to be typed (--yes
 skips that; with no terminal and no --yes it sends nothing and exits 2). Then
-each file is rejected by the same call as one file is. A summary says how many
+the server rejects the held files itself, a thousand a call, a preview then its
+confirm (with a --state other than held, each file by the same call as one file
+is). A summary says how many
 were rejected, how many were refused and why (left as they were, such as a file
 that was released), and how many failed. It stops when the server cannot be
 reached or refuses the key, and says how many files it did not ask; they are
@@ -409,6 +421,7 @@ most 100000 files at once.`,
 			}
 			if all {
 				return a.quarantineAll(ctx, cmd, args[0], &f, yes, bulkKind{verb: "reject", done: "rejected",
+					server: v1.QuarantineDecision_QUARANTINE_DECISION_REJECT, reason: reason,
 					effect: func(n int, tenant, state string) string {
 						if state != "held" {
 							return fmt.Sprintf("ask the server to reject %d %s files of tenant %s: a rejected file is answered as it stands, a released one is refused, and no held file's bytes are removed", n, state, tenant)

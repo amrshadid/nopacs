@@ -11,6 +11,12 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
+class QuarantineDecision(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    QUARANTINE_DECISION_UNSPECIFIED: _ClassVar[QuarantineDecision]
+    QUARANTINE_DECISION_RELEASE: _ClassVar[QuarantineDecision]
+    QUARANTINE_DECISION_REJECT: _ClassVar[QuarantineDecision]
+
 class QuarantineReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     QUARANTINE_REASON_UNSPECIFIED: _ClassVar[QuarantineReason]
@@ -46,6 +52,9 @@ class ReleaseMode(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     RELEASE_MODE_UNSPECIFIED: _ClassVar[ReleaseMode]
     RELEASE_MODE_AS_IS: _ClassVar[ReleaseMode]
+QUARANTINE_DECISION_UNSPECIFIED: QuarantineDecision
+QUARANTINE_DECISION_RELEASE: QuarantineDecision
+QUARANTINE_DECISION_REJECT: QuarantineDecision
 QUARANTINE_REASON_UNSPECIFIED: QuarantineReason
 QUARANTINE_REASON_NOT_DICOM: QuarantineReason
 QUARANTINE_REASON_SOP_CLASS_NOT_ACCEPTED: QuarantineReason
@@ -73,6 +82,44 @@ QUARANTINE_STATE_RELEASED: QuarantineState
 QUARANTINE_STATE_REJECTED: QuarantineState
 RELEASE_MODE_UNSPECIFIED: ReleaseMode
 RELEASE_MODE_AS_IS: ReleaseMode
+
+class DecideQuarantinedFilesRequest(_message.Message):
+    __slots__ = ("tenant", "filter", "decision", "reason", "validate_only", "confirm")
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    FILTER_FIELD_NUMBER: _ClassVar[int]
+    DECISION_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    CONFIRM_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    filter: ListQuarantinedFilesRequest
+    decision: QuarantineDecision
+    reason: str
+    validate_only: bool
+    confirm: str
+    def __init__(self, tenant: _Optional[str] = ..., filter: _Optional[_Union[ListQuarantinedFilesRequest, _Mapping]] = ..., decision: _Optional[_Union[QuarantineDecision, str]] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ...) -> None: ...
+
+class QuarantineDecideFailure(_message.Message):
+    __slots__ = ("id", "message")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    MESSAGE_FIELD_NUMBER: _ClassVar[int]
+    id: str
+    message: str
+    def __init__(self, id: _Optional[str] = ..., message: _Optional[str] = ...) -> None: ...
+
+class DecideQuarantinedFilesResponse(_message.Message):
+    __slots__ = ("files", "more", "confirm", "decided", "failures")
+    FILES_FIELD_NUMBER: _ClassVar[int]
+    MORE_FIELD_NUMBER: _ClassVar[int]
+    CONFIRM_FIELD_NUMBER: _ClassVar[int]
+    DECIDED_FIELD_NUMBER: _ClassVar[int]
+    FAILURES_FIELD_NUMBER: _ClassVar[int]
+    files: int
+    more: bool
+    confirm: str
+    decided: int
+    failures: _containers.RepeatedCompositeFieldContainer[QuarantineDecideFailure]
+    def __init__(self, files: _Optional[int] = ..., more: _Optional[bool] = ..., confirm: _Optional[str] = ..., decided: _Optional[int] = ..., failures: _Optional[_Iterable[_Union[QuarantineDecideFailure, _Mapping]]] = ...) -> None: ...
 
 class Caller(_message.Message):
     __slots__ = ("calling_ae_title", "called_ae_title", "address")

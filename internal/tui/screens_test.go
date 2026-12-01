@@ -220,7 +220,9 @@ func TestGrantsOfATenantSetByKeyID(t *testing.T) {
 func TestSettingsSetAndUnset(t *testing.T) {
 	r := newRig(t, 100, 32, func(f *fakeserver.Server) { addTenants(f, 1) })
 	r.key("3")
-	r.expect("Settings of the installation")
+	// The installation's settings open in areas too; a opens the plain list.
+	r.expect("Settings of the installation", "Receiving", "receiver.header-limit")
+	r.key("a")
 	for _, row := range [][]string{{"key.default-lifetime", "90d"}, {"test.retention", "365d"}} {
 		r.key("/")
 		r.typeText(row[0])
@@ -228,7 +230,7 @@ func TestSettingsSetAndUnset(t *testing.T) {
 		r.key("enter", "esc")
 	}
 	// A tenant's settings open in areas; a opens the plain list.
-	r.key("esc", "1", "enter", "s")
+	r.key("esc", "esc", "1", "enter", "s")
 	r.expect("Settings of tenant t000", "Receiving")
 	r.key("a")
 	r.expect("Settings of tenant t000  [")

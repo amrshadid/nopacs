@@ -104,6 +104,16 @@ type Retention interface {
 	ConfirmClock(ctx context.Context, c ClockConfirm, audit master.AuditEntry, guard Guard) (RetentionClock, bool, error)
 	// RetentionClock answers where retention stands, changing nothing.
 	RetentionClock(ctx context.Context) (RetentionClock, error)
+	// NoteRetentionDue writes one retention_due event (RetentionDue) for
+	// each session the catalog shows that is due at now (read at the time
+	// retention trusts, RetentionClock.Effective) under its rule and has had
+	// none for that rule, oldest due first, at most limit (1 to
+	// MaxRetentionDueNotes), marking each in the same transaction, so a
+	// session is noted once under a rule however often this runs; a session
+	// that becomes due under another rule is noted again. It answers how
+	// many it wrote. While retention is paused it writes none: nothing
+	// becomes due by a clock nobody trusts.
+	NoteRetentionDue(ctx context.Context, now time.Time, limit int) (int, error)
 	// QuarantineAging answers the oldest quarantined file held and the
 	// files and bytes held, from an index and the running totals.
 	QuarantineAging(ctx context.Context) (QuarantineAging, error)

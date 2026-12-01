@@ -13,8 +13,12 @@ import (
 )
 
 // eventSeenMsg is the answer of a stream that saw an event of its tenant:
-// the event's cursor, which the next stream starts after.
-type eventSeenMsg struct{ cursor string }
+// the event's cursor, which the next stream starts after, and the event, for
+// a screen that says what happened.
+type eventSeenMsg struct {
+	cursor string
+	ev     *v1.Event
+}
 
 // streamEndedMsg is the answer of a stream that ended without an event: the
 // server stopped it, or it failed. The screen follows again after a wait.
@@ -42,16 +46,16 @@ func getStatus(c *ctx, owner int, tenant string) tea.Cmd {
 func followEvents(c *ctx, owner int, tenant, cursor string, types ...v1.EventType) tea.Cmd {
 	cl := c.client
 	return c.follow(owner, func(ctx context.Context) tea.Msg {
-		seen := ""
+		var seen *v1.Event
 		err := cl.Watch(ctx, &v1.WatchRequest{Scope: tenantScope(tenant), Cursor: cursor, Types: types}, func(m *v1.WatchResponse) bool {
 			if e := m.GetEvent(); e != nil {
-				seen = e.GetCursor()
+				seen = e
 				return false
 			}
 			return true
 		})
-		if seen != "" {
-			return eventSeenMsg{cursor: seen}
+		if seen.GetCursor() != "" {
+			return eventSeenMsg{cursor: seen.GetCursor(), ev: seen}
 		}
 		return streamEndedMsg{err: err}
 	})
@@ -135,14 +139,22 @@ func receptionsPage(c *ctx, owner, gen int, token, tenant, receiver string) tea.
 	})
 }
 
+// quarantineFilter is what the quarantine list shows: the tenant's files
+// held now. A decision on every file shown sends it, so the server decides
+// what the list shows and nothing else.
+func quarantineFilter(tenant string) *v1.ListQuarantinedFilesRequest {
+	return &v1.ListQuarantinedFilesRequest{Tenant: tenant, State: v1.QuarantineState_QUARANTINE_STATE_HELD}
+}
+
 // quarantinePage asks for one page of a tenant's quarantined files held
 // now, newest first.
 func quarantinePage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 	cl, loc := c.client, c.loc
 	return c.call(owner, func(ctx context.Context) tea.Msg {
+		req := quarantineFilter(tenant)
+		req.PageSize, req.PageToken = pageSize, token
 		res, err := client.Call(ctx, cl, "quarantine list", func(ctx context.Context) (*v1.ListQuarantinedFilesResponse, error) {
-			return cl.Quarantine.ListQuarantinedFiles(ctx, &v1.ListQuarantinedFilesRequest{Tenant: tenant,
-				State: v1.QuarantineState_QUARANTINE_STATE_HELD, PageSize: pageSize, PageToken: token})
+			return cl.Quarantine.ListQuarantinedFiles(ctx, req)
 		})
 		return answer(res, err, func(r *v1.ListQuarantinedFilesResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetFiles()))

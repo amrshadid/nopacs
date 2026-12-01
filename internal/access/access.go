@@ -97,6 +97,10 @@ type Config struct {
 	// ExpiryInterval is how often the keys are read for EventKeyExpiring;
 	// zero is DefaultExpiryInterval.
 	ExpiryInterval time.Duration
+	// Keys is the installation key, from which the key that signs and
+	// checks download links is derived (MintLink, LinkToken). Nil makes and
+	// accepts no link.
+	Keys *secret.Keys
 	// Log receives what the package cannot return to anyone: a last-use
 	// write or an audit append that failed, entries dropped. Nil discards.
 	// No line carries a secret.
@@ -116,6 +120,11 @@ type Access struct {
 	events         Events
 	tenantNetworks TenantNetworks
 	expiry         expiryWatch
+	// keys signs and checks download links; nil for none.
+	keys *secret.Keys
+	// repeats holds the reads folded by Record for callers that repeat them
+	// (repeat.go).
+	repeats repeatFolds
 
 	// sendMu makes a hand-off to a worker's queue and the start of Close
 	// exclude each other: a sender holds it for reading while it checks
@@ -289,6 +298,7 @@ func New(cfg Config) (*Access, error) {
 
 		events:         cfg.Events,
 		tenantNetworks: cfg.TenantNetworks,
+		keys:           cfg.Keys,
 		expiry: expiryWatch{
 			warning:  cfg.ExpiryWarning,
 			interval: orDefault(cfg.ExpiryInterval, DefaultExpiryInterval),

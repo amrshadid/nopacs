@@ -82,6 +82,7 @@ func (o oneTenant) Store(string) (tenant.Store, error) { return o.st, nil }
 // feedStore is the fixture's tenant database as the tests use it.
 type feedStore interface {
 	Store
+	tenant.Webhooks
 	tenant.Events
 }
 
@@ -89,6 +90,9 @@ type feedStore interface {
 type delivery struct {
 	id, timestamp, signature string
 	body                     []byte
+	// method, uri, contentType and authorization are the request's method,
+	// path and query, Content-Type and Authorization.
+	method, uri, contentType, authorization string
 }
 
 // endpoint is a platform's endpoint over TLS: it records each request and
@@ -108,7 +112,8 @@ func newEndpoint(t *testing.T) *endpoint {
 	e.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		d := delivery{id: r.Header.Get("webhook-id"), timestamp: r.Header.Get("webhook-timestamp"),
-			signature: r.Header.Get("webhook-signature"), body: body}
+			signature: r.Header.Get("webhook-signature"), body: body, method: r.Method, uri: r.URL.RequestURI(),
+			contentType: r.Header.Get("Content-Type"), authorization: r.Header.Get("Authorization")}
 		e.mu.Lock()
 		e.got = append(e.got, d)
 		n := len(e.got)

@@ -4,8 +4,15 @@ import (
 	"context"
 
 	"github.com/amrshadid/nopacs/internal/api"
+	"github.com/amrshadid/nopacs/internal/checkedread"
+	"github.com/amrshadid/nopacs/internal/events"
+	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/fhir"
+	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/qr"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
+	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/version"
 	"github.com/amrshadid/nopacs/internal/webhook"
 )
@@ -16,19 +23,82 @@ import (
 // each event written as the API's JSON answers it, and wake called after a
 // delivery stops a webhook, whose event a watch then reads at once.
 func newWebhooks(d Deps, reg *registry.Registry, wake func(tenantName string)) (*webhook.Supervisor, error) {
+	// The installation's webhooks run under the empty name, and their feed
+	// is woken under its own.
+	var installation webhook.Store
+	if f, ok := d.Master.(tenant.InstallationFeed); ok {
+		installation = f
+	}
+	feedWake := func(name string) {
+		if name == webhook.InstallationName {
+			name = events.InstallationFeed
+		}
+		wake(name)
+	}
 	return webhook.New(webhook.Config{
-		Tenants:      registryTenants{master: d.Master, registry: reg},
-		Installation: settingvalue.Reader{Master: d.Master},
+		Tenants:          registryTenants{master: d.Master, registry: reg},
+		InstallationFeed: installation,
+		Installation:     settingvalue.Reader{Master: d.Master},
 		TenantID: func(ctx context.Context, name string) (string, error) {
 			row, err := d.Master.TenantByName(ctx, name)
 			return row.ID, err
 		},
 		Keys:      d.Keys,
 		EventJSON: api.EventJSON,
-		Wake:      wake,
+		Study:     webhookStudies{d: d, reg: reg}.study,
+		Wake:      feedWake,
 		UserAgent: "nopacs-webhook/" + version.Get().Version,
 		Logger:    d.Log,
 	})
+}
+
+// webhookStudies reads a session for a webhook of the FHIR format: the
+// catalog from the tenant's database in the registry, and each scan's SOP
+// classes from its metadata file, read from its storage or a replica in
+// step as the image level of a query reads them (qr.ScanInstanceClasses).
+type webhookStudies struct {
+	d   Deps
+	reg *registry.Registry
+}
+
+// study reads the session of the tenant named tenantName with these labels.
+func (w webhookStudies) study(ctx context.Context, tenantName, subjectLabel, sessionLabel string, identified bool) (fhir.Study, error) {
+	st, err := w.reg.Store(tenantName)
+	if err != nil {
+		return fhir.Study{}, err
+	}
+	p, ok := st.(tenant.Pipeline)
+	if !ok {
+		return fhir.Study{}, fault.New(fault.Internal, "the tenant's database lacks the catalog a study is read from")
+	}
+	values := settingvalue.Reader{Master: w.d.Master}
+	opener := place.Opener{Values: values, Keys: w.d.Keys, StaleUploadAge: -1}
+	tenantID := func(ctx context.Context, name string) (string, error) {
+		row, err := w.d.Master.TenantByName(ctx, name)
+		return row.ID, err
+	}
+	stores := checkedread.NewStores(opener, tenantID, p, tenantName)
+	facts := func(ctx context.Context, sc tenant.CatalogScan) (map[string]fhir.InstanceFacts, error) {
+		classes, found, err := qr.ScanInstanceClasses(ctx, stores, sc)
+		if err != nil {
+			// The series is sent without its instances (fhir.Facts); the
+			// line names the scan by its labels only.
+			if w.d.Log != nil {
+				w.d.Log.Warn("webhooks: a scan's metadata file could not be read; its series is sent without instances",
+					"tenant", tenantName, "subject", sc.SubjectLabel, "session", sc.SessionLabel, "scan", sc.Label, "reason", fault.Message(err))
+			}
+			return nil, err
+		}
+		if !found {
+			return nil, fhir.ErrNoFacts
+		}
+		out := make(map[string]fhir.InstanceFacts, len(classes))
+		for uid, c := range classes {
+			out[uid] = fhir.InstanceFacts{SOPClass: c.SOPClassUID, Number: c.InstanceNumber}
+		}
+		return out, nil
+	}
+	return fhir.Load(ctx, p, facts, tenantName, subjectLabel, sessionLabel, identified)
 }
 
 // webhookDeliveries answers the API's test of a webhook from the

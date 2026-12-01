@@ -93,25 +93,35 @@ type scanJSON struct {
 // newScanShow builds "scan show".
 func (a *app) newScanShow() *cobra.Command {
 	var metadata bool
+	var instance string
 	cmd := &cobra.Command{
-		Use:   "show <tenant> <subject>/<session>/<scan> [--metadata]",
-		Short: "Show a scan's catalog row, and every instance's DICOM header on request",
+		Use:   "show <tenant> <subject>/<session>/<scan> [--metadata] [--instance ID]",
+		Short: "Show a scan's catalog row, and its instances' DICOM headers on request",
 		Long: `Show the catalog's row of one scan: its series, modality, counts, size,
 storage and the SHA-256 of its manifest.
 
 --metadata also shows the header of every instance of the scan, a page at a
 time, in the DICOM JSON model (PS3.18 Annex F) with bulk data referred to by
-URI. An instance whose header is longer than 1 MiB, or whose file is in the
-deflated transfer syntax, is marked as such. With --json each header is a JSON
-object under "dicomJson". Headers hold what the sender sent, identifying data
+URI. --instance ID shows the header of that one instance alone (the id as
+"catalog scans" and "download" name it), with or without --metadata. An
+instance whose header is longer than 1 MiB, or whose file is in the deflated
+transfer syntax, is marked as such. With --json each header is a JSON object
+under "dicomJson". Headers hold what the sender sent, identifying data
 included.`,
 		Example: `  nopacs scan show lab1 sub-3f9a/ses-81c2/scan-07d4
-  nopacs scan show lab1 sub-3f9a/ses-81c2/scan-07d4 --metadata --json`,
+  nopacs scan show lab1 sub-3f9a/ses-81c2/scan-07d4 --metadata --json
+  nopacs scan show lab1 sub-3f9a/ses-81c2/scan-07d4 --instance i-5b1e2c`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			ref, err := splitRef(args[1], 3, 3, "a scan: use <subject>/<session>/<scan>")
 			if err != nil {
 				return err
+			}
+			if cmd.Flags().Changed("instance") {
+				if instance == "" {
+					return fault.New(fault.Invalid, "--instance names an instance's id; it cannot be empty")
+				}
+				metadata = true
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -125,6 +135,19 @@ included.`,
 				return err
 			}
 			readPages := func(each func(*v1.GetScanMetadataResponse) error) error {
+				if instance != "" {
+					// One instance's header is one call, answered in the
+					// shape of a page so both paths write it alike.
+					one, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetInstanceMetadataResponse, error) {
+						return c.Metadata.GetInstanceMetadata(ctx, &v1.GetInstanceMetadataRequest{
+							Tenant: args[0], SubjectLabel: ref[0], SessionLabel: ref[1], ScanLabel: ref[2], InstanceId: instance,
+						})
+					})
+					if err != nil {
+						return err
+					}
+					return each(&v1.GetScanMetadataResponse{Instances: []*v1.InstanceMetadata{one.GetInstance()}, ManifestSha256: res.GetScan().GetManifestSha256()})
+				}
 				token := ""
 				for {
 					page, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetScanMetadataResponse, error) {
@@ -207,5 +230,6 @@ included.`,
 		}),
 	}
 	cmd.Flags().BoolVar(&metadata, "metadata", false, "also show the DICOM header of every instance of the scan, as JSON")
+	cmd.Flags().StringVar(&instance, "instance", "", "show the DICOM header of this one instance of the scan, by its id")
 	return cmd
 }

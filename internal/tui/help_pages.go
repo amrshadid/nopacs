@@ -3,7 +3,7 @@ package tui
 // helpPages is the help of every topic. The text sits here, beside the topics,
 // and not in each screen, so a person who changes a feature finds its help in
 // one place. Each page is short enough to read in a minute.
-var helpPages = mergePages(pagesGeneral(), pagesData(), pagesCare(), pagesFlows())
+var helpPages = mergePages(pagesGeneral(), pagesData(), pagesCare(), pagesFlows(), pagesFeeds())
 
 // mergePages joins the pages of several files into one table.
 func mergePages(parts ...map[topic]helpPage) map[topic]helpPage {
@@ -149,13 +149,17 @@ func pagesGeneral() map[topic]helpPage {
 		topicSettings: {
 			name: "settings",
 			what: []string{
-				"A setting is a named value that changes how the server behaves. The installation holds defaults; a tenant may override the ones marked so. The FROM column says which applies: the tenant's own value, the installation's, or the built-in default.",
+				"A setting is a named value that changes how the server behaves. The installation holds defaults; a tenant may override the ones marked so. Each line says which value applies: the tenant's own, the installation's, or the built-in default; the line under the cursor shows all three and the range the setting accepts.",
+				"Enter changes the selected setting with a field fitted to it: true or false, one of its choices, or a value with its range shown. What each setting is comes from the server.",
 			},
 			keys: []keyHelp{
-				{"s", "asks for the name and the value; the server checks the value and refuses a wrong one"},
-				{"u", "removes the selected value so the next level applies; asks you to type the name"},
+				{"enter", "changes the selected setting; the server checks the value and refuses a wrong one"},
+				{"u", "goes back one level: the installation's value back to the built-in default; asks you to type the name"},
+				{"s", "in the plain list: asks for the name and the value"},
+				{"a", "the plain list of settings, as the command lists them"},
 			},
 			cmds: []keyHelp{
+				cmd("nopacs setting list --definitions [--tenant T]", "every setting with its form, default, range and meaning"),
 				cmd("nopacs setting list [--tenant T]", "the values set"),
 				cmd("nopacs setting set <name> <value>", "set one"),
 				cmd("nopacs setting unset <name>", "remove one"),
@@ -165,12 +169,12 @@ func pagesGeneral() map[topic]helpPage {
 		topicTenantSetting: {
 			name: "tenant settings",
 			what: []string{
-				"The tenant's settings are grouped into areas you recognize: receiving, de-identification, storage and space, retention, sending, quotas, search and other. Each line shows the value, whether it is the tenant's own or inherited from the installation, and what it means.",
-				"Press enter on a line to change it; the server checks the value. A tenant's own value can be removed with u so the installation's applies again.",
+				"The tenant's settings are grouped into areas you recognize: receiving, de-identification, storage and space, retention, sending, quotas, Query/Retrieve, search, access and other. Each line shows the value, whether it is the tenant's own or inherited from the installation, and what it means; the line under the cursor shows the tenant's own, the installation's and the built-in value, and the range.",
+				"Press enter on a line to change it with a field fitted to it (true or false, a choice, or a value with its range shown); the server checks the value. A tenant's own value can be removed with u so the installation's applies again.",
 			},
 			keys: []keyHelp{
 				{"enter", "changes the selected setting on this tenant; asks for the new value"},
-				{"u", "removes the tenant's own value; asks you to type the name first"},
+				{"u", "goes back to the installation's value; asks you to type the name first"},
 				{"a", "the plain list of settings, as the command lists them"},
 			},
 			cmds: []keyHelp{
@@ -183,9 +187,9 @@ func pagesGeneral() map[topic]helpPage {
 			name: "audit log",
 			what: []string{
 				"The audit log records every call made to the server and every step it takes on its own: which key or local user, what, when, from where, and whether it was done, refused or failed. A person reads it to find who changed something, or who was turned away.",
-				"A change is a call that alters what the server keeps: a key made, a setting set, data deleted. A read only looks: a list, a status, a download. Reads are recorded too, so the screens that refresh themselves fill the log with status reads; the list therefore starts by showing the changes, and every entry that was refused or failed, and leaves the reads out. A method the program does not know counts as a change, so nothing new is hidden.",
-				"Each read of the list follows pages of entries until the screen is full, or stops after 10 pages (1,000 entries) and says so; moving down reads on. The line under the table says how many rows were kept of the entries read.",
-				"The log is sealed: each entry is chained to the one before it by a hash, and checkpoints of the chain are signed by the installation's key, so an entry changed or taken out afterwards is found by a verification. An entry does not carry its own part of the seal; verify the whole log with v.",
+				"A change is a call that alters what the server keeps: a key made, a setting set, data deleted. A read only looks: a list, a status, a download. Reads are recorded too, so the list starts by showing the changes, and every entry that was refused or failed, and the server leaves the reads out; a change records what each field it changed was before and is after.",
+				"Each page of the list is one call to the server, which answers only what the view shows; moving down reads on. r on an entry lists the entries of its request, found by the request's id.",
+				"The log is sealed: each entry is chained to the one before it by a hash, and checkpoints of the chain are signed by the installation's key, so an entry changed or taken out afterwards is found by a verification. An entry shows its place in the chain and whether a checkpoint covers it yet; verify the whole log with v.",
 			},
 			keys: []keyHelp{
 				{"s", "on the list: shows the next view, changes and refusals, then everything, then refusals only; reads the log again, changes nothing"},

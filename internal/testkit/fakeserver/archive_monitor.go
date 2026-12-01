@@ -113,10 +113,43 @@ func (s *Server) tenantStatus(name string) *v1.TenantStatus {
 	return st
 }
 
+// QueueInstallationEvent queues an event of the installation's own feed for
+// the next stream of it (WatchRequest.installation_feed).
+func (s *Server) QueueInstallationEvent(e *v1.Event) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.instFeed = append(s.instFeed, e)
+}
+
+// watchInstallation sends a keep-alive, then the first event queued for the
+// installation's feed, if any, and ends. Only the installation's admin, or
+// the local operator, follows it.
+func (s *Server) watchInstallation(req *v1.WatchRequest, stream nopacsv1connect.MonitorServiceWatchServerStream) error {
+	if req.GetScope().GetTenant() != "" {
+		return fault.New(fault.Invalid, "installation_feed: is not given with a tenant")
+	}
+	s.mu.Lock()
+	var next *v1.Event
+	if len(s.instFeed) > 0 {
+		next, s.instFeed = s.instFeed[0], s.instFeed[1:]
+	}
+	s.mu.Unlock()
+	if err := stream.Send(&v1.WatchResponse{Kind: &v1.WatchResponse_KeepAlive{KeepAlive: &v1.WatchKeepAlive{Cursor: req.GetCursor()}}}); err != nil {
+		return err
+	}
+	if next != nil {
+		return stream.Send(&v1.WatchResponse{Kind: &v1.WatchResponse_Event{Event: next}})
+	}
+	return nil
+}
+
 // Watch sends a keep-alive, then the first event queued for the tenant, if
 // any, and ends.
 func (h monitorHandler) Watch(_ context.Context, req *v1.WatchRequest, stream nopacsv1connect.MonitorServiceWatchServerStream) error {
 	s := h.s
+	if req.GetInstallationFeed() {
+		return s.watchInstallation(req, stream)
+	}
 	name := req.GetScope().GetTenant()
 	if name == "" {
 		return fault.New(fault.Invalid, "scope: the fake streams one tenant's events")

@@ -47,6 +47,13 @@ type bulkKind struct {
 	effect func(n int, tenant, state string) string
 	// decide asks the server to decide the file with the id.
 	decide func(ctx context.Context, c *client.Client, cmd *cobra.Command, id string) error
+	// server, when set, is the decision the server makes on every held
+	// file the filter selects (DecideQuarantinedFiles), in calls of up to
+	// 1000 files instead of one call a file; reason is the reason it
+	// carries. Unset for a decision the server's bulk call does not take,
+	// such as a release that names a storage or a profile version.
+	server v1.QuarantineDecision
+	reason string
 }
 
 // bulkRefusal is a reason the server gave for refusing files, and how many
@@ -204,6 +211,9 @@ func (a *app) quarantineAll(ctx context.Context, cmd *cobra.Command, tenant stri
 	if err := a.confirmTypedNamed(yes, "the name of tenant", tenant, k.done, k.effect(len(ids), tenant, output.QuarantineState(req.GetState()))); err != nil {
 		return err
 	}
+	if k.server != v1.QuarantineDecision_QUARANTINE_DECISION_UNSPECIFIED && req.GetState() == v1.QuarantineState_QUARANTINE_STATE_HELD {
+		return a.decideOnServer(ctx, cmd, c, req, k, sum)
+	}
 	refused := map[string]int{}
 	var stop error
 	run := 0
@@ -253,6 +263,81 @@ func (a *app) quarantineAll(ctx context.Context, cmd *cobra.Command, tenant stri
 		return fault.New(fault.Precondition, fmt.Sprintf("%d of %d files were refused and left as they were; the summary says why", sum.refusedTotal(), sum.Matched))
 	case sum.Failed > 0:
 		return fault.New(fault.Internal, fmt.Sprintf("%d of %d files failed; the server's log says why", sum.Failed, sum.Matched))
+	}
+	return nil
+}
+
+// decideOnServer decides the held files req selects by the server's bulk
+// call: a preview and its confirm, again while more files match, each
+// round deciding up to 1000. A file the server refuses stays held and is
+// met again by the next preview, so the rounds stop once one decides
+// nothing new. It writes the summary and returns an error when any file
+// was refused, as the per-file loop does.
+func (a *app) decideOnServer(ctx context.Context, cmd *cobra.Command, c *client.Client, req *v1.ListQuarantinedFilesRequest, k bulkKind, sum bulkSummary) error {
+	filter := &v1.ListQuarantinedFilesRequest{Reason: req.GetReason(), Receiver: req.GetReceiver(), Reception: req.GetReception(),
+		StartTime: req.GetStartTime(), EndTime: req.GetEndTime(), StudyInstanceUid: req.GetStudyInstanceUid(), SopInstanceUid: req.GetSopInstanceUid()}
+	refusedBy := map[string]string{}
+	var stop error
+	for range maxBulkFiles/bulkPage + 1 {
+		if err := ctx.Err(); err != nil {
+			stop = fault.Wrap(fault.Unavailable, err, "stopped: the command was interrupted")
+			break
+		}
+		ask := &v1.DecideQuarantinedFilesRequest{Tenant: req.GetTenant(), Filter: filter, Decision: k.server, Reason: k.reason, ValidateOnly: true}
+		pv, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DecideQuarantinedFilesResponse, error) {
+			return c.Quarantine.DecideQuarantinedFiles(ctx, ask)
+		})
+		if err != nil {
+			stop = err
+			break
+		}
+		if pv.GetFiles() == 0 {
+			break
+		}
+		ask.ValidateOnly, ask.Confirm = false, pv.GetConfirm()
+		res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DecideQuarantinedFilesResponse, error) {
+			return c.Quarantine.DecideQuarantinedFiles(ctx, ask)
+		})
+		if fault.KindOf(err) == fault.Precondition && !tenantStopped(err) {
+			// Files changed between the preview and its confirm: preview
+			// again.
+			continue
+		}
+		if err != nil {
+			stop = err
+			break
+		}
+		sum.Done += int(res.GetDecided())
+		fresh := 0
+		for _, f := range res.GetFailures() {
+			if _, seen := refusedBy[f.GetId()]; !seen {
+				fresh++
+			}
+			refusedBy[f.GetId()] = f.GetMessage()
+		}
+		if !res.GetMore() || (res.GetDecided() == 0 && fresh == 0) {
+			break
+		}
+	}
+	refused := map[string]int{}
+	for _, m := range refusedBy {
+		refused[m]++
+	}
+	sum.Refused = refusalList(refused)
+	if stop != nil {
+		sum.Stopped = fault.Message(stop)
+		if sum.NotDecided = sum.Matched - sum.Done - len(refusedBy); sum.NotDecided < 0 {
+			sum.NotDecided = 0
+		}
+	}
+	if err := a.bulkOut(sum, k); err != nil {
+		return err
+	}
+	switch {
+	case stop != nil:
+		return stop
+	case sum.refusedTotal() > 0:
+		return fault.New(fault.Precondition, fmt.Sprintf("%d of %d files were refused and left as they were; the summary says why", sum.refusedTotal(), sum.Matched))
 	}
 	return nil
 }

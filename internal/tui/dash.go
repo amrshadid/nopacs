@@ -263,6 +263,8 @@ func nodeLine(c *ctx, way, name string, nameW int, health, where string, inner i
 // port.
 func nodeWhere(n nodeRef) string {
 	switch {
+	case n.node != nil:
+		return nodeAddress(n.node)
 	case n.receiver.GetDimse() != nil:
 		d := n.receiver.GetDimse()
 		v := "AE " + d.GetAeTitle() + ", port " + itoa(int64(d.GetPort()))

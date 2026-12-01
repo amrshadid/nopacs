@@ -234,8 +234,9 @@ other reception of the same study in the tenant, in the order of their arrival.`
 // newReceptionRetry builds "reception retry".
 func (a *app) newReceptionRetry() *cobra.Command {
 	var receiver string
+	var wait bool
 	cmd := &cobra.Command{
-		Use:   "retry <tenant> <id> [--receiver NAME]",
+		Use:   "retry <tenant> <id> [--receiver NAME] [--wait]",
 		Short: "Run a failed reception's files again, once its cause is mended",
 		Long: `Run a failed reception's files again, once what failed is mended (a storage
 that answers again, say). The failed reception stays as it is and names the new
@@ -243,9 +244,12 @@ one: its files that were not archived start a new reception of the same study at
 the same receiver, or at the one --receiver names, which is needed when the
 failed reception's receiver has been removed. A reception already retried is
 answered as it stands, so a repeated command starts nothing more. A reception
-that has not failed, or whose files were discarded, cannot be retried (exit 5).`,
+that has not failed, or whose files were discarded, cannot be retried (exit 5).
+
+With --wait the command follows the new reception, a line for each step it
+reaches, until it is done (exit 0) or ends quarantined or failed (exit 1).`,
 		Example: `  nopacs reception retry lab1 rcp_8Qm2
-  nopacs reception retry lab1 rcp_8Qm2 --receiver scanner2`,
+  nopacs reception retry lab1 rcp_8Qm2 --receiver scanner2 --wait`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			c, closeClient, err := a.open(cmd)
@@ -253,11 +257,22 @@ that has not failed, or whose files were discarded, cannot be retried (exit 5).`
 				return err
 			}
 			defer closeClient()
+			// With --wait the feed's position is read before the retry is
+			// made, so none of its steps can come before it.
+			cursor := ""
+			if wait {
+				if cursor, err = a.feedCursor(ctx, c, cmd, args[0]); err != nil {
+					return err
+				}
+			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RetryReceptionResponse, error) {
 				return c.Receptions.RetryReception(ctx, &v1.RetryReceptionRequest{Tenant: args[0], Id: args[1], Receiver: receiver})
 			})
 			if err != nil {
 				return err
+			}
+			if wait {
+				return a.followReception(ctx, c, cmd, args[0], res.GetRetry().GetId(), cursor)
 			}
 			return messageOut(a, res, func(w io.Writer) error {
 				if _, err := fmt.Fprintf(w, "reception %s retried as %s\n\n", output.Clean(res.GetReception().GetId()), output.Clean(res.GetRetry().GetId())); err != nil {
@@ -268,6 +283,7 @@ that has not failed, or whose files were discarded, cannot be retried (exit 5).`
 		}),
 	}
 	cmd.Flags().StringVar(&receiver, "receiver", "", "the receiver whose storage and naming rule the new reception runs by (default: the failed reception's own)")
+	cmd.Flags().BoolVar(&wait, "wait", false, "follow the new reception until it is done (exit 0) or ends quarantined or failed (exit 1)")
 	return cmd
 }
 

@@ -18,7 +18,149 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/quarantine.proto.
  */
 export const file_nopacs_v1_quarantine: GenFile = /*@__PURE__*/
-  fileDesc("Chpub3BhY3MvdjEvcXVhcmFudGluZS5wcm90bxIJbm9wYWNzLnYxIkwKBkNhbGxlchIYChBjYWxsaW5nX2FlX3RpdGxlGAEgASgJEhcKD2NhbGxlZF9hZV90aXRsZRgCIAEoCRIPCgdhZGRyZXNzGAMgASgJIooHCg9RdWFyYW50aW5lZEZpbGUSCgoCaWQYASABKAkSKwoGcmVhc29uGAIgASgOMhsubm9wYWNzLnYxLlF1YXJhbnRpbmVSZWFzb24SOAoHZGV0YWlscxgDIAMoCzInLm5vcGFjcy52MS5RdWFyYW50aW5lZEZpbGUuRGV0YWlsc0VudHJ5EikKBXN0YXRlGAQgASgOMhoubm9wYWNzLnYxLlF1YXJhbnRpbmVTdGF0ZRIQCghyZWNlaXZlchgFIAEoCRIRCglyZWNlcHRpb24YBiABKAkSIQoGY2FsbGVyGAcgASgLMhEubm9wYWNzLnYxLkNhbGxlchISCgpzaXplX2J5dGVzGAggASgDEg4KBnNoYTI1NhgJIAEoCRITCgtrZXB0X3NoYTI1NhgKIAEoCRIVCg1zb3BfY2xhc3NfdWlkGAsgASgJEhgKEHNvcF9pbnN0YW5jZV91aWQYDCABKAkSGgoSc3R1ZHlfaW5zdGFuY2VfdWlkGA0gASgJEhsKE3Nlcmllc19pbnN0YW5jZV91aWQYDiABKAkSGwoTdHJhbnNmZXJfc3ludGF4X3VpZBgPIAEoCRIUCgxjb250ZW50X2tlcHQYECABKAgSMwoPcXVhcmFudGluZV90aW1lGBEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtkZWNpZGVfdGltZRgSIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoMcmVsZWFzZV9tb2RlGBMgASgOMhYubm9wYWNzLnYxLlJlbGVhc2VNb2RlEhkKEXJlbGVhc2VfcmVjZXB0aW9uGBQgASgJEhUKDXJlamVjdF9yZWFzb24YFSABKAkSFQoNcmVsZWFzZWRfZnJvbRgWIAEoCRIYChByZWxlYXNlX3JlY2VpdmVyGBcgASgJEhYKDnJlbGVhc2VfcmVhc29uGBggASgJEhcKD3JlbGVhc2Vfc3RvcmFnZRgZIAEoCRI1Cg9yZWxlYXNlX3Byb2ZpbGUYGiABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWYSEgoKaW1wb3J0X2pvYhgbIAEoCRIYCgtpbXBvcnRfcGF0aBgcIAEoCUIDgAEBGi4KDERldGFpbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIuUCChtMaXN0UXVhcmFudGluZWRGaWxlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEikKBXN0YXRlGAIgASgOMhoubm9wYWNzLnYxLlF1YXJhbnRpbmVTdGF0ZRIrCgZyZWFzb24YAyABKA4yGy5ub3BhY3MudjEuUXVhcmFudGluZVJlYXNvbhIQCghyZWNlaXZlchgEIAEoCRIRCglyZWNlcHRpb24YBSABKAkSLgoKc3RhcnRfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXBhZ2Vfc2l6ZRgIIAEoBRISCgpwYWdlX3Rva2VuGAkgASgJEhoKEnN0dWR5X2luc3RhbmNlX3VpZBgKIAEoCRIYChBzb3BfaW5zdGFuY2VfdWlkGAsgASgJImIKHExpc3RRdWFyYW50aW5lZEZpbGVzUmVzcG9uc2USKQoFZmlsZXMYASADKAsyGi5ub3BhY3MudjEuUXVhcmFudGluZWRGaWxlEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJkChlHZXRRdWFyYW50aW5lZEZpbGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCRIWCg5pbmNsdWRlX2hlYWRlchgDIAEoCBITCgtzaG93X3ZhbHVlcxgEIAEoCCJ1ChpHZXRRdWFyYW50aW5lZEZpbGVSZXNwb25zZRIoCgRmaWxlGAEgASgLMhoubm9wYWNzLnYxLlF1YXJhbnRpbmVkRmlsZRITCgtoZWFkZXJfanNvbhgCIAEoCRIYChBoZWFkZXJfdG9vX2xhcmdlGAMgASgIIsMBCh1SZWxlYXNlUXVhcmFudGluZWRGaWxlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkSJAoEbW9kZRgDIAEoDjIWLm5vcGFjcy52MS5SZWxlYXNlTW9kZRIQCghyZWNlaXZlchgEIAEoCRIOCgZyZWFzb24YBSABKAkSDwoHc3RvcmFnZRgGIAEoCRItCgdwcm9maWxlGAcgASgLMhwubm9wYWNzLnYxLlByb2ZpbGVWZXJzaW9uUmVmIkoKHlJlbGVhc2VRdWFyYW50aW5lZEZpbGVSZXNwb25zZRIoCgRmaWxlGAEgASgLMhoubm9wYWNzLnYxLlF1YXJhbnRpbmVkRmlsZSJKChxSZWplY3RRdWFyYW50aW5lZEZpbGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCRIOCgZyZWFzb24YAyABKAkiSQodUmVqZWN0UXVhcmFudGluZWRGaWxlUmVzcG9uc2USKAoEZmlsZRgBIAEoCzIaLm5vcGFjcy52MS5RdWFyYW50aW5lZEZpbGUqmAYKEFF1YXJhbnRpbmVSZWFzb24SIQodUVVBUkFOVElORV9SRUFTT05fVU5TUEVDSUZJRUQQABIfChtRVUFSQU5USU5FX1JFQVNPTl9OT1RfRElDT00QARIsCihRVUFSQU5USU5FX1JFQVNPTl9TT1BfQ0xBU1NfTk9UX0FDQ0VQVEVEEAISHwobUVVBUkFOVElORV9SRUFTT05fVE9PX0xBUkdFEAMSHQoZUVVBUkFOVElORV9SRUFTT05fQkFEX1VJRBAEEh8KG1FVQVJBTlRJTkVfUkVBU09OX0JBRF9MQUJFTBAFEiQKIFFVQVJBTlRJTkVfUkVBU09OX0xBQkVMX0NPTkZMSUNUEAYSJAogUVVBUkFOVElORV9SRUFTT05fRElGRkVSRU5UX0ZJTEUQBxIjCh9RVUFSQU5USU5FX1JFQVNPTl9VSURfRUxTRVdIRVJFEAgSJQohUVVBUkFOVElORV9SRUFTT05fU1RPUkFHRV9SRUZVU0VEEAkSKAokUVVBUkFOVElORV9SRUFTT05fUkVBRF9CQUNLX01JU01BVENIEAoSJgoiUVVBUkFOVElORV9SRUFTT05fSEVBREVSX1RPT19MQVJHRRALEiMKH1FVQVJBTlRJTkVfUkVBU09OX0lOQ09NSU5HX0xPU1QQDBIiCh5RVUFSQU5USU5FX1JFQVNPTl9VSURfTUlTTUFUQ0gQDRIhCh1RVUFSQU5USU5FX1JFQVNPTl9ERUlEX0ZBSUxFRBAOEiQKIFFVQVJBTlRJTkVfUkVBU09OX1JFU0lEVUFMX1ZBTFVFEA8SJQohUVVBUkFOVElORV9SRUFTT05fUFJPRklMRV9SRUZVU0VEEBASHgoaUVVBUkFOVElORV9SRUFTT05fVU5ST1VURUQQERIkCiBRVUFSQU5USU5FX1JFQVNPTl9CVVJORURfSU5fUklTSxASEiEKHVFVQVJBTlRJTkVfUkVBU09OX1dBU19ERUxFVEVEEBMSJQohUVVBUkFOVElORV9SRUFTT05fUkVQQUlSU19EQU1BR0VEEBQqjAEKD1F1YXJhbnRpbmVTdGF0ZRIgChxRVUFSQU5USU5FX1NUQVRFX1VOU1BFQ0lGSUVEEAASGQoVUVVBUkFOVElORV9TVEFURV9IRUxEEAESHQoZUVVBUkFOVElORV9TVEFURV9SRUxFQVNFRBACEh0KGVFVQVJBTlRJTkVfU1RBVEVfUkVKRUNURUQQAyphCgtSZWxlYXNlTW9kZRIcChhSRUxFQVNFX01PREVfVU5TUEVDSUZJRUQQABIWChJSRUxFQVNFX01PREVfQVNfSVMQASIECAIQAioWUkVMRUFTRV9NT0RFX09WRVJXUklURTLOAwoRUXVhcmFudGluZVNlcnZpY2USbAoUTGlzdFF1YXJhbnRpbmVkRmlsZXMSJi5ub3BhY3MudjEuTGlzdFF1YXJhbnRpbmVkRmlsZXNSZXF1ZXN0Gicubm9wYWNzLnYxLkxpc3RRdWFyYW50aW5lZEZpbGVzUmVzcG9uc2UiA5ACARJmChJHZXRRdWFyYW50aW5lZEZpbGUSJC5ub3BhY3MudjEuR2V0UXVhcmFudGluZWRGaWxlUmVxdWVzdBolLm5vcGFjcy52MS5HZXRRdWFyYW50aW5lZEZpbGVSZXNwb25zZSIDkAIBEnIKFlJlbGVhc2VRdWFyYW50aW5lZEZpbGUSKC5ub3BhY3MudjEuUmVsZWFzZVF1YXJhbnRpbmVkRmlsZVJlcXVlc3QaKS5ub3BhY3MudjEuUmVsZWFzZVF1YXJhbnRpbmVkRmlsZVJlc3BvbnNlIgOQAgISbwoVUmVqZWN0UXVhcmFudGluZWRGaWxlEicubm9wYWNzLnYxLlJlamVjdFF1YXJhbnRpbmVkRmlsZVJlcXVlc3QaKC5ub3BhY3MudjEuUmVqZWN0UXVhcmFudGluZWRGaWxlUmVzcG9uc2UiA5ACAmIGcHJvdG8z", [file_google_protobuf_timestamp, file_nopacs_v1_receiver]);
+  fileDesc("Chpub3BhY3MvdjEvcXVhcmFudGluZS5wcm90bxIJbm9wYWNzLnYxItABCh1EZWNpZGVRdWFyYW50aW5lZEZpbGVzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSNgoGZmlsdGVyGAIgASgLMiYubm9wYWNzLnYxLkxpc3RRdWFyYW50aW5lZEZpbGVzUmVxdWVzdBIvCghkZWNpc2lvbhgDIAEoDjIdLm5vcGFjcy52MS5RdWFyYW50aW5lRGVjaXNpb24SDgoGcmVhc29uGAQgASgJEhUKDXZhbGlkYXRlX29ubHkYBSABKAgSDwoHY29uZmlybRgGIAEoCSI2ChdRdWFyYW50aW5lRGVjaWRlRmFpbHVyZRIKCgJpZBgBIAEoCRIPCgdtZXNzYWdlGAIgASgJIpUBCh5EZWNpZGVRdWFyYW50aW5lZEZpbGVzUmVzcG9uc2USDQoFZmlsZXMYASABKAMSDAoEbW9yZRgCIAEoCBIPCgdjb25maXJtGAMgASgJEg8KB2RlY2lkZWQYBCABKAMSNAoIZmFpbHVyZXMYBSADKAsyIi5ub3BhY3MudjEuUXVhcmFudGluZURlY2lkZUZhaWx1cmUiTAoGQ2FsbGVyEhgKEGNhbGxpbmdfYWVfdGl0bGUYASABKAkSFwoPY2FsbGVkX2FlX3RpdGxlGAIgASgJEg8KB2FkZHJlc3MYAyABKAkiigcKD1F1YXJhbnRpbmVkRmlsZRIKCgJpZBgBIAEoCRIrCgZyZWFzb24YAiABKA4yGy5ub3BhY3MudjEuUXVhcmFudGluZVJlYXNvbhI4CgdkZXRhaWxzGAMgAygLMicubm9wYWNzLnYxLlF1YXJhbnRpbmVkRmlsZS5EZXRhaWxzRW50cnkSKQoFc3RhdGUYBCABKA4yGi5ub3BhY3MudjEuUXVhcmFudGluZVN0YXRlEhAKCHJlY2VpdmVyGAUgASgJEhEKCXJlY2VwdGlvbhgGIAEoCRIhCgZjYWxsZXIYByABKAsyES5ub3BhY3MudjEuQ2FsbGVyEhIKCnNpemVfYnl0ZXMYCCABKAMSDgoGc2hhMjU2GAkgASgJEhMKC2tlcHRfc2hhMjU2GAogASgJEhUKDXNvcF9jbGFzc191aWQYCyABKAkSGAoQc29wX2luc3RhbmNlX3VpZBgMIAEoCRIaChJzdHVkeV9pbnN0YW5jZV91aWQYDSABKAkSGwoTc2VyaWVzX2luc3RhbmNlX3VpZBgOIAEoCRIbChN0cmFuc2Zlcl9zeW50YXhfdWlkGA8gASgJEhQKDGNvbnRlbnRfa2VwdBgQIAEoCBIzCg9xdWFyYW50aW5lX3RpbWUYESABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2RlY2lkZV90aW1lGBIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCgxyZWxlYXNlX21vZGUYEyABKA4yFi5ub3BhY3MudjEuUmVsZWFzZU1vZGUSGQoRcmVsZWFzZV9yZWNlcHRpb24YFCABKAkSFQoNcmVqZWN0X3JlYXNvbhgVIAEoCRIVCg1yZWxlYXNlZF9mcm9tGBYgASgJEhgKEHJlbGVhc2VfcmVjZWl2ZXIYFyABKAkSFgoOcmVsZWFzZV9yZWFzb24YGCABKAkSFwoPcmVsZWFzZV9zdG9yYWdlGBkgASgJEjUKD3JlbGVhc2VfcHJvZmlsZRgaIAEoCzIcLm5vcGFjcy52MS5Qcm9maWxlVmVyc2lvblJlZhISCgppbXBvcnRfam9iGBsgASgJEhgKC2ltcG9ydF9wYXRoGBwgASgJQgOAAQEaLgoMRGV0YWlsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEi5QIKG0xpc3RRdWFyYW50aW5lZEZpbGVzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSKQoFc3RhdGUYAiABKA4yGi5ub3BhY3MudjEuUXVhcmFudGluZVN0YXRlEisKBnJlYXNvbhgDIAEoDjIbLm5vcGFjcy52MS5RdWFyYW50aW5lUmVhc29uEhAKCHJlY2VpdmVyGAQgASgJEhEKCXJlY2VwdGlvbhgFIAEoCRIuCgpzdGFydF90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJcGFnZV9zaXplGAggASgFEhIKCnBhZ2VfdG9rZW4YCSABKAkSGgoSc3R1ZHlfaW5zdGFuY2VfdWlkGAogASgJEhgKEHNvcF9pbnN0YW5jZV91aWQYCyABKAkiYgocTGlzdFF1YXJhbnRpbmVkRmlsZXNSZXNwb25zZRIpCgVmaWxlcxgBIAMoCzIaLm5vcGFjcy52MS5RdWFyYW50aW5lZEZpbGUSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJImQKGUdldFF1YXJhbnRpbmVkRmlsZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJEhYKDmluY2x1ZGVfaGVhZGVyGAMgASgIEhMKC3Nob3dfdmFsdWVzGAQgASgIInUKGkdldFF1YXJhbnRpbmVkRmlsZVJlc3BvbnNlEigKBGZpbGUYASABKAsyGi5ub3BhY3MudjEuUXVhcmFudGluZWRGaWxlEhMKC2hlYWRlcl9qc29uGAIgASgJEhgKEGhlYWRlcl90b29fbGFyZ2UYAyABKAgiwwEKHVJlbGVhc2VRdWFyYW50aW5lZEZpbGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCRIkCgRtb2RlGAMgASgOMhYubm9wYWNzLnYxLlJlbGVhc2VNb2RlEhAKCHJlY2VpdmVyGAQgASgJEg4KBnJlYXNvbhgFIAEoCRIPCgdzdG9yYWdlGAYgASgJEi0KB3Byb2ZpbGUYByABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWYiSgoeUmVsZWFzZVF1YXJhbnRpbmVkRmlsZVJlc3BvbnNlEigKBGZpbGUYASABKAsyGi5ub3BhY3MudjEuUXVhcmFudGluZWRGaWxlIkoKHFJlamVjdFF1YXJhbnRpbmVkRmlsZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJEg4KBnJlYXNvbhgDIAEoCSJJCh1SZWplY3RRdWFyYW50aW5lZEZpbGVSZXNwb25zZRIoCgRmaWxlGAEgASgLMhoubm9wYWNzLnYxLlF1YXJhbnRpbmVkRmlsZSp6ChJRdWFyYW50aW5lRGVjaXNpb24SIwofUVVBUkFOVElORV9ERUNJU0lPTl9VTlNQRUNJRklFRBAAEh8KG1FVQVJBTlRJTkVfREVDSVNJT05fUkVMRUFTRRABEh4KGlFVQVJBTlRJTkVfREVDSVNJT05fUkVKRUNUEAIqmAYKEFF1YXJhbnRpbmVSZWFzb24SIQodUVVBUkFOVElORV9SRUFTT05fVU5TUEVDSUZJRUQQABIfChtRVUFSQU5USU5FX1JFQVNPTl9OT1RfRElDT00QARIsCihRVUFSQU5USU5FX1JFQVNPTl9TT1BfQ0xBU1NfTk9UX0FDQ0VQVEVEEAISHwobUVVBUkFOVElORV9SRUFTT05fVE9PX0xBUkdFEAMSHQoZUVVBUkFOVElORV9SRUFTT05fQkFEX1VJRBAEEh8KG1FVQVJBTlRJTkVfUkVBU09OX0JBRF9MQUJFTBAFEiQKIFFVQVJBTlRJTkVfUkVBU09OX0xBQkVMX0NPTkZMSUNUEAYSJAogUVVBUkFOVElORV9SRUFTT05fRElGRkVSRU5UX0ZJTEUQBxIjCh9RVUFSQU5USU5FX1JFQVNPTl9VSURfRUxTRVdIRVJFEAgSJQohUVVBUkFOVElORV9SRUFTT05fU1RPUkFHRV9SRUZVU0VEEAkSKAokUVVBUkFOVElORV9SRUFTT05fUkVBRF9CQUNLX01JU01BVENIEAoSJgoiUVVBUkFOVElORV9SRUFTT05fSEVBREVSX1RPT19MQVJHRRALEiMKH1FVQVJBTlRJTkVfUkVBU09OX0lOQ09NSU5HX0xPU1QQDBIiCh5RVUFSQU5USU5FX1JFQVNPTl9VSURfTUlTTUFUQ0gQDRIhCh1RVUFSQU5USU5FX1JFQVNPTl9ERUlEX0ZBSUxFRBAOEiQKIFFVQVJBTlRJTkVfUkVBU09OX1JFU0lEVUFMX1ZBTFVFEA8SJQohUVVBUkFOVElORV9SRUFTT05fUFJPRklMRV9SRUZVU0VEEBASHgoaUVVBUkFOVElORV9SRUFTT05fVU5ST1VURUQQERIkCiBRVUFSQU5USU5FX1JFQVNPTl9CVVJORURfSU5fUklTSxASEiEKHVFVQVJBTlRJTkVfUkVBU09OX1dBU19ERUxFVEVEEBMSJQohUVVBUkFOVElORV9SRUFTT05fUkVQQUlSU19EQU1BR0VEEBQqjAEKD1F1YXJhbnRpbmVTdGF0ZRIgChxRVUFSQU5USU5FX1NUQVRFX1VOU1BFQ0lGSUVEEAASGQoVUVVBUkFOVElORV9TVEFURV9IRUxEEAESHQoZUVVBUkFOVElORV9TVEFURV9SRUxFQVNFRBACEh0KGVFVQVJBTlRJTkVfU1RBVEVfUkVKRUNURUQQAyphCgtSZWxlYXNlTW9kZRIcChhSRUxFQVNFX01PREVfVU5TUEVDSUZJRUQQABIWChJSRUxFQVNFX01PREVfQVNfSVMQASIECAIQAioWUkVMRUFTRV9NT0RFX09WRVJXUklURTK9BAoRUXVhcmFudGluZVNlcnZpY2USbAoUTGlzdFF1YXJhbnRpbmVkRmlsZXMSJi5ub3BhY3MudjEuTGlzdFF1YXJhbnRpbmVkRmlsZXNSZXF1ZXN0Gicubm9wYWNzLnYxLkxpc3RRdWFyYW50aW5lZEZpbGVzUmVzcG9uc2UiA5ACARJmChJHZXRRdWFyYW50aW5lZEZpbGUSJC5ub3BhY3MudjEuR2V0UXVhcmFudGluZWRGaWxlUmVxdWVzdBolLm5vcGFjcy52MS5HZXRRdWFyYW50aW5lZEZpbGVSZXNwb25zZSIDkAIBEnIKFlJlbGVhc2VRdWFyYW50aW5lZEZpbGUSKC5ub3BhY3MudjEuUmVsZWFzZVF1YXJhbnRpbmVkRmlsZVJlcXVlc3QaKS5ub3BhY3MudjEuUmVsZWFzZVF1YXJhbnRpbmVkRmlsZVJlc3BvbnNlIgOQAgISbwoVUmVqZWN0UXVhcmFudGluZWRGaWxlEicubm9wYWNzLnYxLlJlamVjdFF1YXJhbnRpbmVkRmlsZVJlcXVlc3QaKC5ub3BhY3MudjEuUmVqZWN0UXVhcmFudGluZWRGaWxlUmVzcG9uc2UiA5ACAhJtChZEZWNpZGVRdWFyYW50aW5lZEZpbGVzEigubm9wYWNzLnYxLkRlY2lkZVF1YXJhbnRpbmVkRmlsZXNSZXF1ZXN0Gikubm9wYWNzLnYxLkRlY2lkZVF1YXJhbnRpbmVkRmlsZXNSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_timestamp, file_nopacs_v1_receiver]);
+
+/**
+ * DecideQuarantinedFilesRequest is a preview or a confirm of a decision on
+ * the held files a filter matches.
+ *
+ * @generated from message nopacs.v1.DecideQuarantinedFilesRequest
+ */
+export type DecideQuarantinedFilesRequest = Message<"nopacs.v1.DecideQuarantinedFilesRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The filters, as ListQuarantinedFiles takes them; its tenant, state,
+   * page_size and page_token are empty, since only held files are decided
+   * and the server pages itself. Absent for every held file.
+   *
+   * @generated from field: nopacs.v1.ListQuarantinedFilesRequest filter = 2;
+   */
+  filter?: ListQuarantinedFilesRequest | undefined;
+
+  /**
+   * What is done with each file. Required.
+   *
+   * @generated from field: nopacs.v1.QuarantineDecision decision = 3;
+   */
+  decision: QuarantineDecision;
+
+  /**
+   * For a reject, why, kept on each record: required, as
+   * RejectQuarantinedFile's. For a release, kept with each release, as
+   * ReleaseQuarantinedFile's reason; optional.
+   *
+   * @generated from field: string reason = 4;
+   */
+  reason: string;
+
+  /**
+   * Asks for the preview only: the count and a confirm token; nothing is
+   * decided.
+   *
+   * @generated from field: bool validate_only = 5;
+   */
+  validateOnly: boolean;
+
+  /**
+   * The confirm token of a preview of the same filter, decision and
+   * reason. Required unless validate_only; at most 256 bytes.
+   *
+   * @generated from field: string confirm = 6;
+   */
+  confirm: string;
+};
+
+/**
+ * Describes the message nopacs.v1.DecideQuarantinedFilesRequest.
+ * Use `create(DecideQuarantinedFilesRequestSchema)` to create a new message.
+ */
+export const DecideQuarantinedFilesRequestSchema: GenMessage<DecideQuarantinedFilesRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_quarantine, 0);
+
+/**
+ * QuarantineDecideFailure is a file a decision did not decide, and why.
+ *
+ * @generated from message nopacs.v1.QuarantineDecideFailure
+ */
+export type QuarantineDecideFailure = Message<"nopacs.v1.QuarantineDecideFailure"> & {
+  /**
+   * The quarantined file's id.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Why, in words for a person, from the server's fixed phrases; never a
+   * value read from the file.
+   *
+   * @generated from field: string message = 2;
+   */
+  message: string;
+};
+
+/**
+ * Describes the message nopacs.v1.QuarantineDecideFailure.
+ * Use `create(QuarantineDecideFailureSchema)` to create a new message.
+ */
+export const QuarantineDecideFailureSchema: GenMessage<QuarantineDecideFailure> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_quarantine, 1);
+
+/**
+ * DecideQuarantinedFilesResponse answers a preview or a confirm.
+ *
+ * @generated from message nopacs.v1.DecideQuarantinedFilesResponse
+ */
+export type DecideQuarantinedFilesResponse = Message<"nopacs.v1.DecideQuarantinedFilesResponse"> & {
+  /**
+   * The held files matched: for a preview, those the confirm would decide;
+   * for a confirm, those decided or listed in failures. At most 1000.
+   *
+   * @generated from field: int64 files = 1;
+   */
+  files: bigint;
+
+  /**
+   * Whether held files beyond those match the filter.
+   *
+   * @generated from field: bool more = 2;
+   */
+  more: boolean;
+
+  /**
+   * For a preview, the token its confirm takes; empty for a confirm.
+   *
+   * @generated from field: string confirm = 3;
+   */
+  confirm: string;
+
+  /**
+   * For a confirm, the files decided.
+   *
+   * @generated from field: int64 decided = 4;
+   */
+  decided: bigint;
+
+  /**
+   * For a confirm, the files not decided, each with why.
+   *
+   * @generated from field: repeated nopacs.v1.QuarantineDecideFailure failures = 5;
+   */
+  failures: QuarantineDecideFailure[];
+};
+
+/**
+ * Describes the message nopacs.v1.DecideQuarantinedFilesResponse.
+ * Use `create(DecideQuarantinedFilesResponseSchema)` to create a new message.
+ */
+export const DecideQuarantinedFilesResponseSchema: GenMessage<DecideQuarantinedFilesResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_quarantine, 2);
 
 /**
  * Caller is who sent data to a receiver.
@@ -57,7 +199,7 @@ export type Caller = Message<"nopacs.v1.Caller"> & {
  * Use `create(CallerSchema)` to create a new message.
  */
 export const CallerSchema: GenMessage<Caller> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_quarantine, 0);
+  messageDesc(file_nopacs_v1_quarantine, 3);
 
 /**
  * QuarantinedFile is the record of one quarantined file. It stays after the
@@ -304,7 +446,7 @@ export type QuarantinedFile = Message<"nopacs.v1.QuarantinedFile"> & {
  * Use `create(QuarantinedFileSchema)` to create a new message.
  */
 export const QuarantinedFileSchema: GenMessage<QuarantinedFile> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_quarantine, 1);
+  messageDesc(file_nopacs_v1_quarantine, 4);
 
 /**
  * ListQuarantinedFilesRequest asks for a page of a tenant's quarantined
@@ -407,7 +549,7 @@ export type ListQuarantinedFilesRequest = Message<"nopacs.v1.ListQuarantinedFile
  * Use `create(ListQuarantinedFilesRequestSchema)` to create a new message.
  */
 export const ListQuarantinedFilesRequestSchema: GenMessage<ListQuarantinedFilesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_quarantine, 2);
+  messageDesc(file_nopacs_v1_quarantine, 5);
 
 /**
  * ListQuarantinedFilesResponse is a page of quarantined files.
@@ -435,7 +577,7 @@ export type ListQuarantinedFilesResponse = Message<"nopacs.v1.ListQuarantinedFil
  * Use `create(ListQuarantinedFilesResponseSchema)` to create a new message.
  */
 export const ListQuarantinedFilesResponseSchema: GenMessage<ListQuarantinedFilesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_quarantine, 3);
+  messageDesc(file_nopacs_v1_quarantine, 6);
 
 /**
  * GetQuarantinedFileRequest names a quarantined file.
@@ -483,7 +625,7 @@ export type GetQuarantinedFileRequest = Message<"nopacs.v1.GetQuarantinedFileReq
  * Use `create(GetQuarantinedFileRequestSchema)` to create a new message.
  */
 export const GetQuarantinedFileRequestSchema: GenMessage<GetQuarantinedFileRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_quarantine, 4);
+  messageDesc(file_nopacs_v1_quarantine, 7);
 
 /**
  * GetQuarantinedFileResponse is the quarantined file named.
@@ -526,7 +668,7 @@ export type GetQuarantinedFileResponse = Message<"nopacs.v1.GetQuarantinedFileRe
  * Use `create(GetQuarantinedFileResponseSchema)` to create a new message.
  */
 export const GetQuarantinedFileResponseSchema: GenMessage<GetQuarantinedFileResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_quarantine, 5);
+  messageDesc(file_nopacs_v1_quarantine, 8);
 
 /**
  * ReleaseQuarantinedFileRequest names the file to release and how.
@@ -624,7 +766,7 @@ export type ReleaseQuarantinedFileRequest = Message<"nopacs.v1.ReleaseQuarantine
  * Use `create(ReleaseQuarantinedFileRequestSchema)` to create a new message.
  */
 export const ReleaseQuarantinedFileRequestSchema: GenMessage<ReleaseQuarantinedFileRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_quarantine, 6);
+  messageDesc(file_nopacs_v1_quarantine, 9);
 
 /**
  * ReleaseQuarantinedFileResponse is the record after the release.
@@ -645,7 +787,7 @@ export type ReleaseQuarantinedFileResponse = Message<"nopacs.v1.ReleaseQuarantin
  * Use `create(ReleaseQuarantinedFileResponseSchema)` to create a new message.
  */
 export const ReleaseQuarantinedFileResponseSchema: GenMessage<ReleaseQuarantinedFileResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_quarantine, 7);
+  messageDesc(file_nopacs_v1_quarantine, 10);
 
 /**
  * RejectQuarantinedFileRequest names the file to reject and why.
@@ -681,7 +823,7 @@ export type RejectQuarantinedFileRequest = Message<"nopacs.v1.RejectQuarantinedF
  * Use `create(RejectQuarantinedFileRequestSchema)` to create a new message.
  */
 export const RejectQuarantinedFileRequestSchema: GenMessage<RejectQuarantinedFileRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_quarantine, 8);
+  messageDesc(file_nopacs_v1_quarantine, 11);
 
 /**
  * RejectQuarantinedFileResponse is the record after the rejection.
@@ -702,7 +844,42 @@ export type RejectQuarantinedFileResponse = Message<"nopacs.v1.RejectQuarantined
  * Use `create(RejectQuarantinedFileResponseSchema)` to create a new message.
  */
 export const RejectQuarantinedFileResponseSchema: GenMessage<RejectQuarantinedFileResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_quarantine, 9);
+  messageDesc(file_nopacs_v1_quarantine, 12);
+
+/**
+ * QuarantineDecision is what DecideQuarantinedFiles does with each held
+ * file it matches.
+ *
+ * @generated from enum nopacs.v1.QuarantineDecision
+ */
+export enum QuarantineDecision {
+  /**
+   * Refused as invalid.
+   *
+   * @generated from enum value: QUARANTINE_DECISION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Release each, as it is, through the receiver it came to.
+   *
+   * @generated from enum value: QUARANTINE_DECISION_RELEASE = 1;
+   */
+  RELEASE = 1,
+
+  /**
+   * Reject each, its bytes removed for good, with the reason given.
+   *
+   * @generated from enum value: QUARANTINE_DECISION_REJECT = 2;
+   */
+  REJECT = 2,
+}
+
+/**
+ * Describes the enum nopacs.v1.QuarantineDecision.
+ */
+export const QuarantineDecisionSchema: GenEnum<QuarantineDecision> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_quarantine, 0);
 
 /**
  * QuarantineReason is why a file was quarantined. A reason added in a later
@@ -1030,7 +1207,7 @@ export enum QuarantineReason {
  * Describes the enum nopacs.v1.QuarantineReason.
  */
 export const QuarantineReasonSchema: GenEnum<QuarantineReason> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_quarantine, 0);
+  enumDesc(file_nopacs_v1_quarantine, 1);
 
 /**
  * QuarantineState is what has been decided about a quarantined file.
@@ -1071,7 +1248,7 @@ export enum QuarantineState {
  * Describes the enum nopacs.v1.QuarantineState.
  */
 export const QuarantineStateSchema: GenEnum<QuarantineState> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_quarantine, 1);
+  enumDesc(file_nopacs_v1_quarantine, 2);
 
 /**
  * ReleaseMode is how a released file is run through the pipeline again.
@@ -1101,7 +1278,7 @@ export enum ReleaseMode {
  * Describes the enum nopacs.v1.ReleaseMode.
  */
 export const ReleaseModeSchema: GenEnum<ReleaseMode> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_quarantine, 2);
+  enumDesc(file_nopacs_v1_quarantine, 3);
 
 /**
  * QuarantineService reviews a tenant's quarantined files. A file the server
@@ -1257,6 +1434,47 @@ export const QuarantineService: GenService<{
     methodKind: "unary";
     input: typeof RejectQuarantinedFileRequestSchema;
     output: typeof RejectQuarantinedFileResponseSchema;
+  },
+  /**
+   * DecideQuarantinedFiles releases, or rejects, the held files a filter
+   * matches, with the filters of ListQuarantinedFiles, in two calls: a
+   * preview (validate_only) answers how many held files match, at most
+   * 1000 a call, newest first, and a confirm token, the keyed digest of
+   * exactly those files and the decision; the same request with that token
+   * then decides them, each as ReleaseQuarantinedFile (as it is, through
+   * the receiver it came to) or RejectQuarantinedFile would. When the held
+   * files the filter matches have changed since the preview (one decided
+   * by another, one quarantined since among the first 1000), the token is
+   * refused and nothing is decided, so what is decided is what the person
+   * saw counted. more says held files beyond those 1000 match: a next
+   * preview and confirm decide the next ones. A file one decision refuses
+   * (a release whose receiver was removed, say) is listed in failures and
+   * the others go on.
+   *
+   * Role: operator on the tenant, never a masked key: a person decides how much of the archive goes at once, and where.
+   * Audit: a preview, one entry in the tenant's log with the filters and
+   * the count in details; a confirm, one entry per file decided, in the
+   * change's transaction, with the file's id as its object and in details
+   * the decision, the number of files of the call and the SHA-256 of their
+   * ids, sorted and joined by commas; a confirm that decides nothing, one
+   * entry with the count.
+   * Errors: unauthenticated, permission denied (no grant; also a tenant
+   * that does not exist, for a caller who may not list every tenant; a
+   * masked key), invalid (no decision; a reject without a reason or a
+   * reason too long; a filter's state, page size or page token given; a
+   * filter refused as ListQuarantinedFiles refuses it; a confirm with
+   * validate_only, or none without), not found (a tenant that does not
+   * exist, for a caller who may list every tenant), precondition (a confirm
+   * token this server's preview of this decision did not give, or the held
+   * files the filter matches changed since), unavailable (the tenant's
+   * database does not answer, or the tenant is not ready).
+   *
+   * @generated from rpc nopacs.v1.QuarantineService.DecideQuarantinedFiles
+   */
+  decideQuarantinedFiles: {
+    methodKind: "unary";
+    input: typeof DecideQuarantinedFilesRequestSchema;
+    output: typeof DecideQuarantinedFilesResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_quarantine, 0);

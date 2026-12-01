@@ -1,0 +1,319 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
+	"github.com/amrshadid/nopacs/internal/mcp"
+)
+
+// The tools that change things, one per kind of thing the archive is
+// configured with: an assistant picks the tool by what it wants to change,
+// then the command by the action, which is the command line's own name for
+// it. One tool a command would list well over a hundred tools, more than an
+// assistant reads well; one tool for everything would hide what each may
+// do. Each tool's description names its commands and what the server
+// refuses a masked key among them.
+const (
+	toolSettings    = "manage_settings"
+	toolTenants     = "manage_tenants"
+	toolKeys        = "manage_keys"
+	toolGrants      = "manage_grants"
+	toolStorages    = "manage_storages"
+	toolReceivers   = "manage_receivers"
+	toolPeers       = "manage_peers"
+	toolProfiles    = "manage_profiles"
+	toolRoutes      = "manage_routes"
+	toolRetention   = "manage_retention"
+	toolQuarantine  = "manage_quarantine"
+	toolCorrections = "manage_corrections"
+	toolJobs        = "manage_jobs"
+	toolAudit       = "verify_audit"
+)
+
+// mcpChangeTool is one tool that runs commands of the command line.
+type mcpChangeTool struct {
+	name, title, intro string
+	// nouns are the command line's nouns whose commands the tool leaves to a
+	// person, listed in its description with the reason.
+	nouns []string
+	// destructive and idempotent are the tool's hints.
+	destructive, idempotent bool
+}
+
+// mcpChangeTools are the tools that run commands, in the order listed.
+var mcpChangeTools = []mcpChangeTool{
+	{toolSettings, "Settings", "Read and change the installation's and a tenant's settings. setting list --definitions answers every setting with what it means, its default and its bounds; read it before a change.",
+		[]string{"setting"}, true, true},
+	{toolTenants, "Tenants", "Create tenants (needs a masked key that is admin on the installation). Removing one is left to a person.",
+		[]string{"tenant"}, false, false},
+	{toolKeys, "Keys", "Extend, revoke and set the network rules of other masked keys (needs admin on the installation); a masked key may also revoke itself. A person's key is refused, and a new or rotated key is never made here: its secret would be answered into this conversation.",
+		[]string{"key"}, true, false},
+	{toolGrants, "Grants", "Set and remove another masked key's role on a tenant or on the installation, within what this key may hand out, never admin. A person's key and this key's own grants are refused.",
+		[]string{"grant"}, true, true},
+	{toolStorages, "Storages and replicas", "Test and remove storages, detach and verify replicas, repair from a replica, switch a primary, recall from an archive tier. Adding or changing a storage, and attaching or filling a replica, choose where the archive's bytes go and are left to a person.",
+		[]string{"storage", "replica"}, true, false},
+	{toolReceivers, "Receivers", "Add, change and remove a tenant's receivers (DIMSE, STOW-RS, import), their callers, naming, quiet period, limits and TLS.",
+		[]string{"receiver"}, true, false},
+	{toolPeers, "Senders and nodes", "Test the connection to a sender or a node, and remove a sender. Adding or changing a sender or a node names where data goes and is left to a person.",
+		[]string{"sender", "node", "webhook"}, true, false},
+	{toolProfiles, "De-identification profiles", "Store a profile version from a document, check a document, describe a profile, compare two versions.",
+		[]string{"profile", "deid"}, false, true},
+	{toolRoutes, "Routing rule sets", "Store a receiver's routing rule set from a document, dry-run it over archived sessions, explain how an archived instance is routed. Activating a version is left to a person, as it may start forwards.",
+		[]string{"route"}, false, false},
+	{toolRetention, "Retention and holds", "Add, change and remove retention rules; dispose of what a rule makes due (--preview first, then --confirm with the server's token); confirm the clock after a jump; place and release holds.",
+		[]string{"retention", "hold"}, true, false},
+	{toolQuarantine, "Quarantine and receptions", "Release or reject a held file, one at a time; retry or discard a failed reception.",
+		[]string{"quarantine", "reception"}, true, false},
+	{toolCorrections, "Corrections", "Delete one target (with the server's preview), relabel, replace from a held file, undo, purge, allow arrivals again.",
+		[]string{"correction"}, true, false},
+	{toolJobs, "Jobs", "Cancel, pause, resume and retry jobs; start a scrub, a rebuild, an import, a de-identification check or dry run, a search backfill.",
+		[]string{"job", "transfer", "retrieve"}, true, false},
+	{toolAudit, "Verify the audit log", "Check the audit log's hash chain and seals, from the installation's or a tenant's log.",
+		[]string{"audit"}, false, true},
+}
+
+// mcpGlobalFlags are the flags every command shares: how to reach the
+// server and how to print. The tools use the key "nopacs mcp" was started
+// with and answer JSON, so none is taken.
+var mcpGlobalFlags = map[string]bool{
+	"context": true, "data-dir": true, "server": true, "key-file": true, "ca-file": true,
+	"tls-client-cert": true, "tls-client-key": true, "timeout": true, "json": true, "help": true,
+}
+
+// mcpDeniedFlags are the flags no tool takes, with why. A flag that reads or
+// writes a file of this computer, or reads its environment or standard
+// input, would let the assistant reach what the person never gave it; the
+// tools take documents as an argument instead.
+var mcpDeniedFlags = map[string]string{ //nolint:gosec // G101: flag names and why they are refused, not credentials.
+	"yes":              "the confirm token is the confirmation",
+	"wait":             "a call answers at once; follow the job with get_job",
+	"file":             "it reads a file of this computer",
+	"map-csv":          "it reads a file of this computer",
+	"client-cert":      "it reads a file of this computer; give --client-cert-sha256",
+	"credential-file":  "it reads a file of this computer",
+	"credential-env":   "it reads this computer's environment",
+	"credential-stdin": "it reads standard input",
+	"db-env":           "it reads this computer's environment, where a database's address and password are",
+	"db-file":          "it reads a file of this computer, where a database's address and password are",
+	"out":              "it writes a file of this computer",
+	"key-out":          "it writes a file of this computer",
+	"local":            "it reads files of this computer",
+	"document":         `give the document in the "document" argument`,
+}
+
+// mcpFileFlag says whether a flag named "to" names a file of this computer
+// (route export, profile export, export) rather than a label or a tenant.
+func mcpFileFlag(f *pflag.Flag) bool {
+	return strings.Contains(strings.ToLower(f.Usage), "file")
+}
+
+// mcpPreviewFlags are the flags that make a command say what it would do
+// and change nothing; a call with one runs at once, without a token.
+var mcpPreviewFlags = []string{"dry-run", "preview", "validate"}
+
+// flagRefusal returns why a tool does not take flag f of a command, or ""
+// when it does. "to" names a file for some commands and a label or a tenant
+// for others, so it is judged by what it says it names.
+func flagRefusal(c mcpCover, f *pflag.Flag) string {
+	name := f.Name
+	switch {
+	case mcpGlobalFlags[name]:
+		return "a flag of the connection or the output: the tools use the key this server was started with and answer JSON"
+	case name == "to" && mcpFileFlag(f):
+		return "it writes a file of this computer"
+	case name == "from" && c.document != "":
+		return `give the document in the "document" argument`
+	}
+	return mcpDeniedFlags[name]
+}
+
+// clip cuts a text an assistant sent to n bytes for an error.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "..."
+}
+
+// commandAt finds the command at a path of the tree.
+func commandAt(root *cobra.Command, path string) *cobra.Command {
+	cmd, rest, err := root.Find(strings.Fields(path))
+	if err != nil || len(rest) > 0 || cmd == root {
+		return nil
+	}
+	return cmd
+}
+
+// mcpUsage is a command's usage line without the program's name and the
+// flags placeholder.
+func mcpUsage(cmd *cobra.Command) string {
+	return strings.TrimSuffix(strings.TrimPrefix(cmd.UseLine(), "nopacs "), " [flags]")
+}
+
+// mcpStepsText tells the assistant how a changing tool's two calls go.
+const mcpStepsText = `A change takes two calls: the first answers a preview (the exact command line run, what is there now, fields before and after, the server's own preview where there is one) and a confirmToken; show it to the person, and only once they approve call again with the same arguments and confirm_token (single-use, 5 minutes). "Reads only" commands, and calls with --dry-run, --preview or --validate, run at once. The server decides what this masked key may do; a refusal starts with its reason in capitals. Flags and their meanings: command_help.`
+
+// mcpFlagMeta is what a tool needs of one flag of a command.
+type mcpFlagMeta struct {
+	// typ is the flag's type as pflag names it ("bool", "stringArray", ...).
+	typ string
+	// hidden marks a flag no person types, which the tools never take from
+	// the assistant (a preview's token given back).
+	hidden bool
+	// refusal says why the tools do not take it, "" when they do.
+	refusal string
+}
+
+// mcpCommandMeta is what the tools need of one command, read from the tree
+// once, when the server starts, and only read after: calls run at once, and
+// cobra builds a command's flag sets lazily, so reading the tree from two
+// calls at a time would race.
+type mcpCommandMeta struct {
+	usage, short, help string
+	flags              map[string]mcpFlagMeta
+	// hasYes, preview and confirm: whether the command takes --yes, the
+	// first of mcpPreviewFlags it takes, and whether it takes --confirm.
+	hasYes  bool
+	preview string
+	confirm bool
+}
+
+// readMeta reads what the tools need of each command a tool runs.
+func readMeta(root *cobra.Command) map[string]*mcpCommandMeta {
+	out := map[string]*mcpCommandMeta{}
+	for path, c := range mcpCommands {
+		if c.tool == "" {
+			continue
+		}
+		cmd := commandAt(root, path)
+		if cmd == nil {
+			continue
+		}
+		m := &mcpCommandMeta{usage: mcpUsage(cmd), short: strings.TrimSuffix(cmd.Short, "."), flags: map[string]mcpFlagMeta{}}
+		var help strings.Builder
+		fmt.Fprintf(&help, "%s (tool %s)\n\n%s\n", m.usage, c.tool, strings.TrimSpace(cmd.Long))
+		if cmd.Example != "" {
+			fmt.Fprintf(&help, "\nExamples:\n%s\n", cmd.Example)
+		}
+		help.WriteString("\nFlags (in \"flags\", by name without dashes):\n")
+		cmd.LocalNonPersistentFlags().VisitAll(func(f *pflag.Flag) {
+			fm := mcpFlagMeta{typ: f.Value.Type(), hidden: f.Hidden, refusal: flagRefusal(c, f)}
+			m.flags[f.Name] = fm
+			if f.Hidden {
+				return
+			}
+			fmt.Fprintf(&help, "  %s (%s): %s", f.Name, fm.typ, f.Usage)
+			if fm.refusal != "" {
+				fmt.Fprintf(&help, " [not taken by the tools: %s]", fm.refusal)
+			}
+			help.WriteString("\n")
+		})
+		if c.note != "" {
+			fmt.Fprintf(&help, "\nNote: %s.\n", c.note)
+		}
+		m.help = help.String()
+		_, m.hasYes = m.flags["yes"]
+		_, m.confirm = m.flags["confirm"]
+		for _, p := range mcpPreviewFlags {
+			if _, ok := m.flags[p]; ok {
+				m.preview = p
+				break
+			}
+		}
+		out[path] = m
+	}
+	return out
+}
+
+// changeTools builds the tools that run commands, reading what they need of
+// the command tree once.
+func (t *mcpTools) changeTools() []mcp.Tool {
+	t.meta = readMeta(t.root)
+	out := make([]mcp.Tool, 0, len(mcpChangeTools)+1)
+	for _, spec := range mcpChangeTools {
+		out = append(out, t.changeTool(spec))
+	}
+	out = append(out, mcp.Tool{
+		Name: "command_help", Title: "A command's help",
+		Description: "The full help of a command a manage_ tool runs: its usage, what it does, its examples and every flag with what it means, and the flags the tools do not take. Read it before a first call of a command.",
+		InputSchema: schema([]string{"command"},
+			`"command": {"type": "string", "description": "The command, as an action of a manage_ tool names it. Example: \"receiver set\"."}`),
+		Call: t.commandHelp,
+	})
+	return out
+}
+
+// changeTool builds one tool from its spec and the commands it runs.
+func (t *mcpTools) changeTool(spec mcpChangeTool) mcp.Tool {
+	actions := mcpActions(spec.name)
+	changes, document := false, false
+	var b strings.Builder
+	b.WriteString(spec.intro)
+	b.WriteString("\n\nActions (args in the order of the usage; flags by name without dashes):\n")
+	for _, path := range actions {
+		c := mcpCommands[path]
+		changes = changes || !c.reads
+		document = document || c.document != ""
+		m := t.meta[path]
+		if m == nil {
+			continue
+		}
+		fmt.Fprintf(&b, "- %s: %s.", m.usage, m.short)
+		if c.reads {
+			b.WriteString(" Reads only.")
+		}
+		if c.document != "" {
+			b.WriteString(` Its document is the "document" argument.`)
+		}
+		if c.note != "" {
+			b.WriteString(" Note: " + c.note + ".")
+		}
+		b.WriteString("\n")
+	}
+	if changes {
+		b.WriteString("\n" + mcpStepsText)
+	}
+	if refused := mcpRefusedList(spec.nouns...); refused != "" {
+		b.WriteString("\n\nLeft to a person, refused to this masked key or not offered: " + refused + ".")
+	}
+	enum, _ := json.Marshal(actions)
+	props := []string{
+		`"action": {"type": "string", "enum": ` + string(enum) + `, "description": "The command to run, as the command line names it after \"nopacs\"."}`,
+		`"args": {"type": "array", "items": {"type": "string"}, "maxItems": 8, "description": "The command's arguments, in the order of its usage. Example: [\"lab1\", \"scanner1\"]."}`,
+		`"flags": {"type": "object", "maxProperties": 64, "additionalProperties": {"type": ["string", "number", "boolean", "array"]}, "description": "The command's flags by name without dashes: a string, a number, true or false, or an array of strings for a flag that repeats. Example: {\"tenant\": \"lab1\", \"quiet-period\": \"2m\"}."}`,
+	}
+	if document {
+		props = append(props, `"document": {"type": "string", "description": "The document a command reads (a profile document, a routing rule set), as its JSON text."}`)
+	}
+	if changes {
+		props = append(props, `"confirm_token": {"type": "string", "description": "The confirm_token of this change's preview, given only after the person approved it. Leave it out to get the preview."}`)
+	}
+	return mcp.Tool{
+		Name: spec.name, Title: spec.title, Description: b.String(),
+		InputSchema: schema([]string{"action"}, props...),
+		Changes:     changes, Destructive: changes && spec.destructive, Idempotent: !changes || spec.idempotent,
+		Call: func(ctx context.Context, args mcp.Args) (string, error) {
+			return t.callChange(ctx, spec.name, args)
+		},
+	}
+}
+
+// commandHelp answers command_help, from what was read at the start.
+func (t *mcpTools) commandHelp(_ context.Context, args mcp.Args) (string, error) {
+	path, err := mcpText(args, "command")
+	if err != nil {
+		return "", err
+	}
+	path = strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(path), "nopacs ")), " ")
+	m, ok := t.meta[path]
+	if !ok {
+		return "", mcpInvalid("%q is not a command a manage_ tool runs; each tool's description lists its actions", clip(path, 64))
+	}
+	return m.help, nil
+}

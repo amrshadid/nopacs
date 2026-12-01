@@ -14,6 +14,8 @@ import (
 // standard error it is shown once, with --json the whole answer; "show" and
 // "list" never print a secret; "update" sends only the fields named;
 // "rotate" shows the next secret; "pause" and "resume" change the state;
+// "deliveries" lists the log newest first, with the status or the server's
+// words and the time taken, never the URL;
 // "skip" and "delete" do nothing without --yes, and "skip" sends the place
 // it read; "test" exits 1 when the platform refuses; a masked key is
 // refused every change (exit 3).
@@ -72,6 +74,18 @@ func TestWebhookCommands(t *testing.T) {
 	r.must("webhook", "create", "lab1", "refusing", "https://hooks.lab.example/refuses")
 	if res := r.run("webhook", "test", "lab1", "refusing"); res.code != 1 || !strings.Contains(res.stdout, "HTTP 500") {
 		t.Errorf("webhook test of a refusing platform: %+v, want exit 1", res)
+	}
+	if res := r.run("webhook", "deliveries", "lab1", "refusing"); res.code != 0 || !strings.Contains(res.stdout, "ANSWER") ||
+		!strings.Contains(res.stdout, "HTTP 500, the endpoint answered an error") || !strings.Contains(res.stdout, "the endpoint could not be reached in time") ||
+		!strings.Contains(res.stdout, "10s") || strings.Index(res.stdout, "HTTP 500") > strings.Index(res.stdout, "could not be reached") ||
+		strings.Contains(res.stdout, "hooks.lab.example") {
+		t.Errorf("webhook deliveries: %+v", res)
+	}
+	if doc := document(t, r.run("webhook", "deliveries", "lab1", "platform", "--json")); len(doc["deliveries"].([]any)) != 2 {
+		t.Errorf("webhook deliveries --json: %v", doc)
+	}
+	if res := r.run("webhook", "deliveries", "lab1", "nobody"); res.code != 4 {
+		t.Errorf("the deliveries of a webhook not there: %+v, want exit 4", res)
 	}
 	if res := r.run("webhook", "delete", "lab1", "other"); res.code != 2 {
 		t.Errorf("webhook delete without --yes: %+v", res)

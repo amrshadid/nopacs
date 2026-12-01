@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -85,6 +86,17 @@ func (h receptionHandler) GetReception(_ context.Context, req *v1.GetReceptionRe
 	return out, nil
 }
 
+// SetIngestMpps sets what a reception's summary says of its study's latest
+// MPPS when GetSessionIngest answers it.
+func (s *Server) SetIngestMpps(tenant, reception string, m *v1.MppsSummary) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.mpps == nil {
+		s.mpps = map[string]*v1.MppsSummary{}
+	}
+	s.mpps[key(tenant, reception)] = m
+}
+
 // GetSessionIngest answers the receptions of the study of the session with
 // the labels given, with one scan for a reception that is done.
 func (h receptionHandler) GetSessionIngest(_ context.Context, req *v1.GetSessionIngestRequest) (*v1.GetSessionIngestResponse, error) {
@@ -105,7 +117,7 @@ func (h receptionHandler) GetSessionIngest(_ context.Context, req *v1.GetSession
 		default:
 			out.Settled = false
 		}
-		summary := &v1.IngestSummary{}
+		summary := &v1.IngestSummary{Mpps: s.mpps[k]}
 		if r.GetStep() == v1.ReceptionStep_RECEPTION_STEP_DONE {
 			n := r.GetCounts().GetFilesArchived()
 			summary.Scans = []*v1.IngestScan{{Label: "scan-aaaa", InstancesArchivedNow: n, InstancesInScanNow: n, Bytes: r.GetCounts().GetBytesArchived()}}
@@ -339,6 +351,74 @@ func (h quarantineHandler) ReleaseQuarantinedFile(_ context.Context, req *v1.Rel
 	f.ReleaseReception, f.ReleaseReason, f.DecideTime, f.ContentKept = "rec-released", req.GetReason(), timestamppb.New(s.now()), true
 	f.ReleaseStorage, f.ReleaseProfile = req.GetStorage(), req.GetProfile()
 	return &v1.ReleaseQuarantinedFileResponse{File: f}, nil
+}
+
+// DecideQuarantinedFiles previews, or with the preview's token decides, a
+// release or reject of the tenant's held files of the filter's reason and
+// receiver: the token is "fake-decide." and the count, so a test sees a
+// confirm refused once the held files change.
+func (h quarantineHandler) DecideQuarantinedFiles(_ context.Context, req *v1.DecideQuarantinedFilesRequest) (*v1.DecideQuarantinedFilesResponse, error) {
+	s := h.s
+	err := s.begin(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	reject := req.GetDecision() == v1.QuarantineDecision_QUARANTINE_DECISION_REJECT
+	switch {
+	case req.GetDecision() == v1.QuarantineDecision_QUARANTINE_DECISION_UNSPECIFIED:
+		return nil, fault.New(fault.Invalid, "decision: is required")
+	case reject && strings.TrimSpace(req.GetReason()) == "":
+		return nil, fault.New(fault.Invalid, "reason: is 1 to 1024 bytes, not only spaces")
+	case !req.GetValidateOnly() && req.GetConfirm() == "":
+		return nil, fault.New(fault.Invalid, "confirm: is the confirm token of a preview")
+	}
+	var held []*v1.QuarantinedFile
+	for _, k := range forTenant(s.arch.files, req.GetTenant()) {
+		f := s.arch.files[k]
+		if f.GetState() != v1.QuarantineState_QUARANTINE_STATE_HELD {
+			continue
+		}
+		if r := req.GetFilter().GetReason(); r != v1.QuarantineReason_QUARANTINE_REASON_UNSPECIFIED && f.GetReason() != r {
+			continue
+		}
+		if r := req.GetFilter().GetReceiver(); r != "" && f.GetReceiver() != r {
+			continue
+		}
+		if r := req.GetFilter().GetReception(); r != "" && f.GetReception() != r {
+			continue
+		}
+		if st := req.GetFilter().GetStartTime(); st != nil && f.GetQuarantineTime().AsTime().Before(st.AsTime()) {
+			continue
+		}
+		if et := req.GetFilter().GetEndTime(); et != nil && !f.GetQuarantineTime().AsTime().Before(et.AsTime()) {
+			continue
+		}
+		held = append(held, f)
+	}
+	token := "fake-decide." + strconv.Itoa(len(held))
+	out := &v1.DecideQuarantinedFilesResponse{Files: int64(len(held))}
+	if req.GetValidateOnly() {
+		out.Confirm = token
+		return out, nil
+	}
+	if req.GetConfirm() != token {
+		return nil, fault.New(fault.Precondition, "the held files the filter matches changed since the preview: preview again")
+	}
+	for _, f := range held {
+		if !reject && !f.GetContentKept() {
+			out.Failures = append(out.Failures, &v1.QuarantineDecideFailure{Id: f.GetId(), Message: "the file is rejected, or its content was never kept"})
+			continue
+		}
+		if reject {
+			f.State, f.RejectReason, f.ContentKept = v1.QuarantineState_QUARANTINE_STATE_REJECTED, req.GetReason(), false
+		} else {
+			f.State, f.ReleaseMode, f.ReleaseReason = v1.QuarantineState_QUARANTINE_STATE_RELEASED, v1.ReleaseMode_RELEASE_MODE_AS_IS, req.GetReason()
+		}
+		f.DecideTime = timestamppb.New(s.now())
+		out.Decided++
+	}
+	return out, nil
 }
 
 // RejectQuarantinedFile removes a held file's bytes and keeps its record.

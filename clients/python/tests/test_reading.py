@@ -136,6 +136,34 @@ def test_a_stream_resumes_after_the_last_whole_instance_and_announces_alone(read
     assert sum(m.WhichOneof("part") == "file" for m in only) == len(STUDY)
 
 
+def test_a_download_link_fetches_the_instance_without_a_key(reader):
+    """Each link, fetched by urllib with no key, gives the bytes of its SHA-256 as an attachment; one past its end is refused."""
+    import datetime
+    import time
+    import urllib.error
+    import urllib.request
+
+    made = 0
+    for sub, ses, scan in scans_of(reader):
+        links = reader.make_links(TENANT, sub.label, ses.label, scan.label)
+        assert len(links) == scan.instance_count
+        for link in links:
+            assert link.url.startswith(f"http://127.0.0.1:{reader._http_args[0].rsplit(':', 1)[1]}/tenants/")
+            assert "redacted" in repr(link) and "link=" not in repr(link)
+            with urllib.request.urlopen(link.url) as res:
+                body = res.read()
+                assert res.headers["Content-Disposition"] == f'attachment; filename="{link.instance_id}.dcm"'
+            assert hashlib.sha256(body).hexdigest() == link.sha256 and len(body) == link.length
+            made += 1
+    assert made == len(STUDY)
+    sub, ses, scan = scans_of(reader)[0]
+    short = reader.make_links(TENANT, sub.label, ses.label, scan.label, lifetime=datetime.timedelta(seconds=1))[0]
+    time.sleep(2)
+    with pytest.raises(urllib.error.HTTPError) as caught:
+        urllib.request.urlopen(short.url)
+    assert caught.value.code == 401
+
+
 def test_a_scan_that_does_not_exist_is_not_found(reader):
     """The error is a nopacs.Error with NOT_FOUND."""
     import grpc

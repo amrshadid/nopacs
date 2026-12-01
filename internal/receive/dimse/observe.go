@@ -57,11 +57,6 @@ func (l *Listener) observe(events *network.EventManager) {
 	events.On(network.EVTConnClose, func(e *network.Event) {
 		l.untrack(e.RemoteAddr)
 	})
-	// An association aborted, by either side, ends the Query/Retrieve
-	// operations running on it at once (bindOp).
-	events.On(network.EVTAssocAborted, func(e *network.Event) {
-		l.cancelOps(e.RemoteAddr)
-	})
 }
 
 // eventCaller returns who called, from an event of the association: the AE

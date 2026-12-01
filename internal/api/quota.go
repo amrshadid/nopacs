@@ -4,7 +4,6 @@ import (
 	"context"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
-	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -14,15 +13,11 @@ import (
 // (job.proto, Job.reason).
 const reasonQuotaReached = "quota reached"
 
-// messageQuotaMasked refuses a change of a storage quota by a masked key.
+// messageQuotaMasked refuses a change of a storage quota by a masked key: a
+// masked key is held by a service outside the site, and how much of a
+// storage shared by every tenant one tenant may take is the installation's
+// decision, never that service's.
 const messageQuotaMasked = "a storage quota (quota.bytes, quota.instances) is set by a person, never by a masked key"
-
-// quotaSettings are the settings that bound what a tenant may hold: set on
-// a tenant by the installation's admin only, and never by a masked key,
-// whatever its grants. A masked key is held by a service outside the site,
-// and how much of a storage shared by every tenant one tenant may take is
-// the installation's decision, never that service's.
-var quotaSettings = map[string]bool{settings.QuotaBytes: true, settings.QuotaInstances: true}
 
 // quotaStateMessage returns a quota's state as the contract writes it.
 func quotaStateMessage(s tenant.QuotaState) v1.QuotaState {

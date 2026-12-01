@@ -8,6 +8,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // The master and every tenant keep settings and an audit log in tables of
@@ -114,11 +115,26 @@ func setSetting(ctx context.Context, h sharedHost, name, value string, audit mas
 		if _, err := tx.StmtContext(ctx, s.upsertSetting).ExecContext(ctx, name, value); err != nil {
 			return err
 		}
-		if err := execAudit(ctx, tx.StmtContext(ctx, s.insertAudit), audit); err != nil {
+		if err := changeAudit(ctx, tx, tx.StmtContext(ctx, s.insertAudit), audit); err != nil {
+			return err
+		}
+		if err := settingEvent(ctx, tx, audit, name, false); err != nil {
 			return err
 		}
 		return runLast(ctx, tx, last)
 	})
+}
+
+// settingEvent writes the config_changed event of a setting set, or unset
+// when removed, in the change's transaction: the master and a tenant both
+// keep a feed on their events table, so the one statement serves either.
+func settingEvent(ctx context.Context, tx *sql.Tx, audit master.AuditEntry, name string, removed bool) error {
+	e, err := tenant.SettingEvent(audit, name, removed)
+	if err != nil {
+		return err
+	}
+	_, err = writeEvent(ctx, tx, e, nil)
+	return err
 }
 
 // runLast runs a change's last check, when there is one.
@@ -148,8 +164,13 @@ func unsetSetting(ctx context.Context, h sharedHost, name string, audit master.A
 			return err
 		}
 		removed = n == 1
-		if err := execAudit(ctx, tx.StmtContext(ctx, s.insertAudit), audit); err != nil {
+		if err := changeAudit(ctx, tx, tx.StmtContext(ctx, s.insertAudit), audit); err != nil {
 			return err
+		}
+		if removed {
+			if err := settingEvent(ctx, tx, audit, name, true); err != nil {
+				return err
+			}
 		}
 		return runLast(ctx, tx, last)
 	})
@@ -246,7 +267,7 @@ func listAuditPage(ctx context.Context, h sharedHost, l lists, filter master.Aud
 		return nil, "", err
 	}
 	rows, err := b.p.read.QueryContext(ctx, query, args...)
-	out, err := collect(rows, err, scanAudit)
+	out, err := collect(rows, err, scanListedAudit)
 	if err != nil {
 		return nil, "", b.fail(ctx, err, "the audit log cannot be listed")
 	}

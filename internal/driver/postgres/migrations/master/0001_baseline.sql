@@ -172,6 +172,25 @@ CREATE INDEX audit_by_time    ON audit (at, id);
 CREATE INDEX audit_by_tenant  ON audit (tenant_name, at, id);
 CREATE INDEX audit_by_key     ON audit (key_id, at, id);
 CREATE INDEX audit_by_outcome ON audit (outcome, at, id);
+-- The entries of one request, found by its id (a request writes one entry,
+-- a few when it reinstates keys), so a person who holds a request id from an
+-- error reads what it did without reading the log.
+CREATE INDEX audit_by_request ON audit (request_id) WHERE request_id <> '';
+
+-- The request ids callers gave changes they may send again: one claim per
+-- caller, method and id, taken in the change's transaction with its entry,
+-- so a retry within a day answers what the first made instead of making it
+-- twice; result is the first change's object. Claims older than a day are
+-- let go at the next claim, by created.
+CREATE TABLE request_repeats (
+    caller     text        NOT NULL,
+    method     text        NOT NULL,
+    request_id text        NOT NULL,
+    result     text        NOT NULL,
+    created    timestamptz NOT NULL,
+    PRIMARY KEY (caller, method, request_id)
+);
+CREATE INDEX request_repeats_by_age ON request_repeats (created);
 
 -- One entry per place in the chain. NULLs are distinct in a unique index,
 -- so every unsealed entry fits.
@@ -221,3 +240,144 @@ CREATE TABLE audit_anchors (
     CONSTRAINT audit_anchors_pkey PRIMARY KEY (log),
     CONSTRAINT audit_anchors_check CHECK (to_seq >= 1 AND octet_length(digest) = 32)
 );
+
+-- The installation's event feed, in the form a tenant's takes: one row per
+-- change of keys, grants, tenants and installation settings, written in the
+-- transaction of the change and its audit entry, and a copy of each
+-- tenant's configuration changes. id orders the feed. Several transactions
+-- write at once on Postgres, so a change takes the row of event_marks FOR
+-- UPDATE just before it writes its first event and holds it to its commit:
+-- the changes that write events commit one after another, and the order of
+-- ids is the order of commits. payload is JSON, stored and returned whole
+-- and never searched inside; it names ids, never a key's value. key is the
+-- caller's key of an event the server appended or copied, NULL for one the
+-- store wrote with its change.
+CREATE TABLE events (
+    id      bigint      GENERATED ALWAYS AS IDENTITY,
+    type    text        COLLATE "C" NOT NULL,
+    at      timestamptz NOT NULL,
+    payload text        NOT NULL,
+    key     text        COLLATE "C",
+    CONSTRAINT events_pkey PRIMARY KEY (id)
+);
+
+-- A filtered read walks the events of each type it names after the cursor;
+-- an unfiltered read and the pruning walk the ids themselves.
+CREATE INDEX events_by_type ON events (type, id);
+-- An appended event is written once per key.
+CREATE UNIQUE INDEX events_by_key ON events (key) WHERE key IS NOT NULL;
+
+-- What pruning removed: every event whose id is at or below pruned_through
+-- is gone, and every event above it is kept. Its one row, made here, is also
+-- the feed's lock (above).
+CREATE TABLE event_marks (
+    only_row       boolean NOT NULL DEFAULT true,
+    pruned_through bigint  NOT NULL,
+    CONSTRAINT event_marks_pkey PRIMARY KEY (only_row),
+    CONSTRAINT event_marks_one_row CHECK (only_row),
+    CONSTRAINT event_marks_pruned_through_check CHECK (pruned_through >= 0)
+);
+INSERT INTO event_marks (only_row, pruned_through) VALUES (true, 0);
+
+-- Checkpoints of the feed, recorded by the server with its own clock: at the
+-- time at, the newest event committed was through. Retention removes every
+-- event up to the newest checkpoint older than its period.
+CREATE TABLE event_checkpoints (
+    at      timestamptz NOT NULL,
+    through bigint      NOT NULL,
+    CONSTRAINT event_checkpoints_pkey PRIMARY KEY (at),
+    CONSTRAINT event_checkpoints_through_check CHECK (through >= 0)
+);
+
+-- The event feed's history: one row, its id 32 lowercase hexadecimal digits
+-- of a random value, made with the database and made again when a restore
+-- brings back an earlier master.
+CREATE TABLE event_history (
+    only_row boolean     NOT NULL DEFAULT true,
+    id       text        COLLATE "C" NOT NULL,
+    started  timestamptz NOT NULL,
+    CONSTRAINT event_history_pkey PRIMARY KEY (only_row),
+    CONSTRAINT event_history_one_row CHECK (only_row),
+    CONSTRAINT event_history_id_check CHECK (length(id) = 32)
+);
+INSERT INTO event_history (only_row, id, started) VALUES (true, replace(gen_random_uuid()::text, '-', ''), clock_timestamp());
+
+-- Where the copy of each tenant's configuration changes into the feed
+-- stands, by tenant name: the cursor of the tenant's own feed after the last
+-- change copied, moved in the transaction that writes the copy, so each
+-- change is copied once.
+CREATE TABLE event_relays (
+    tenant text COLLATE "C" NOT NULL,
+    cursor text COLLATE "C" NOT NULL,
+    CONSTRAINT event_relays_pkey PRIMARY KEY (tenant)
+);
+
+-- Up to when the keys expired are told in the feed: a key whose expiry is
+-- after told_through and passed is told at the next round, with the mark
+-- moved in the same transaction, so each expiry is told once. NULL until the
+-- first round, which tells none of the keys expired before it. One row.
+CREATE TABLE key_expiry_marks (
+    only_row     boolean     NOT NULL DEFAULT true,
+    told_through timestamptz,
+    CONSTRAINT key_expiry_marks_pkey PRIMARY KEY (only_row),
+    CONSTRAINT key_expiry_marks_one_row CHECK (only_row)
+);
+INSERT INTO key_expiry_marks (only_row, told_through) VALUES (true, NULL);
+
+-- The installation's webhooks, each a durable reader of the installation's
+-- event feed, as a tenant's webhooks are of its feed: the same columns, the
+-- same meaning (migrations/tenant/0001_baseline.sql). The installation's
+-- feed holds no session, so format and mode keep their defaults here.
+CREATE TABLE webhooks (
+    name                 text        COLLATE "C" NOT NULL,
+    url                  text        COLLATE "C" NOT NULL,
+    event_types          text        COLLATE "C" NOT NULL,
+    format               text        COLLATE "C" NOT NULL DEFAULT 'event_json',
+    mode                 text        COLLATE "C" NOT NULL DEFAULT 'notify',
+    credential           bytea,
+    allow_identified     boolean     NOT NULL DEFAULT false,
+    state                text        COLLATE "C" NOT NULL,
+    paused_reason        text        COLLATE "C" NOT NULL,
+    history              text        COLLATE "C" NOT NULL,
+    cursor               text        COLLATE "C" NOT NULL,
+    attempt              integer     NOT NULL,
+    next_attempt         timestamptz,
+    last_attempt         timestamptz,
+    last_code            integer     NOT NULL,
+    last_phrase          text        NOT NULL,
+    consecutive_failures bigint      NOT NULL,
+    created              timestamptz NOT NULL,
+    updated              timestamptz NOT NULL,
+    CONSTRAINT webhooks_pkey PRIMARY KEY (name),
+    CONSTRAINT webhooks_state_check CHECK (state IN ('active', 'paused', 'expired', 'disabled')
+        AND (state = 'active') = (paused_reason = '')),
+    CONSTRAINT webhooks_counts_check CHECK (attempt >= 0 AND last_code BETWEEN 0 AND 999 AND consecutive_failures >= 0),
+    CONSTRAINT webhooks_format_check CHECK (format IN ('event_json', 'fhir_imagingstudy') AND mode IN ('notify', 'fhir_server'))
+);
+
+-- An installation webhook's signing secrets, one row per version, sealed by
+-- the server with the installation key.
+CREATE TABLE webhook_secrets (
+    name      text        COLLATE "C" NOT NULL,
+    version   integer     NOT NULL,
+    sealed    bytea       NOT NULL,
+    not_after timestamptz,
+    CONSTRAINT webhook_secrets_pkey PRIMARY KEY (name, version),
+    CONSTRAINT webhook_secrets_check CHECK (version >= 1 AND length(sealed) > 0)
+);
+
+-- An installation webhook's delivery log: one row per request made to its
+-- endpoint, the newest 200 of each webhook kept; no body, header value or
+-- URL.
+CREATE TABLE webhook_attempts (
+    seq        bigint      GENERATED ALWAYS AS IDENTITY,
+    name       text        COLLATE "C" NOT NULL,
+    at         timestamptz NOT NULL,
+    code       integer     NOT NULL,
+    phrase     text        NOT NULL,
+    latency_us bigint      NOT NULL,
+    event      text        COLLATE "C" NOT NULL,
+    CONSTRAINT webhook_attempts_pkey PRIMARY KEY (seq),
+    CONSTRAINT webhook_attempts_check CHECK (code BETWEEN 0 AND 999 AND latency_us >= 0)
+);
+CREATE INDEX webhook_attempts_by_name ON webhook_attempts (name, seq);

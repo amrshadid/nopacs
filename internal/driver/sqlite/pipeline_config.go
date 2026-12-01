@@ -369,6 +369,9 @@ func checkReceiver(ctx context.Context, tx *sql.Tx, r tenant.Receiver) error {
 	if err := sqlkit.CheckQueryRetrieve(ctx, sendingTx{tx: tx}, sendingDialect, r); err != nil {
 		return err
 	}
+	if err := sqlkit.CheckCommitment(ctx, sendingTx{tx: tx}, sendingDialect, r); err != nil {
+		return err
+	}
 	rows, err := tx.QueryContext(ctx, receiversOnPortSQL, r.DIMSE.Port, r.Name)
 	others, err := collect(rows, err, scanReceiver)
 	if err != nil {
@@ -519,6 +522,12 @@ func (t *Tenant) SetReceiver(ctx context.Context, r tenant.Receiver, fields []te
 		if err != nil {
 			return err
 		}
+		if stored.DIMSE.Commitment != nil && next.DIMSE.Commitment == nil {
+			// The block's open requests end with it (RemoveReceiver).
+			if err := sqlkit.EndOpenCommitments(ctx, sendingTx{tx: tx}, sendingDialect, r.Name, sqlkit.PhraseCommitmentsEnded, now); err != nil {
+				return err
+			}
+		}
 		if out, err = receiverInTx(ctx, tx, r.Name); err != nil {
 			return err
 		}
@@ -544,7 +553,23 @@ func (t *Tenant) RemoveReceiver(ctx context.Context, name string, audit master.A
 		if err != nil {
 			return err
 		}
+		// A node lands its files through the receiver it names: removed
+		// under it, its retrieves would fail, and a receiver made later
+		// with the name would take them unchecked.
+		var node string
+		switch err := tx.QueryRowContext(ctx, `SELECT name FROM nodes WHERE receiver = ? ORDER BY name LIMIT 1`, name).Scan(&node); {
+		case err == nil:
+			return tenant.Precondition("the node " + node + " lands its files through the receiver; change or remove the node first")
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM receivers WHERE name = ?`, name); err != nil {
+			return err
+		}
+		// Its storage commitment requests end with it, their sealed
+		// requests removed, so none waits for a report no listener will
+		// send, nor passes to a receiver made later with the name.
+		if err := sqlkit.EndOpenCommitments(ctx, sendingTx{tx: tx}, sendingDialect, name, sqlkit.PhraseCommitmentsEnded, audit.Time); err != nil {
 			return err
 		}
 		out = stored

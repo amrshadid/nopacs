@@ -101,6 +101,11 @@ func (v *jobViews) message(ctx context.Context, j tenant.Job) *v1.Job {
 		}
 		return m
 	}
+	if j.Kind == tenant.JobRetrieve {
+		m := jobMessage(j, "")
+		retrieveView(ctx, v.p, j, m)
+		return m
+	}
 	if j.Kind == tenant.JobReplicate {
 		return jobMessage(j, replicaHeld(ctx, v.p, j))
 	}
@@ -144,6 +149,28 @@ func (s jobService) CreateJob(ctx context.Context, req *v1.CreateJobRequest) (*v
 	if err != nil {
 		return nil, err
 	}
+	// A request sent again with its id is answered the job the first made,
+	// whatever its kind.
+	if d, err = withRequestID(d, "request_id", req.GetRequestId()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if first, err := c.repeatOf(ctx, d, st); err != nil {
+		return nil, c.failIn(d, st, err)
+	} else if first != "" && req.GetSendBatch() != nil {
+		out, err := s.repeatedBatch(ctx, p, req.GetTenant(), first)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+		return out, nil
+	} else if first != "" {
+		out, err := lookupJob(ctx, p, first)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+		return &v1.CreateJobResponse{Job: hideImportPaths(d, c.newJobViews(p, req.GetTenant()).message(ctx, out))}, nil
+	}
 	if req.GetImportJob() != nil {
 		return s.createImportJob(ctx, d, p, st, req)
 	}
@@ -155,6 +182,9 @@ func (s jobService) CreateJob(ctx context.Context, req *v1.CreateJobRequest) (*v
 	}
 	if req.GetScrub() != nil {
 		return s.createScrubJob(ctx, d, p, st, req)
+	}
+	if req.GetSendBatch() != nil {
+		return s.createSendBatch(ctx, d, p, st, req)
 	}
 	send := req.GetSend()
 	if send == nil {

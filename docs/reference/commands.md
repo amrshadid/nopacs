@@ -13,6 +13,10 @@ with examples. Each program also has the commands `help` and `completion`, which
 
 nopacs operates a NoPACs installation through its API.
 
+Typed alone in a terminal, nopacs opens the interactive program: screens for
+every task the commands below do, each showing the command that does the same.
+In a script or a pipe, nopacs alone prints the usage and exits 2.
+
 By default it reaches the server on the local socket in the data directory
 (--data-dir, or NOPACS_DATA_DIR), as the operating system user that runs the
 server, with no key. With --server (or NOPACS_SERVER) it reaches a server on
@@ -86,14 +90,16 @@ Usage: `nopacs audit export [--tenant NAME] [--from SEQ] [--to SEQ] [--out FILE]
 
 List audit entries, newest first
 
-Usage: `nopacs audit list [--tenant NAME] [--key-id ID] [--outcome done|refused|failed] [--since TIME] [--until TIME] [flags]`
+Usage: `nopacs audit list [--tenant NAME] [--key-id ID] [--outcome done|refused|failed] [--since TIME] [--until TIME] [--exclude-reads] [--request-id ID] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
+| `--exclude-reads` | bool |  | leave out the reads that succeeded: show every change, refusal and failure |
 | `--key-id` | string |  | only entries of requests that carried the key with this id (the key's public id, never the key itself) |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--outcome` | string |  | only entries with this outcome: done, refused or failed |
+| `--request-id` | string |  | only the entries of the request with this id |
 | `--since` | string |  | only entries at or after this time: a date, a time with its offset, or an age such as 24h |
 | `--tenant` | string |  | read this tenant's log (default: the installation's log) |
 | `--until` | string |  | only entries before this time, written like --since |
@@ -404,6 +410,18 @@ Usage: `nopacs correction undo <tenant> <id> --reason TEXT [flags]`
 |---|---|---|---|
 | `--reason` | string |  | why it is undone, kept with the correction (required) |
 
+### `nopacs dataset`
+
+Check a set of files taken from the archive against it
+
+Usage: `nopacs dataset`
+
+#### `nopacs dataset check`
+
+Say which files of a downloaded bag the tenant still serves as they are
+
+Usage: `nopacs dataset check <tenant> <manifest>`
+
 ### `nopacs deid`
 
 Check the archive against its profile versions, dry-run a version, or find a value's codes
@@ -547,13 +565,14 @@ Usage: `nopacs download <tenant> [<subject>[/<session>[/<scan>]]...] --to <dir> 
 
 Write the rows of a search, with their values, as CSV or JSON Lines
 
-Usage: `nopacs export <tenant> [<condition>] [--level scan|session|subject] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--to FILE] [flags]`
+Usage: `nopacs export <tenant> [<condition>] [--level scan|session|subject] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--to FILE] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--fields` | string |  | the search fields to write, comma separated (default: every indexed attribute of the level and above) |
 | `--format` | string |  | csv (default) or jsonl |
 | `--level` | string |  | what each row is: scan (default), session or subject |
+| `--limit` | int |  | write at most this many rows; the server stops there and the export is still whole (default: every row that matches) |
 | `--spreadsheet-safe` | bool |  | write a CSV cell that starts with = + - @, a tab or a carriage return with a leading apostrophe |
 | `--to` | string |  | write to this file, kept only when the export is whole (default: standard output) |
 
@@ -581,12 +600,14 @@ Usage: `nopacs grant list (--key-id ID | --tenant NAME | --installation) [flags]
 
 Take back a key's grant on a scope
 
-Usage: `nopacs grant remove <key-id> (--tenant NAME | --installation) [flags]`
+Usage: `nopacs grant remove <key-id> (--tenant NAME | --installation) [--yes | --dry-run] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
 | `--installation` | bool |  | the installation itself the grant is on, not a tenant |
 | `--tenant` | string |  | the tenant the grant is on |
+| `--yes` | bool |  | do not ask for the name to be typed again |
 
 #### `nopacs grant set`
 
@@ -671,12 +692,16 @@ Usage: `nopacs job cancel <tenant> <id>`
 
 #### `nopacs job create`
 
-Send a subject, a session or a scan to a sender
+Send a subject, a session or a scan, or many of them, to a sender
 
-Usage: `nopacs job create <tenant> --sender NAME <subject>[/<session>[/<scan>]] [--wait] [flags]`
+Usage: `nopacs job create <tenant> --sender NAME (<subject>[/<session>[/<scan>]] | --file LIST | --from-search CONDITION [--level LEVEL]) [--wait] [--request-id ID] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--file` | string |  | send many targets: a file of them, one <subject>[/<session>[/<scan>]] per line; - reads standard input |
+| `--from-search` | string |  | send many targets: the rows a search condition matches, as "search" takes it |
+| `--level` | string |  | with --from-search, the level whose rows are the targets: subject, session or scan (the default) |
+| `--request-id` | string |  | an id of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--sender` | string |  | the name of the tenant's sender to send to (required) |
 | `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
 
@@ -760,7 +785,7 @@ Usage: `nopacs job list <tenant> [--state STATE]... [--in-progress] [--sender NA
 
 #### `nopacs job pause`
 
-Pause a batch delete job until it is resumed
+Pause a send job or a batch delete job until it is resumed
 
 Usage: `nopacs job pause <tenant> <id>`
 
@@ -778,9 +803,20 @@ Usage: `nopacs job rebuild <tenant> --mode compare|replace [--from-storage NAME]
 | `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
 | `--yes` | bool |  | confirm a replace without being asked |
 
+#### `nopacs job report`
+
+Show what a retrieve job found, study by study
+
+Usage: `nopacs job report <tenant> <id> [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
 #### `nopacs job resume`
 
-Let a paused batch delete job go on
+Let a paused send job or batch delete job go on
 
 Usage: `nopacs job resume <tenant> <id>`
 
@@ -835,7 +871,7 @@ Usage: `nopacs key`
 
 Make a key and show it once
 
-Usage: `nopacs key create --holder TEXT [--masked] [--expires 90d | --no-expiry] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [flags]`
+Usage: `nopacs key create --holder TEXT [--masked] [--expires 90d | --no-expiry] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [--request-id ID] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -846,6 +882,7 @@ Usage: `nopacs key create --holder TEXT [--masked] [--expires 90d | --no-expiry]
 | `--masked` | bool |  | make a masked key, for an AI agent or another outside service: never answered an original value; cannot be removed later |
 | `--network` | stringArray |  | a network the key may be used from, such as 10.0.0.0/8 or 192.0.2.7; give it once per network (default: every network) |
 | `--no-expiry` | bool |  | make a key that never expires (admin on the installation only) |
+| `--request-id` | string |  | an id of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 
 #### `nopacs key extend`
 
@@ -884,11 +921,13 @@ Usage: `nopacs key reinstate (--all | <id>...) [flags]`
 
 End a key for good
 
-Usage: `nopacs key revoke <id> [--with-successors] [flags]`
+Usage: `nopacs key revoke <id> [--with-successors] [--yes | --dry-run] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
 | `--with-successors` | bool |  | also revoke every key made from this one by rotation, in turn |
+| `--yes` | bool |  | do not ask for the name to be typed again |
 
 #### `nopacs key rotate`
 
@@ -918,11 +957,134 @@ Show one key
 
 Usage: `nopacs key show <id>`
 
+### `nopacs link`
+
+Make download links that fetch a scan's files without a key, for a few minutes
+
+Usage: `nopacs link <tenant> <subject>/<session>/<scan> [--instance ID] [--lifetime 10m] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--instance` | string |  | make the link of this instance only |
+| `--lifetime` | string |  | how long the links live, such as 5m (at most the tenant's download.link-lifetime) |
+
+### `nopacs mcp`
+
+Serve the archive to an AI assistant over the Model Context Protocol (stdio), with a masked key
+
+Usage: `nopacs mcp`
+
+### `nopacs node`
+
+Add, list, show, change, remove and try the archives a tenant pulls studies in from
+
+Usage: `nopacs node`
+
+#### `nopacs node create`
+
+Add a node: a DICOM peer or a DICOMweb service the tenant pulls studies in from
+
+Usage: `nopacs node create <tenant> <name> --receiver NAME (--host H --port P --called-aet AE --calling-aet AE | --url URL --authentication A) [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--allow-identified` | bool |  | let the node land its files through a receiver that archives as received, which keeps the node's original values; needs admin on the installation, never a masked key (--allow-identified=false clears it) |
+| `--authentication` | string |  | dicomweb: how requests prove who sends them: none, basic, bearer, header |
+| `--called-aet` | string |  | dimse: the node's AE title: 1 to 16 printable characters |
+| `--calling-aet` | string |  | dimse: the AE title the server calls the node with |
+| `--connect-timeout` | string |  | how long to wait for a connection, the TLS handshake and an association: from 1s to 5m (default 30s) |
+| `--credential-env` | string |  | dicomweb: name of the environment variable that holds the credential |
+| `--credential-file` | string |  | dicomweb: path of a file, readable only by you, that holds the credential |
+| `--credential-stdin` | bool |  | dicomweb: read the credential from standard input, up to its end |
+| `--header-name` | string |  | dicomweb: the header field that carries the credential with --authentication header |
+| `--host` | string |  | dimse: the node's host name or address |
+| `--max-associations` | int |  | the most associations or requests a retrieve holds open to the node at once, one study each, from 1 to 16 (default 2) |
+| `--method` | string |  | dimse: how studies are pulled in: move (C-MOVE to the tenant's DIMSE receiver, the default) or get (C-GET, landed through a receiver of type job) |
+| `--model` | string |  | dimse: the information model queries are asked in: study-root (default) or patient-root |
+| `--port` | int |  | dimse: the node's TCP port |
+| `--receiver` | string |  | the tenant's receiver the node's files come in through: a DIMSE receiver for --method move, a receiver of type job for --method get and a dicomweb node |
+| `--response-timeout` | string |  | how long to wait for one answer of the node: from 5s to 1h (default 5m) |
+| `--store-aet` | string |  | dimse: the AE title the node calls the receiver with when it sends a C-MOVE's files; default its --called-aet |
+| `--tls-ca-file` | string |  | the name of the PEM file of authorities the node's certificate must chain to, in the tenant's TLS directory on the server; required for a dimse node with TLS |
+| `--tls-certificate-file` | string |  | the name of the PEM certificate chain the server shows the node, in the tenant's TLS directory |
+| `--tls-private-key-file` | string |  | the name of that certificate's private key file, in the tenant's TLS directory |
+| `--tls-server-name` | string |  | the name the node's certificate must be issued for, when it is not the node's host |
+| `--url` | string |  | dicomweb: the base URL of the node's DICOMweb service, such as https://pacs2.lab.example/dicom-web |
+| `--username` | string |  | dicomweb: the user name of basic authentication; it is not a secret |
+
+#### `nopacs node delete`
+
+Remove a node and its credential
+
+Usage: `nopacs node delete <tenant> <name>`
+
+#### `nopacs node echo`
+
+Try a node: a C-ECHO, or a QIDO-RS search for one study
+
+Usage: `nopacs node echo <tenant> <name>`
+
+#### `nopacs node list`
+
+List a tenant's nodes, by name
+
+Usage: `nopacs node list <tenant> [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+#### `nopacs node show`
+
+Show one node; never its credential
+
+Usage: `nopacs node show <tenant> <name>`
+
+#### `nopacs node update`
+
+Change a node's fields; only the flags given change
+
+Usage: `nopacs node update <tenant> <name> [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--allow-identified` | bool |  | let the node land its files through a receiver that archives as received, which keeps the node's original values; needs admin on the installation, never a masked key (--allow-identified=false clears it) |
+| `--authentication` | string |  | dicomweb: how requests prove who sends them: none, basic, bearer, header |
+| `--called-aet` | string |  | dimse: the node's AE title: 1 to 16 printable characters |
+| `--calling-aet` | string |  | dimse: the AE title the server calls the node with |
+| `--connect-timeout` | string |  | how long to wait for a connection, the TLS handshake and an association: from 1s to 5m (default 30s) |
+| `--credential-env` | string |  | dicomweb: name of the environment variable that holds the credential |
+| `--credential-file` | string |  | dicomweb: path of a file, readable only by you, that holds the credential |
+| `--credential-stdin` | bool |  | dicomweb: read the credential from standard input, up to its end |
+| `--header-name` | string |  | dicomweb: the header field that carries the credential with --authentication header |
+| `--host` | string |  | dimse: the node's host name or address |
+| `--max-associations` | int |  | the most associations or requests a retrieve holds open to the node at once, one study each, from 1 to 16 (default 2) |
+| `--method` | string |  | dimse: how studies are pulled in: move (C-MOVE to the tenant's DIMSE receiver, the default) or get (C-GET, landed through a receiver of type job) |
+| `--model` | string |  | dimse: the information model queries are asked in: study-root (default) or patient-root |
+| `--no-tls` | bool |  | turn TLS off |
+| `--port` | int |  | dimse: the node's TCP port |
+| `--receiver` | string |  | the tenant's receiver the node's files come in through: a DIMSE receiver for --method move, a receiver of type job for --method get and a dicomweb node |
+| `--response-timeout` | string |  | how long to wait for one answer of the node: from 5s to 1h (default 5m) |
+| `--store-aet` | string |  | dimse: the AE title the node calls the receiver with when it sends a C-MOVE's files; default its --called-aet |
+| `--tls-ca-file` | string |  | the name of the PEM file of authorities the node's certificate must chain to, in the tenant's TLS directory on the server; required for a dimse node with TLS |
+| `--tls-certificate-file` | string |  | the name of the PEM certificate chain the server shows the node, in the tenant's TLS directory |
+| `--tls-private-key-file` | string |  | the name of that certificate's private key file, in the tenant's TLS directory |
+| `--tls-server-name` | string |  | the name the node's certificate must be issued for, when it is not the node's host |
+| `--url` | string |  | dicomweb: the base URL of the node's DICOMweb service, such as https://pacs2.lab.example/dicom-web |
+| `--username` | string |  | dicomweb: the user name of basic authentication; it is not a secret |
+
 ### `nopacs profile`
 
 Make, read, try, explain and compare a tenant's de-identification profiles
 
 Usage: `nopacs profile`
+
+#### `nopacs profile bases`
+
+List the bases a profile document may name
+
+Usage: `nopacs profile bases`
 
 #### `nopacs profile create`
 
@@ -1144,6 +1306,19 @@ Usage: `nopacs quarantine show <tenant> <id> [--header [--show-values]] [flags]`
 | `--header` | bool |  | also show the file's DICOM header as JSON, without bulk data or values (needs the operator role; refused to a masked key) |
 | `--show-values` | bool |  | with --header, show the header's values too (audited) |
 
+### `nopacs query`
+
+Ask a node which studies, series or instances match; its answers are original values
+
+Usage: `nopacs query <tenant> <node> ['<condition>'] [--level study|series|image] [--fields K,...] [--limit N] [--hide K,...] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--fields` | stringSlice |  | more attributes to ask for, by keyword, separated by commas |
+| `--hide` | stringSlice |  | attributes to blank in what is shown, by keyword, separated by commas |
+| `--level` | string |  | the level asked: study (default), series or image |
+| `--limit` | int |  | the most matches, from 1 to 10000 (default 1000); past it the query is canceled |
+
 ### `nopacs recall`
 
 Bring a subject's, session's or scan's objects back from an archive tier
@@ -1179,6 +1354,11 @@ Usage: `nopacs receiver add <tenant> <name> --storage NAME [--port N] --aet TITL
 | `--any-caller` | bool |  | admit every caller that reaches the port; a receiver is open to everyone only when this says so |
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
 | `--bind-address` | string |  | the address of the server to listen on, one of those the setting receiver.bind-addresses lists (default: the installation's default) |
+| `--commit-caller` | stringArray |  | admit to ask for storage commitment the caller written TITLE@CIDR or @CIDR, or by client certificate (TITLE+sha256:DIGEST), as --qr-caller; any --commit-* flag sets the whole storage commitment block, the flags left out off; repeat for more; none admits nobody |
+| `--commit-destination` | stringArray |  | the name of one of the tenant's DIMSE senders a report may go to on a new association: the one whose called AE title is the requestor's own; repeat for more |
+| `--commit-protected` | bool |  | commit an instance only once every replica of its storage holds it too |
+| `--commit-require-tls` | bool |  | refuse a storage commitment request on plain TCP; needs the receiver's TLS |
+| `--commit-wait` | string |  | how long to hold a request to answer it on its own association, a number and s or m, at most 60s (default: never) |
 | `--enabled` | bool |  | whether the receiver accepts data; false, the default, keeps it stopped (--enabled=false stops one) |
 | `--forward-to` | stringArray |  | the name of a sender of the tenant to send each reception to when it is archived; repeat for more senders, and --forward-to "" on set stops forwarding |
 | `--layout` | string |  | import: how a file's path is read for labels: plain (not read) or pattern (--pattern and --unit-depth) |
@@ -1203,7 +1383,7 @@ Usage: `nopacs receiver add <tenant> <name> --storage NAME [--port N] --aet TITL
 | `--qr-caller` | stringArray |  | admit to query and retrieve the caller written TITLE@CIDR or @CIDR, such as VIEWER@10.20.0.0/24, or by client certificate, adding +sha256:DIGEST (its SHA-256 in lowercase hexadecimal) with or without a range, such as VIEWER+sha256:3f2a...; an AE title alone is refused; repeat for more; none admits nobody |
 | `--qr-destination` | stringArray |  | the name of one of the tenant's DIMSE senders a C-MOVE may send to, found by its called AE title; repeat for more |
 | `--qr-find` | bool |  | answer C-FIND for the callers --qr-caller lists; any --qr-* flag sets the whole Query/Retrieve block, the flags left out off |
-| `--qr-get` | bool |  | answer C-GET, sent back on the caller's association as archived, never transcoded |
+| `--qr-get` | bool |  | answer C-GET, sent back on the caller's association as archived, decoded for a caller that does not take the stored syntax |
 | `--qr-move` | bool |  | answer C-MOVE, to the senders --qr-destination lists |
 | `--qr-patient-root` | bool |  | answer the Patient Root model (default, with neither model flag: both) |
 | `--qr-require-tls` | bool |  | refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS |
@@ -1218,6 +1398,10 @@ Usage: `nopacs receiver add <tenant> <name> --storage NAME [--port N] --aet TITL
 | `--transfer-syntax` | stringArray |  | accept this Transfer Syntax UID; repeat for more (default: every transfer syntax the server knows) |
 | `--type` | string | `dimse` | the receiver's type: dimse, a DICOM listener on a port; stow, the tenant's STOW-RS service for the keys it lists; or import, which takes the files its import jobs read from a directory |
 | `--unit-depth` | int |  | import: how many folders from the root make one unit of work, 1 to 16 (the pattern layout's) |
+| `--wl-caller` | stringArray |  | admit to the worklist and MPPS the caller written TITLE@CIDR, @CIDR or TITLE+sha256:DIGEST, as --qr-caller, followed by =STATION,STATION... for the scheduled stations whose steps it sees (* for every station; default the caller's own AE title); any --wl-* flag sets the whole worklist block, the flags left out off; repeat for more; none admits nobody |
+| `--wl-find` | bool |  | answer Modality Worklist C-FIND |
+| `--wl-mpps` | bool |  | answer N-CREATE and N-SET of Modality Performed Procedure Steps |
+| `--wl-require-tls` | bool |  | refuse the worklist and MPPS on plain TCP; needs the receiver's TLS |
 
 #### `nopacs receiver list`
 
@@ -1234,11 +1418,12 @@ Usage: `nopacs receiver list <tenant> [flags]`
 
 Stop a receiver and remove its configuration
 
-Usage: `nopacs receiver remove <tenant> <name> --yes [flags]`
+Usage: `nopacs receiver remove <tenant> <name> [--yes | --dry-run] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--yes` | bool |  | really stop and remove the receiver; without it the command only says what it would do |
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
 
 #### `nopacs receiver set`
 
@@ -1256,6 +1441,11 @@ Usage: `nopacs receiver set <tenant> <name> [flags of the fields to change] [fla
 | `--any-caller` | bool |  | admit every caller that reaches the port; a receiver is open to everyone only when this says so |
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
 | `--bind-address` | string |  | the address of the server to listen on, one of those the setting receiver.bind-addresses lists (default: the installation's default) |
+| `--commit-caller` | stringArray |  | admit to ask for storage commitment the caller written TITLE@CIDR or @CIDR, or by client certificate (TITLE+sha256:DIGEST), as --qr-caller; any --commit-* flag sets the whole storage commitment block, the flags left out off; repeat for more; none admits nobody |
+| `--commit-destination` | stringArray |  | the name of one of the tenant's DIMSE senders a report may go to on a new association: the one whose called AE title is the requestor's own; repeat for more |
+| `--commit-protected` | bool |  | commit an instance only once every replica of its storage holds it too |
+| `--commit-require-tls` | bool |  | refuse a storage commitment request on plain TCP; needs the receiver's TLS |
+| `--commit-wait` | string |  | how long to hold a request to answer it on its own association, a number and s or m, at most 60s (default: never) |
 | `--default-naming` | bool |  | return to the default naming rule, which carries no value the sender gave |
 | `--enabled` | bool |  | whether the receiver accepts data; false, the default, keeps it stopped (--enabled=false stops one) |
 | `--force` | bool |  | point the receiver at a profile version that was not tried or whose trial held files; needs --force-reason |
@@ -1277,9 +1467,11 @@ Usage: `nopacs receiver set <tenant> <name> [flags of the fields to change] [fla
 | `--naming-session` | string |  | the template of a new session's label, such as ses-{#StudyInstanceUID} |
 | `--naming-subject` | string |  | the template of a new subject's label, such as sub-{#SubjectIdentity} (the Patient ID with its issuer, the default) or sub-{#PatientID} |
 | `--no-callers` | bool |  | admit nobody: the receiver stays closed until callers are listed again |
+| `--no-commit` | bool |  | remove the storage commitment block: the receiver answers no commitment request |
 | `--no-keys` | bool |  | stow: take requests from no key; the receiver stays closed until keys are listed again |
 | `--no-qr` | bool |  | remove the Query/Retrieve block: the receiver answers no query or retrieve |
 | `--no-tls` | bool |  | turn TLS off |
+| `--no-wl` | bool |  | remove the worklist block: the receiver answers neither the worklist nor MPPS |
 | `--pattern` | string |  | import: the RE2 pattern over a file's path under the root with named parts the naming templates use, such as ^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$ |
 | `--port` | int |  | the TCP port to listen on, one of the ports the installation allotted to the tenant; on add, left out, the server gives the lowest of them that is free |
 | `--profile` | string |  | de-identify what it receives by this version of one of the tenant's profiles, written NAME@VERSION, such as research@3 |
@@ -1287,7 +1479,7 @@ Usage: `nopacs receiver set <tenant> <name> [flags of the fields to change] [fla
 | `--qr-caller` | stringArray |  | admit to query and retrieve the caller written TITLE@CIDR or @CIDR, such as VIEWER@10.20.0.0/24, or by client certificate, adding +sha256:DIGEST (its SHA-256 in lowercase hexadecimal) with or without a range, such as VIEWER+sha256:3f2a...; an AE title alone is refused; repeat for more; none admits nobody |
 | `--qr-destination` | stringArray |  | the name of one of the tenant's DIMSE senders a C-MOVE may send to, found by its called AE title; repeat for more |
 | `--qr-find` | bool |  | answer C-FIND for the callers --qr-caller lists; any --qr-* flag sets the whole Query/Retrieve block, the flags left out off |
-| `--qr-get` | bool |  | answer C-GET, sent back on the caller's association as archived, never transcoded |
+| `--qr-get` | bool |  | answer C-GET, sent back on the caller's association as archived, decoded for a caller that does not take the stored syntax |
 | `--qr-move` | bool |  | answer C-MOVE, to the senders --qr-destination lists |
 | `--qr-patient-root` | bool |  | answer the Patient Root model (default, with neither model flag: both) |
 | `--qr-require-tls` | bool |  | refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS |
@@ -1301,6 +1493,10 @@ Usage: `nopacs receiver set <tenant> <name> [flags of the fields to change] [fla
 | `--tls-private-key-file` | string |  | the name of the private key file, PEM, in the tenant's TLS directory on the server; it is a file name, not the key |
 | `--transfer-syntax` | stringArray |  | accept this Transfer Syntax UID; repeat for more (default: every transfer syntax the server knows) |
 | `--unit-depth` | int |  | import: how many folders from the root make one unit of work, 1 to 16 (the pattern layout's) |
+| `--wl-caller` | stringArray |  | admit to the worklist and MPPS the caller written TITLE@CIDR, @CIDR or TITLE+sha256:DIGEST, as --qr-caller, followed by =STATION,STATION... for the scheduled stations whose steps it sees (* for every station; default the caller's own AE title); any --wl-* flag sets the whole worklist block, the flags left out off; repeat for more; none admits nobody |
+| `--wl-find` | bool |  | answer Modality Worklist C-FIND |
+| `--wl-mpps` | bool |  | answer N-CREATE and N-SET of Modality Performed Procedure Steps |
+| `--wl-require-tls` | bool |  | refuse the worklist and MPPS on plain TCP; needs the receiver's TLS |
 
 #### `nopacs receiver show`
 
@@ -1356,11 +1552,12 @@ Usage: `nopacs reception list <tenant> [--receiver NAME] [--step STEP]... [--in-
 
 Run a failed reception's files again, once its cause is mended
 
-Usage: `nopacs reception retry <tenant> <id> [--receiver NAME] [flags]`
+Usage: `nopacs reception retry <tenant> <id> [--receiver NAME] [--wait] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--receiver` | string |  | the receiver whose storage and naming rule the new reception runs by (default: the failed reception's own) |
+| `--wait` | bool |  | follow the new reception until it is done (exit 0) or ends quarantined or failed (exit 1) |
 
 #### `nopacs reception show`
 
@@ -1555,6 +1752,19 @@ Show one retention rule
 
 Usage: `nopacs retention rule show <tenant> <name>`
 
+### `nopacs retrieve`
+
+Pull whole studies in from a node, as a job
+
+Usage: `nopacs retrieve <tenant> <node> (--study UID ... | --from-query '<condition>') --reason TEXT [--verify-instances] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--from-query` | string |  | a STUDY-level condition, as "query" takes; the studies it matches now |
+| `--reason` | string |  | why, in your own words, kept with the job (required) |
+| `--study` | stringSlice |  | a Study Instance UID as the node holds it; repeat, or separate by commas |
+| `--verify-instances` | bool |  | ask the node for each study's instances and list those the catalog lacks |
+
 ### `nopacs route`
 
 Make, read and try a receiver's routing rule sets
@@ -1650,12 +1860,13 @@ Usage: `nopacs scan`
 
 #### `nopacs scan show`
 
-Show a scan's catalog row, and every instance's DICOM header on request
+Show a scan's catalog row, and its instances' DICOM headers on request
 
-Usage: `nopacs scan show <tenant> <subject>/<session>/<scan> [--metadata] [flags]`
+Usage: `nopacs scan show <tenant> <subject>/<session>/<scan> [--metadata] [--instance ID] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--instance` | string |  | show the DICOM header of this one instance of the scan, by its id |
 | `--metadata` | bool |  | also show the DICOM header of every instance of the scan, as JSON |
 
 ### `nopacs search`
@@ -1742,12 +1953,13 @@ Usage: `nopacs sender list <tenant> [flags]`
 
 Remove a sender's configuration and its sealed credential
 
-Usage: `nopacs sender remove <tenant> <name> --yes [--cancel-jobs] [flags]`
+Usage: `nopacs sender remove <tenant> <name> [--yes | --dry-run] [--cancel-jobs] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--cancel-jobs` | bool |  | cancel the sender's jobs that are queued or running, in the same step; without it a sender with such a job is not removed |
-| `--yes` | bool |  | really remove the sender; without it the command only says what it would do |
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
 
 #### `nopacs sender set`
 
@@ -1796,7 +2008,7 @@ Usage: `nopacs sender test <tenant> <name>`
 
 ### `nopacs session`
 
-Show how a session's study arrived
+Show a session, and how its study arrived
 
 Usage: `nopacs session`
 
@@ -1805,6 +2017,12 @@ Usage: `nopacs session`
 List every arrival of a session, with its step and what it brought
 
 Usage: `nopacs session ingest <tenant> <subject>/<session>`
+
+#### `nopacs session show`
+
+Show one session with its study, scans, instances and size
+
+Usage: `nopacs session show <tenant> <subject>/<session>`
 
 ### `nopacs setting`
 
@@ -1826,11 +2044,12 @@ Usage: `nopacs setting get <name> [--tenant NAME] [flags]`
 
 List the installation's settings, or a tenant's overrides
 
-Usage: `nopacs setting list [--tenant NAME] [flags]`
+Usage: `nopacs setting list [--tenant NAME] [--definitions] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
+| `--definitions` | bool |  | list every setting with its form, default, range and meaning |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--tenant` | string |  | list this tenant's overrides (default: the installation's settings) |
 
@@ -1902,11 +2121,12 @@ Usage: `nopacs storage list <tenant> [flags]`
 
 Remove a storage's configuration (no file is deleted)
 
-Usage: `nopacs storage remove <tenant> <name> --yes [flags]`
+Usage: `nopacs storage remove <tenant> <name> [--yes | --dry-run] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--yes` | bool |  | really remove the configuration; without it the command only says what it would do |
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
 
 #### `nopacs storage set`
 
@@ -1951,6 +2171,18 @@ Usage: `nopacs storage status <tenant> [<name>]`
 Write, read back, compare and remove one test object
 
 Usage: `nopacs storage test <tenant> <name>`
+
+### `nopacs subject`
+
+Show a subject of the archive
+
+Usage: `nopacs subject`
+
+#### `nopacs subject show`
+
+Show one subject with its sessions, instances and size
+
+Usage: `nopacs subject show <tenant> <subject>`
 
 ### `nopacs switch`
 
@@ -2016,11 +2248,12 @@ Usage: `nopacs tenant reclaim <name>`
 
 Unregister a tenant (its data is left where it is)
 
-Usage: `nopacs tenant remove <name> --yes [flags]`
+Usage: `nopacs tenant remove <name> [--yes | --dry-run] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--yes` | bool |  | really unregister the tenant; without it the command only says what it would do |
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
 
 #### `nopacs tenant show`
 
@@ -2044,15 +2277,17 @@ Usage: `nopacs transfer`
 
 Copy or move a subject or a session into another tenant, as a job
 
-Usage: `nopacs transfer create <tenant> <subject>[/<session>] --to TENANT --reason TEXT [--move] [--via RECEIVER] [--preview] [--yes] [flags]`
+Usage: `nopacs transfer create <tenant> <subject>[/<session>] --to TENANT --reason TEXT [--move] [--via RECEIVER] [--preview] [--yes] [--wait] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--move` | bool |  | delete the source once every instance is confirmed in the target |
 | `--preview` | bool |  | show what the transfer would do and stop |
 | `--reason` | string |  | why, in your own words, kept with the job and with a move's delete (required) |
+| `--request-id` | string |  | an id of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--to` | string |  | the tenant to transfer into (required) |
 | `--via` | string |  | the target's receiver of type job to go through; default its only enabled one |
+| `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
 | `--yes` | bool |  | do not ask for the tenant's name before a move |
 
 #### `nopacs transfer list`
@@ -2080,14 +2315,15 @@ Usage: `nopacs version`
 
 ### `nopacs watch`
 
-Follow a tenant's events as they happen
+Follow a tenant's events, or the installation's, as they happen
 
-Usage: `nopacs watch <tenant> [--type TYPE]... [--cursor CURSOR] [--count N] [flags]`
+Usage: `nopacs watch {<tenant> | --installation} [--type TYPE]... [--cursor CURSOR] [--count N] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--count` | int |  | end after this many events; zero follows until interrupted |
 | `--cursor` | string |  | start after this position of the feed, as an event or a status gave it, instead of now |
+| `--installation` | bool |  | follow the installation's own feed (keys, grants, tenants, configuration) instead of a tenant's |
 | `--type` | stringArray |  | follow only events of this type; repeat to follow more types |
 
 ### `nopacs webhook`
@@ -2100,21 +2336,39 @@ Usage: `nopacs webhook`
 
 Make a webhook and show its secret once
 
-Usage: `nopacs webhook create <tenant> <name> <url> [--type TYPE]... [flags]`
+Usage: `nopacs webhook create <tenant> <name> <url> [--type TYPE]... [--format fhir-imagingstudy [--fhir-server [--credential-file F]]] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--allow-identified` | bool |  | let a FHIR body carry the values of sessions archived as received (their UIDs, date and descriptions, the sender's own); needs admin on the installation, never a masked key (--allow-identified=false clears it) |
+| `--credential-env` | string |  | fhir-server: name of the environment variable that holds the server's bearer token |
+| `--credential-file` | string |  | fhir-server: path of a file, readable only by you, that holds the bearer token |
+| `--credential-stdin` | bool |  | fhir-server: read the bearer token from standard input, up to its end |
+| `--fhir-server` | bool |  | the URL is a FHIR server's base: each study is put there by a conditional update on its Study Instance UID, rather than posted as a notification (needs --format fhir-imagingstudy) |
+| `--format` | string |  | what each delivery's body holds: event-json (the default: the event in the Standard Webhooks envelope) or fhir-imagingstudy (an HL7 FHIR 4.0.1 ImagingStudy of the session a completion event names) |
 | `--type` | stringArray |  | deliver only events of this type; repeat for more types (default: every type) |
 
 #### `nopacs webhook delete`
 
 Remove a webhook and its secrets
 
-Usage: `nopacs webhook delete <tenant> <name> --yes [flags]`
+Usage: `nopacs webhook delete <tenant> <name> [--yes | --dry-run] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--yes` | bool |  | really remove the webhook; without it the command only says what it would do |
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+#### `nopacs webhook deliveries`
+
+List a webhook's recent delivery attempts
+
+Usage: `nopacs webhook deliveries <tenant> <name> [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 
 #### `nopacs webhook list`
 
@@ -2163,11 +2417,12 @@ Usage: `nopacs webhook show <tenant> <name>`
 
 Move a webhook past the one event its platform refuses
 
-Usage: `nopacs webhook skip <tenant> <name> --yes [flags]`
+Usage: `nopacs webhook skip <tenant> <name> [--yes | --dry-run] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--yes` | bool |  | really skip the event; without it the command only says what it would do |
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
 
 #### `nopacs webhook test`
 
@@ -2177,13 +2432,20 @@ Usage: `nopacs webhook test <tenant> <name>`
 
 #### `nopacs webhook update`
 
-Change a webhook's URL or event types
+Change a webhook's URL, event types, body or FHIR server token
 
-Usage: `nopacs webhook update <tenant> <name> [--url URL] [--type TYPE]... [--all-types] [flags]`
+Usage: `nopacs webhook update <tenant> <name> [--url URL] [--type TYPE]... [--all-types] [--format F] [--fhir-server[=false]] [--credential-file F | --no-credential] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all-types` | bool |  | deliver every type |
+| `--allow-identified` | bool |  | let a FHIR body carry the values of sessions archived as received (their UIDs, date and descriptions, the sender's own); needs admin on the installation, never a masked key (--allow-identified=false clears it) |
+| `--credential-env` | string |  | fhir-server: name of the environment variable that holds the server's bearer token |
+| `--credential-file` | string |  | fhir-server: path of a file, readable only by you, that holds the bearer token |
+| `--credential-stdin` | bool |  | fhir-server: read the bearer token from standard input, up to its end |
+| `--fhir-server` | bool |  | the URL is a FHIR server's base: each study is put there by a conditional update on its Study Instance UID, rather than posted as a notification (needs --format fhir-imagingstudy) |
+| `--format` | string |  | what each delivery's body holds: event-json (the default: the event in the Standard Webhooks envelope) or fhir-imagingstudy (an HL7 FHIR 4.0.1 ImagingStudy of the session a completion event names) |
+| `--no-credential` | bool |  | remove the bearer token held |
 | `--type` | stringArray |  | deliver only events of this type; repeat for more types |
 | `--url` | string |  | the new URL |
 
@@ -2192,6 +2454,56 @@ Usage: `nopacs webhook update <tenant> <name> [--url URL] [--type TYPE]... [--al
 Show who the server takes this caller to be, and what it may do
 
 Usage: `nopacs whoami`
+
+### `nopacs worklist`
+
+Add, change, cancel, show and list a tenant's scheduled procedure steps
+
+Usage: `nopacs worklist`
+
+#### `nopacs worklist cancel`
+
+Cancel a step: no modality is answered it again
+
+Usage: `nopacs worklist cancel <tenant> <step>`
+
+#### `nopacs worklist create`
+
+Add a scheduled procedure step to a tenant's worklist
+
+Usage: `nopacs worklist create <tenant> --file STEP.json [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--file` | string |  | the step's DICOM JSON (PS3.18 F.2), a file or - for standard input |
+
+#### `nopacs worklist list`
+
+List a tenant's steps, without their values
+
+Usage: `nopacs worklist list <tenant> [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--status` | string |  | only the steps at this status: scheduled, in-progress, completed, discontinued or canceled |
+
+#### `nopacs worklist show`
+
+Show one step with its values (operator, never a masked key)
+
+Usage: `nopacs worklist show <tenant> <step>`
+
+#### `nopacs worklist update`
+
+Replace a step's attributes whole
+
+Usage: `nopacs worklist update <tenant> <step> --file STEP.json [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--file` | string |  | the step's DICOM JSON, a file or - for standard input |
 
 ## nopacs-server
 

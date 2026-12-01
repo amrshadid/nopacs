@@ -25,8 +25,10 @@ const defaultWebhookOverlap = 24 * time.Hour
 // webhookMask is what UpdateWebhook's update_mask may name (webhook.proto,
 // UpdateWebhookRequest.update_mask).
 var webhookMask = maskRules{
-	fields: []string{string(tenant.WebhookFieldURL), string(tenant.WebhookFieldEventTypes)},
+	fields: []string{string(tenant.WebhookFieldURL), string(tenant.WebhookFieldEventTypes), string(tenant.WebhookFieldFormat),
+		string(tenant.WebhookFieldMode), string(tenant.WebhookFieldCredential), string(tenant.WebhookFieldAllowIdentified)},
 	refused: map[string]string{
+		"credential_set":       "is answered by the server: set or clear the credential to change it",
 		"name":                 "is the webhook's name, which does not change",
 		"state":                "is answered by the server: pause and resume change it",
 		"reason":               "is answered by the server and cannot be set",
@@ -113,7 +115,7 @@ func webhookName(field, name string) error {
 
 // lookupWebhook reads a webhook, answering one the tenant does not have as
 // NotFound with the contract's message.
-func lookupWebhook(ctx context.Context, p tenant.Pipeline, name string) (tenant.Webhook, error) {
+func lookupWebhook(ctx context.Context, p tenant.Webhooks, name string) (tenant.Webhook, error) {
 	w, err := p.Webhook(ctx, name)
 	if fault.KindOf(err) == fault.NotFound {
 		return w, fault.Wrap(fault.NotFound, err, messageNoWebhook)
@@ -171,7 +173,9 @@ func webhookMessage(w tenant.Webhook) *v1.Webhook {
 		//nolint:gosec // G115: an attempt counts up to the schedule's ten.
 		Attempt: int32(w.Attempt), NextAttemptTime: timestamp(w.NextAttempt), LastAttemptTime: timestamp(w.LastAttempt),
 		LastCode: int32(w.LastCode), LastPhrase: w.LastPhrase, ConsecutiveFailures: w.ConsecutiveFailures, //nolint:gosec // G115: an HTTP status is below 1000.
-		CreateTime: timestamp(w.Created), UpdateTime: timestamp(w.Updated)}
+		CreateTime: timestamp(w.Created), UpdateTime: timestamp(w.Updated),
+		Format: webhookFormatWord(w.Format), Mode: webhookModeWord(w.Mode), CredentialSet: len(w.SealedCredential) > 0,
+		AllowIdentified: w.AllowIdentified}
 	for _, t := range w.EventTypes {
 		m.EventTypes = append(m.EventTypes, v1.EventType(word("EVENT_TYPE_", string(t), v1.EventType_value)))
 	}

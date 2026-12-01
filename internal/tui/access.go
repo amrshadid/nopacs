@@ -23,6 +23,8 @@ type access struct {
 	// answered an original value and refused what writes into archived files,
 	// deletes in bulk or chooses where data goes. The menu leaves those out.
 	masked bool
+	// keyID is the caller's own key's id; empty for the local operator.
+	keyID string
 }
 
 // newAccess reads the grants of a principal.
@@ -35,6 +37,7 @@ func newAccess(p *v1.Principal) *access {
 		a.operator = true
 	}
 	a.masked = p.GetKey().GetMasked()
+	a.keyID = p.GetKey().GetId()
 	for _, g := range p.GetGrants() {
 		switch sc := g.GetScope().GetKind().(type) {
 		case *v1.Scope_Installation:
@@ -69,6 +72,25 @@ func (a *access) anyGrant() bool {
 
 // maskedKey says whether the caller is known to hold a masked key.
 func (a *access) maskedKey() bool { return a != nil && a.masked }
+
+// local says whether the caller is the local operator on the server's own
+// socket, who holds no key: what a key makes, such as a download link, is
+// refused to it.
+func (a *access) local() bool { return a != nil && a.operator }
+
+// mayChangeKey says whether the caller may change a key or its grants: any
+// caller but a masked key, which may change only another masked key, so an
+// outside service's key never holds power over a person's key or over its own
+// grants (AccessService refuses the rest in the change's transaction).
+func (a *access) mayChangeKey(k *v1.Key) bool {
+	return !a.maskedKey() || (k.GetMasked() && k.GetId() != a.keyID)
+}
+
+// mayRevokeKey is mayChangeKey for a revocation, which a masked key may also
+// make of itself.
+func (a *access) mayRevokeKey(k *v1.Key) bool {
+	return !a.maskedKey() || k.GetMasked()
+}
 
 // onTenantPlain says whether the caller holds at least role on the tenant and
 // is not a masked key: the check of what a masked key is refused outright.

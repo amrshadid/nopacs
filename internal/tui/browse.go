@@ -237,6 +237,9 @@ func newScanList(c *ctx, tenant, subject, session string) (screen, tea.Cmd) {
 		markAction(tenant, scan),
 	}, changeActions(c, tenant, scan)...)
 	l.actions = append(l.actions, sendActions(c, tenant, scan)...)
+	if linksOffered(c) {
+		l.actions = append(l.actions, linkAction(tenant, func(r any) (*v1.Scan, string) { s, _ := r.(*v1.Scan); return s, "" })...)
+	}
 	nl, cmd := l.start(c)
 	return nl, cmd
 }
@@ -274,6 +277,12 @@ func newHeaderList(c *ctx, tenant string, s *v1.Scan) (screen, tea.Cmd) {
 			in, _ := r.(*v1.InstanceMetadata)
 			return push(newEditForm(c, tenant, s.GetSubjectLabel()+"/"+s.GetSessionLabel()+"/"+s.GetLabel(), in.GetInstanceId()), nil)
 		}})
+	}
+	if linksOffered(c) && (!c.acc.maskedKey() || !s.GetValuesWithheld()) {
+		l.actions = append(l.actions, linkAction(tenant, func(r any) (*v1.Scan, string) {
+			in, _ := r.(*v1.InstanceMetadata)
+			return s, in.GetInstanceId()
+		})...)
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd

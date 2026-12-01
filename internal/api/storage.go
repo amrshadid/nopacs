@@ -417,6 +417,8 @@ func (s storageService) SetStorage(ctx context.Context, req *v1.SetStorageReques
 	ref, _ := d.Tenant()
 	c.places.RLock()
 	defer c.places.RUnlock()
+	c.before.Lock()
+	defer c.before.Unlock()
 	stored, err := lookupStorage(ctx, p, in.GetName())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -442,7 +444,13 @@ func (s storageService) SetStorage(ctx context.Context, req *v1.SetStorageReques
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	out, err := p.SetStorage(ctx, change, fields, c.now(), changeEntry(d, access.Facts{}), c.adminGuard(d))
+	after := result
+	if result.Type == tenant.StorageS3 {
+		after.S3.Endpoint = change.S3.Endpoint
+	}
+	facts := access.Facts{Details: changeDetails(req.GetUpdateMask().GetPaths(), nil,
+		changesOf(storageMessage(stored), storageMessage(after), in, paths))}
+	out, err := p.SetStorage(ctx, change, fields, c.now(), changeEntry(d, facts), c.adminGuard(d))
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("storage", err))
 	}

@@ -180,9 +180,17 @@ type KeepAlive struct {
 // watch with that error.
 type Send func(ctx context.Context, m Message) error
 
-// Watch is a stream of one tenant's events.
+// InstallationFeed is the name a watch of the installation's own feed
+// (tenant.InstallationFeed) is held and woken under, in place of a tenant's
+// name: "@" is no character of a tenant's name, so it is never a tenant's,
+// and a stream of every tenant, which lists tenants by name, never follows
+// it.
+const InstallationFeed = "@installation"
+
+// Watch is a stream of one tenant's events, or of the installation's own
+// (InstallationFeed).
 type Watch struct {
-	// Tenant names the tenant.
+	// Tenant names the tenant, or is InstallationFeed.
 	Tenant string
 	// Owner names who opened it (a key, or the local operator), for the
 	// bound of watches per owner.
@@ -360,7 +368,8 @@ func (b *Broadcaster) Close() error {
 }
 
 // Wake wakes every watch of the tenant named, and every stream of every
-// tenant. A writer calls it after a commit that wrote an event of that
+// tenant; with InstallationFeed, the watches of the installation's feed
+// alone. A writer calls it after a commit that wrote an event of that
 // tenant. It never blocks on a watch: its cost is a few instructions per
 // watch of the tenant.
 func (b *Broadcaster) Wake(name string) {
@@ -368,6 +377,10 @@ func (b *Broadcaster) Wake(name string) {
 	defer b.mu.Unlock()
 	for _, w := range b.byTenant[name] {
 		w.signal()
+	}
+	if name == InstallationFeed {
+		// A stream of every tenant follows no installation feed.
+		return
 	}
 	for _, w := range b.all {
 		w.mu.Lock()
@@ -483,8 +496,10 @@ func ended(ctx context.Context) error {
 // with tenant.ErrCursorExpired in the chain; a tenant whose database does
 // not answer ends it with the read's error.
 func (b *Broadcaster) Watch(ctx context.Context, w Watch, send Send) error {
-	if err := tenant.ValidateName("tenant", w.Tenant); err != nil {
-		return err
+	if w.Tenant != InstallationFeed {
+		if err := tenant.ValidateName("tenant", w.Tenant); err != nil {
+			return err
+		}
 	}
 	if w.Reader == nil || send == nil {
 		return fault.New(fault.Invalid, "a watch has a reader and a send function")

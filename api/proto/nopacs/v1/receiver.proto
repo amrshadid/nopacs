@@ -661,6 +661,156 @@ message DimseReceiver {
   // Query/Retrieve presentation context is negotiated. Changed whole, by the
   // path "dimse.query_retrieve".
   QueryRetrieve query_retrieve = 9;
+
+  // The Storage Commitment Push Model the receiver answers as SCP on its
+  // own AE title and port (PS3.4 Annex J). Absent for none: the Storage
+  // Commitment SOP Class is not negotiated. Changed whole, by the path
+  // "dimse.commitment".
+  StorageCommitment commitment = 10;
+
+  // The Modality Worklist and Modality Performed Procedure Step services
+  // the receiver answers as SCP on its own AE title and port (PS3.4
+  // Annexes K and F). Absent for none: neither SOP class is negotiated.
+  // Changed whole, by the path "dimse.worklist".
+  ModalityWorklist worklist = 11;
+}
+
+// ModalityWorklist is the worklist of a DIMSE receiver: a modality asks for
+// the procedure steps scheduled on it by C-FIND (Modality Worklist
+// Information Model, 1.2.840.10008.5.1.4.31) and reports what it performed
+// by N-CREATE and N-SET (Modality Performed Procedure Step,
+// 1.2.840.10008.3.1.2.3.3). The steps are the tenant's (WorklistService).
+//
+// It is closed as a Query/Retrieve block is, since an answer holds
+// patients' names and identifiers as ordered: a caller the receiver admits
+// to store may not ask unless callers lists it, each caller negotiates the
+// classes only when listed, and empty callers admit nobody. A caller sees
+// only the steps of the stations its rule names (whatever its query asks;
+// a query naming another station matches nothing), and a step that names
+// no station only when its rule names "*". Setting or changing the block
+// needs admin on the tenant and is refused to a masked key, since it opens
+// originals to the network; the change is audited with the callers before
+// and after.
+//
+// A query is matched as PS3.4 Table K.6-1 says: Scheduled Station AE
+// Title, Modality and Patient ID by single value only, Patient's Name and
+// Scheduled Performing Physician's Name with wildcards and without regard
+// to case (a space matching "^"), the start date and time as one period;
+// of the optional keys SPS ID, Station Name, Location, SPS Status,
+// Accession Number, Requested Procedure ID and Study Instance UID are
+// matched, every other key is returned. An empty item of the Scheduled
+// Procedure Step Sequence asks for the whole item. At most
+// worklist.max-matches steps are answered, then A700. Answers are written
+// in worklist.charset, in UTF-8 when it cannot hold a value.
+//
+// An MPPS is refused 0106 unless created IN PROGRESS, 0120 when a type 1
+// attribute of PS3.4 Table F.7.2-1 is missing, 0111 for a UID kept, 0112
+// for an N-SET of a UID not kept, and 0110 with Error ID A710 for an N-SET
+// after its final one; an N-CREATE that names no instance UID is given
+// one. Nothing of its data set is kept but its UIDs as the receiver
+// archives them (remapped at a receiver that de-identifies), its status,
+// modality and discontinuation reason; a completed MPPS's session is
+// complete once each instance it names is archived or quarantined
+// (SessionCompleted). Images and their MPPS come through receivers of the
+// same kind (both de-identifying, or both as received).
+//
+// Every refused caller is audited and reported (WorklistRefused); each
+// query is audited as a read with its keys' tags and counts, each N-CREATE
+// and N-SET durably with the MPPS's old and new status.
+message ModalityWorklist {
+  // Answer Modality Worklist C-FIND.
+  bool find = 1;
+
+  // Answer N-CREATE and N-SET of the Modality Performed Procedure Step SOP
+  // Class. At least one of find and mpps is set.
+  bool mpps = 2;
+
+  // The callers admitted, at most 256; empty admits nobody.
+  repeated WorklistCaller callers = 3;
+
+  // Refuse both services on plain TCP. It needs the receiver's tls.
+  bool require_tls = 4;
+}
+
+// WorklistCaller is one caller of a worklist block and the stations whose
+// steps it sees.
+message WorklistCaller {
+  // Who: an address range or a client certificate, with or without a
+  // calling AE title, by the rules of QueryRetrieve.callers. Required.
+  CallerRule rule = 1;
+
+  // The Scheduled Station AE Titles whose steps the caller sees, at most
+  // 64, each once; "*" for every station and the steps that name none.
+  // Empty is the rule's own calling AE title; a rule that names no AE title
+  // names its stations.
+  repeated string stations = 2;
+}
+
+// StorageCommitment is the Storage Commitment Push Model of a DIMSE
+// receiver: a requestor names instances it sent (N-ACTION) and is told
+// later, by N-EVENT-REPORT, which the archive has taken responsibility for
+// (event type 1 when all, 2 when some failed), so it may delete its own
+// copies.
+//
+// An instance is committed once the tenant's catalog holds it whole: its
+// file was written to the receiver's storage and read back against its
+// SHA-256 before its row was kept, and no scrub or read has since marked it
+// damaged; with protected, once every replica of its storage also holds its
+// scan in step. A duplicate of an instance held counts as held; a file
+// quarantined does not. When commitment.timeout passes, an instance not
+// held whole is reported failed: Failure Reason 0112H when the catalog
+// holds no instance of the UID, 0110H when it holds one it cannot vouch
+// for (PS3.4 J.3.3). At a receiver that de-identifies, an instance is
+// found by the keyed remapping of the UID the requestor names, and the
+// report names each instance as the requestor did.
+//
+// It is closed as a Query/Retrieve block is: a caller the receiver admits
+// to store may not ask unless callers lists it, and each caller negotiates
+// the class only when listed. A request is refused (the N-ACTION answered
+// with a failure status, audited and reported as CommitmentRefused) when
+// its caller is not listed, comes on plain TCP where TLS is required,
+// names no instance or more than 20,000, reuses a Transaction UID of a
+// request not ended, or could be answered neither on its association nor
+// to a listed sender.
+//
+// Each request is kept in the tenant's database until its report is sent
+// (CommitmentRequested and CommitmentAnswered events, and durable audit
+// entries); the Transaction UID and the UIDs as received are kept only
+// sealed with the installation key, and removed once the report is sent
+// or given up.
+message StorageCommitment {
+  // The callers admitted to ask; at most 256. Empty admits nobody. Each
+  // names an address range or a client certificate, with or without a
+  // calling AE title, by the rules of QueryRetrieve.callers.
+  repeated CallerRule callers = 1;
+
+  // Refuse a request on plain TCP. It needs the receiver's tls.
+  bool require_tls = 2;
+
+  // The tenant's DIMSE senders a report may go to, by name, at most 64,
+  // each once. A report goes on a new association (PS3.4 J.3.3) to the
+  // listed sender whose called_ae_title is the requestor's Calling AE
+  // Title, sent as that sender connects (its calling AE title, TLS,
+  // timeouts and sender.destinations), and is retried on a growing delay
+  // for a day, after which it is given up (CommitmentAnswered, undelivered).
+  // A name that is not one of the tenant's DIMSE senders, and two senders of
+  // one called AE title, are refused as a precondition failure, and a sender
+  // a block lists cannot be removed.
+  repeated string destinations = 3;
+
+  // How long a request's N-ACTION is held to answer it on its own
+  // association, whole seconds from 0 to 60; 0 never does. When every
+  // instance is decided within it, the report follows the N-ACTION
+  // response on the association; otherwise the report goes to the listed
+  // sender of the requestor's AE title or, with none, follows on the
+  // association with the undecided instances failed. The requestor's own
+  // DIMSE timeout must be longer. A block has a wait, a destination, or
+  // both.
+  google.protobuf.Duration wait = 4;
+
+  // Commit an instance only once every replica of its storage also holds
+  // it, not only its primary storage.
+  bool protected = 5;
 }
 
 // QueryRetrieve is the Query/Retrieve service of a DIMSE receiver: C-FIND,

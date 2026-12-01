@@ -113,6 +113,9 @@ func (s receiverService) AddReceiver(ctx context.Context, req *v1.AddReceiverReq
 		}
 		details = withQRDetails(details, nil, q)
 	}
+	if w := in.DIMSE.Worklist; w != nil {
+		details = access.WithLists(details, worklistLists(nil, w)...)
+	}
 	out, err := p.AddReceiver(ctx, in, c.now(), changeEntry(d, access.Facts{Details: details}), guard)
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("receiver", err))
@@ -233,6 +236,8 @@ func (s receiverService) SetReceiver(ctx context.Context, req *v1.SetReceiverReq
 		c.places.RLock()
 		defer c.places.RUnlock()
 	}
+	c.before.Lock()
+	defer c.before.Unlock()
 	stored, err := lookupReceiver(ctx, p, in.GetName())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -290,6 +295,7 @@ func (s receiverService) SetReceiver(ctx context.Context, req *v1.SetReceiverReq
 		return nil, c.failIn(d, st, err)
 	}
 	guard := c.adminGuard(d)
+	var qr []access.DetailList
 	if slices.Contains(fields, tenant.FieldDIMSEQueryRetrieve) {
 		before, after := stored.DIMSE.QueryRetrieve, result.DIMSE.QueryRetrieve
 		if blockMarks(before, after) {
@@ -298,8 +304,23 @@ func (s receiverService) SetReceiver(ctx context.Context, req *v1.SetReceiverReq
 			}
 			guard = c.markGuard(d)
 		}
-		facts.Details = withQRDetails(facts.Details, before, after)
+		qr = qrLists(before, after)
 	}
+	// A worklist block's callers are recorded before and after, as a
+	// Query/Retrieve block's are: each names who may read patients' names
+	// and identifiers as ordered.
+	if slices.Contains(fields, tenant.FieldDIMSEWorklist) {
+		qr = append(qr, worklistLists(stored.DIMSE.Worklist, result.DIMSE.Worklist)...)
+	}
+	// Every other field named is recorded before and after, beside the
+	// Query/Retrieve block's own lists, with room kept for their count and
+	// digest should they be long.
+	named := slices.DeleteFunc(slices.Clone(req.GetUpdateMask().GetPaths()), func(p string) bool {
+		return p == string(tenant.FieldDIMSEQueryRetrieve) || p == string(tenant.FieldDIMSEWorklist)
+	})
+	details, changed := changeLists(maskWith(req.GetUpdateMask().GetPaths(), facts.Details),
+		changesOf(receiverMessage(stored, Health{}), receiverMessage(result, Health{}), in, named), 2*len(qr))
+	facts.Details = access.WithLists(details, append(qr, changed...)...)
 	out, err := p.SetReceiver(ctx, change, fields, c.now(), changeEntry(d, facts), guard)
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("receiver", err))

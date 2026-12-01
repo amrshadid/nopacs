@@ -72,6 +72,11 @@ class QuarantineServiceStub:
                 request_serializer=nopacs_dot_v1_dot_quarantine__pb2.RejectQuarantinedFileRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_quarantine__pb2.RejectQuarantinedFileResponse.FromString,
                 _registered_method=True)
+        self.DecideQuarantinedFiles = channel.unary_unary(
+                '/nopacs.v1.QuarantineService/DecideQuarantinedFiles',
+                request_serializer=nopacs_dot_v1_dot_quarantine__pb2.DecideQuarantinedFilesRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_quarantine__pb2.DecideQuarantinedFilesResponse.FromString,
+                _registered_method=True)
 
 
 class QuarantineServiceServicer:
@@ -215,6 +220,44 @@ class QuarantineServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def DecideQuarantinedFiles(self, request, context):
+        """DecideQuarantinedFiles releases, or rejects, the held files a filter
+        matches, with the filters of ListQuarantinedFiles, in two calls: a
+        preview (validate_only) answers how many held files match, at most
+        1000 a call, newest first, and a confirm token, the keyed digest of
+        exactly those files and the decision; the same request with that token
+        then decides them, each as ReleaseQuarantinedFile (as it is, through
+        the receiver it came to) or RejectQuarantinedFile would. When the held
+        files the filter matches have changed since the preview (one decided
+        by another, one quarantined since among the first 1000), the token is
+        refused and nothing is decided, so what is decided is what the person
+        saw counted. more says held files beyond those 1000 match: a next
+        preview and confirm decide the next ones. A file one decision refuses
+        (a release whose receiver was removed, say) is listed in failures and
+        the others go on.
+
+        Role: operator on the tenant, never a masked key: a person decides how much of the archive goes at once, and where.
+        Audit: a preview, one entry in the tenant's log with the filters and
+        the count in details; a confirm, one entry per file decided, in the
+        change's transaction, with the file's id as its object and in details
+        the decision, the number of files of the call and the SHA-256 of their
+        ids, sorted and joined by commas; a confirm that decides nothing, one
+        entry with the count.
+        Errors: unauthenticated, permission denied (no grant; also a tenant
+        that does not exist, for a caller who may not list every tenant; a
+        masked key), invalid (no decision; a reject without a reason or a
+        reason too long; a filter's state, page size or page token given; a
+        filter refused as ListQuarantinedFiles refuses it; a confirm with
+        validate_only, or none without), not found (a tenant that does not
+        exist, for a caller who may list every tenant), precondition (a confirm
+        token this server's preview of this decision did not give, or the held
+        files the filter matches changed since), unavailable (the tenant's
+        database does not answer, or the tenant is not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_QuarantineServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -237,6 +280,11 @@ def add_QuarantineServiceServicer_to_server(servicer, server):
                     servicer.RejectQuarantinedFile,
                     request_deserializer=nopacs_dot_v1_dot_quarantine__pb2.RejectQuarantinedFileRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_quarantine__pb2.RejectQuarantinedFileResponse.SerializeToString,
+            ),
+            'DecideQuarantinedFiles': grpc.unary_unary_rpc_method_handler(
+                    servicer.DecideQuarantinedFiles,
+                    request_deserializer=nopacs_dot_v1_dot_quarantine__pb2.DecideQuarantinedFilesRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_quarantine__pb2.DecideQuarantinedFilesResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -365,6 +413,33 @@ class QuarantineService:
             '/nopacs.v1.QuarantineService/RejectQuarantinedFile',
             nopacs_dot_v1_dot_quarantine__pb2.RejectQuarantinedFileRequest.SerializeToString,
             nopacs_dot_v1_dot_quarantine__pb2.RejectQuarantinedFileResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DecideQuarantinedFiles(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.QuarantineService/DecideQuarantinedFiles',
+            nopacs_dot_v1_dot_quarantine__pb2.DecideQuarantinedFilesRequest.SerializeToString,
+            nopacs_dot_v1_dot_quarantine__pb2.DecideQuarantinedFilesResponse.FromString,
             options,
             channel_credentials,
             insecure,

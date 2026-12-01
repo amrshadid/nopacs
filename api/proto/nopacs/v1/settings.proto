@@ -132,7 +132,12 @@ service SettingsService {
   // installation's admin only, admin on the installation, whatever the
   // scope.
   // Audit: one entry in the log of the scope set, with the setting's name as
-  // its object; the value is not recorded.
+  // its object, and the value set on that scope before and after (details
+  // value_before and value_after; value_before_set "false" when none was
+  // set there; a value longer than one detail is recorded by its count of
+  // lines, its SHA-256 and numbered pieces). A setting whose value is shown
+  // only to whoever sets it (SettingDefinition.secret) is recorded only as
+  // the detail value "changed".
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid
   // (also a value the setting does not accept, and a scope the setting does
@@ -155,7 +160,8 @@ service SettingsService {
   // installation's admin only, admin on the installation, whatever the
   // scope.
   // Audit: one entry in the log of the scope, with the setting's name as its
-  // object.
+  // object, and the value removed, as SetSetting records a value before
+  // (value_after_set "false").
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid
   // (also a scope the setting does not take), not found
@@ -184,6 +190,156 @@ service SettingsService {
   rpc ListSettings(ListSettingsRequest) returns (ListSettingsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // ListSettingDefinitions answers every setting the server knows, ordered
+  // by name, in one answer (the list is the server's, about seventy): what
+  // each is (its form, range or choices, built-in default, who may set it,
+  // whether its value is secret, a line of meaning) and the values that
+  // apply on the scope asked: the installation's value, and on a tenant
+  // scope the tenant's own, so a program shows which applies and offers a
+  // field fitted to the form without a list of its own. The paths of
+  // storage.directory-roots and import.roots are answered as GetSetting
+  // answers them.
+  //
+  // Role: reader on the scope asked for.
+  // Audit: one entry in the log of the scope asked for.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid,
+  // not found (a tenant that does not exist, for a caller who may list every
+  // tenant), unavailable (the database of the scope does not answer, or the
+  // tenant is not ready).
+  rpc ListSettingDefinitions(ListSettingDefinitionsRequest) returns (ListSettingDefinitionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// SettingForm is the form a setting's value takes. The value is always
+// text; the form says which field fits it.
+enum SettingForm {
+  // Not said.
+  SETTING_FORM_UNSPECIFIED = 0;
+
+  // Any other text, such as a profile version.
+  SETTING_FORM_TEXT = 1;
+
+  // A period: a whole number followed by s, m, h or d, such as "90d".
+  SETTING_FORM_DURATION = 2;
+
+  // A size: a whole number of bytes, or followed by KiB, MiB, GiB, TiB or
+  // PiB, such as "256MiB".
+  SETTING_FORM_SIZE = 3;
+
+  // A whole number.
+  SETTING_FORM_COUNT = 4;
+
+  // "true" or "false".
+  SETTING_FORM_BOOL = 5;
+
+  // A whole percentage, such as "90%".
+  SETTING_FORM_PERCENT = 6;
+
+  // One of SettingDefinition.choices.
+  SETTING_FORM_CHOICE = 7;
+
+  // Items separated by commas.
+  SETTING_FORM_LIST = 8;
+
+  // One item per line.
+  SETTING_FORM_LINES = 9;
+
+  // Address ranges separated by commas, each an address or address/bits.
+  SETTING_FORM_NETWORKS = 10;
+}
+
+// SettingDefinition is one setting the server knows, and the values that
+// apply on the scope asked.
+message SettingDefinition {
+  // The setting's name.
+  string name = 1;
+
+  // The form of its value.
+  SettingForm form = 2;
+
+  // The built-in default: what applies when neither the installation nor a
+  // tenant has set a value.
+  string default_value = 3;
+
+  // The least value the setting accepts, in its own form ("1h", "64MiB",
+  // "16"); empty when it has no range.
+  string minimum = 4;
+
+  // The most value the setting accepts, in its own form; empty when it has
+  // no range.
+  string maximum = 5;
+
+  // The values a SETTING_FORM_CHOICE setting accepts.
+  repeated string choices = 6;
+
+  // True when the setting has a value outside its range that turns it off
+  // (off_value), which then means off_meaning.
+  bool has_off_value = 7;
+
+  // The value that turns the setting off, such as "0" or the empty value;
+  // meaningful only with has_off_value.
+  string off_value = 8;
+
+  // What off_value means, such as "no bound" or "never".
+  string off_meaning = 9;
+
+  // A tenant may hold its own value.
+  bool tenant_override = 10;
+
+  // A tenant's value is set by an admin on the installation only.
+  bool set_by_installation = 11;
+
+  // The setting has no installation value: a tenant without its own takes
+  // the built-in default.
+  bool tenant_only = 12;
+
+  // The value is shown only to whoever may set it and is never written
+  // into an audit entry: a change is recorded as "changed".
+  bool secret = 13;
+
+  // One line that says what the setting does.
+  string meaning = 14;
+
+  // The installation's value; meaningful only with installation_value_set.
+  string installation_value = 15;
+
+  // Whether the installation has a value of its own; else the built-in
+  // default applies there.
+  bool installation_value_set = 16;
+
+  // On a tenant scope, the tenant's own value; meaningful only with
+  // tenant_value_set.
+  string tenant_value = 17;
+
+  // Whether the tenant has a value of its own; else the installation's
+  // value applies, or the built-in default.
+  bool tenant_value_set = 18;
+
+  // Where the value that applies on the scope asked comes from.
+  SettingSource source = 19;
+
+  // A masked key may never set or unset the setting, whatever its grants:
+  // it holds a decision that is a person's (a storage quota, the tenant's
+  // base profile, how long the worklist keeps originals, whether a receiver
+  // may archive as received). SetSetting and UnsetSetting refuse such a
+  // change from a masked key with permission denied.
+  bool refused_to_masked = 20;
+}
+
+// ListSettingDefinitionsRequest names the scope whose values are answered.
+message ListSettingDefinitionsRequest {
+  // A tenant (its own values and the installation's) or the installation.
+  // Required.
+  Scope scope = 1;
+}
+
+// ListSettingDefinitionsResponse is every setting the server knows.
+message ListSettingDefinitionsResponse {
+  // The settings, ordered by name.
+  repeated SettingDefinition definitions = 1;
 }
 
 // SettingSource is where the value of a setting comes from.

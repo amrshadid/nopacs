@@ -48,11 +48,11 @@ func fillSending(tb testing.TB, path string) {
 		   (i % 1000) * 1000000, 1, 0, 0, '', CASE s WHEN 'copying' THEN (i % 1000) * 1000000 END, NULL, 0, ''
 		 FROM (SELECT i, CASE WHEN i % 4 = 0 THEN 'pending' WHEN i % 4 = 1 THEN 'copying' ELSE 'in_step' END AS s FROM n)`,
 		// The sessions' retention times: under four rules, due within a
-		// thousand seconds, one in ten due under none.
+		// thousand seconds, one in ten due under none; most noted as due.
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 40000)
 		 INSERT INTO retention_sessions SELECT '2.25.1.' || i, 0, 0, NULL, NULL,
 		   CASE WHEN i % 10 = 0 THEN NULL ELSE (i % 1000) * 1000000 END, CASE WHEN i % 10 = 0 THEN '' ELSE 'r' || (i % 4) END,
-		   CASE WHEN i % 10 = 0 THEN '' ELSE 'review' END, '' FROM n`,
+		   CASE WHEN i % 10 = 0 THEN '' ELSE 'review' END, '', CASE WHEN i % 10 IN (0, 1) THEN '' ELSE 'r' || (i % 4) END FROM n`,
 		`ANALYZE`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {

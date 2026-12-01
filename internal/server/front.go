@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -186,7 +187,7 @@ func (s *Server) front(next http.Handler) http.Handler {
 				return
 			}
 		}
-		accepted, err := s.access.Authenticate(ctx, credentialFrom(r.Header, local, isLocal), facts)
+		accepted, err := s.access.Authenticate(ctx, s.credentialOf(r, local, isLocal), facts)
 		if err != nil {
 			if fault.KindOf(err) == fault.Unauthenticated && s.failAddress(o, rules, facts) {
 				s.guard.wait(ctx)
@@ -228,6 +229,54 @@ func (s *Server) front(next http.Handler) http.Handler {
 // have never been read: the master does not answer, so no request can be
 // judged by them, and none is let through unjudged.
 var errRulesUnread = fault.New(fault.Unavailable, "the master database does not answer")
+
+// credentialOf reads the credential of r: a download link from its query
+// when r is for a route that takes links (PatternRoute.Links), names
+// LinkParam and carries no Authorization header; otherwise credentialFrom.
+// The query is read one way only, as the route's handler reads it: split
+// on "&", and a parameter is the link when its key is LinkParam exactly as
+// sent. A key that only decodes to LinkParam ("%6Cink"), LinkParam named
+// more than once, or a request that carries both a link and an
+// Authorization header, is a malformed key: which of two credentials to
+// believe is not the server's to guess.
+func (s *Server) credentialOf(r *http.Request, local localPeer, isLocal bool) access.Credential {
+	m, ok := s.matchPattern(r)
+	if !ok || !m.route.Links {
+		return credentialFrom(r.Header, local, isLocal)
+	}
+	tokens, bad := linkTokens(r.URL.RawQuery)
+	switch {
+	case !bad && len(tokens) == 0:
+		return credentialFrom(r.Header, local, isLocal)
+	case bad || len(tokens) != 1 || len(r.Header["Authorization"]) != 0:
+		return access.APIKey(malformedKey)
+	default:
+		return access.LinkToken(tokens[0])
+	}
+}
+
+// linkTokens returns the values of the parameters of raw whose key is
+// LinkParam as sent, and bad when another key decodes to LinkParam. A key
+// that does not decode is left to the route's handler, which refuses it.
+func linkTokens(raw string) (tokens []string, bad bool) {
+	if raw == "" {
+		return nil, false
+	}
+	for part := range strings.SplitSeq(raw, "&") {
+		k, v, _ := strings.Cut(part, "=")
+		if k == LinkParam {
+			tokens = append(tokens, v)
+			continue
+		}
+		if !strings.Contains(k, "%") && !strings.Contains(k, "+") {
+			continue
+		}
+		if dk, err := url.QueryUnescape(k); err == nil && dk == LinkParam {
+			return nil, true
+		}
+	}
+	return tokens, false
+}
 
 // credentialFrom reads the credential of a request from its headers and
 // the connection it came on. More than one Authorization header is a

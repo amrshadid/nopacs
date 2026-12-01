@@ -1089,6 +1089,16 @@ type DimseReceiver struct {
 	// Query/Retrieve presentation context is negotiated. Changed whole, by the
 	// path "dimse.query_retrieve".
 	QueryRetrieve *QueryRetrieve `protobuf:"bytes,9,opt,name=query_retrieve,json=queryRetrieve,proto3" json:"query_retrieve,omitempty"`
+	// The Storage Commitment Push Model the receiver answers as SCP on its
+	// own AE title and port (PS3.4 Annex J). Absent for none: the Storage
+	// Commitment SOP Class is not negotiated. Changed whole, by the path
+	// "dimse.commitment".
+	Commitment *StorageCommitment `protobuf:"bytes,10,opt,name=commitment,proto3" json:"commitment,omitempty"`
+	// The Modality Worklist and Modality Performed Procedure Step services
+	// the receiver answers as SCP on its own AE title and port (PS3.4
+	// Annexes K and F). Absent for none: neither SOP class is negotiated.
+	// Changed whole, by the path "dimse.worklist".
+	Worklist      *ModalityWorklist `protobuf:"bytes,11,opt,name=worklist,proto3" json:"worklist,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1197,6 +1207,20 @@ func (x *DimseReceiver) GetQueryRetrieve() *QueryRetrieve {
 	return nil
 }
 
+func (x *DimseReceiver) GetCommitment() *StorageCommitment {
+	if x != nil {
+		return x.Commitment
+	}
+	return nil
+}
+
+func (x *DimseReceiver) GetWorklist() *ModalityWorklist {
+	if x != nil {
+		return x.Worklist
+	}
+	return nil
+}
+
 type isDimseReceiver_Callers interface {
 	isDimseReceiver_Callers()
 }
@@ -1217,6 +1241,312 @@ type DimseReceiver_AnyCaller struct {
 func (*DimseReceiver_AllowedCallers) isDimseReceiver_Callers() {}
 
 func (*DimseReceiver_AnyCaller) isDimseReceiver_Callers() {}
+
+// ModalityWorklist is the worklist of a DIMSE receiver: a modality asks for
+// the procedure steps scheduled on it by C-FIND (Modality Worklist
+// Information Model, 1.2.840.10008.5.1.4.31) and reports what it performed
+// by N-CREATE and N-SET (Modality Performed Procedure Step,
+// 1.2.840.10008.3.1.2.3.3). The steps are the tenant's (WorklistService).
+//
+// It is closed as a Query/Retrieve block is, since an answer holds
+// patients' names and identifiers as ordered: a caller the receiver admits
+// to store may not ask unless callers lists it, each caller negotiates the
+// classes only when listed, and empty callers admit nobody. A caller sees
+// only the steps of the stations its rule names (whatever its query asks;
+// a query naming another station matches nothing), and a step that names
+// no station only when its rule names "*". Setting or changing the block
+// needs admin on the tenant and is refused to a masked key, since it opens
+// originals to the network; the change is audited with the callers before
+// and after.
+//
+// A query is matched as PS3.4 Table K.6-1 says: Scheduled Station AE
+// Title, Modality and Patient ID by single value only, Patient's Name and
+// Scheduled Performing Physician's Name with wildcards and without regard
+// to case (a space matching "^"), the start date and time as one period;
+// of the optional keys SPS ID, Station Name, Location, SPS Status,
+// Accession Number, Requested Procedure ID and Study Instance UID are
+// matched, every other key is returned. An empty item of the Scheduled
+// Procedure Step Sequence asks for the whole item. At most
+// worklist.max-matches steps are answered, then A700. Answers are written
+// in worklist.charset, in UTF-8 when it cannot hold a value.
+//
+// An MPPS is refused 0106 unless created IN PROGRESS, 0120 when a type 1
+// attribute of PS3.4 Table F.7.2-1 is missing, 0111 for a UID kept, 0112
+// for an N-SET of a UID not kept, and 0110 with Error ID A710 for an N-SET
+// after its final one; an N-CREATE that names no instance UID is given
+// one. Nothing of its data set is kept but its UIDs as the receiver
+// archives them (remapped at a receiver that de-identifies), its status,
+// modality and discontinuation reason; a completed MPPS's session is
+// complete once each instance it names is archived or quarantined
+// (SessionCompleted). Images and their MPPS come through receivers of the
+// same kind (both de-identifying, or both as received).
+//
+// Every refused caller is audited and reported (WorklistRefused); each
+// query is audited as a read with its keys' tags and counts, each N-CREATE
+// and N-SET durably with the MPPS's old and new status.
+type ModalityWorklist struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Answer Modality Worklist C-FIND.
+	Find bool `protobuf:"varint,1,opt,name=find,proto3" json:"find,omitempty"`
+	// Answer N-CREATE and N-SET of the Modality Performed Procedure Step SOP
+	// Class. At least one of find and mpps is set.
+	Mpps bool `protobuf:"varint,2,opt,name=mpps,proto3" json:"mpps,omitempty"`
+	// The callers admitted, at most 256; empty admits nobody.
+	Callers []*WorklistCaller `protobuf:"bytes,3,rep,name=callers,proto3" json:"callers,omitempty"`
+	// Refuse both services on plain TCP. It needs the receiver's tls.
+	RequireTls    bool `protobuf:"varint,4,opt,name=require_tls,json=requireTls,proto3" json:"require_tls,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ModalityWorklist) Reset() {
+	*x = ModalityWorklist{}
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModalityWorklist) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModalityWorklist) ProtoMessage() {}
+
+func (x *ModalityWorklist) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModalityWorklist.ProtoReflect.Descriptor instead.
+func (*ModalityWorklist) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ModalityWorklist) GetFind() bool {
+	if x != nil {
+		return x.Find
+	}
+	return false
+}
+
+func (x *ModalityWorklist) GetMpps() bool {
+	if x != nil {
+		return x.Mpps
+	}
+	return false
+}
+
+func (x *ModalityWorklist) GetCallers() []*WorklistCaller {
+	if x != nil {
+		return x.Callers
+	}
+	return nil
+}
+
+func (x *ModalityWorklist) GetRequireTls() bool {
+	if x != nil {
+		return x.RequireTls
+	}
+	return false
+}
+
+// WorklistCaller is one caller of a worklist block and the stations whose
+// steps it sees.
+type WorklistCaller struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Who: an address range or a client certificate, with or without a
+	// calling AE title, by the rules of QueryRetrieve.callers. Required.
+	Rule *CallerRule `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
+	// The Scheduled Station AE Titles whose steps the caller sees, at most
+	// 64, each once; "*" for every station and the steps that name none.
+	// Empty is the rule's own calling AE title; a rule that names no AE title
+	// names its stations.
+	Stations      []string `protobuf:"bytes,2,rep,name=stations,proto3" json:"stations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorklistCaller) Reset() {
+	*x = WorklistCaller{}
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorklistCaller) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorklistCaller) ProtoMessage() {}
+
+func (x *WorklistCaller) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorklistCaller.ProtoReflect.Descriptor instead.
+func (*WorklistCaller) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *WorklistCaller) GetRule() *CallerRule {
+	if x != nil {
+		return x.Rule
+	}
+	return nil
+}
+
+func (x *WorklistCaller) GetStations() []string {
+	if x != nil {
+		return x.Stations
+	}
+	return nil
+}
+
+// StorageCommitment is the Storage Commitment Push Model of a DIMSE
+// receiver: a requestor names instances it sent (N-ACTION) and is told
+// later, by N-EVENT-REPORT, which the archive has taken responsibility for
+// (event type 1 when all, 2 when some failed), so it may delete its own
+// copies.
+//
+// An instance is committed once the tenant's catalog holds it whole: its
+// file was written to the receiver's storage and read back against its
+// SHA-256 before its row was kept, and no scrub or read has since marked it
+// damaged; with protected, once every replica of its storage also holds its
+// scan in step. A duplicate of an instance held counts as held; a file
+// quarantined does not. When commitment.timeout passes, an instance not
+// held whole is reported failed: Failure Reason 0112H when the catalog
+// holds no instance of the UID, 0110H when it holds one it cannot vouch
+// for (PS3.4 J.3.3). At a receiver that de-identifies, an instance is
+// found by the keyed remapping of the UID the requestor names, and the
+// report names each instance as the requestor did.
+//
+// It is closed as a Query/Retrieve block is: a caller the receiver admits
+// to store may not ask unless callers lists it, and each caller negotiates
+// the class only when listed. A request is refused (the N-ACTION answered
+// with a failure status, audited and reported as CommitmentRefused) when
+// its caller is not listed, comes on plain TCP where TLS is required,
+// names no instance or more than 20,000, reuses a Transaction UID of a
+// request not ended, or could be answered neither on its association nor
+// to a listed sender.
+//
+// Each request is kept in the tenant's database until its report is sent
+// (CommitmentRequested and CommitmentAnswered events, and durable audit
+// entries); the Transaction UID and the UIDs as received are kept only
+// sealed with the installation key, and removed once the report is sent
+// or given up.
+type StorageCommitment struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The callers admitted to ask; at most 256. Empty admits nobody. Each
+	// names an address range or a client certificate, with or without a
+	// calling AE title, by the rules of QueryRetrieve.callers.
+	Callers []*CallerRule `protobuf:"bytes,1,rep,name=callers,proto3" json:"callers,omitempty"`
+	// Refuse a request on plain TCP. It needs the receiver's tls.
+	RequireTls bool `protobuf:"varint,2,opt,name=require_tls,json=requireTls,proto3" json:"require_tls,omitempty"`
+	// The tenant's DIMSE senders a report may go to, by name, at most 64,
+	// each once. A report goes on a new association (PS3.4 J.3.3) to the
+	// listed sender whose called_ae_title is the requestor's Calling AE
+	// Title, sent as that sender connects (its calling AE title, TLS,
+	// timeouts and sender.destinations), and is retried on a growing delay
+	// for a day, after which it is given up (CommitmentAnswered, undelivered).
+	// A name that is not one of the tenant's DIMSE senders, and two senders of
+	// one called AE title, are refused as a precondition failure, and a sender
+	// a block lists cannot be removed.
+	Destinations []string `protobuf:"bytes,3,rep,name=destinations,proto3" json:"destinations,omitempty"`
+	// How long a request's N-ACTION is held to answer it on its own
+	// association, whole seconds from 0 to 60; 0 never does. When every
+	// instance is decided within it, the report follows the N-ACTION
+	// response on the association; otherwise the report goes to the listed
+	// sender of the requestor's AE title or, with none, follows on the
+	// association with the undecided instances failed. The requestor's own
+	// DIMSE timeout must be longer. A block has a wait, a destination, or
+	// both.
+	Wait *durationpb.Duration `protobuf:"bytes,4,opt,name=wait,proto3" json:"wait,omitempty"`
+	// Commit an instance only once every replica of its storage also holds
+	// it, not only its primary storage.
+	Protected     bool `protobuf:"varint,5,opt,name=protected,proto3" json:"protected,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StorageCommitment) Reset() {
+	*x = StorageCommitment{}
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StorageCommitment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StorageCommitment) ProtoMessage() {}
+
+func (x *StorageCommitment) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StorageCommitment.ProtoReflect.Descriptor instead.
+func (*StorageCommitment) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *StorageCommitment) GetCallers() []*CallerRule {
+	if x != nil {
+		return x.Callers
+	}
+	return nil
+}
+
+func (x *StorageCommitment) GetRequireTls() bool {
+	if x != nil {
+		return x.RequireTls
+	}
+	return false
+}
+
+func (x *StorageCommitment) GetDestinations() []string {
+	if x != nil {
+		return x.Destinations
+	}
+	return nil
+}
+
+func (x *StorageCommitment) GetWait() *durationpb.Duration {
+	if x != nil {
+		return x.Wait
+	}
+	return nil
+}
+
+func (x *StorageCommitment) GetProtected() bool {
+	if x != nil {
+		return x.Protected
+	}
+	return false
+}
 
 // QueryRetrieve is the Query/Retrieve service of a DIMSE receiver: C-FIND,
 // C-MOVE and C-GET in the Patient Root and Study Root models (PS3.4 C.6.1,
@@ -1291,7 +1621,7 @@ type QueryRetrieve struct {
 
 func (x *QueryRetrieve) Reset() {
 	*x = QueryRetrieve{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[7]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1303,7 +1633,7 @@ func (x *QueryRetrieve) String() string {
 func (*QueryRetrieve) ProtoMessage() {}
 
 func (x *QueryRetrieve) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[7]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1316,7 +1646,7 @@ func (x *QueryRetrieve) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryRetrieve.ProtoReflect.Descriptor instead.
 func (*QueryRetrieve) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{7}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *QueryRetrieve) GetFind() bool {
@@ -1491,7 +1821,7 @@ type StowReceiver struct {
 
 func (x *StowReceiver) Reset() {
 	*x = StowReceiver{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[8]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1503,7 +1833,7 @@ func (x *StowReceiver) String() string {
 func (*StowReceiver) ProtoMessage() {}
 
 func (x *StowReceiver) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[8]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1516,7 +1846,7 @@ func (x *StowReceiver) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StowReceiver.ProtoReflect.Descriptor instead.
 func (*StowReceiver) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{8}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *StowReceiver) GetKeyIds() []string {
@@ -1649,7 +1979,7 @@ type ImportReceiver struct {
 
 func (x *ImportReceiver) Reset() {
 	*x = ImportReceiver{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[9]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1661,7 +1991,7 @@ func (x *ImportReceiver) String() string {
 func (*ImportReceiver) ProtoMessage() {}
 
 func (x *ImportReceiver) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[9]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1674,7 +2004,7 @@ func (x *ImportReceiver) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportReceiver.ProtoReflect.Descriptor instead.
 func (*ImportReceiver) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{9}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ImportReceiver) GetRoot() string {
@@ -1752,7 +2082,7 @@ type AllowedCallers struct {
 
 func (x *AllowedCallers) Reset() {
 	*x = AllowedCallers{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[10]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1764,7 +2094,7 @@ func (x *AllowedCallers) String() string {
 func (*AllowedCallers) ProtoMessage() {}
 
 func (x *AllowedCallers) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[10]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1777,7 +2107,7 @@ func (x *AllowedCallers) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllowedCallers.ProtoReflect.Descriptor instead.
 func (*AllowedCallers) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{10}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AllowedCallers) GetRules() []*CallerRule {
@@ -1818,7 +2148,7 @@ type CallerRule struct {
 
 func (x *CallerRule) Reset() {
 	*x = CallerRule{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[11]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1830,7 +2160,7 @@ func (x *CallerRule) String() string {
 func (*CallerRule) ProtoMessage() {}
 
 func (x *CallerRule) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[11]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1843,7 +2173,7 @@ func (x *CallerRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallerRule.ProtoReflect.Descriptor instead.
 func (*CallerRule) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{11}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CallerRule) GetCallingAeTitle() string {
@@ -1893,7 +2223,7 @@ type ReceiverTls struct {
 
 func (x *ReceiverTls) Reset() {
 	*x = ReceiverTls{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[12]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1905,7 +2235,7 @@ func (x *ReceiverTls) String() string {
 func (*ReceiverTls) ProtoMessage() {}
 
 func (x *ReceiverTls) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[12]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1918,7 +2248,7 @@ func (x *ReceiverTls) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiverTls.ProtoReflect.Descriptor instead.
 func (*ReceiverTls) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{12}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ReceiverTls) GetCertificateFile() string {
@@ -2019,7 +2349,7 @@ type NamingRule struct {
 
 func (x *NamingRule) Reset() {
 	*x = NamingRule{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[13]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2031,7 +2361,7 @@ func (x *NamingRule) String() string {
 func (*NamingRule) ProtoMessage() {}
 
 func (x *NamingRule) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[13]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2044,7 +2374,7 @@ func (x *NamingRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NamingRule.ProtoReflect.Descriptor instead.
 func (*NamingRule) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{13}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *NamingRule) GetSubject() string {
@@ -2095,7 +2425,7 @@ type NamingPattern struct {
 
 func (x *NamingPattern) Reset() {
 	*x = NamingPattern{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[14]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2107,7 +2437,7 @@ func (x *NamingPattern) String() string {
 func (*NamingPattern) ProtoMessage() {}
 
 func (x *NamingPattern) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[14]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2120,7 +2450,7 @@ func (x *NamingPattern) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NamingPattern.ProtoReflect.Descriptor instead.
 func (*NamingPattern) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{14}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *NamingPattern) GetAttribute() string {
@@ -2158,7 +2488,7 @@ type ReceiverHealth struct {
 
 func (x *ReceiverHealth) Reset() {
 	*x = ReceiverHealth{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[15]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2170,7 +2500,7 @@ func (x *ReceiverHealth) String() string {
 func (*ReceiverHealth) ProtoMessage() {}
 
 func (x *ReceiverHealth) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[15]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2183,7 +2513,7 @@ func (x *ReceiverHealth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiverHealth.ProtoReflect.Descriptor instead.
 func (*ReceiverHealth) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{15}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ReceiverHealth) GetState() ReceiverState {
@@ -2229,7 +2559,7 @@ type AddReceiverRequest struct {
 
 func (x *AddReceiverRequest) Reset() {
 	*x = AddReceiverRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[16]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2241,7 +2571,7 @@ func (x *AddReceiverRequest) String() string {
 func (*AddReceiverRequest) ProtoMessage() {}
 
 func (x *AddReceiverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[16]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2254,7 +2584,7 @@ func (x *AddReceiverRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddReceiverRequest.ProtoReflect.Descriptor instead.
 func (*AddReceiverRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{16}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *AddReceiverRequest) GetTenant() string {
@@ -2283,7 +2613,7 @@ type AddReceiverResponse struct {
 
 func (x *AddReceiverResponse) Reset() {
 	*x = AddReceiverResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[17]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2295,7 +2625,7 @@ func (x *AddReceiverResponse) String() string {
 func (*AddReceiverResponse) ProtoMessage() {}
 
 func (x *AddReceiverResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[17]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2308,7 +2638,7 @@ func (x *AddReceiverResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddReceiverResponse.ProtoReflect.Descriptor instead.
 func (*AddReceiverResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{17}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *AddReceiverResponse) GetReceiver() *Receiver {
@@ -2331,7 +2661,7 @@ type GetReceiverRequest struct {
 
 func (x *GetReceiverRequest) Reset() {
 	*x = GetReceiverRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[18]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2343,7 +2673,7 @@ func (x *GetReceiverRequest) String() string {
 func (*GetReceiverRequest) ProtoMessage() {}
 
 func (x *GetReceiverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[18]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2356,7 +2686,7 @@ func (x *GetReceiverRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReceiverRequest.ProtoReflect.Descriptor instead.
 func (*GetReceiverRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{18}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetReceiverRequest) GetTenant() string {
@@ -2384,7 +2714,7 @@ type GetReceiverResponse struct {
 
 func (x *GetReceiverResponse) Reset() {
 	*x = GetReceiverResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[19]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2396,7 +2726,7 @@ func (x *GetReceiverResponse) String() string {
 func (*GetReceiverResponse) ProtoMessage() {}
 
 func (x *GetReceiverResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[19]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2409,7 +2739,7 @@ func (x *GetReceiverResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReceiverResponse.ProtoReflect.Descriptor instead.
 func (*GetReceiverResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{19}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetReceiverResponse) GetReceiver() *Receiver {
@@ -2437,7 +2767,7 @@ type ListReceiversRequest struct {
 
 func (x *ListReceiversRequest) Reset() {
 	*x = ListReceiversRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[20]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2449,7 +2779,7 @@ func (x *ListReceiversRequest) String() string {
 func (*ListReceiversRequest) ProtoMessage() {}
 
 func (x *ListReceiversRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[20]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2462,7 +2792,7 @@ func (x *ListReceiversRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReceiversRequest.ProtoReflect.Descriptor instead.
 func (*ListReceiversRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{20}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListReceiversRequest) GetTenant() string {
@@ -2499,7 +2829,7 @@ type ListReceiversResponse struct {
 
 func (x *ListReceiversResponse) Reset() {
 	*x = ListReceiversResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[21]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2511,7 +2841,7 @@ func (x *ListReceiversResponse) String() string {
 func (*ListReceiversResponse) ProtoMessage() {}
 
 func (x *ListReceiversResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[21]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2524,7 +2854,7 @@ func (x *ListReceiversResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReceiversResponse.ProtoReflect.Descriptor instead.
 func (*ListReceiversResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{21}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListReceiversResponse) GetReceivers() []*Receiver {
@@ -2594,7 +2924,7 @@ type SetReceiverRequest struct {
 
 func (x *SetReceiverRequest) Reset() {
 	*x = SetReceiverRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[22]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2606,7 +2936,7 @@ func (x *SetReceiverRequest) String() string {
 func (*SetReceiverRequest) ProtoMessage() {}
 
 func (x *SetReceiverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[22]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2619,7 +2949,7 @@ func (x *SetReceiverRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetReceiverRequest.ProtoReflect.Descriptor instead.
 func (*SetReceiverRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{22}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SetReceiverRequest) GetTenant() string {
@@ -2675,7 +3005,7 @@ type SetReceiverResponse struct {
 
 func (x *SetReceiverResponse) Reset() {
 	*x = SetReceiverResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[23]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2687,7 +3017,7 @@ func (x *SetReceiverResponse) String() string {
 func (*SetReceiverResponse) ProtoMessage() {}
 
 func (x *SetReceiverResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[23]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2700,7 +3030,7 @@ func (x *SetReceiverResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetReceiverResponse.ProtoReflect.Descriptor instead.
 func (*SetReceiverResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{23}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SetReceiverResponse) GetReceiver() *Receiver {
@@ -2723,7 +3053,7 @@ type RemoveReceiverRequest struct {
 
 func (x *RemoveReceiverRequest) Reset() {
 	*x = RemoveReceiverRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[24]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2735,7 +3065,7 @@ func (x *RemoveReceiverRequest) String() string {
 func (*RemoveReceiverRequest) ProtoMessage() {}
 
 func (x *RemoveReceiverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[24]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2748,7 +3078,7 @@ func (x *RemoveReceiverRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveReceiverRequest.ProtoReflect.Descriptor instead.
 func (*RemoveReceiverRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{24}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *RemoveReceiverRequest) GetTenant() string {
@@ -2776,7 +3106,7 @@ type RemoveReceiverResponse struct {
 
 func (x *RemoveReceiverResponse) Reset() {
 	*x = RemoveReceiverResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[25]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2788,7 +3118,7 @@ func (x *RemoveReceiverResponse) String() string {
 func (*RemoveReceiverResponse) ProtoMessage() {}
 
 func (x *RemoveReceiverResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[25]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2801,7 +3131,7 @@ func (x *RemoveReceiverResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveReceiverResponse.ProtoReflect.Descriptor instead.
 func (*RemoveReceiverResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{25}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *RemoveReceiverResponse) GetReceiver() *Receiver {
@@ -2822,7 +3152,7 @@ type JobReceiver struct {
 
 func (x *JobReceiver) Reset() {
 	*x = JobReceiver{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[26]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2834,7 +3164,7 @@ func (x *JobReceiver) String() string {
 func (*JobReceiver) ProtoMessage() {}
 
 func (x *JobReceiver) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[26]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2847,7 +3177,7 @@ func (x *JobReceiver) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobReceiver.ProtoReflect.Descriptor instead.
 func (*JobReceiver) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{26}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{29}
 }
 
 // TryReceiverProfileRequest names the receiver and the profile version to try.
@@ -2868,7 +3198,7 @@ type TryReceiverProfileRequest struct {
 
 func (x *TryReceiverProfileRequest) Reset() {
 	*x = TryReceiverProfileRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[27]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2880,7 +3210,7 @@ func (x *TryReceiverProfileRequest) String() string {
 func (*TryReceiverProfileRequest) ProtoMessage() {}
 
 func (x *TryReceiverProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[27]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2893,7 +3223,7 @@ func (x *TryReceiverProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TryReceiverProfileRequest.ProtoReflect.Descriptor instead.
 func (*TryReceiverProfileRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{27}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *TryReceiverProfileRequest) GetTenant() string {
@@ -2958,7 +3288,7 @@ type TryReceiverProfileResponse struct {
 
 func (x *TryReceiverProfileResponse) Reset() {
 	*x = TryReceiverProfileResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[28]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2970,7 +3300,7 @@ func (x *TryReceiverProfileResponse) String() string {
 func (*TryReceiverProfileResponse) ProtoMessage() {}
 
 func (x *TryReceiverProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[28]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2983,7 +3313,7 @@ func (x *TryReceiverProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TryReceiverProfileResponse.ProtoReflect.Descriptor instead.
 func (*TryReceiverProfileResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{28}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *TryReceiverProfileResponse) GetProfile() string {
@@ -3081,7 +3411,7 @@ type ChangeElement struct {
 
 func (x *ChangeElement) Reset() {
 	*x = ChangeElement{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[29]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3093,7 +3423,7 @@ func (x *ChangeElement) String() string {
 func (*ChangeElement) ProtoMessage() {}
 
 func (x *ChangeElement) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[29]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3106,7 +3436,7 @@ func (x *ChangeElement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeElement.ProtoReflect.Descriptor instead.
 func (*ChangeElement) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{29}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ChangeElement) GetTag() string {
@@ -3143,7 +3473,7 @@ type ChangeHold struct {
 
 func (x *ChangeHold) Reset() {
 	*x = ChangeHold{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[30]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3155,7 +3485,7 @@ func (x *ChangeHold) String() string {
 func (*ChangeHold) ProtoMessage() {}
 
 func (x *ChangeHold) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[30]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3168,7 +3498,7 @@ func (x *ChangeHold) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeHold.ProtoReflect.Descriptor instead.
 func (*ChangeHold) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{30}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ChangeHold) GetReason() string {
@@ -3236,7 +3566,7 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"AsReceived\"A\n" +
 	"\x11ProfileVersionRef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\x05R\aversion\"\x8c\x03\n" +
+	"\aversion\x18\x02 \x01(\x05R\aversion\"\x83\x04\n" +
 	"\rDimseReceiver\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\x05R\x04port\x12!\n" +
 	"\fbind_address\x18\x02 \x01(\tR\vbindAddress\x12\x19\n" +
@@ -3248,8 +3578,29 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\vsop_classes\x18\a \x03(\tR\n" +
 	"sopClasses\x12+\n" +
 	"\x11transfer_syntaxes\x18\b \x03(\tR\x10transferSyntaxes\x12?\n" +
-	"\x0equery_retrieve\x18\t \x01(\v2\x18.nopacs.v1.QueryRetrieveR\rqueryRetrieveB\t\n" +
-	"\acallers\"\xac\x02\n" +
+	"\x0equery_retrieve\x18\t \x01(\v2\x18.nopacs.v1.QueryRetrieveR\rqueryRetrieve\x12<\n" +
+	"\n" +
+	"commitment\x18\n" +
+	" \x01(\v2\x1c.nopacs.v1.StorageCommitmentR\n" +
+	"commitment\x127\n" +
+	"\bworklist\x18\v \x01(\v2\x1b.nopacs.v1.ModalityWorklistR\bworklistB\t\n" +
+	"\acallers\"\x90\x01\n" +
+	"\x10ModalityWorklist\x12\x12\n" +
+	"\x04find\x18\x01 \x01(\bR\x04find\x12\x12\n" +
+	"\x04mpps\x18\x02 \x01(\bR\x04mpps\x123\n" +
+	"\acallers\x18\x03 \x03(\v2\x19.nopacs.v1.WorklistCallerR\acallers\x12\x1f\n" +
+	"\vrequire_tls\x18\x04 \x01(\bR\n" +
+	"requireTls\"W\n" +
+	"\x0eWorklistCaller\x12)\n" +
+	"\x04rule\x18\x01 \x01(\v2\x15.nopacs.v1.CallerRuleR\x04rule\x12\x1a\n" +
+	"\bstations\x18\x02 \x03(\tR\bstations\"\xd6\x01\n" +
+	"\x11StorageCommitment\x12/\n" +
+	"\acallers\x18\x01 \x03(\v2\x15.nopacs.v1.CallerRuleR\acallers\x12\x1f\n" +
+	"\vrequire_tls\x18\x02 \x01(\bR\n" +
+	"requireTls\x12\"\n" +
+	"\fdestinations\x18\x03 \x03(\tR\fdestinations\x12-\n" +
+	"\x04wait\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\x04wait\x12\x1c\n" +
+	"\tprotected\x18\x05 \x01(\bR\tprotected\"\xac\x02\n" +
 	"\rQueryRetrieve\x12\x12\n" +
 	"\x04find\x18\x01 \x01(\bR\x04find\x12\x12\n" +
 	"\x04move\x18\x02 \x01(\bR\x04move\x12\x10\n" +
@@ -3410,7 +3761,7 @@ func file_nopacs_v1_receiver_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_receiver_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_nopacs_v1_receiver_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_nopacs_v1_receiver_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_nopacs_v1_receiver_proto_goTypes = []any{
 	(ImportLayout)(0),                  // 0: nopacs.v1.ImportLayout
 	(ReceiverState)(0),                 // 1: nopacs.v1.ReceiverState
@@ -3422,92 +3773,101 @@ var file_nopacs_v1_receiver_proto_goTypes = []any{
 	(*AsReceived)(nil),                 // 7: nopacs.v1.AsReceived
 	(*ProfileVersionRef)(nil),          // 8: nopacs.v1.ProfileVersionRef
 	(*DimseReceiver)(nil),              // 9: nopacs.v1.DimseReceiver
-	(*QueryRetrieve)(nil),              // 10: nopacs.v1.QueryRetrieve
-	(*StowReceiver)(nil),               // 11: nopacs.v1.StowReceiver
-	(*ImportReceiver)(nil),             // 12: nopacs.v1.ImportReceiver
-	(*AllowedCallers)(nil),             // 13: nopacs.v1.AllowedCallers
-	(*CallerRule)(nil),                 // 14: nopacs.v1.CallerRule
-	(*ReceiverTls)(nil),                // 15: nopacs.v1.ReceiverTls
-	(*NamingRule)(nil),                 // 16: nopacs.v1.NamingRule
-	(*NamingPattern)(nil),              // 17: nopacs.v1.NamingPattern
-	(*ReceiverHealth)(nil),             // 18: nopacs.v1.ReceiverHealth
-	(*AddReceiverRequest)(nil),         // 19: nopacs.v1.AddReceiverRequest
-	(*AddReceiverResponse)(nil),        // 20: nopacs.v1.AddReceiverResponse
-	(*GetReceiverRequest)(nil),         // 21: nopacs.v1.GetReceiverRequest
-	(*GetReceiverResponse)(nil),        // 22: nopacs.v1.GetReceiverResponse
-	(*ListReceiversRequest)(nil),       // 23: nopacs.v1.ListReceiversRequest
-	(*ListReceiversResponse)(nil),      // 24: nopacs.v1.ListReceiversResponse
-	(*SetReceiverRequest)(nil),         // 25: nopacs.v1.SetReceiverRequest
-	(*SetReceiverResponse)(nil),        // 26: nopacs.v1.SetReceiverResponse
-	(*RemoveReceiverRequest)(nil),      // 27: nopacs.v1.RemoveReceiverRequest
-	(*RemoveReceiverResponse)(nil),     // 28: nopacs.v1.RemoveReceiverResponse
-	(*JobReceiver)(nil),                // 29: nopacs.v1.JobReceiver
-	(*TryReceiverProfileRequest)(nil),  // 30: nopacs.v1.TryReceiverProfileRequest
-	(*TryReceiverProfileResponse)(nil), // 31: nopacs.v1.TryReceiverProfileResponse
-	(*ChangeElement)(nil),              // 32: nopacs.v1.ChangeElement
-	(*ChangeHold)(nil),                 // 33: nopacs.v1.ChangeHold
-	(*durationpb.Duration)(nil),        // 34: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),      // 35: google.protobuf.Timestamp
-	(*ProfileCondition)(nil),           // 36: nopacs.v1.ProfileCondition
-	(*fieldmaskpb.FieldMask)(nil),      // 37: google.protobuf.FieldMask
+	(*ModalityWorklist)(nil),           // 10: nopacs.v1.ModalityWorklist
+	(*WorklistCaller)(nil),             // 11: nopacs.v1.WorklistCaller
+	(*StorageCommitment)(nil),          // 12: nopacs.v1.StorageCommitment
+	(*QueryRetrieve)(nil),              // 13: nopacs.v1.QueryRetrieve
+	(*StowReceiver)(nil),               // 14: nopacs.v1.StowReceiver
+	(*ImportReceiver)(nil),             // 15: nopacs.v1.ImportReceiver
+	(*AllowedCallers)(nil),             // 16: nopacs.v1.AllowedCallers
+	(*CallerRule)(nil),                 // 17: nopacs.v1.CallerRule
+	(*ReceiverTls)(nil),                // 18: nopacs.v1.ReceiverTls
+	(*NamingRule)(nil),                 // 19: nopacs.v1.NamingRule
+	(*NamingPattern)(nil),              // 20: nopacs.v1.NamingPattern
+	(*ReceiverHealth)(nil),             // 21: nopacs.v1.ReceiverHealth
+	(*AddReceiverRequest)(nil),         // 22: nopacs.v1.AddReceiverRequest
+	(*AddReceiverResponse)(nil),        // 23: nopacs.v1.AddReceiverResponse
+	(*GetReceiverRequest)(nil),         // 24: nopacs.v1.GetReceiverRequest
+	(*GetReceiverResponse)(nil),        // 25: nopacs.v1.GetReceiverResponse
+	(*ListReceiversRequest)(nil),       // 26: nopacs.v1.ListReceiversRequest
+	(*ListReceiversResponse)(nil),      // 27: nopacs.v1.ListReceiversResponse
+	(*SetReceiverRequest)(nil),         // 28: nopacs.v1.SetReceiverRequest
+	(*SetReceiverResponse)(nil),        // 29: nopacs.v1.SetReceiverResponse
+	(*RemoveReceiverRequest)(nil),      // 30: nopacs.v1.RemoveReceiverRequest
+	(*RemoveReceiverResponse)(nil),     // 31: nopacs.v1.RemoveReceiverResponse
+	(*JobReceiver)(nil),                // 32: nopacs.v1.JobReceiver
+	(*TryReceiverProfileRequest)(nil),  // 33: nopacs.v1.TryReceiverProfileRequest
+	(*TryReceiverProfileResponse)(nil), // 34: nopacs.v1.TryReceiverProfileResponse
+	(*ChangeElement)(nil),              // 35: nopacs.v1.ChangeElement
+	(*ChangeHold)(nil),                 // 36: nopacs.v1.ChangeHold
+	(*durationpb.Duration)(nil),        // 37: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),      // 38: google.protobuf.Timestamp
+	(*ProfileCondition)(nil),           // 39: nopacs.v1.ProfileCondition
+	(*fieldmaskpb.FieldMask)(nil),      // 40: google.protobuf.FieldMask
 }
 var file_nopacs_v1_receiver_proto_depIdxs = []int32{
 	9,  // 0: nopacs.v1.Receiver.dimse:type_name -> nopacs.v1.DimseReceiver
-	11, // 1: nopacs.v1.Receiver.stow:type_name -> nopacs.v1.StowReceiver
-	12, // 2: nopacs.v1.Receiver.importer:type_name -> nopacs.v1.ImportReceiver
-	29, // 3: nopacs.v1.Receiver.job:type_name -> nopacs.v1.JobReceiver
-	16, // 4: nopacs.v1.Receiver.naming:type_name -> nopacs.v1.NamingRule
-	34, // 5: nopacs.v1.Receiver.quiet_period:type_name -> google.protobuf.Duration
-	34, // 6: nopacs.v1.Receiver.max_open_time:type_name -> google.protobuf.Duration
-	18, // 7: nopacs.v1.Receiver.health:type_name -> nopacs.v1.ReceiverHealth
-	35, // 8: nopacs.v1.Receiver.create_time:type_name -> google.protobuf.Timestamp
-	35, // 9: nopacs.v1.Receiver.update_time:type_name -> google.protobuf.Timestamp
+	14, // 1: nopacs.v1.Receiver.stow:type_name -> nopacs.v1.StowReceiver
+	15, // 2: nopacs.v1.Receiver.importer:type_name -> nopacs.v1.ImportReceiver
+	32, // 3: nopacs.v1.Receiver.job:type_name -> nopacs.v1.JobReceiver
+	19, // 4: nopacs.v1.Receiver.naming:type_name -> nopacs.v1.NamingRule
+	37, // 5: nopacs.v1.Receiver.quiet_period:type_name -> google.protobuf.Duration
+	37, // 6: nopacs.v1.Receiver.max_open_time:type_name -> google.protobuf.Duration
+	21, // 7: nopacs.v1.Receiver.health:type_name -> nopacs.v1.ReceiverHealth
+	38, // 8: nopacs.v1.Receiver.create_time:type_name -> google.protobuf.Timestamp
+	38, // 9: nopacs.v1.Receiver.update_time:type_name -> google.protobuf.Timestamp
 	7,  // 10: nopacs.v1.Receiver.as_received:type_name -> nopacs.v1.AsReceived
 	8,  // 11: nopacs.v1.Receiver.profile:type_name -> nopacs.v1.ProfileVersionRef
 	4,  // 12: nopacs.v1.Receiver.routing:type_name -> nopacs.v1.ReceiverRouting
 	5,  // 13: nopacs.v1.ReceiverRouting.routes:type_name -> nopacs.v1.Route
-	36, // 14: nopacs.v1.Route.conditions:type_name -> nopacs.v1.ProfileCondition
+	39, // 14: nopacs.v1.Route.conditions:type_name -> nopacs.v1.ProfileCondition
 	8,  // 15: nopacs.v1.Route.profile:type_name -> nopacs.v1.ProfileVersionRef
 	6,  // 16: nopacs.v1.Route.forward_to:type_name -> nopacs.v1.RouteForwardTo
-	13, // 17: nopacs.v1.DimseReceiver.allowed_callers:type_name -> nopacs.v1.AllowedCallers
-	15, // 18: nopacs.v1.DimseReceiver.tls:type_name -> nopacs.v1.ReceiverTls
-	10, // 19: nopacs.v1.DimseReceiver.query_retrieve:type_name -> nopacs.v1.QueryRetrieve
-	14, // 20: nopacs.v1.QueryRetrieve.callers:type_name -> nopacs.v1.CallerRule
-	0,  // 21: nopacs.v1.ImportReceiver.layout:type_name -> nopacs.v1.ImportLayout
-	14, // 22: nopacs.v1.AllowedCallers.rules:type_name -> nopacs.v1.CallerRule
-	17, // 23: nopacs.v1.NamingRule.pattern:type_name -> nopacs.v1.NamingPattern
-	1,  // 24: nopacs.v1.ReceiverHealth.state:type_name -> nopacs.v1.ReceiverState
-	2,  // 25: nopacs.v1.ReceiverHealth.down_reason:type_name -> nopacs.v1.ReceiverDownReason
-	35, // 26: nopacs.v1.ReceiverHealth.since:type_name -> google.protobuf.Timestamp
-	3,  // 27: nopacs.v1.AddReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
-	3,  // 28: nopacs.v1.AddReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	3,  // 29: nopacs.v1.GetReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	3,  // 30: nopacs.v1.ListReceiversResponse.receivers:type_name -> nopacs.v1.Receiver
-	3,  // 31: nopacs.v1.SetReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
-	37, // 32: nopacs.v1.SetReceiverRequest.update_mask:type_name -> google.protobuf.FieldMask
-	35, // 33: nopacs.v1.SetReceiverRequest.expected_update_time:type_name -> google.protobuf.Timestamp
-	3,  // 34: nopacs.v1.SetReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	3,  // 35: nopacs.v1.RemoveReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	35, // 36: nopacs.v1.TryReceiverProfileResponse.tried:type_name -> google.protobuf.Timestamp
-	32, // 37: nopacs.v1.TryReceiverProfileResponse.elements:type_name -> nopacs.v1.ChangeElement
-	33, // 38: nopacs.v1.TryReceiverProfileResponse.holds:type_name -> nopacs.v1.ChangeHold
-	19, // 39: nopacs.v1.ReceiverService.AddReceiver:input_type -> nopacs.v1.AddReceiverRequest
-	21, // 40: nopacs.v1.ReceiverService.GetReceiver:input_type -> nopacs.v1.GetReceiverRequest
-	23, // 41: nopacs.v1.ReceiverService.ListReceivers:input_type -> nopacs.v1.ListReceiversRequest
-	25, // 42: nopacs.v1.ReceiverService.SetReceiver:input_type -> nopacs.v1.SetReceiverRequest
-	27, // 43: nopacs.v1.ReceiverService.RemoveReceiver:input_type -> nopacs.v1.RemoveReceiverRequest
-	30, // 44: nopacs.v1.ReceiverService.TryReceiverProfile:input_type -> nopacs.v1.TryReceiverProfileRequest
-	20, // 45: nopacs.v1.ReceiverService.AddReceiver:output_type -> nopacs.v1.AddReceiverResponse
-	22, // 46: nopacs.v1.ReceiverService.GetReceiver:output_type -> nopacs.v1.GetReceiverResponse
-	24, // 47: nopacs.v1.ReceiverService.ListReceivers:output_type -> nopacs.v1.ListReceiversResponse
-	26, // 48: nopacs.v1.ReceiverService.SetReceiver:output_type -> nopacs.v1.SetReceiverResponse
-	28, // 49: nopacs.v1.ReceiverService.RemoveReceiver:output_type -> nopacs.v1.RemoveReceiverResponse
-	31, // 50: nopacs.v1.ReceiverService.TryReceiverProfile:output_type -> nopacs.v1.TryReceiverProfileResponse
-	45, // [45:51] is the sub-list for method output_type
-	39, // [39:45] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	39, // [39:39] is the sub-list for extension extendee
-	0,  // [0:39] is the sub-list for field type_name
+	16, // 17: nopacs.v1.DimseReceiver.allowed_callers:type_name -> nopacs.v1.AllowedCallers
+	18, // 18: nopacs.v1.DimseReceiver.tls:type_name -> nopacs.v1.ReceiverTls
+	13, // 19: nopacs.v1.DimseReceiver.query_retrieve:type_name -> nopacs.v1.QueryRetrieve
+	12, // 20: nopacs.v1.DimseReceiver.commitment:type_name -> nopacs.v1.StorageCommitment
+	10, // 21: nopacs.v1.DimseReceiver.worklist:type_name -> nopacs.v1.ModalityWorklist
+	11, // 22: nopacs.v1.ModalityWorklist.callers:type_name -> nopacs.v1.WorklistCaller
+	17, // 23: nopacs.v1.WorklistCaller.rule:type_name -> nopacs.v1.CallerRule
+	17, // 24: nopacs.v1.StorageCommitment.callers:type_name -> nopacs.v1.CallerRule
+	37, // 25: nopacs.v1.StorageCommitment.wait:type_name -> google.protobuf.Duration
+	17, // 26: nopacs.v1.QueryRetrieve.callers:type_name -> nopacs.v1.CallerRule
+	0,  // 27: nopacs.v1.ImportReceiver.layout:type_name -> nopacs.v1.ImportLayout
+	17, // 28: nopacs.v1.AllowedCallers.rules:type_name -> nopacs.v1.CallerRule
+	20, // 29: nopacs.v1.NamingRule.pattern:type_name -> nopacs.v1.NamingPattern
+	1,  // 30: nopacs.v1.ReceiverHealth.state:type_name -> nopacs.v1.ReceiverState
+	2,  // 31: nopacs.v1.ReceiverHealth.down_reason:type_name -> nopacs.v1.ReceiverDownReason
+	38, // 32: nopacs.v1.ReceiverHealth.since:type_name -> google.protobuf.Timestamp
+	3,  // 33: nopacs.v1.AddReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
+	3,  // 34: nopacs.v1.AddReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	3,  // 35: nopacs.v1.GetReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	3,  // 36: nopacs.v1.ListReceiversResponse.receivers:type_name -> nopacs.v1.Receiver
+	3,  // 37: nopacs.v1.SetReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
+	40, // 38: nopacs.v1.SetReceiverRequest.update_mask:type_name -> google.protobuf.FieldMask
+	38, // 39: nopacs.v1.SetReceiverRequest.expected_update_time:type_name -> google.protobuf.Timestamp
+	3,  // 40: nopacs.v1.SetReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	3,  // 41: nopacs.v1.RemoveReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	38, // 42: nopacs.v1.TryReceiverProfileResponse.tried:type_name -> google.protobuf.Timestamp
+	35, // 43: nopacs.v1.TryReceiverProfileResponse.elements:type_name -> nopacs.v1.ChangeElement
+	36, // 44: nopacs.v1.TryReceiverProfileResponse.holds:type_name -> nopacs.v1.ChangeHold
+	22, // 45: nopacs.v1.ReceiverService.AddReceiver:input_type -> nopacs.v1.AddReceiverRequest
+	24, // 46: nopacs.v1.ReceiverService.GetReceiver:input_type -> nopacs.v1.GetReceiverRequest
+	26, // 47: nopacs.v1.ReceiverService.ListReceivers:input_type -> nopacs.v1.ListReceiversRequest
+	28, // 48: nopacs.v1.ReceiverService.SetReceiver:input_type -> nopacs.v1.SetReceiverRequest
+	30, // 49: nopacs.v1.ReceiverService.RemoveReceiver:input_type -> nopacs.v1.RemoveReceiverRequest
+	33, // 50: nopacs.v1.ReceiverService.TryReceiverProfile:input_type -> nopacs.v1.TryReceiverProfileRequest
+	23, // 51: nopacs.v1.ReceiverService.AddReceiver:output_type -> nopacs.v1.AddReceiverResponse
+	25, // 52: nopacs.v1.ReceiverService.GetReceiver:output_type -> nopacs.v1.GetReceiverResponse
+	27, // 53: nopacs.v1.ReceiverService.ListReceivers:output_type -> nopacs.v1.ListReceiversResponse
+	29, // 54: nopacs.v1.ReceiverService.SetReceiver:output_type -> nopacs.v1.SetReceiverResponse
+	31, // 55: nopacs.v1.ReceiverService.RemoveReceiver:output_type -> nopacs.v1.RemoveReceiverResponse
+	34, // 56: nopacs.v1.ReceiverService.TryReceiverProfile:output_type -> nopacs.v1.TryReceiverProfileResponse
+	51, // [51:57] is the sub-list for method output_type
+	45, // [45:51] is the sub-list for method input_type
+	45, // [45:45] is the sub-list for extension type_name
+	45, // [45:45] is the sub-list for extension extendee
+	0,  // [0:45] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_receiver_proto_init() }
@@ -3534,7 +3894,7 @@ func file_nopacs_v1_receiver_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_receiver_proto_rawDesc), len(file_nopacs_v1_receiver_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   31,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

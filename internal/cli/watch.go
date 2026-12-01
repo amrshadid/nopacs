@@ -21,9 +21,10 @@ func (a *app) newWatch() *cobra.Command {
 	var types []string
 	var cursor string
 	var count int
+	var installation bool
 	cmd := &cobra.Command{
-		Use:   "watch <tenant> [--type TYPE]... [--cursor CURSOR] [--count N]",
-		Short: "Follow a tenant's events as they happen",
+		Use:   "watch {<tenant> | --installation} [--type TYPE]... [--cursor CURSOR] [--count N]",
+		Short: "Follow a tenant's events, or the installation's, as they happen",
 		Long: `Follow a tenant's event feed: a line for each event as it happens, such as a
 reception reaching a step, a file quarantined, a receiver's or a sender's health
 changing, a job reaching a state or reporting its progress. It starts from now,
@@ -38,16 +39,32 @@ Repeat --type to follow more than one; without it every type is followed.
 
 With --json each event is one JSON document, with its cursor. An event names
 the archive's own identifiers and labels, never a name or an identifier from a
-file. It needs the reader role on the tenant.`,
+file. It needs the reader role on the tenant.
+
+With --installation, and no tenant, it follows the installation's own feed
+instead: a key created, revoked, rotated, its rules changed, extended,
+suspended, reinstated, expiring, expired or blocked; a grant set or removed; a
+tenant created, removed or its state changed; an installation setting or
+webhook changed; and every tenant's changes of configuration (receivers,
+senders, storages, nodes, webhooks, routes, retention rules, profiles,
+settings), each naming its tenant. Each names ids, the acting key and the audit
+entry, never a key's value. It needs the admin role on the installation.`,
 		Example: `  nopacs watch lab1
   nopacs watch lab1 --type job-step --type sender-health
-  nopacs watch lab1 --cursor "$(nopacs tenant status lab1 --json | jq -r '.tenants[0].eventCursor')" --json`,
-		Args: exactArgs(1),
+  nopacs watch lab1 --cursor "$(nopacs tenant status lab1 --json | jq -r '.tenants[0].eventCursor')" --json
+  nopacs watch --installation --type key-changed --json`,
+		Args: rangeArgs(0, 1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if count < 0 {
 				return fault.New(fault.Invalid, "--count is zero (no bound) or a number of events")
 			}
-			req := &v1.WatchRequest{Scope: optionalScope(args[0])}
+			if installation == (len(args) == 1) {
+				return fault.New(fault.Invalid, "name a tenant, or give --installation for the installation's own feed; usage: "+cmd.UseLine())
+			}
+			req := &v1.WatchRequest{Scope: optionalScope(""), InstallationFeed: true}
+			if !installation {
+				req = &v1.WatchRequest{Scope: optionalScope(args[0])}
+			}
 			for _, t := range types {
 				et, err := parseEnum[v1.EventType]("type", t, v1.EventType_name, eventTypePrefix)
 				if err != nil {
@@ -60,7 +77,10 @@ file. It needs the reader role on the tenant.`,
 				return err
 			}
 			defer closeClient()
-			if cursor == "" {
+			// The installation's feed has no status to start from: its
+			// stream starts from now, and its first keep-alive gives the
+			// place it follows on from.
+			if cursor == "" && !installation {
 				if cursor, err = a.feedCursor(ctx, c, cmd, args[0]); err != nil {
 					return err
 				}
@@ -99,6 +119,7 @@ file. It needs the reader role on the tenant.`,
 	cmd.Flags().StringArrayVar(&types, "type", nil, "follow only events of this type; repeat to follow more types")
 	cmd.Flags().StringVar(&cursor, "cursor", "", "start after this position of the feed, as an event or a status gave it, instead of now")
 	cmd.Flags().IntVar(&count, "count", 0, "end after this many events; zero follows until interrupted")
+	cmd.Flags().BoolVar(&installation, "installation", false, "follow the installation's own feed (keys, grants, tenants, configuration) instead of a tenant's")
 	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
 	return cmd
 }
@@ -116,70 +137,10 @@ func (a *app) eventLine(e *v1.Event) error {
 	})
 }
 
-// eventSummary says in words what an event reports.
+// eventSummary says in words what an event reports, in the words the
+// interactive program shows it in too.
 func eventSummary(e *v1.Event) string {
-	word := func(name, prefix string) string {
-		return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(name, prefix)), "_", " ")
-	}
-	switch p := e.GetPayload().(type) {
-	case *v1.Event_AssociationFailed:
-		f := p.AssociationFailed
-		return fmt.Sprintf("receiver %s refused %d association(s): %s", f.GetReceiver(), f.GetCount(), word(f.GetFailure().String(), "ASSOCIATION_FAILURE_"))
-	case *v1.Event_ReceptionStep:
-		r := p.ReceptionStep
-		return fmt.Sprintf("reception %s of receiver %s (%s/%s) is %s", r.GetReception(), r.GetReceiver(), r.GetSubjectLabel(), r.GetSessionLabel(),
-			output.ReceptionStep(r.GetStep()))
-	case *v1.Event_FileQuarantined:
-		q := p.FileQuarantined
-		return fmt.Sprintf("file %s of reception %s held: %s", q.GetFile(), q.GetReception(), output.QuarantineReason(q.GetReason()))
-	case *v1.Event_QuarantineDecided:
-		q := p.QuarantineDecided
-		return fmt.Sprintf("held file %s is %s", q.GetFile(), output.QuarantineState(q.GetState()))
-	case *v1.Event_ReceiverHealth:
-		return "receiver " + p.ReceiverHealth.GetReceiver() + " is " + output.ReceiverHealth(p.ReceiverHealth.GetHealth())
-	case *v1.Event_StorageSpace:
-		s := p.StorageSpace
-		return fmt.Sprintf("storage %s is %s: %s used, %s free", s.GetStorage(), word(s.GetState().String(), "STORAGE_SPACE_STATE_"),
-			output.Human(s.GetUsedBytes()), output.Human(s.GetFreeBytes()))
-	case *v1.Event_FramesAdded:
-		f := p.FramesAdded
-		return fmt.Sprintf("frames of %s/%s/%s: %d instances", f.GetSubjectLabel(), f.GetSessionLabel(), f.GetScanLabel(), f.GetInstances())
-	case *v1.Event_JobStep:
-		j := p.JobStep
-		line := "job " + j.GetJob() + " is " + output.JobState(j.GetState()) + ": " + output.JobProgress(j.GetCounts())
-		if j.GetReason() != "" {
-			line += " (" + j.GetReason() + ")"
-		}
-		return line
-	case *v1.Event_JobProgress:
-		return "job " + p.JobProgress.GetJob() + ": " + output.JobProgress(p.JobProgress.GetCounts())
-	case *v1.Event_SenderHealth:
-		return "sender " + p.SenderHealth.GetSender() + " is " + output.SenderHealth(p.SenderHealth.GetHealth())
-	case *v1.Event_SessionSettled:
-		s := p.SessionSettled
-		quarantined := 0
-		for _, q := range s.GetSummary().GetQuarantined() {
-			quarantined += int(q.GetFiles())
-		}
-		line := fmt.Sprintf("arrival %d of %s/%s ended %s: %d scans, %d files archived, %d quarantined", s.GetArrival(), s.GetSubjectLabel(), s.GetSessionLabel(),
-			output.ReceptionStep(s.GetEnd()), len(s.GetSummary().GetScans()), s.GetCounts().GetFilesArchived(), quarantined)
-		if s.GetFirstArrival() {
-			line += " (the first)"
-		}
-		return line
-	case *v1.Event_QrRefused:
-		q := p.QrRefused
-		return fmt.Sprintf("receiver %s refused %s from %s@%s: %s (%d)", q.GetReceiver(), word(q.GetOperation().String(), "QR_OPERATION_"),
-			q.GetCaller().GetCallingAeTitle(), q.GetCaller().GetAddress(), word(q.GetRefusal().String(), "QR_REFUSAL_"), q.GetCount())
-	case *v1.Event_WebhookHealth:
-		h := p.WebhookHealth
-		line := "webhook " + h.GetWebhook() + " is " + word(h.GetState().String(), "WEBHOOK_STATE_")
-		if h.GetReason() != v1.WebhookReason_WEBHOOK_REASON_UNSPECIFIED {
-			line += " (" + word(h.GetReason().String(), "WEBHOOK_REASON_") + ")"
-		}
-		if h.GetConsecutiveFailures() > 0 {
-			line += fmt.Sprintf(" after %d failures in a row", h.GetConsecutiveFailures())
-		}
+	if line := output.EventSummary(e); line != "" {
 		return line
 	}
 	return "an event this command does not describe; see --json"

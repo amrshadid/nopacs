@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/events"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
@@ -36,17 +38,19 @@ type webhookService struct{ c *core }
 
 var _ nopacsv1connect.WebhookServiceHandler = webhookService{}
 
-// feedOf returns the tenant's event feed.
-func feedOf(p tenant.Pipeline) (tenant.Events, error) {
-	feed, ok := p.(tenant.Events)
-	if !ok {
-		return nil, fault.New(fault.Internal, "api: the tenant's database keeps no event feed")
+// feedName is the name the feed of a webhook request's scope is woken
+// under: the tenant's, or the installation's (events.InstallationFeed).
+func feedName(tenantName string) string {
+	if tenantName == "" {
+		return events.InstallationFeed
 	}
-	return feed, nil
+	return tenantName
 }
 
 // newWebhookSecret makes a secret and seals it for version of the
-// webhook's row (place.WebhookSecretContext).
+// webhook's row (place.WebhookSecretContext); a decision on the
+// installation names no tenant, so its secret is sealed for the
+// installation's webhooks.
 func (c *core) newWebhookSecret(d access.Decision, name string, version int) (secret.WebhookSecret, []byte, error) {
 	sec, err := secret.MakeWebhookSecret()
 	if err != nil {
@@ -68,9 +72,16 @@ func (s webhookService) CreateWebhook(ctx context.Context, req *v1.CreateWebhook
 	if err != nil {
 		return nil, err
 	}
-	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
+	p, st, guard, err := c.webhookScope(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
+	}
+	// The mark is judged before the request is validated, so a caller who
+	// may not set it learns nothing from the shape of its request.
+	if req.GetAllowIdentified() {
+		if guard, err = c.webhookMarkGuard(d, req.GetTenant(), messageWebhookMarkNotAdmin); err != nil {
+			return nil, c.webhookMarkRefused(d, st, req.GetTenant(), err)
+		}
 	}
 	if err := webhookName("name", req.GetName()); err != nil {
 		return nil, c.failIn(d, st, err)
@@ -82,8 +93,22 @@ func (s webhookService) CreateWebhook(ctx context.Context, req *v1.CreateWebhook
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	feed, err := feedOf(p)
+	format, err := webhookFormatOf("format", req.GetFormat())
 	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	mode, err := webhookModeOf("mode", req.GetMode())
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := installationWebhookFormat(req.GetTenant(), format, mode, req.GetAllowIdentified()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	credential, err := c.sealWebhookCredential(d, "credential", req.GetName(), req.GetCredential())
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := tenant.ValidateWebhookDelivery(req.GetUrl(), types, format, mode, credential); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	// The read lock of where data may go, so a change of
@@ -94,7 +119,7 @@ func (s webhookService) CreateWebhook(ctx context.Context, req *v1.CreateWebhook
 	if err := c.allowWebhook(ctx, "url", req.GetUrl()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	cursor, err := feed.EventCursor(ctx)
+	cursor, err := p.EventCursor(ctx)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -102,8 +127,8 @@ func (s webhookService) CreateWebhook(ctx context.Context, req *v1.CreateWebhook
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	out, err := p.AddWebhook(ctx, tenant.NewWebhook{Name: req.GetName(), URL: req.GetUrl(), EventTypes: types, Cursor: cursor,
-		Sealed: sealed, Now: c.now()}, changeEntry(d, access.Facts{}), c.adminGuard(d))
+	out, err := p.AddWebhook(ctx, tenant.NewWebhook{Name: req.GetName(), URL: req.GetUrl(), EventTypes: types, Format: format, Mode: mode,
+		SealedCredential: credential, AllowIdentified: req.GetAllowIdentified(), Cursor: cursor, Sealed: sealed, Now: c.now()}, changeEntry(d, access.Facts{}), guard)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -118,7 +143,7 @@ func (s webhookService) GetWebhook(ctx context.Context, req *v1.GetWebhookReques
 	if err != nil {
 		return nil, err
 	}
-	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
+	p, st, _, err := c.webhookScope(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +165,7 @@ func (s webhookService) ListWebhooks(ctx context.Context, req *v1.ListWebhooksRe
 	if err != nil {
 		return nil, err
 	}
-	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
+	p, st, _, err := c.webhookScope(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +193,7 @@ func (s webhookService) UpdateWebhook(ctx context.Context, req *v1.UpdateWebhook
 	if err != nil {
 		return nil, err
 	}
-	p, st, err := c.inTenant(ctx, d, req.GetTenant(), maskDetails(req.GetUpdateMask().GetPaths()))
+	p, st, guard, err := c.webhookScope(ctx, d, req.GetTenant(), maskDetails(req.GetUpdateMask().GetPaths()))
 	if err != nil {
 		return nil, err
 	}
@@ -182,6 +207,11 @@ func (s webhookService) UpdateWebhook(ctx context.Context, req *v1.UpdateWebhook
 	paths, err := webhookMask.paths(req.GetUpdateMask())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
+	}
+	if slices.Contains(paths, string(tenant.WebhookFieldAllowIdentified)) {
+		if guard, err = c.webhookMarkGuard(d, req.GetTenant(), messageWebhookMarkNotAdmin); err != nil {
+			return nil, c.webhookMarkRefused(d, st, req.GetTenant(), err)
+		}
 	}
 	change := tenant.WebhookChange{Name: in.GetName(), Now: c.now()}
 	for _, path := range paths {
@@ -197,6 +227,20 @@ func (s webhookService) UpdateWebhook(ctx context.Context, req *v1.UpdateWebhook
 			if change.EventTypes, err = webhookTypes("webhook.event_types", in.GetEventTypes()); err != nil {
 				return nil, c.failIn(d, st, err)
 			}
+		case tenant.WebhookFieldFormat:
+			if change.Format, err = webhookFormatOf("webhook.format", in.GetFormat()); err != nil {
+				return nil, c.failIn(d, st, err)
+			}
+		case tenant.WebhookFieldMode:
+			if change.Mode, err = webhookModeOf("webhook.mode", in.GetMode()); err != nil {
+				return nil, c.failIn(d, st, err)
+			}
+		case tenant.WebhookFieldCredential:
+			if change.SealedCredential, err = c.sealWebhookCredential(d, "webhook.credential", in.GetName(), in.GetCredential()); err != nil {
+				return nil, c.failIn(d, st, err)
+			}
+		case tenant.WebhookFieldAllowIdentified:
+			change.AllowIdentified = in.GetAllowIdentified()
 		}
 	}
 	c.places.RLock()
@@ -206,7 +250,31 @@ func (s webhookService) UpdateWebhook(ctx context.Context, req *v1.UpdateWebhook
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	out, err := p.SetWebhook(ctx, change, changeEntry(d, access.Facts{}), c.adminGuard(d))
+	c.before.Lock()
+	defer c.before.Unlock()
+	stored, err := lookupWebhook(ctx, p, in.GetName())
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if stored.AllowIdentified && change.URL != "" && change.URL != stored.URL {
+		// Where a marked webhook sends is the mark's, as for a sender.
+		if guard, err = c.webhookMarkGuard(d, req.GetTenant(), messageWebhookRedirectNotAdmin); err != nil {
+			return nil, c.webhookMarkRefused(d, st, req.GetTenant(), err)
+		}
+	}
+	after, err := change.Apply(stored)
+	if err != nil {
+		return nil, c.failIn(d, st, fieldOf("webhook", err))
+	}
+	if err := installationWebhookFormat(req.GetTenant(), after.Format, after.Mode, after.AllowIdentified); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	// A URL may embed a token in its userinfo or query: the entry keeps its
+	// scheme, host, port and path only, as the store's own detail does.
+	bm, am := webhookMessage(stored), webhookMessage(after)
+	bm.Url, am.Url = tenant.WebhookAuditURL(bm.GetUrl()), tenant.WebhookAuditURL(am.GetUrl())
+	facts := access.Facts{Details: changeDetails(req.GetUpdateMask().GetPaths(), nil, changesOf(bm, am, in, paths))}
+	out, err := p.SetWebhook(ctx, change, changeEntry(d, facts), guard)
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
 	}
@@ -224,14 +292,14 @@ func (s webhookService) DeleteWebhook(ctx context.Context, req *v1.DeleteWebhook
 	if err != nil {
 		return nil, err
 	}
-	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
+	p, st, guard, err := c.webhookScope(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
 	}
 	if err := webhookName("name", req.GetName()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	out, err := p.RemoveWebhook(ctx, req.GetName(), changeEntry(d, access.Facts{}), c.adminGuard(d))
+	out, err := p.RemoveWebhook(ctx, req.GetName(), changeEntry(d, access.Facts{}), guard)
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
 	}
@@ -250,7 +318,7 @@ func (s webhookService) RotateWebhookSecret(ctx context.Context, req *v1.RotateW
 	if err != nil {
 		return nil, err
 	}
-	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
+	p, st, guard, err := c.webhookScope(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +342,7 @@ func (s webhookService) RotateWebhookSecret(ctx context.Context, req *v1.RotateW
 		return nil, c.failIn(d, st, err)
 	}
 	out, err := p.RotateWebhookSecret(ctx, tenant.WebhookRotation{Name: req.GetName(), Version: version, Sealed: sealed, Overlap: overlap,
-		Now: c.now()}, changeEntry(d, access.Facts{}), c.adminGuard(d))
+		Now: c.now()}, changeEntry(d, access.Facts{}), guard)
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
 	}
@@ -304,21 +372,21 @@ func (s webhookService) PauseWebhook(ctx context.Context, req *v1.PauseWebhookRe
 	if err != nil {
 		return nil, err
 	}
-	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
+	p, st, guard, err := c.webhookScope(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
 	}
 	if err := webhookName("name", req.GetName()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	out, err := p.PauseWebhook(ctx, req.GetName(), c.now(), changeEntry(d, access.Facts{}), c.adminGuard(d))
+	out, err := p.PauseWebhook(ctx, req.GetName(), c.now(), changeEntry(d, access.Facts{}), guard)
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
 	}
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	c.wakeFeed(req.GetTenant())
+	c.wakeFeed(feedName(req.GetTenant()))
 	c.webhooks.WebhooksChanged(req.GetTenant())
 	return &v1.PauseWebhookResponse{Webhook: webhookMessage(out)}, nil
 }
@@ -330,7 +398,7 @@ func (s webhookService) ResumeWebhook(ctx context.Context, req *v1.ResumeWebhook
 	if err != nil {
 		return nil, err
 	}
-	p, st, err := c.inTenant(ctx, d, req.GetTenant(), map[string]string{detailFromNow: strconv.FormatBool(req.GetFromNow())})
+	p, st, guard, err := c.webhookScope(ctx, d, req.GetTenant(), map[string]string{detailFromNow: strconv.FormatBool(req.GetFromNow())})
 	if err != nil {
 		return nil, err
 	}
@@ -339,22 +407,18 @@ func (s webhookService) ResumeWebhook(ctx context.Context, req *v1.ResumeWebhook
 	}
 	fromNow := ""
 	if req.GetFromNow() {
-		feed, err := feedOf(p)
-		if err != nil {
-			return nil, c.failIn(d, st, err)
-		}
-		if fromNow, err = feed.EventCursor(ctx); err != nil {
+		if fromNow, err = p.EventCursor(ctx); err != nil {
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	out, err := p.ResumeWebhook(ctx, req.GetName(), fromNow, c.now(), changeEntry(d, access.Facts{}), c.adminGuard(d))
+	out, err := p.ResumeWebhook(ctx, req.GetName(), fromNow, c.now(), changeEntry(d, access.Facts{}), guard)
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
 	}
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	c.wakeFeed(req.GetTenant())
+	c.wakeFeed(feedName(req.GetTenant()))
 	c.webhooks.WebhooksChanged(req.GetTenant())
 	return &v1.ResumeWebhookResponse{Webhook: webhookMessage(out)}, nil
 }
@@ -367,7 +431,7 @@ func (s webhookService) SkipWebhookEvent(ctx context.Context, req *v1.SkipWebhoo
 	if err != nil {
 		return nil, err
 	}
-	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
+	p, st, guard, err := c.webhookScope(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -377,10 +441,7 @@ func (s webhookService) SkipWebhookEvent(ctx context.Context, req *v1.SkipWebhoo
 	if req.GetCursor() == "" {
 		return nil, c.failIn(d, st, invalid("cursor", "is required: the webhook's place as read (Webhook.cursor)"))
 	}
-	feed, err := feedOf(p)
-	if err != nil {
-		return nil, c.failIn(d, st, err)
-	}
+	feed := p
 	stored, err := lookupWebhook(ctx, p, req.GetName())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -388,7 +449,7 @@ func (s webhookService) SkipWebhookEvent(ctx context.Context, req *v1.SkipWebhoo
 	if stored.Cursor != req.GetCursor() {
 		return nil, c.failIn(d, st, precondition("the webhook's place in the feed is not the cursor given: it moved since it was read; read it again"))
 	}
-	page, err := feed.ReadEvents(ctx, stored.Cursor, stored.EventTypes, 1)
+	page, err := feed.ReadEvents(ctx, stored.Cursor, tenant.WebhookDeliveredTypes(stored), 1)
 	switch {
 	case errors.Is(err, tenant.ErrCursorExpired):
 		return nil, c.failIn(d, st, precondition("the webhook's place is not one the feed can read from now; resume it, from now if it expired"))
@@ -398,7 +459,7 @@ func (s webhookService) SkipWebhookEvent(ctx context.Context, req *v1.SkipWebhoo
 		return nil, c.failIn(d, st, precondition("no event follows the webhook's place: there is nothing to skip"))
 	}
 	ev := page.Events[0]
-	out, err := p.SkipWebhookEvent(ctx, req.GetName(), stored.Cursor, ev.Cursor, ev.Type, c.now(), changeEntry(d, access.Facts{}), c.adminGuard(d))
+	out, err := p.SkipWebhookEvent(ctx, req.GetName(), stored.Cursor, ev.Cursor, ev.Type, c.now(), changeEntry(d, access.Facts{}), guard)
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
 	}
@@ -419,7 +480,7 @@ func (s webhookService) TestWebhook(ctx context.Context, req *v1.TestWebhookRequ
 	if err != nil {
 		return nil, err
 	}
-	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
+	p, st, _, err := c.webhookScope(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
 	}

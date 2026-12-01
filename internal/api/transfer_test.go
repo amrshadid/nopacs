@@ -21,6 +21,15 @@ func transferCall(subject, session, target, receiver, reason string, move, valid
 	}
 }
 
+// moveWithID is the move of subject to lab2, its reason "moving a study",
+// with the request id id.
+func moveWithID(subject, id string) func(clients) outcome {
+	return func(c clients) outcome {
+		return call(c.transfers.CreateTransfer, &v1.CreateTransferRequest{Tenant: "lab1", SubjectLabel: subject, TargetTenant: "lab2",
+			Move: true, Reason: "moving a study", RequestId: id})
+	}
+}
+
 // addJobReceiver gives lab2 a storage and an enabled receiver of type job
 // named name, de-identifying with no profile (a profile version needs a
 // stored profile, which this test does not need).
@@ -94,7 +103,7 @@ func testCreateTransfer(t *testing.T) {
 					t.Fatalf("a preview made a job: %v", jobs)
 				}
 			}},
-		{name: "the transfer", as: both, call: transferCall(c.subject, "", "lab2", "", "moving a study", true, false),
+		{name: "the transfer", as: both, call: moveWithID(c.subject, "xfer-1"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"target_tenant": "lab2", "move": "true", "validate_only": "false",
 				"reason": "moving a study", "job": "*"}},
 			check: func(t *testing.T, o outcome) {
@@ -108,6 +117,12 @@ func testCreateTransfer(t *testing.T) {
 				}
 				c.checkAudit(t, "the transfer in the target's log", o.requestID, wantAudit{log: "lab2", outcome: master.OutcomeDone,
 					details: map[string]string{"target_tenant": "lab2", "move": "true", "job": job}})
+			}},
+		{name: "the transfer sent again with its request id", as: both, call: moveWithID(c.subject, "xfer-1"),
+			check: func(t *testing.T, o outcome) {
+				if got := o.res.(*v1.CreateTransferResponse).GetTransfer().GetJob().GetId(); got != job {
+					t.Errorf("the repeat answered job %q, want the first, %q", got, job)
+				}
 			}},
 		{name: "a second transfer of the subject", as: both, call: transferCall(c.subject, "", "lab2", "", "again", false, false), code: connect.CodeFailedPrecondition,
 			msg: "has not ended"},

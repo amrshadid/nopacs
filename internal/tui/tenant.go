@@ -45,6 +45,7 @@ func tenantActions(c *ctx, name string) []action {
 		{key: "u", help: "coverage", need: v1.Role_ROLE_OPERATOR, do: open(newCoverage)},
 		{key: "z", help: "pixel templates", need: v1.Role_ROLE_OPERATOR, do: open(newTemplateList)},
 		{key: "W", help: "webhooks", need: v1.Role_ROLE_READER, do: open(newWebhookList)},
+		{key: "O", help: "worklist", need: v1.Role_ROLE_READER, do: open(newWorklist)},
 		{key: "v", help: "audit seal", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, _ any) tea.Cmd {
 			s, cmd := newSealVerify(c, tenantScope(name))
 			return push(s, cmd)
@@ -317,10 +318,10 @@ func newReceiverList(c *ctx, tenant string) (screen, tea.Cmd) {
 // rule set. A DICOM receiver's screen also follows the tenant's
 // Query/Retrieve refusals from now on and counts this receiver's by caller.
 func newReceiverDetail(c *ctx, tenant string, rc *v1.Receiver) (screen, tea.Cmd) {
-	seen := &qrRefusals{}
+	seen, recent := &qrRefusals{}, &recentEvents{}
 	d := detailScreen{base: base{c.newID()}, heading: "Receiver " + clean(rc.GetName()), ref: rc, panels: func(c *ctx, ref any) []panelSpec {
 		rc, _ := ref.(*v1.Receiver)
-		return receiverPanels(c, rc, seen)
+		return receiverPanels(c, tenant, rc, seen, recent)
 	}}
 	d.topic = topicReceivers
 	d.cmd = "nopacs receiver show " + clean(tenant) + " " + clean(rc.GetName())
@@ -355,11 +356,14 @@ func newReceiverDetail(c *ctx, tenant string, rc *v1.Receiver) (screen, tea.Cmd)
 		rc, _ := ref.(*v1.Receiver)
 		return push(newRemoveReceiver(c, tenant, rc.GetName(), 2), nil)
 	}}}
+	if rc.GetDimse() != nil {
+		d.actions = append(d.actions, blockActionsOf(tenant)...)
+	}
 	d.actions = allowed(c, tenant, d.actions)
 	if rc.GetDimse() == nil {
 		return d, nil
 	}
-	s := receiverScreen{detailScreen: d, tenant: tenant, name: rc.GetName(), seen: seen, following: true}
+	s := receiverScreen{detailScreen: d, tenant: tenant, name: rc.GetName(), seen: seen, recent: recent, following: true}
 	return s, followQRRefusals(c, s.id, tenant, "")
 }
 
@@ -419,6 +423,7 @@ func newQuarantineList(c *ctx, tenant string) (screen, tea.Cmd) {
 		f, _ := r.ref.(*v1.QuarantinedFile)
 		return push(newQuarantineDetail(c, tenant, f), nil)
 	}
+	l.actions = allowed(c, tenant, quarantineListActions(tenant))
 	nl, cmd := l.start(c)
 	return nl, cmd
 }

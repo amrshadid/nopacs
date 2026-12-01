@@ -378,7 +378,7 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 		// written right after the step's own event.
 		events := []tenant.EventRecord{e}
 		if after.State.Ended() {
-			settled, err := sqlkit.SettledEvent(ctx, sendingTx{tx: tx}, after)
+			settled, err := sqlkit.SettledEvent(ctx, sendingTx{tx: tx}, sendingDialect, after)
 			if err != nil {
 				return err
 			}
@@ -440,7 +440,7 @@ func giveUp(ctx context.Context, tx pgx.Tx, receptionID string, now time.Time) (
 	if err != nil {
 		return false, err
 	}
-	settled, err := sqlkit.SettledEvent(ctx, sendingTx{tx: tx}, failed)
+	settled, err := sqlkit.SettledEvent(ctx, sendingTx{tx: tx}, sendingDialect, failed)
 	if err != nil {
 		return false, err
 	}

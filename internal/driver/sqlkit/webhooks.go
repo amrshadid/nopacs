@@ -17,7 +17,7 @@ const ListWebhooks = "tenant-webhooks"
 // webhookColumns are a webhook's columns as a read returns them; its
 // secrets are another table, read only as versions.
 const webhookColumns = `name, url, event_types, state, paused_reason, history, cursor, attempt, next_attempt, last_attempt,
-	last_code, last_phrase, consecutive_failures, created, updated`
+	last_code, last_phrase, consecutive_failures, created, updated, format, mode, credential, allow_identified`
 
 // Webhooks is tenant.WebhookStore on a SQL database, over the webhooks and
 // webhook_secrets tables: the driver gives its host, its dialect and its
@@ -35,12 +35,14 @@ type Webhooks struct {
 // scanWebhook reads one row of webhookColumns.
 func scanWebhook(row Row) (tenant.Webhook, error) {
 	var w tenant.Webhook
-	var types, state, reason string
+	var types, state, reason, format, mode string
 	var next, last, created, updated DBTime
 	if err := row.Scan(&w.Name, &w.URL, &types, &state, &reason, &w.History, &w.Cursor, &w.Attempt, &next, &last,
-		&w.LastCode, &w.LastPhrase, &w.ConsecutiveFailures, &created, &updated); err != nil {
+		&w.LastCode, &w.LastPhrase, &w.ConsecutiveFailures, &created, &updated, &format, &mode, &w.SealedCredential,
+		&w.AllowIdentified); err != nil {
 		return w, err
 	}
+	w.Format, w.Mode = tenant.WebhookFormat(format), tenant.WebhookMode(mode)
 	w.EventTypes = tenant.ParseWebhookEventTypes(types)
 	w.State, w.Reason = tenant.WebhookState(state), tenant.WebhookReason(reason)
 	w.NextAttempt, w.LastAttempt, w.Created, w.Updated = next.T, last.T, created.T, updated.T
@@ -120,7 +122,11 @@ func (k Webhooks) AddWebhook(ctx context.Context, w tenant.NewWebhook, audit mas
 		return tenant.Webhook{}, err
 	}
 	types := tenant.WebhookEventTypesText(w.EventTypes)
-	a, err := AddDetails(audit, tenant.DetailWebhookURL, tenant.WebhookAuditURL(w.URL), tenant.DetailWebhookEventTypes, types)
+	format, mode := w.Format.OrDefault(), w.Mode.OrDefault()
+	a, err := AddDetails(audit, tenant.DetailWebhookURL, tenant.WebhookAuditURL(w.URL), tenant.DetailWebhookEventTypes, types,
+		tenant.DetailWebhookFormat, string(format), tenant.DetailWebhookMode, string(mode),
+		tenant.DetailWebhookCredentialSet, strconv.FormatBool(len(w.SealedCredential) > 0),
+		tenant.DetailWebhookAllowIdentified, strconv.FormatBool(w.AllowIdentified))
 	if err != nil {
 		return tenant.Webhook{}, err
 	}
@@ -137,9 +143,10 @@ func (k Webhooks) AddWebhook(ctx context.Context, w tenant.NewWebhook, audit mas
 			return fault.New(fault.Conflict, "the tenant has a webhook named "+w.Name)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO webhooks (name, url, event_types, state, paused_reason, history, cursor, attempt,
-			next_attempt, last_attempt, last_code, last_phrase, consecutive_failures, created, updated)
-			VALUES (?, ?, ?, 'active', '', ?, ?, 0, NULL, NULL, 0, '', 0, ?, ?)`,
-			w.Name, w.URL, types, history, w.Cursor, k.D.Time(w.Now), k.D.Time(w.Now)); err != nil {
+			next_attempt, last_attempt, last_code, last_phrase, consecutive_failures, created, updated, format, mode, credential, allow_identified)
+			VALUES (?, ?, ?, 'active', '', ?, ?, 0, NULL, NULL, 0, '', 0, ?, ?, ?, ?, ?, ?)`,
+			w.Name, w.URL, types, history, w.Cursor, k.D.Time(w.Now), k.D.Time(w.Now), string(format), string(mode),
+			credentialArg(w.SealedCredential), k.D.Bool(w.AllowIdentified)); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO webhook_secrets (name, version, sealed, not_after) VALUES (?, 1, ?, NULL)`,
@@ -230,18 +237,14 @@ func (k Webhooks) SetWebhook(ctx context.Context, c tenant.WebhookChange, audit 
 		if err != nil {
 			return err
 		}
-		next := stored
-		for _, f := range c.Fields {
-			switch f {
-			case tenant.WebhookFieldURL:
-				next.URL = c.URL
-			case tenant.WebhookFieldEventTypes:
-				next.EventTypes = c.EventTypes
-			}
+		next, err := c.Apply(stored)
+		if err != nil {
+			return err
 		}
 		types := tenant.WebhookEventTypesText(next.EventTypes)
-		if _, err := tx.Exec(ctx, `UPDATE webhooks SET url = ?, event_types = ?, updated = ? WHERE name = ?`,
-			next.URL, types, k.D.Time(c.Now), c.Name); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE webhooks SET url = ?, event_types = ?, format = ?, mode = ?, credential = ?, allow_identified = ?, updated = ?
+			WHERE name = ?`, next.URL, types, string(next.Format), string(next.Mode), credentialArg(next.SealedCredential),
+			k.D.Bool(next.AllowIdentified), k.D.Time(c.Now), c.Name); err != nil {
 			return err
 		}
 		if next.URL != stored.URL {
@@ -254,7 +257,10 @@ func (k Webhooks) SetWebhook(ctx context.Context, c tenant.WebhookChange, audit 
 		if out, err = webhookInTx(ctx, tx, c.Name, ""); err != nil {
 			return err
 		}
-		a, err := AddDetails(audit, tenant.DetailWebhookURL, tenant.WebhookAuditURL(next.URL), tenant.DetailWebhookEventTypes, types)
+		a, err := AddDetails(audit, tenant.DetailWebhookURL, tenant.WebhookAuditURL(next.URL), tenant.DetailWebhookEventTypes, types,
+			tenant.DetailWebhookFormat, string(next.Format), tenant.DetailWebhookMode, string(next.Mode),
+			tenant.DetailWebhookCredentialSet, strconv.FormatBool(len(next.SealedCredential) > 0),
+			tenant.DetailWebhookAllowIdentified, strconv.FormatBool(next.AllowIdentified))
 		if err != nil {
 			return err
 		}
@@ -264,6 +270,16 @@ func (k Webhooks) SetWebhook(ctx context.Context, c tenant.WebhookChange, audit 
 		return tenant.Webhook{}, err
 	}
 	return out, nil
+}
+
+// credentialArg is a sealed credential as a statement writes it: NULL for
+// none, so a webhook without one holds no empty value a reader could take
+// for one.
+func credentialArg(sealed []byte) any {
+	if len(sealed) == 0 {
+		return nil
+	}
+	return sealed
 }
 
 // RemoveWebhook implements tenant.Webhooks.
@@ -284,6 +300,9 @@ func (k Webhooks) RemoveWebhook(ctx context.Context, name string, audit master.A
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM webhook_secrets WHERE name = ?`, name); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM webhook_attempts WHERE name = ?`, name); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM webhooks WHERE name = ?`, name); err != nil {
@@ -567,6 +586,9 @@ func (k Webhooks) RecordWebhookDelivery(ctx context.Context, d tenant.WebhookDel
 				return err
 			}
 			return fault.Wrap(fault.Conflict, tenant.ErrWebhookMoved, "the webhook's place in the feed or its state changed since it was read")
+		}
+		if err := k.logAttempt(ctx, tx, d); err != nil {
+			return err
 		}
 		if out, err = webhookInTx(ctx, tx, d.Name, ""); err != nil {
 			return err

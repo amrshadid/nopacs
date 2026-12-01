@@ -29,6 +29,8 @@ import { file_nopacs_v1_search } from "../src/gen/nopacs/v1/search_pb.js";
 import { file_nopacs_v1_sender } from "../src/gen/nopacs/v1/sender_pb.js";
 import { file_nopacs_v1_transfer } from "../src/gen/nopacs/v1/transfer_pb.js";
 import { file_nopacs_v1_webhook } from "../src/gen/nopacs/v1/webhook_pb.js";
+import { file_nopacs_v1_node } from "../src/gen/nopacs/v1/node_pb.js";
+import { file_nopacs_v1_worklist } from "../src/gen/nopacs/v1/worklist_pb.js";
 import { file_nopacs_v1_settings, SettingSource } from "../src/gen/nopacs/v1/settings_pb.js";
 import { file_nopacs_v1_storage } from "../src/gen/nopacs/v1/storage_pb.js";
 import { DatabaseType, file_nopacs_v1_tenant, TenantState } from "../src/gen/nopacs/v1/tenant_pb.js";
@@ -47,6 +49,7 @@ const SERVICE_ATTRIBUTES: Record<string, string> = {
   JobService: "jobs",
   MetadataService: "metadata",
   MonitorService: "monitor",
+  NodeService: "nodes",
   ProfileService: "profiles",
   QuarantineService: "quarantine",
   ReceiverService: "receivers",
@@ -61,6 +64,7 @@ const SERVICE_ATTRIBUTES: Record<string, string> = {
   TenantService: "tenants",
   TransferService: "transfers",
   WebhookService: "webhooks",
+  WorklistService: "worklist",
 };
 
 const FILES = [
@@ -70,7 +74,7 @@ const FILES = [
   file_nopacs_v1_quarantine, file_nopacs_v1_receiver, file_nopacs_v1_reception, file_nopacs_v1_replica,
   file_nopacs_v1_retention, file_nopacs_v1_route, file_nopacs_v1_search, file_nopacs_v1_sender,
   file_nopacs_v1_settings, file_nopacs_v1_storage, file_nopacs_v1_tenant, file_nopacs_v1_transfer,
-  file_nopacs_v1_webhook,
+  file_nopacs_v1_webhook, file_nopacs_v1_node, file_nopacs_v1_worklist,
 ];
 const SERVICES = FILES.flatMap((f) => f.services);
 

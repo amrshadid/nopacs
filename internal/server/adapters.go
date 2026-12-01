@@ -41,6 +41,7 @@ func (s *Server) interceptor(next connect.ServerFunc) connect.ServerFunc {
 		if info != nil {
 			x.authorization = info.RequestHeader().Get("Authorization")
 			x.remote = remoteOf(ctx, info.PeerAddr)
+			x.repeats = info.RequestHeader().Get(RefreshHeader) == "1"
 		}
 		handler := func(ctx context.Context, st connect.ServerStream) error { return next(ctx, spec, st) }
 		if r, known := s.ruleFor(spec.Procedure); known {

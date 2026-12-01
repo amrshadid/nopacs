@@ -230,8 +230,9 @@ func (l listScreen) page(c *ctx, p pageMsg) (screen, tea.Cmd) {
 }
 
 // seekRow puts the cursor on the first row a cell of which is the name sought,
-// and forgets the name either way: a row made on another screen is selected
-// once, when the list comes back to it.
+// or whose thing has it as its id (an audit entry, which no cell shows), and
+// forgets the name either way: a row made on another screen is selected once,
+// when the list comes back to it.
 func (l listScreen) seekRow() listScreen {
 	want := clean(l.seek)
 	l.seek = ""
@@ -241,6 +242,10 @@ func (l listScreen) seekRow() listScreen {
 				l.cursor = i
 				return l
 			}
+		}
+		if id, ok := l.rows[idx].ref.(interface{ GetId() string }); ok && clean(id.GetId()) == want {
+			l.cursor = i
+			return l
 		}
 	}
 	return l

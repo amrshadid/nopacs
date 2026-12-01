@@ -28,6 +28,13 @@ func (t Tenant) QRCallerAssociations(ctx context.Context) (int, error) {
 	return typed(settings.QRCallerAssociations, v, err, settings.ParseQRCallerAssociations)
 }
 
+// QRTranscodeMaxBytes returns the installation's qr.transcode-max-bytes:
+// the largest instance a retrieve sends decoded or re-encoded.
+func (r Reader) QRTranscodeMaxBytes(ctx context.Context) (int64, error) {
+	v, err := r.Installation(ctx, settings.QRTranscodeMaxBytes)
+	return typed(settings.QRTranscodeMaxBytes, v, err, settings.ParseQRTranscodeMaxBytes)
+}
+
 // QRCallerFindsPerMinute returns qr.caller-finds-per-minute as it applies
 // on the tenant: the most C-FINDs one caller makes of a receiver a minute.
 func (t Tenant) QRCallerFindsPerMinute(ctx context.Context) (int, error) {

@@ -1,0 +1,69 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/amrshadid/nopacs/internal/access"
+)
+
+// linkServer is a server with two pattern routes: the download, which takes
+// links, and another under the same tenant, which does not.
+func linkServer(t *testing.T) *Server {
+	t.Helper()
+	s := &Server{mux: newRouteMux(), plain: map[string]string{}, procs: map[string]http.Handler{}, patternHeads: map[string]bool{}}
+	need := func(*http.Request) (access.Requirement, access.Request) {
+		return access.Requirement{}, access.Request{}
+	}
+	none := func(context.Context, http.ResponseWriter, *http.Request) error { return nil }
+	for _, r := range []PatternRoute{
+		{Pattern: "GET /tenants/{tenant}/instances/{subject}/{session}/{scan}/{instance}", Need: need, Handler: none, Links: true},
+		{Pattern: "GET /tenants/{tenant}/export", Need: need, Handler: none},
+	} {
+		if err := s.handlePattern(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return s
+}
+
+// TestCredentialOfReadsALinkOneWay guards how the front step reads a
+// download link: only on a route that takes links, only from a parameter
+// whose key is "link" as sent, once, and never beside an Authorization
+// header; a key that decodes to "link" is a malformed key, so no form of
+// the query names a link the handler would read otherwise.
+func TestCredentialOfReadsALinkOneWay(t *testing.T) {
+	s := linkServer(t)
+	const dl = "/tenants/lab/instances/s/e/c/1.2.3"
+	for _, c := range []struct {
+		name, target, auth, want string
+	}{
+		{"link", dl + "?link=TOKEN", "", "access.Credential(link)"},
+		{"link beside a window", dl + "?offset=0&length=4&link=TOKEN", "", "access.Credential(link)"},
+		{"no query", dl, "", "access.Credential(none)"},
+		{"another key that holds link", dl + "?xlink=TOKEN", "", "access.Credential(none)"},
+		{"a key", dl, "Bearer nopacs_a_b", "access.Credential(key)"},
+		{"link and a key", dl + "?link=TOKEN", "Bearer nopacs_a_b", "access.Credential(key)"},
+		{"link twice", dl + "?link=A&link=B", "", "access.Credential(key)"},
+		{"an encoded key", dl + "?%6Cink=TOKEN", "", "access.Credential(key)"},
+		{"an encoded key beside the link", dl + "?link=A&%6cink=B", "", "access.Credential(key)"},
+		{"a route that takes no link", "/tenants/lab/export?link=TOKEN", "", "access.Credential(none)"},
+	} {
+		r := httptest.NewRequest(http.MethodGet, c.target, nil)
+		if c.auth != "" {
+			r.Header.Set("Authorization", c.auth)
+		}
+		got := s.credentialOf(r, localPeer{}, false).String()
+		if got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+	// The malformed cases carry the fixed malformed key, never the token.
+	r := httptest.NewRequest(http.MethodGet, dl+"?link=SECRETTOKEN&link=B", nil)
+	if got := s.credentialOf(r, localPeer{}, false); strings.Contains(got.String(), "SECRET") {
+		t.Errorf("a malformed link prints %s", got)
+	}
+}

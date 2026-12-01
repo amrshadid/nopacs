@@ -473,6 +473,9 @@ func (h jobHandler) CreateJob(_ context.Context, req *v1.CreateJobRequest) (*v1.
 	if rj := req.GetRebuild(); rj != nil {
 		return s.createRebuildJob(req.GetTenant(), rj)
 	}
+	if b := req.GetSendBatch(); b != nil {
+		return s.createSendBatch(req.GetTenant(), b)
+	}
 	in := req.GetSend()
 	if in == nil {
 		return nil, fault.New(fault.Invalid, "send: a kind is required")
@@ -490,6 +493,33 @@ func (h jobHandler) CreateJob(_ context.Context, req *v1.CreateJobRequest) (*v1.
 	}
 	s.arch.jobs[key(req.GetTenant(), j.GetId())] = j
 	return &v1.CreateJobResponse{Job: proto.Clone(j).(*v1.Job)}, nil
+}
+
+// createSendBatch makes one queued send job per target of a batch send
+// listed by targets, ids "batch_<n>-1", "-2" and so on, as the server
+// names a batch's jobs; a search is refused, the fake holding no search
+// tables.
+func (s *Server) createSendBatch(tenant string, b *v1.SendBatchJob) (*v1.CreateJobResponse, error) {
+	if _, ok := s.arch.senders[key(tenant, b.GetSender())]; !ok {
+		return nil, fault.New(fault.Precondition, "the tenant has no sender with that name")
+	}
+	if b.GetQuery() != "" || len(b.GetTargets()) == 0 {
+		return nil, fault.New(fault.Invalid, "send_batch.targets: the fake makes a batch of listed targets only")
+	}
+	base := s.newJobID(tenant)
+	out := &v1.CreateJobResponse{}
+	for i, t := range b.GetTargets() {
+		j := &v1.Job{
+			Id:    base + "-" + strconv.Itoa(i+1),
+			Kind:  &v1.Job_Send{Send: &v1.SendJob{Sender: b.GetSender(), SubjectLabel: t.GetSubjectLabel(), SessionLabel: t.GetSessionLabel(), ScanLabel: t.GetScanLabel()}},
+			State: v1.JobState_JOB_STATE_QUEUED, Counts: &v1.JobCounts{},
+			CreateTime: timestamppb.New(s.now()), StateTime: timestamppb.New(s.now()),
+		}
+		s.arch.jobs[key(tenant, j.GetId())] = j
+		out.Jobs = append(out.Jobs, proto.Clone(j).(*v1.Job))
+	}
+	out.Job = out.Jobs[0]
+	return out, nil
 }
 
 // newJobID makes the id of the next job: job_1, job_2 and so on, past any a

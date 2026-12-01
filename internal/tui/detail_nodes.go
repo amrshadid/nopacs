@@ -16,8 +16,17 @@ import (
 const serverDefault = "the server's default"
 
 // receiverPanels are the panels of a receiver; a DICOM receiver's end with
-// its Query/Retrieve block and the refusals seen of it (seen may be nil).
-func receiverPanels(c *ctx, rc *v1.Receiver, seen *qrRefusals) []panelSpec {
+// its Query/Retrieve, worklist and storage commitment blocks, the refusals
+// and the commitment events seen of it (seen and recent may be nil).
+func receiverPanels(c *ctx, tenant string, rc *v1.Receiver, seen *qrRefusals, recent *recentEvents) []panelSpec {
+	// A block's key is named in its panel only to who may press it: an
+	// admin on the tenant whose key is not masked.
+	adds := func(key string) string {
+		if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
+			return "; " + key + " adds the service"
+		}
+		return ""
+	}
 	ps := []panelSpec{
 		rowsPanel(c, "Listening", listeningPairs(rc)),
 		rowsPanel(c, "Health", append([]pair{
@@ -31,9 +40,13 @@ func receiverPanels(c *ctx, rc *v1.Receiver, seen *qrRefusals) []panelSpec {
 		rowsPanel(c, "Limits", receiverLimits(rc)),
 	}
 	if dm := rc.GetDimse(); dm != nil {
-		ps = append(ps, qrPanel(c, dm))
+		ps = append(ps, qrPanel(c, dm, adds("Q")))
 		if dm.GetQueryRetrieve() != nil || (seen != nil && seen.total > 0) {
 			ps = append(ps, qrRefusalPanel(c, seen))
+		}
+		ps = append(ps, wlPanel(c, dm, adds("W")), commitPanel(c, dm, adds("M")))
+		if dm.GetCommitment() != nil || (recent != nil && len(recent.lines) > 0) {
+			ps = append(ps, recentPanel(c, recent))
 		}
 	}
 	return ps

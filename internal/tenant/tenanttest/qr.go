@@ -141,6 +141,20 @@ func testQRJobs(e *penv) {
 	if len(failures) != 1 || failures[0].SOPInstanceUID != "1.2.3.4" || failures[0].Code != tenant.FailureDamagedInStorage || failures[0].Path != failure.Path {
 		e.Errorf("ListJobFailures answered %+v", failures)
 	}
+	// An instance the peer accepted with a warning is counted warned, not
+	// sent or refused, and listed as a warning.
+	warning := failure
+	warning.SOPInstanceUID, warning.Code, warning.PeerStatus = "1.2.3.5", tenant.FailurePeerWarning, 0xB000
+	j, err = e.p.RecordQRJob(e.ctx, tenant.QRJobProgress{ID: "qrm1", Warned: 1, WarnedBytes: 100, Failures: []tenant.JobFailure{warning}, Kept: 100, Now: at(1)})
+	e.ok("RecordQRJob of a warning", err)
+	if j.Counts.InstancesSent != 1 || j.Counts.InstancesWarned != 1 || j.Counts.BytesWarned != 100 || j.Counts.InstancesRefused != 1 || j.Counts.InstancesRemaining() != 0 {
+		e.Errorf("RecordQRJob of a warning counted %+v", j.Counts)
+	}
+	failures, _, err = e.p.ListJobFailures(e.ctx, "qrm1", true, firstPage(10))
+	e.ok("ListJobFailures with a warning", err)
+	if len(failures) != 2 {
+		e.Errorf("ListJobFailures with a warning answered %+v", failures)
+	}
 
 	_, err = e.p.CancelJob(e.ctx, "qrm1", at(2), e.audit(), nil)
 	e.wantKind("CancelJob of a retrieve", err, fault.Precondition)

@@ -36,6 +36,35 @@ type Requirement struct {
 	// bulk says the request deletes many targets at once, which a masked
 	// key is refused.
 	bulk bool
+	// identified says the request decides whether or how identified data
+	// enters the archive, which a masked key is refused.
+	identified bool
+	// person says the request is a decision only a person makes, which a
+	// masked key is refused.
+	person bool
+}
+
+// KeepsIdentified returns r for a request that decides whether or how
+// identified data enters the archive: a receiver that keeps files as
+// received or loses its profile, a profile change forced past its trial, a
+// held file released through a profile the request names. Check refuses it
+// to a masked key, once the key's grant is found to suffice, as Denied with
+// MessageMaskedIdentified, and records the refusal: what de-identifies a
+// patient's data is a person's decision, never an outside service's. For
+// any other caller it is r.
+func (r Requirement) KeepsIdentified() Requirement {
+	r.identified = true
+	return r
+}
+
+// PersonsDecision returns r for a request whose loss only the host's
+// operator could undo (removing a tenant). Check refuses it to a masked key,
+// once the key's grant is found to suffice, as Denied with
+// MessageMaskedDecision, and records the refusal; for any other caller it
+// is r.
+func (r Requirement) PersonsDecision() Requirement {
+	r.person = true
+	return r
 }
 
 // DeletesInBulk returns r for a request that deletes many targets of a
@@ -163,11 +192,23 @@ type Request struct {
 	RequestID string
 	// Object is what the request is about, such as a key's id.
 	Object string
+	// Target is what a download link must name for the request to be the
+	// one it lets through (Link.Target.Path): for a download, its path's
+	// subject, session and scan as sent, joined by "/". Unlike Object it is
+	// never cut, escaped or replaced, so no two paths share one; it is not
+	// written to any entry. Empty for a request no link may make.
+	Target string
 	// Details are what else the entry needs, never a secret. At most
 	// MaxRequestDetails pairs, so the master can still add a grant's old and
 	// new role, and the audit writer a note that a tenant's log did not
 	// answer.
 	Details map[string]string
+	// RepeatedReads reports that the caller marked the request as one it
+	// repeats on a timer (the header Nopacs-Refresh): a read it makes again,
+	// identical, within RepeatWindow is folded into the next entry's count
+	// instead of written (Access.Record). It never changes what is checked,
+	// nor the entry of a change, a refusal or a failure.
+	RepeatedReads bool
 }
 
 // MaxRequestDetails bounds Request.Details: the master's bound less the two

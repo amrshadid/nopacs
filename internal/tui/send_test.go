@@ -172,3 +172,29 @@ func TestJobFailuresCancelAndRetry(t *testing.T) {
 	}
 	r.expect("Job job_1", "canceled")
 }
+
+// TestSendJobPausesAndResumes guards the pause of a send job on its
+// screen: a job not ended offers "p pause", which pauses it and then
+// offers "u resume" in its place; an ended job offers neither.
+func TestSendJobPausesAndResumes(t *testing.T) {
+	r := newRig(t, 120, 30, func(f *fakeserver.Server) {
+		sendTenant(f)
+		f.AddJob("t000", &v1.Job{Id: "job_2", State: v1.JobState_JOB_STATE_QUEUED, CreateTime: timestamp(-3), StateTime: timestamp(-3),
+			Kind: &v1.Job_Send{Send: &v1.SendJob{Sender: "pacs", SubjectLabel: "sub-0018"}}, Counts: jobCounts(90, 0)})
+	})
+	r.key("enter", "enter", "w")
+	r.expect("job_1", "job_2")
+	r.key("down", "enter")
+	r.expect("Job job_2", "p pause")
+	r.refuse("u resume")
+	r.key("p")
+	r.expect("job job_2 is paused", "u resume")
+	if r.calls("PauseJob") != 1 {
+		t.Fatal("the pause was not sent")
+	}
+	r.key("u")
+	r.expect("job job_2 is running again", "p pause")
+	if r.calls("ResumeJob") != 1 {
+		t.Fatal("the resume was not sent")
+	}
+}

@@ -51,6 +51,8 @@ import (
 // Ids are compared whole and case-sensitively, and lists order text by its
 // bytes, so "K1" and "k1" are two ids and "A" sorts before "_" before "a".
 type Store interface {
+	// RequestClaims reads the request ids the master's changes claimed.
+	RequestClaims
 	// Migrate brings the database's schema to the version this binary
 	// knows, applying what is missing, in order, under a lock that holds
 	// across processes. It refuses, changing nothing, a database whose

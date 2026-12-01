@@ -52,6 +52,11 @@ type receiverFlags struct {
 	imp importFlags
 	// qr are a DIMSE receiver's Query/Retrieve flags (receiver_qr.go).
 	qr qrFlags
+	// commit are a DIMSE receiver's storage commitment flags
+	// (receiver_commitment.go).
+	commit commitFlags
+	// wl are a DIMSE receiver's worklist flags (receiver_worklist.go).
+	wl wlFlags
 }
 
 // add registers the flags on a command. The flags that only make sense when
@@ -64,6 +69,8 @@ func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 	}
 	f.imp.add(cmd)
 	f.qr.add(cmd, forSet)
+	f.commit.add(cmd, forSet)
+	f.wl.add(cmd, forSet)
 	fl.StringArrayVar(&f.allowKeys, "allow-key", nil, "stow: take requests made with the key of this id, which must also hold writer or more on the tenant; repeat for more keys")
 	fl.StringVar(&f.maxRequestSize, "max-request-size", "", "stow: the largest request it reads, a size such as 16GiB, from 1KiB to 1TiB (default 16GiB)")
 	fl.StringVar(&f.storage, "storage", "", "the name of the tenant's storage that what arrives is archived to")
@@ -276,6 +283,22 @@ func (f *receiverFlags) receiver(cmd *cobra.Command, name string) (*v1.Receiver,
 	if given {
 		dimse.QueryRetrieve = q
 		paths = append(paths, "dimse.query_retrieve")
+	}
+	c, given, err := f.commit.block(cmd)
+	if err != nil {
+		return nil, nil, err
+	}
+	if given {
+		dimse.Commitment = c
+		paths = append(paths, "dimse.commitment")
+	}
+	w, given, err := f.wl.block(cmd)
+	if err != nil {
+		return nil, nil, err
+	}
+	if given {
+		dimse.Worklist = w
+		paths = append(paths, "dimse.worklist")
 	}
 	named := fl.Changed("naming-subject") || fl.Changed("naming-session") || fl.Changed("naming-scan") || fl.Changed("naming-attribute")
 	switch {

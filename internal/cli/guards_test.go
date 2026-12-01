@@ -420,7 +420,7 @@ func TestEveryCommandHasHelp(t *testing.T) {
 // noun more, none less.
 func TestGrammar(t *testing.T) {
 	want := map[string]bool{
-		"version": true, "whoami": true, "health": true, "agent-guide": true,
+		"version": true, "whoami": true, "health": true, "agent-guide": true, "mcp": true,
 		"context add": true, "context list": true, "context show": true, "context use": true, "context remove": true,
 		"tenant create": true, "tenant list": true, "tenant show": true, "tenant status": true, "tenant remove": true,
 		"tenant export": true, "tenant reclaim": true,
@@ -435,6 +435,7 @@ func TestGrammar(t *testing.T) {
 		"sender add": true, "sender list": true, "sender show": true, "sender set": true, "sender remove": true, "sender test": true,
 		"webhook create": true, "webhook list": true, "webhook show": true, "webhook update": true, "webhook rotate": true,
 		"webhook pause": true, "webhook resume": true, "webhook skip": true, "webhook test": true, "webhook delete": true,
+		"webhook deliveries": true, "subject show": true, "session show": true, "profile bases": true, "dataset check": true,
 		"job create": true, "job show": true, "job list": true, "job watch": true, "job cancel": true, "job retry": true, "job failures": true,
 		"job import": true, "job files": true, "job units": true,
 		"job scrub": true, "job rebuild": true, "job findings": true, "job finding": true,
@@ -450,7 +451,10 @@ func TestGrammar(t *testing.T) {
 		"correction delete-batch": true, "correction batch-targets": true, "job pause": true, "job resume": true,
 		"correction move": true, "correction merge": true,
 		"transfer create": true, "transfer show": true, "transfer list": true,
-		"catalog subjects": true, "catalog sessions": true, "catalog scans": true, "scan show": true, "search backfill": true, "search attributes": true, "download": true, "export": true,
+		"node create": true, "node list": true, "node show": true, "node update": true, "node delete": true, "node echo": true,
+		"worklist create": true, "worklist update": true, "worklist cancel": true, "worklist show": true, "worklist list": true,
+		"query": true, "retrieve": true, "job report": true,
+		"catalog subjects": true, "catalog sessions": true, "catalog scans": true, "scan show": true, "search backfill": true, "search attributes": true, "download": true, "export": true, "link": true,
 		"watch": true, "backup create": true,
 		"storage status": true,
 		"replica list":   true, "replica attach": true, "replica detach": true, "replica backfill": true, "replica verify": true,

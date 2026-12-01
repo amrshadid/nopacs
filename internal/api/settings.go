@@ -180,7 +180,9 @@ func (s settingsService) GetSetting(ctx context.Context, req *v1.GetSettingReque
 
 // SetSetting sets the installation's value of a setting or a tenant's
 // override of it, with its audit entry in the same transaction. The entry
-// holds the setting's name and scope, never its value. The caller's key is
+// holds the setting's name and scope, and the value set on that scope
+// before and after, except for a secret setting, whose entry says only
+// that it changed (settingChangeDetails). The caller's key is
 // checked again as the change is made: in the master's transaction for the
 // installation, and for a tenant, whose database holds no keys, by the
 // master from inside the tenant's transaction (adminGuard). A value of a
@@ -245,6 +247,13 @@ func (s settingsService) SetSetting(ctx context.Context, req *v1.SetSettingReque
 			return nil, c.failWith(d, st, facts, err)
 		}
 	}
+	c.before.Lock()
+	defer c.before.Unlock()
+	was, wasSet, err := c.settingOn(ctx, st, name)
+	if err != nil {
+		return nil, c.failWith(d, st, facts, err)
+	}
+	facts.Details = settingChangeDetails(scope, def, was, wasSet, value, true)
 	entry := d.Entry(master.OutcomeDone, "", facts)
 	if st == nil {
 		if err := c.master.SetSetting(ctx, name, value, entry, d.Actor(master.Installation, master.RoleAdmin)); err != nil {
@@ -297,13 +306,22 @@ func (c *core) settingToChange(d access.Decision, scope access.Scope, prefix, na
 		// ever differ.
 		return settings.Definition{}, fault.New(fault.Denied, access.MessageDenied)
 	}
-	if quotaSettings[name] && d.Masked() {
-		return settings.Definition{}, fault.New(fault.Denied, messageQuotaMasked)
-	}
-	if name == settings.DeidBaseProfile && d.Masked() {
-		return settings.Definition{}, fault.New(fault.Denied, messageBaseMasked)
+	if why := settings.MaskedRefusal(name); why != settings.MaskedNone && d.Masked() {
+		return settings.Definition{}, fault.New(fault.Denied, maskedSettingMessages[why])
 	}
 	return def, nil
+}
+
+// maskedSettingMessages are the refusals of a masked key's change of a
+// setting, by why the settings' registry refuses it (settings.MaskedRefusal,
+// the one list). Whether a tenant may keep files as received decides whether
+// identified data enters its archive, and is refused as every such decision
+// is.
+var maskedSettingMessages = map[settings.MaskedReason]string{
+	settings.MaskedQuota:       messageQuotaMasked,
+	settings.MaskedBaseProfile: messageBaseMasked,
+	settings.MaskedWorklist:    messageWorklistMasked,
+	settings.MaskedIdentified:  access.MessageMaskedIdentified,
 }
 
 // refusalSink returns the log a failure of a setting's change is recorded
@@ -369,6 +387,13 @@ func (s settingsService) UnsetSetting(ctx context.Context, req *v1.UnsetSettingR
 			return nil, c.failWith(d, st, facts, err)
 		}
 	}
+	c.before.Lock()
+	defer c.before.Unlock()
+	was, wasSet, err := c.settingOn(ctx, st, name)
+	if err != nil {
+		return nil, c.failWith(d, st, facts, err)
+	}
+	facts.Details = settingChangeDetails(scope, def, was, wasSet, "", false)
 	entry := d.Entry(master.OutcomeDone, "", facts)
 	if st == nil {
 		if _, err := c.master.UnsetSetting(ctx, name, entry, d.Actor(master.Installation, master.RoleAdmin)); err != nil {

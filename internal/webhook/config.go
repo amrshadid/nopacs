@@ -11,6 +11,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/dialer"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/fhir"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -27,7 +29,10 @@ type Tenants interface {
 // Store is what delivery needs of a tenant's database: its webhooks and its
 // event feed. A driver's tenant store is one.
 type Store interface {
-	tenant.Webhooks
+	// Webhook is tenant.Webhooks.Webhook.
+	Webhook(ctx context.Context, name string) (tenant.Webhook, error)
+	// ListWebhooks is tenant.Webhooks.ListWebhooks.
+	ListWebhooks(ctx context.Context, page master.Page) ([]tenant.Webhook, string, error)
 	tenant.WebhookDeliveries
 	// ReadEvents reads the feed (tenant.Events.ReadEvents).
 	ReadEvents(ctx context.Context, after string, types []tenant.EventType, limit int) (tenant.EventPage, error)
@@ -80,6 +85,10 @@ const (
 type Config struct {
 	// Tenants lists the tenants and opens their databases.
 	Tenants Tenants
+	// Installation is the installation's webhooks and feed, kept by the
+	// master (tenant.InstallationFeed), run as one more tenant under the
+	// empty name; nil delivers none.
+	InstallationFeed Store
 	// Installation reads the installation's settings.
 	Installation Installation
 	// TenantID returns the id of the tenant named name, which its webhooks'
@@ -90,6 +99,12 @@ type Config struct {
 	// EventJSON returns an event as the API's JSON answers it, the body's
 	// data.event.
 	EventJSON func(tenantName string, e tenant.Event) ([]byte, error)
+	// Study reads the session of the tenant named tenantName with these
+	// labels from its catalog, for a webhook of the FHIR format, with the
+	// values of rows archived as received only when identified (fhir.Load:
+	// fhir.ErrNoSession for none, fhir.ErrAsReceived for nothing
+	// de-identified); nil fails each such delivery with its phrase.
+	Study func(ctx context.Context, tenantName, subjectLabel, sessionLabel string, identified bool) (fhir.Study, error)
 	// Wake is called with a tenant's name after a write that wrote an
 	// event of it (a webhook stopped); nil does nothing.
 	Wake func(tenantName string)

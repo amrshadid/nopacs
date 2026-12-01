@@ -25,6 +25,13 @@ import (
 // deleted unread: the client cannot choose the id.
 const RequestIDHeader = "Nopacs-Request-Id"
 
+// RefreshHeader is the request header, "1", by which a caller says it
+// repeats its reads on a timer (access.proto, "Repeated reads"): an
+// identical read that succeeds within a minute of the last one written is
+// folded into the next entry's count instead of written. It changes no
+// check and no answer; any other value is ignored.
+const RefreshHeader = "Nopacs-Refresh"
+
 // The headers by which a client gives its own deadline: gRPC and gRPC-Web
 // send grpc-timeout, the Connect protocol connect-timeout-ms. The RPC
 // library applies either, inside the maximum; the envelope applies the

@@ -155,6 +155,23 @@ func (s transferService) CreateTransfer(ctx context.Context, req *v1.CreateTrans
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
+	if !req.GetValidateOnly() {
+		// A request sent again with its id is answered the transfer the
+		// first made; a preview claims nothing.
+		if d, err = withRequestID(d, "request_id", req.GetRequestId()); err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
+		if first, err := c.repeatOf(ctx, d, st); err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		} else if first != "" {
+			tj, err := db.TransferJob(ctx, first)
+			if err != nil {
+				return nil, c.failWith(d, st, facts, err)
+			}
+			c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+			return &v1.CreateTransferResponse{Transfer: transferMessage(tj)}, nil
+		}
+	}
 	if req.GetValidateOnly() {
 		pv, err := transfer.PreviewOf(ctx, p, target, rcv.Deidentifies())
 		if err != nil {
@@ -168,7 +185,9 @@ func (s transferService) CreateTransfer(ctx context.Context, req *v1.CreateTrans
 	if master.ValidateID("job id", id) != nil {
 		return nil, c.failWith(d, st, facts, fault.New(fault.Internal, "api: the id source made a job id that is not valid"))
 	}
-	facts.Details[detailJob] = id
+	// The job is the entry's object, as GetTransfer's is, and what a claim
+	// of the request's id answers again.
+	facts.Details[detailJob], facts.Object = id, id
 	job, err := db.QueueTransfer(ctx, tenant.TransferQueue{ID: id, Target: target, TargetTenant: trow.Name, TargetTenantID: trow.ID, Receiver: rcv.Name,
 		SourceTenant: req.GetTenant(), Move: req.GetMove(), Reason: req.GetReason(), KeyID: callerKeyID(d), Now: c.now()}, changeEntry(d, facts),
 		c.roleGuard(d, master.RoleAdmin))

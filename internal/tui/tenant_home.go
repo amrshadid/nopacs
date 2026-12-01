@@ -27,7 +27,7 @@ type tenantScreen struct {
 
 // keyOrder is the order the keys of a tenant's screen are offered in, most used
 // first, so the footer shows the ones that matter when it cannot show all.
-const keyOrder = "cNtehromnwWsgabyilxfpuzvd"
+const keyOrder = "cNtehromnwWOsgabyilxfpuzvd"
 
 // keyGroups say what each key of a tenant's screen is for, in the words of the
 // task: the screen lists the keys the caller may use, a group at a time.
@@ -36,7 +36,7 @@ var keyGroups = []struct {
 	keys string
 }{
 	{"Explore", "cNm"},
-	{"Data in", "rehoq"},
+	{"Data in", "rehoqO"},
 	{"Data out", "nwyW"},
 	{"Care", "tbilxfu"},
 	{"De-identify", "pz"},
@@ -71,7 +71,7 @@ func newTenantDetail(c *ctx, t *v1.Tenant, fetch bool) (screen, tea.Cmd) {
 			s, cmd := newAuditList(c, tenantScope(t.GetName()))
 			return push(s, cmd)
 		}},
-		{key: "d", help: "remove", installation: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "d", help: "remove", installation: true, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			t, _ := ref.(*v1.Tenant)
 			s, cmd := newRemoveTenant(c, t.GetName(), 2)
 			return push(s, cmd)

@@ -211,7 +211,7 @@ func testSetReceiver(t *testing.T) {
 		{name: "not there", as: f.lab1Admin, call: set(&v1.Receiver{Name: "none", QuietPeriod: seconds(300)}, "quiet_period"), code: connect.CodeNotFound},
 		{name: "a port not allotted", as: f.lab1Admin, call: set(receiverWith(func(r *v1.Receiver) { r.GetDimse().Port = 104 }), "dimse.port"), code: connect.CodeFailedPrecondition, msg: "receiver.ports"},
 		{name: "the quiet period", as: f.lab1Admin, call: set(quiet, "quiet_period"),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "scanner1", details: map[string]string{"update_mask": "quiet_period"}},
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "scanner1", details: map[string]string{"update_mask": "quiet_period", "quiet_period_before": "*", "quiet_period_after": "5m0s"}},
 			check: func(t *testing.T, o outcome) {
 				first = o.res.(*v1.SetReceiverResponse).GetReceiver()
 				if first.GetQuietPeriod().GetSeconds() != 300 || first.GetDimse().GetPort() != 11112 || first.GetDimse().GetAllowedCallers() == nil {

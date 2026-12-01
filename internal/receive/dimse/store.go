@@ -188,18 +188,10 @@ func (h *handler) HandleNGet(context.Context, *network.NGetRequest) (*network.NG
 	return nil, errNotServed
 }
 
-// HandleNSet refuses.
-func (h *handler) HandleNSet(context.Context, *network.NSetRequest) (*network.NSetResponse, error) {
-	return nil, errNotServed
-}
-
-// HandleNAction refuses: no storage commitment is served.
+// HandleNAction refuses: the only N-ACTION served is a storage commitment
+// request, which the library hands to HandleStorageCommitment instead
+// (commitment.go).
 func (h *handler) HandleNAction(context.Context, *network.NActionRequest) (*network.NActionResponse, error) {
-	return nil, errNotServed
-}
-
-// HandleNCreate refuses.
-func (h *handler) HandleNCreate(context.Context, *network.NCreateRequest) (*network.NCreateResponse, error) {
 	return nil, errNotServed
 }
 

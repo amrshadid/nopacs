@@ -32,6 +32,7 @@ func runRetention(t *testing.T, open OpenEvents) {
 		{"RetentionClock", testRetentionClock},
 		{"RetentionClockSetBack", testRetentionClockSetBack},
 		{"RetentionClockDrift", testRetentionClockDrift},
+		{"RetentionDueNote", testRetentionDueNote},
 		{"PurgeClockStep", testPurgeClockStep},
 		{"RetentionKeepsAtLeast", testRetentionKeepsAtLeast},
 		{"QuarantineAging", testQuarantineAging},
@@ -57,6 +58,9 @@ func runRetention(t *testing.T, open OpenEvents) {
 		{"TransferRecords", testTransferRecords},
 		{"TransferMoveGate", testTransferMoveGate},
 		{"TransferProvenance", testTransferProvenance},
+		{"Nodes", testNodes},
+		{"RetrieveLifecycle", testRetrieveLifecycle},
+		{"RetrieveCancel", testRetrieveCancel},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

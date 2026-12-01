@@ -394,7 +394,7 @@ def group_restore(p):
         time.sleep(0.3)
     be = row_of(p, s.uids["be1"][0])
     dele = p.mj("correction", "delete", "lab", be["subject"], "--reason", "consent withdrawn", "--yes")["correction"]["id"]
-    p.m("key", "revoke", second_id)
+    p.m("key", "revoke", second_id, "--yes")
     p.stop()
     subprocess.run(["rm", "-rf", p.data])
     # a changed backup restores nothing

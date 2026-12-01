@@ -39,7 +39,11 @@ func lastRequest(t *testing.T, r *rig, method string, msg proto.Message) {
 		}
 		if err := proto.Unmarshal(seen[i].Body, msg); err != nil {
 			if err := protojson.Unmarshal(seen[i].Body, msg); err != nil {
-				t.Fatalf("the %s request could not be read: %v", method, err)
+				// A streaming call's body is one envelope: a flag byte and a
+				// four byte length ahead of the message.
+				if len(seen[i].Body) < 5 || proto.Unmarshal(seen[i].Body[5:], msg) != nil {
+					t.Fatalf("the %s request could not be read: %v", method, err)
+				}
 			}
 		}
 		return
@@ -155,9 +159,7 @@ func TestEditReceiverSendsOnlyWhatChanged(t *testing.T) {
 		r.expect("nothing changed")
 		// Enabled, Storage, De-identify: research@2 is offered beside @1.
 		r.key("tab", "tab", "tab", "right")
-		for range 5 {
-			r.key("tab")
-		}
+		r.focus(lblCallers)
 		r.typeText("CT7")
 		r.submit()
 		r.expect("receiver scanner1 changed", "Receiver scanner1")
@@ -205,8 +207,9 @@ func TestRemoveReceiverAsksForTheName(t *testing.T) {
 func TestEditReceiverSendsNothingTypedWhereThereIsNoChoice(t *testing.T) {
 	r := newRig(t, 120, 40, addLab)
 	r.key("1", "enter", "N", "c")
-	r.expect("Change receiver scanner1", "none to choose: the tenant has no sender")
+	r.expect("Change receiver scanner1")
 	r.focus(lblForward)
+	r.expect("none to choose: the tenant has no sender")
 	r.typeText("pacs9")
 	r.refuse("pacs9")
 	r.submit()

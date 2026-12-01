@@ -110,15 +110,23 @@ type MonitorServiceClient interface {
 	// ends the stream with the answer a new call would get, and so does the
 	// removal of the one tenant a stream watches.
 	//
+	// With installation_feed, the stream is of the installation's own feed
+	// (keys, grants, tenants, the installation's settings and webhooks, and a
+	// copy of each tenant's changes of configuration), read as one tenant's
+	// is: one cursor, the history in each keep-alive, a cursor expired or of
+	// another history refused as with one tenant (a restore of the master
+	// begins a new history).
+	//
 	// Role: reader on the tenant asked for; operator on the installation for
-	// every tenant.
+	// every tenant; admin on the installation for the installation's feed.
 	// Audit: one entry in the log of the scope asked for when the stream
 	// opens, with the cursors' presence and the event types in details, and
 	// one when it ends, with how many events it carried.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a cursor not made by a Watch or status of the tenant it is given
-	// for, cursor with every tenant or tenant_cursors with one tenant), not
+	// for, cursor with every tenant or tenant_cursors with one tenant,
+	// installation_feed with a tenant, or with tenant_cursors or resume), not
 	// found (a tenant that does not exist, for a caller who may list every
 	// tenant), cursor expired (reason CURSOR_EXPIRED: a cursor points before
 	// the oldest event its tenant keeps; reason EVENT_HISTORY_CHANGED: a
@@ -223,15 +231,23 @@ type MonitorServiceHandler interface {
 	// ends the stream with the answer a new call would get, and so does the
 	// removal of the one tenant a stream watches.
 	//
+	// With installation_feed, the stream is of the installation's own feed
+	// (keys, grants, tenants, the installation's settings and webhooks, and a
+	// copy of each tenant's changes of configuration), read as one tenant's
+	// is: one cursor, the history in each keep-alive, a cursor expired or of
+	// another history refused as with one tenant (a restore of the master
+	// begins a new history).
+	//
 	// Role: reader on the tenant asked for; operator on the installation for
-	// every tenant.
+	// every tenant; admin on the installation for the installation's feed.
 	// Audit: one entry in the log of the scope asked for when the stream
 	// opens, with the cursors' presence and the event types in details, and
 	// one when it ends, with how many events it carried.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a cursor not made by a Watch or status of the tenant it is given
-	// for, cursor with every tenant or tenant_cursors with one tenant), not
+	// for, cursor with every tenant or tenant_cursors with one tenant,
+	// installation_feed with a tenant, or with tenant_cursors or resume), not
 	// found (a tenant that does not exist, for a caller who may list every
 	// tenant), cursor expired (reason CURSOR_EXPIRED: a cursor points before
 	// the oldest event its tenant keeps; reason EVENT_HISTORY_CHANGED: a

@@ -146,6 +146,35 @@ func (h settingsHandler) UnsetSetting(_ context.Context, req *v1.UnsetSettingReq
 	return &v1.UnsetSettingResponse{Setting: s.applies(def)}, nil
 }
 
+// ListSettingDefinitions answers every setting the fake knows, as the real
+// server's: what each says of itself and its values on the scope asked.
+func (h settingsHandler) ListSettingDefinitions(_ context.Context, req *v1.ListSettingDefinitionsRequest) (*v1.ListSettingDefinitionsResponse, error) {
+	s := h.s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sk, err := s.settingScope(req.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	out := &v1.ListSettingDefinitionsResponse{}
+	for _, n := range s.known().Names() {
+		d, _ := s.known().Lookup(n)
+		m := &v1.SettingDefinition{Name: d.Name, Form: v1.SettingForm(d.Form), DefaultValue: d.Default, //nolint:gosec // G115: a form is a small number.
+			Minimum: d.Min, Maximum: d.Max, Choices: d.Choices, HasOffValue: d.OffMeans != "", OffValue: d.Off, OffMeaning: d.OffMeans,
+			TenantOverride: d.TenantOverride, SetByInstallation: d.TenantSetByInstallation, TenantOnly: d.TenantOnly,
+			Secret: d.Secret, Meaning: d.Meaning, Source: v1.SettingSource_SETTING_SOURCE_BUILT_IN,
+			RefusedToMasked: settings.MaskedRefusal(d.Name) != settings.MaskedNone}
+		if v, ok := s.settings[""][n]; ok && !d.TenantOnly {
+			m.InstallationValue, m.InstallationValueSet, m.Source = v, true, v1.SettingSource_SETTING_SOURCE_INSTALLATION
+		}
+		if v, ok := s.settings[sk][n]; ok && sk != "" && d.TenantOverride {
+			m.TenantValue, m.TenantValueSet, m.Source = v, true, v1.SettingSource_SETTING_SOURCE_TENANT
+		}
+		out.Definitions = append(out.Definitions, m)
+	}
+	return out, nil
+}
+
 // ListSettings answers, ordered by name, every setting the fake knows as it
 // applies on the installation, or a tenant's overrides of settings it knows.
 func (h settingsHandler) ListSettings(_ context.Context, req *v1.ListSettingsRequest) (*v1.ListSettingsResponse, error) {

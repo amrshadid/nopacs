@@ -61,6 +61,9 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 		"ListSettings": func(c clients) outcome {
 			return call(c.settings.ListSettings, &v1.ListSettingsRequest{Scope: installation()})
 		},
+		"ListSettingDefinitions": func(c clients) outcome {
+			return call(c.settings.ListSettingDefinitions, &v1.ListSettingDefinitionsRequest{Scope: installation()})
+		},
 		"ListAuditEntries": func(c clients) outcome {
 			return call(c.audit.ListAuditEntries, &v1.ListAuditEntriesRequest{Scope: installation()})
 		},
@@ -278,6 +281,9 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"SkipWebhookEvent": func(c clients) outcome {
 			return call(c.webhooks.SkipWebhookEvent, &v1.SkipWebhookEventRequest{Tenant: name, Name: "w", Cursor: "1"})
 		},
+		"ListWebhookDeliveries": func(c clients) outcome {
+			return call(c.webhooks.ListWebhookDeliveries, &v1.ListWebhookDeliveriesRequest{Tenant: name, Name: "w"})
+		},
 		"TestWebhook": func(c clients) outcome {
 			return call(c.webhooks.TestWebhook, &v1.TestWebhookRequest{Tenant: name, Name: "w"})
 		},
@@ -418,6 +424,49 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"ReleaseHold": func(c clients) outcome {
 			return call(c.retention.ReleaseHold, &v1.ReleaseHoldRequest{Tenant: name, Id: correctionULID, Reason: "x"})
 		},
+		"MakeLinks": func(c clients) outcome {
+			return call(c.data.MakeLinks, &v1.MakeLinksRequest{Tenant: name, SubjectLabel: "S01", SessionLabel: "E01", ScanLabel: "T1"})
+		},
+		"GetJobReport": func(c clients) outcome {
+			return call(c.jobs.GetJobReport, &v1.GetJobReportRequest{Tenant: name, Id: correctionULID})
+		},
+		"DecideQuarantinedFiles": func(c clients) outcome {
+			return call(c.quarantine.DecideQuarantinedFiles, &v1.DecideQuarantinedFilesRequest{Tenant: name,
+				Filter: &v1.ListQuarantinedFilesRequest{Tenant: name}, Decision: v1.QuarantineDecision_QUARANTINE_DECISION_REJECT, Reason: "x", ValidateOnly: true})
+		},
+		"CreateNode": func(c clients) outcome {
+			return call(c.nodes.CreateNode, &v1.CreateNodeRequest{Tenant: name, Node: &v1.Node{Name: "n",
+				Type: &v1.Node_Dimse{Dimse: &v1.DimseNode{Host: "pacs.lab.example", Port: 104, CalledAeTitle: "PACS"}}}})
+		},
+		"GetNode":   func(c clients) outcome { return call(c.nodes.GetNode, &v1.GetNodeRequest{Tenant: name, Name: "n"}) },
+		"ListNodes": func(c clients) outcome { return call(c.nodes.ListNodes, &v1.ListNodesRequest{Tenant: name}) },
+		"UpdateNode": func(c clients) outcome {
+			return call(c.nodes.UpdateNode, &v1.UpdateNodeRequest{Tenant: name, Node: &v1.Node{Name: "n", MaxAssociations: 2},
+				UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"max_associations"}}})
+		},
+		"DeleteNode": func(c clients) outcome {
+			return call(c.nodes.DeleteNode, &v1.DeleteNodeRequest{Tenant: name, Name: "n"})
+		},
+		"EchoNode": func(c clients) outcome { return call(c.nodes.EchoNode, &v1.EchoNodeRequest{Tenant: name, Name: "n"}) },
+		"Query": func(c clients) outcome {
+			return queryAll(c, &v1.QueryRequest{Tenant: name, Node: "n", Condition: "PatientName = X"})
+		},
+		"Retrieve": func(c clients) outcome {
+			return call(c.nodes.Retrieve, &v1.RetrieveRequest{Tenant: name, Node: "n", StudyInstanceUids: []string{"2.25.1"}, Reason: "x"})
+		},
+		"CreateStep": func(c clients) outcome {
+			return call(c.worklist.CreateStep, &v1.CreateStepRequest{Tenant: name, Attributes: "{}"})
+		},
+		"UpdateStep": func(c clients) outcome {
+			return call(c.worklist.UpdateStep, &v1.UpdateStepRequest{Tenant: name, Id: correctionULID, Attributes: "{}"})
+		},
+		"CancelStep": func(c clients) outcome {
+			return call(c.worklist.CancelStep, &v1.CancelStepRequest{Tenant: name, Id: correctionULID})
+		},
+		"GetStep": func(c clients) outcome {
+			return call(c.worklist.GetStep, &v1.GetStepRequest{Tenant: name, Id: correctionULID})
+		},
+		"ListSteps": func(c clients) outcome { return call(c.worklist.ListSteps, &v1.ListStepsRequest{Tenant: name}) },
 		"CreateRuleSet": func(c clients) outcome {
 			return call(c.routes.CreateRuleSet, &v1.CreateRuleSetRequest{Tenant: name, Receiver: "r", RuleSet: &v1.RuleSet{}})
 		},
@@ -524,6 +573,9 @@ func TestLaterLookupDoesNotUndoTheAccessRule(t *testing.T) {
 		"ListSettings": func(c clients) outcome {
 			return call(c.settings.ListSettings, &v1.ListSettingsRequest{Scope: tenantScope("ghost")})
 		},
+		"ListSettingDefinitions": func(c clients) outcome {
+			return call(c.settings.ListSettingDefinitions, &v1.ListSettingDefinitionsRequest{Scope: tenantScope("ghost")})
+		},
 		"ListAuditEntries": func(c clients) outcome {
 			return call(c.audit.ListAuditEntries, &v1.ListAuditEntriesRequest{Scope: tenantScope("ghost")})
 		},
@@ -558,6 +610,9 @@ func TestReadsDoNotFailForTheirEntry(t *testing.T) {
 		"GetSetting":  getSetting(testRetention, installation()),
 		"ListSettings": func(c clients) outcome {
 			return call(c.settings.ListSettings, &v1.ListSettingsRequest{Scope: installation()})
+		},
+		"ListSettingDefinitions": func(c clients) outcome {
+			return call(c.settings.ListSettingDefinitions, &v1.ListSettingDefinitionsRequest{Scope: installation()})
 		},
 		"ListAuditEntries": func(c clients) outcome {
 			return call(c.audit.ListAuditEntries, &v1.ListAuditEntriesRequest{Scope: installation()})

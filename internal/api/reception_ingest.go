@@ -13,7 +13,8 @@ import (
 // writes it. It holds labels, codes and counts only, so a masked key is
 // answered the same as any reader.
 func ingestSummaryMessage(s tenant.IngestSummary) *v1.IngestSummary {
-	out := &v1.IngestSummary{ScansTruncated: s.ScansTruncated, RuleSet: s.RuleSet, Profile: s.Profile, ProfileVersion: s.ProfileVersion}
+	out := &v1.IngestSummary{ScansTruncated: s.ScansTruncated, RuleSet: s.RuleSet, Profile: s.Profile, ProfileVersion: s.ProfileVersion,
+		Mpps: mppsSummaryMessage(s.MPPS)}
 	for _, sc := range s.Scans {
 		out.Scans = append(out.Scans, &v1.IngestScan{Label: sc.Label, InstancesArchivedNow: sc.InstancesArchivedNow,
 			InstancesInScanNow: sc.InstancesInScanNow, Bytes: sc.Bytes})

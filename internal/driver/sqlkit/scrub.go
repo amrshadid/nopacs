@@ -121,6 +121,8 @@ func fillJob(ctx context.Context, tx SendingTx, j *tenant.Job) error {
 		return fillRepair(ctx, tx, j)
 	case tenant.JobReplicate:
 		return fillReplicate(ctx, tx, j)
+	case tenant.JobSend:
+		return fillSendPaused(ctx, tx, j)
 	}
 	return fillImport(ctx, tx, j)
 }

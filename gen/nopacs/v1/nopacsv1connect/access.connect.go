@@ -167,6 +167,17 @@
 // client cannot set it: a request header of that name is ignored. The same id
 // is in the server's log and in the request's audit entry.
 //
+// Repeated reads. A caller that reads the same thing again on a timer (a
+// screen that refreshes itself) sends the request header "Nopacs-Refresh: 1".
+// A read so marked that succeeds, identical to one whose entry was written
+// less than a minute before (the same key or local user, method, tenant,
+// object and audit details), writes no entry of its own: it is counted, and
+// the next entry of that read written carries the detail repeated_reads
+// with how many were folded. A change, a refusal and a failure are always
+// written, marked or not, and the header changes no check and no answer.
+// The counts live in the server's memory; those of reads not repeated
+// before a restart are lost with it.
+//
 // Reads and retries. Every Get and List method, WhoAmI, Watch and ReadFiles
 // is marked NO_SIDE_EFFECTS, and the changes that may be repeated safely are
 // marked IDEMPOTENT. A read still writes an audit entry: that entry is the

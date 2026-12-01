@@ -60,6 +60,7 @@ func TestBuiltin(t *testing.T) {
 		SenderMaxAssociations:       {InstallationOnly, "32", false},
 		SenderTenantMaxAssociations: {SetByInstallation, "8", false},
 		JobFailuresKept:             {Ordinary, "10000", false},
+		JobSendBatchMax:             {SetByInstallation, "10000", false},
 		DeidChangeTrialSessions:     {Ordinary, "20", false},
 
 		AuditSealInterval: {InstallationOnly, "10m", false},
@@ -99,12 +100,22 @@ func TestBuiltin(t *testing.T) {
 		QuotaInstances:         {SetByInstallation, "", false},
 		QuotaWarn:              {Ordinary, "90%", false},
 		TransferWait:           {Ordinary, "24h", false},
+		RetrieveMaxStudyBytes:  {InstallationOnly, "16GiB", false},
 		WebhookDestinations:    {InstallationOnly, "", false},
 		WebhookAllowPlainHTTP:  {InstallationOnly, "false", false},
 		QRMaxMatches:           {Ordinary, "10000", false},
 		QRMaxRetrieves:         {SetByInstallation, "4", false},
 		QRCallerAssociations:   {SetByInstallation, "8", false},
 		QRCallerFindsPerMinute: {SetByInstallation, "600", false},
+		QRTranscodeMaxBytes:    {InstallationOnly, "1GiB", false},
+		CommitmentTimeout:      {Ordinary, "1h", false},
+		DownloadLinkLifetime:   {Ordinary, "15m", false},
+		DownloadDirect:         {SetByInstallation, "false", false},
+		WorklistKeep:           {Ordinary, "3d", false},
+		WorklistExpire:         {Ordinary, "7d", false},
+		WorklistMaxMatches:     {Ordinary, "500", false},
+		WorklistCharset:        {Ordinary, "ISO_IR 192", false},
+		MPPSKeep:               {Ordinary, "30d", false},
 	}
 	if got := tab.Names(); len(got) != len(want) {
 		t.Errorf("names %v, want the %d this test knows", got, len(want))

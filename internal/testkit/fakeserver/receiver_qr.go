@@ -60,3 +60,24 @@ func (s *Server) checkQR(tenant string, rc *v1.Receiver) error {
 	}
 	return nil
 }
+
+// checkCommitment refuses a storage commitment block (receiver.proto,
+// StorageCommitment) as the real server does, in its words, for the rules a
+// client's flows meet: a block answers on the association, to a listed
+// sender, or both, and a destination is one of the tenant's DIMSE senders.
+// The caller holds s.mu.
+func (s *Server) checkCommitment(tenant string, c *v1.StorageCommitment) error {
+	if c == nil {
+		return nil
+	}
+	if c.GetWait().AsDuration() == 0 && len(c.GetDestinations()) == 0 {
+		return fault.New(fault.Invalid, "a commitment block has a wait, a destination, or both")
+	}
+	for _, d := range c.GetDestinations() {
+		sd, ok := s.arch.senders[key(tenant, d)]
+		if !ok || sd.GetDimse() == nil {
+			return fault.New(fault.Precondition, "dimse.commitment: "+d+" is not one of the tenant's DIMSE senders")
+		}
+	}
+	return nil
+}

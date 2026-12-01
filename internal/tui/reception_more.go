@@ -226,6 +226,23 @@ func newPickArrival(c *ctx, tenant string, in ingest) screen {
 	return f
 }
 
+// mppsWords says what a study's latest MPPS (PS3.4 Annex F) said and how much
+// of it has arrived: a platform that receives MPPS waits for the session to
+// be complete by it; empty when nothing is known.
+func mppsWords(m *v1.MppsSummary) string {
+	switch m.GetState() {
+	case v1.MppsState_MPPS_STATE_NONE:
+		return "none names the study: it is complete when it settles (its quiet period)"
+	case v1.MppsState_MPPS_STATE_IN_PROGRESS:
+		return "in progress: " + num(m.GetArrived()) + " of " + num(m.GetExpected()) + " instance(s) it names arrived so far"
+	case v1.MppsState_MPPS_STATE_COMPLETED:
+		return "completed: " + num(m.GetArrived()) + " of " + num(m.GetExpected()) + " instance(s) it names arrived; the event session-completed says when every one is archived or quarantined"
+	case v1.MppsState_MPPS_STATE_DISCONTINUED:
+		return "discontinued: " + num(m.GetArrived()) + " of " + num(m.GetExpected()) + " instance(s) it names arrived"
+	}
+	return ""
+}
+
 // ingestPanels draws how a session arrived: whether its study settled, then
 // one panel per arrival.
 func ingestPanels(c *ctx, ref any) []panelSpec {
@@ -241,7 +258,15 @@ func ingestPanels(c *ctx, ref any) []panelSpec {
 	if in.res.GetArrivalsTruncated() {
 		more = "the first arrivals are not listed; the command line lists them all"
 	}
-	panels := []panelSpec{rowsPanel(c, "Study", []pair{{"Settled", settled}, {"Arrivals", num(int64(len(in.res.GetArrivals())))}, {"Note", more}})}
+	// The study's latest MPPS is what its last arrival's summary read.
+	var mpps *v1.MppsSummary
+	for _, a := range in.res.GetArrivals() {
+		if m := a.GetSummary().GetMpps(); m.GetState() != v1.MppsState_MPPS_STATE_UNSPECIFIED {
+			mpps = m
+		}
+	}
+	panels := []panelSpec{rowsPanel(c, "Study", []pair{{"Settled", settled}, {"MPPS", mppsWords(mpps)}, {"Arrivals", num(int64(len(in.res.GetArrivals())))},
+		{"Note", more}})}
 	for _, a := range in.res.GetArrivals() {
 		title := "Arrival " + itoa(int64(a.GetArrival()))
 		if a.GetFirstArrival() {
@@ -263,6 +288,9 @@ func ingestPanels(c *ctx, ref any) []panelSpec {
 		}
 		for _, s := range sum.GetScans() {
 			ps = append(ps, pair{"Scan " + s.GetLabel(), num(s.GetInstancesArchivedNow()) + " archived now, " + num(s.GetInstancesInScanNow()) + " in the scan, " + output.Human(s.GetBytes())})
+		}
+		if m := sum.GetMpps(); m.GetState() != v1.MppsState_MPPS_STATE_UNSPECIFIED {
+			ps = append(ps, pair{"MPPS", mppsWords(m)})
 		}
 		if n := len(sum.GetQuarantined()); n > 0 {
 			ps = append(ps, pair{"Quarantined", plural(n, "reason") + " of holding; the quarantine screen lists the files"})

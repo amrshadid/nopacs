@@ -29,6 +29,8 @@ func runSending(t *testing.T, open OpenEvents) {
 		{"SenderRemove", testSenderRemove},
 		{"SenderChangesGuarded", testSenderChangesGuarded},
 		{"CreateJob", testCreateJob},
+		{"CreateSendJobs", testCreateSendJobs},
+		{"PauseSendJob", testPauseSendJob},
 		{"JobList", testJobList},
 		{"JobRun", testJobRun},
 		{"JobSnapshot", testJobSnapshot},

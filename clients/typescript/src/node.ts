@@ -20,6 +20,8 @@ export { Reason } from "./reasons.js";
 export { exportRows } from "./export.js";
 export type { ExportOptions } from "./export.js";
 export { downloadScan, MANIFEST_NAME } from "./download.js";
+export { makeLinks } from "./links.js";
+export type { DownloadLink, MakeLinksOptions } from "./links.js";
 export type { Download, DownloadedFile, DownloadScanOptions } from "./download.js";
 export { DEFAULT_WEBHOOK_TOLERANCE_SECONDS, verifyWebhook, WebhookVerificationError } from "./webhook.js";
 export type { VerifyWebhookOptions, WebhookHeaders } from "./webhook.js";

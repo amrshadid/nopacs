@@ -168,6 +168,9 @@ type Config struct {
 	// Nil stores every change and answers every test unavailable
 	// (noWebhooks).
 	Webhooks WebhookDeliveries
+	// Nodes reaches a tenant's nodes for NodeService's echoes, queries and
+	// retrieves. Nil answers each of them unavailable (noNodes).
+	Nodes NodeClients
 }
 
 // Handlers is the services of the contract this package serves, each an
@@ -224,6 +227,10 @@ type Handlers struct {
 	Search nopacsv1connect.SearchServiceHandler
 	// Webhooks is WebhookService.
 	Webhooks nopacsv1connect.WebhookServiceHandler
+	// Nodes is NodeService.
+	Nodes nopacsv1connect.NodeServiceHandler
+	// Worklist is WorklistService.
+	Worklist nopacsv1connect.WorklistServiceHandler
 
 	// c is what the services share, kept for the test seams
 	// (export_test.go).
@@ -252,9 +259,13 @@ func New(cfg Config) (Handlers, error) {
 		installation: cfg.Installation, importGuarded: cfg.ImportGuarded, corrections: cfg.Corrections, replaceSources: cfg.ReplaceSources,
 		handoffs: cfg.Handoffs, cleanups: cfg.StorageCleanups, sealPause: cfg.SealPause,
 		switches: cfg.Switches, storageReports: cfg.StorageReports, holds: cfg.Holds, webhooks: cfg.Webhooks,
+		nodes: cfg.Nodes,
 	}
 	if c.webhooks == nil {
 		c.webhooks = noWebhooks{}
+	}
+	if c.nodes == nil {
+		c.nodes = noNodes{}
 	}
 	if c.cleanups == nil {
 		c.cleanups = &place.Cleanups{}
@@ -318,6 +329,8 @@ func New(cfg Config) (Handlers, error) {
 		Transfers:   transferService{c: c},
 		Search:      searchService{c},
 		Webhooks:    webhookService{c},
+		Nodes:       nodeService{c},
+		Worklist:    worklistService{c},
 		c:           c,
 	}, nil
 }
@@ -349,6 +362,8 @@ func (h Handlers) Register(srv *connect.Server) {
 	nopacsv1connect.RegisterTransferServiceHandler(srv, h.Transfers)
 	nopacsv1connect.RegisterSearchServiceHandler(srv, h.Search)
 	nopacsv1connect.RegisterWebhookServiceHandler(srv, h.Webhooks)
+	nopacsv1connect.RegisterNodeServiceHandler(srv, h.Nodes)
+	nopacsv1connect.RegisterWorklistServiceHandler(srv, h.Worklist)
 }
 
 // decisionKey is the context key of the Decision. Unexported, so only
@@ -455,6 +470,11 @@ type core struct {
 	holds func(ctx context.Context, tenant string) (*holds.Writer, error)
 	// webhooks delivers the tenants' webhooks (Config.Webhooks).
 	webhooks WebhookDeliveries
+	// nodes reaches the tenants' nodes (Config.Nodes).
+	nodes NodeClients
+	// nodeQueries bounds the queries of nodes running at once per tenant,
+	// by tenant name (takeNodeQuery).
+	nodeQueries sync.Map
 	// places orders the changes that depend on where the installation lets
 	// data go (its roots, endpoints, ports and bind addresses) against the
 	// changes of those settings: a storage or a receiver is checked and
@@ -463,6 +483,11 @@ type core struct {
 	// other unseen. One process serves an installation (the lock on its
 	// data directory), so a lock in memory is enough.
 	places sync.RWMutex
+	// before orders a change of configuration's read of what it replaces
+	// with its write, so the audit entry's values before the change are the
+	// ones the write replaced, even when two changes of one thing race.
+	// It is taken last, after places, and nothing is locked under it.
+	before sync.Mutex
 	// seams are set by tests only (export_test.go).
 	seams struct {
 		// exportPage, when positive, stands for the rows of a page of a

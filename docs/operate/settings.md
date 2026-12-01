@@ -13,13 +13,20 @@ important ones decide, and when a change takes effect.
 ```sh
 nopacs setting list                              # the installation's settings
 nopacs setting list --tenant lab1                # what applies to a tenant, with where each value comes from
+nopacs setting list --definitions --tenant lab1  # every setting: form, default, range, meaning, and the value that applies
 nopacs setting get receiver.ports --tenant lab1
 nopacs setting set delete.grace 14d
 nopacs setting unset delete.grace
 ```
 
 The same calls are `SettingsService` (`GetSetting`, `SetSetting`, `UnsetSetting`,
-`ListSettings`). A value is checked by the setting's own rule when it is set, and a
+`ListSettings`, and `ListSettingDefinitions`, which answers what each setting is
+from the server's own catalog: its form, built-in default, range or choices,
+who may set it, whether it is secret, a line of meaning, and the installation's
+and the tenant's values, so a program needs no list of its own; the interactive
+program's settings screens are built on it). Each change's audit entry records
+the value set on that scope before and after, except for a secret setting (the
+installation's disk paths), recorded only as changed. A value is checked by the setting's own rule when it is set, and a
 value that would take away something in use (a destination a sender uses, a port a
 receiver holds) is refused. A tenant's own value, where the setting allows one,
 replaces the installation's for that tenant; unsetting it goes back to the
@@ -190,6 +197,11 @@ themselves (the target's receiver busy or over its quota); past it the transfer'
 ends failed and its subject is free for another. A tenant's admin may set it for the
 tenant.
 
+`retrieve.max-study-bytes` (16 GiB by default, from `1MiB` to `1TiB`) bounds the bytes a
+[retrieve](../use/pulling.md) reads from a DICOMweb node for one study; a study larger
+fails with that reason. It has one value, the installation's, since it bounds the
+server's work, not a tenant's.
+
 `retention.shorten-notice` and `retention.max-clock-step` guard retention against a
 mistyped rule and a clock set wrong. `retention.max-clock-step` has one value, the
 installation's, since the clock is the server's. `retention.shorten-notice` and
@@ -288,6 +300,7 @@ when it starts do not change until it is started again.
 | `replica.rate` | At the next claim of scans to copy |
 | `recall.wait` | At the next pass of the recall worker |
 | `transfer.wait` | At the next pass of the tenant's transfers, at most five seconds away |
+| `retrieve.max-study-bytes` | At the next study a retrieve reads from a DICOMweb node |
 | `scrub.archive-sample` | At the start of the next unit of a scrub |
 | `retention.max-clock-step`, `retention.shorten-notice` | At the next check of the tenant's clock, at most an hour away, and at the next change of a rule |
 | `retention.max-per-pass` | At the next daily pass |

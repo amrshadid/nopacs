@@ -275,7 +275,7 @@ socket, where commands need no key:
 
 ```sh
 nopacs key list --data-dir /var/lib/nopacs          # each shows as suspended
-nopacs key revoke <id> --data-dir /var/lib/nopacs   # one that should stay ended
+nopacs key revoke <id> --yes --data-dir /var/lib/nopacs   # one that should stay ended
 nopacs key reinstate <id> <id>... --data-dir /var/lib/nopacs
 nopacs key reinstate --all --data-dir /var/lib/nopacs
 ```
@@ -569,7 +569,7 @@ metadata, files (download, DICOMweb, `ReadFiles`), settings, audit or events as
 well as a change, is refused as FAILED_PRECONDITION with a message that begins
 `TENANT_FENCED` and names the storage and the installation that owns it. Only
 its state and reason stay visible (`nopacs tenant show`, `tenant list`,
-`nopacs status`). No other tenant is affected.
+`nopacs tenant status`). No other tenant is affected.
 
 Why reads stop too: once another installation owns the storage, a delete, a
 relabel or a replace made there never reaches this installation's catalog.

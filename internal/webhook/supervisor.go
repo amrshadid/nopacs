@@ -140,6 +140,11 @@ func (s *Supervisor) syncTenants() {
 		s.log.Warn("webhooks: the list of tenants could not be read; nothing changes", "reason", fault.Message(err))
 		return
 	}
+	if s.cfg.InstallationFeed != nil {
+		// The installation's webhooks run beside the tenants', under the
+		// one name no tenant has.
+		names = append(names, InstallationName)
+	}
 	want := make(map[string]bool, len(names))
 	for _, n := range names {
 		want[n] = true
@@ -176,8 +181,42 @@ func (s *Supervisor) retireAll() {
 	}
 }
 
-// store returns the tenant's database as delivery reads it.
+// InstallationName is the name the installation's webhooks run, are poked
+// and are tested under: the empty name, which no tenant has, and which a
+// request for the installation's webhooks names (an empty tenant).
+const InstallationName = ""
+
+// tenantID returns the id a tenant's webhooks' secrets are sealed under:
+// the tenant's, or none for the installation's (place.WebhookSecretContext).
+func (s *Supervisor) tenantID(ctx context.Context, name string) (string, error) {
+	if name == InstallationName {
+		return "", nil
+	}
+	return s.cfg.TenantID(ctx, name)
+}
+
+// bodyTenant is the tenant a delivery's body names for ev, read from the
+// feed of the tenant named name: that tenant's; for the installation's, the
+// tenant a copied change of configuration was made in, or none.
+func bodyTenant(name string, ev tenant.Event) string {
+	if name != InstallationName {
+		return name
+	}
+	if c, ok := ev.Payload.(*tenant.ConfigChanged); ok {
+		return c.Tenant
+	}
+	return ""
+}
+
+// store returns the tenant's database as delivery reads it; for
+// InstallationName, the installation's feed.
 func (s *Supervisor) store(name string) (Store, error) {
+	if name == InstallationName {
+		if s.cfg.InstallationFeed == nil {
+			return nil, fault.New(fault.NotFound, "webhook: this server delivers no installation webhooks")
+		}
+		return s.cfg.InstallationFeed, nil
+	}
 	st, err := s.cfg.Tenants.Store(name)
 	if err != nil {
 		return nil, err

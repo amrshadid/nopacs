@@ -57,6 +57,13 @@ shows it as text instead of running it as a formula (OWASP, "CSV Injection").
 It changes exactly those cells, a negative number among them (`-1.5` is written
 `'-1.5`); leave it off when the file is for a program.
 
+`--limit N` has the server stop after N rows. The export is still whole: it ends
+with its trailers, and in JSON Lines with its end line, which then says
+`"more": true` when rows that match were left out (`{"_end": true, "rows": N,
+"more": true}`); the trailer `Nopacs-More` says the same in both formats, and
+`nopacs export` prints a line on standard error. The audit entry records the
+limit and the rows written.
+
 ## Knowing the export is whole
 
 An export is a long answer, and a server that stops in the middle of one leaves a
@@ -96,8 +103,9 @@ already has, for instance `duckdb -c "COPY (SELECT * FROM read_csv('thin-mr.csv'
 
 The route is `GET /tenants/<tenant>/export` with the parameters `q` (the
 condition), `level`, `format` (`csv` or `jsonl`), `fields` (comma separated; a
-tag in parentheses may hold a comma) and `spreadsheet_safe=true`, each given
-once. The key is sent as for every call.
+tag in parentheses may hold a comma), `spreadsheet_safe=true` and `limit` (1 to
+1,000,000,000), each given once. The key is sent as for every call. The Python
+and TypeScript clients' export takes `limit` too.
 
 ```sh
 curl -sS --raw -i -H "Authorization: Bearer $NOPACS_KEY" \
@@ -108,10 +116,11 @@ curl -sS --raw -i -H "Authorization: Bearer $NOPACS_KEY" \
 `-i --raw` shows the chunked body and, after its last chunk, the trailers:
 
 ```
-Trailer: Nopacs-Rows, Nopacs-Complete
+Trailer: Nopacs-Rows, Nopacs-Complete, Nopacs-More
 ...
 0
 Nopacs-Complete: true
+Nopacs-More: false
 Nopacs-Rows: 2
 ```
 
@@ -129,7 +138,7 @@ conn.request("GET", "/tenants/lab1/export?format=jsonl&level=session",
 res = conn.getresponse()
 lines = res.read().decode().splitlines()      # reading to the end gathers the trailers
 end = json.loads(lines[-1])
-assert end == {"_end": True, "rows": len(lines) - 1}, "the export is not whole"
+assert end.get("_end") is True and end["rows"] == len(lines) - 1, "the export is not whole"
 sessions = [json.loads(l) for l in lines[:-1]]
 ```
 

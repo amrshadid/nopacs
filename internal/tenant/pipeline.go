@@ -186,7 +186,8 @@ type Pipeline interface {
 	// precondition failure (ApplyReceiver).
 	SetReceiver(ctx context.Context, r Receiver, fields []ReceiverField, now time.Time, audit master.AuditEntry, guard Guard) (Receiver, error)
 	// RemoveReceiver removes the receiver and returns it as it was. Its
-	// receptions and quarantined files stay, naming it.
+	// receptions and quarantined files stay, naming it. A receiver a node
+	// names (Nodes) is a precondition failure.
 	RemoveReceiver(ctx context.Context, name string, audit master.AuditEntry, guard Guard) (Receiver, error)
 
 	// OpenReception returns the reception of the study at the receiver that

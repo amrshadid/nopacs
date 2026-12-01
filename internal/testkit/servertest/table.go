@@ -184,6 +184,12 @@ func Contract() Table {
 				return onScope(m.GetScope(), master.RoleReader)
 			},
 		),
+		nopacsv1connect.SettingsServiceListSettingDefinitionsProcedure: byMessage(
+			func() *nopacsv1.ListSettingDefinitionsRequest { return &nopacsv1.ListSettingDefinitionsRequest{} },
+			func(m *nopacsv1.ListSettingDefinitionsRequest) access.Requirement {
+				return onScope(m.GetScope(), master.RoleReader)
+			},
+		),
 		nopacsv1connect.AuditServiceListAuditEntriesProcedure: byMessage(
 			func() *nopacsv1.ListAuditEntriesRequest { return &nopacsv1.ListAuditEntriesRequest{} },
 			func(m *nopacsv1.ListAuditEntriesRequest) access.Requirement {
@@ -288,7 +294,8 @@ func Contract() Table {
 				return access.OnTenant(m.GetTenant(), role)
 			},
 		),
-		nopacsv1connect.QuarantineServiceRejectQuarantinedFileProcedure: onTenant(func() *nopacsv1.RejectQuarantinedFileRequest { return &nopacsv1.RejectQuarantinedFileRequest{} }, master.RoleOperator),
+		nopacsv1connect.QuarantineServiceRejectQuarantinedFileProcedure:  onTenant(func() *nopacsv1.RejectQuarantinedFileRequest { return &nopacsv1.RejectQuarantinedFileRequest{} }, master.RoleOperator),
+		nopacsv1connect.QuarantineServiceDecideQuarantinedFilesProcedure: onTenant(func() *nopacsv1.DecideQuarantinedFilesRequest { return &nopacsv1.DecideQuarantinedFilesRequest{} }, master.RoleOperator),
 
 		// MetadataService: reader on the tenant for a scan's or an
 		// instance's header.
@@ -311,12 +318,13 @@ func Contract() Table {
 
 		// DataService: reader on the tenant for a stream of files.
 		nopacsv1connect.DataServiceReadFilesProcedure: onTenant(func() *nopacsv1.ReadFilesRequest { return &nopacsv1.ReadFilesRequest{} }, master.RoleReader),
+		nopacsv1connect.DataServiceMakeLinksProcedure: onTenant(func() *nopacsv1.MakeLinksRequest { return &nopacsv1.MakeLinksRequest{} }, master.RoleReader),
 
 		// WebhookService: "admin on the tenant." to make, change, control or
 		// test a webhook, "reader on the tenant." to read one.
 		nopacsv1connect.WebhookServiceCreateWebhookProcedure:       onTenant(func() *nopacsv1.CreateWebhookRequest { return &nopacsv1.CreateWebhookRequest{} }, master.RoleAdmin),
-		nopacsv1connect.WebhookServiceGetWebhookProcedure:          onTenant(func() *nopacsv1.GetWebhookRequest { return &nopacsv1.GetWebhookRequest{} }, master.RoleReader),
-		nopacsv1connect.WebhookServiceListWebhooksProcedure:        onTenant(func() *nopacsv1.ListWebhooksRequest { return &nopacsv1.ListWebhooksRequest{} }, master.RoleReader),
+		nopacsv1connect.WebhookServiceGetWebhookProcedure:          webhookRead(func() *nopacsv1.GetWebhookRequest { return &nopacsv1.GetWebhookRequest{} }),
+		nopacsv1connect.WebhookServiceListWebhooksProcedure:        webhookRead(func() *nopacsv1.ListWebhooksRequest { return &nopacsv1.ListWebhooksRequest{} }),
 		nopacsv1connect.WebhookServiceUpdateWebhookProcedure:       onTenant(func() *nopacsv1.UpdateWebhookRequest { return &nopacsv1.UpdateWebhookRequest{} }, master.RoleAdmin),
 		nopacsv1connect.WebhookServiceDeleteWebhookProcedure:       onTenant(func() *nopacsv1.DeleteWebhookRequest { return &nopacsv1.DeleteWebhookRequest{} }, master.RoleAdmin),
 		nopacsv1connect.WebhookServiceRotateWebhookSecretProcedure: onTenant(func() *nopacsv1.RotateWebhookSecretRequest { return &nopacsv1.RotateWebhookSecretRequest{} }, master.RoleAdmin),
@@ -324,6 +332,9 @@ func Contract() Table {
 		nopacsv1connect.WebhookServiceResumeWebhookProcedure:       onTenant(func() *nopacsv1.ResumeWebhookRequest { return &nopacsv1.ResumeWebhookRequest{} }, master.RoleAdmin),
 		nopacsv1connect.WebhookServiceSkipWebhookEventProcedure:    onTenant(func() *nopacsv1.SkipWebhookEventRequest { return &nopacsv1.SkipWebhookEventRequest{} }, master.RoleAdmin),
 		nopacsv1connect.WebhookServiceTestWebhookProcedure:         onTenant(func() *nopacsv1.TestWebhookRequest { return &nopacsv1.TestWebhookRequest{} }, master.RoleAdmin),
+		nopacsv1connect.WebhookServiceListWebhookDeliveriesProcedure: webhookRead(func() *nopacsv1.ListWebhookDeliveriesRequest {
+			return &nopacsv1.ListWebhookDeliveriesRequest{}
+		}),
 
 		// SenderService: "admin on the tenant." to change or test a sender,
 		// "reader on the tenant." to read one. JobService: "operator on the
@@ -340,11 +351,33 @@ func Contract() Table {
 		nopacsv1connect.JobServiceListJobsProcedure:        onTenant(func() *nopacsv1.ListJobsRequest { return &nopacsv1.ListJobsRequest{} }, master.RoleReader),
 		nopacsv1connect.JobServiceCancelJobProcedure:       onTenant(func() *nopacsv1.CancelJobRequest { return &nopacsv1.CancelJobRequest{} }, master.RoleOperator),
 		nopacsv1connect.JobServicePauseJobProcedure:        onTenant(func() *nopacsv1.PauseJobRequest { return &nopacsv1.PauseJobRequest{} }, master.RoleOperator),
-		nopacsv1connect.JobServiceResumeJobProcedure:       onTenant(func() *nopacsv1.ResumeJobRequest { return &nopacsv1.ResumeJobRequest{} }, master.RoleAdmin),
+		nopacsv1connect.JobServiceResumeJobProcedure:       onTenant(func() *nopacsv1.ResumeJobRequest { return &nopacsv1.ResumeJobRequest{} }, master.RoleOperator),
 		nopacsv1connect.JobServiceRetryJobProcedure:        onTenant(func() *nopacsv1.RetryJobRequest { return &nopacsv1.RetryJobRequest{} }, master.RoleOperator),
 		nopacsv1connect.JobServiceListJobFailuresProcedure: onTenant(func() *nopacsv1.ListJobFailuresRequest { return &nopacsv1.ListJobFailuresRequest{} }, master.RoleReader),
 		nopacsv1connect.JobServiceListImportFilesProcedure: onTenant(func() *nopacsv1.ListImportFilesRequest { return &nopacsv1.ListImportFilesRequest{} }, master.RoleOperator),
 		nopacsv1connect.JobServiceListImportUnitsProcedure: onTenant(func() *nopacsv1.ListImportUnitsRequest { return &nopacsv1.ListImportUnitsRequest{} }, master.RoleOperator),
+		nopacsv1connect.JobServiceGetJobReportProcedure:    onTenant(func() *nopacsv1.GetJobReportRequest { return &nopacsv1.GetJobReportRequest{} }, master.RoleReader),
+
+		// NodeService: "admin on the tenant." to make, change or remove a
+		// node, "reader on the tenant." to read one, "operator on the
+		// tenant." to try one, query it or retrieve from it.
+		nopacsv1connect.NodeServiceCreateNodeProcedure: onTenant(func() *nopacsv1.CreateNodeRequest { return &nopacsv1.CreateNodeRequest{} }, master.RoleAdmin),
+		nopacsv1connect.NodeServiceGetNodeProcedure:    onTenant(func() *nopacsv1.GetNodeRequest { return &nopacsv1.GetNodeRequest{} }, master.RoleReader),
+		nopacsv1connect.NodeServiceListNodesProcedure:  onTenant(func() *nopacsv1.ListNodesRequest { return &nopacsv1.ListNodesRequest{} }, master.RoleReader),
+		nopacsv1connect.NodeServiceUpdateNodeProcedure: onTenant(func() *nopacsv1.UpdateNodeRequest { return &nopacsv1.UpdateNodeRequest{} }, master.RoleAdmin),
+		nopacsv1connect.NodeServiceDeleteNodeProcedure: onTenant(func() *nopacsv1.DeleteNodeRequest { return &nopacsv1.DeleteNodeRequest{} }, master.RoleAdmin),
+		nopacsv1connect.NodeServiceEchoNodeProcedure:   onTenant(func() *nopacsv1.EchoNodeRequest { return &nopacsv1.EchoNodeRequest{} }, master.RoleOperator),
+		nopacsv1connect.NodeServiceQueryProcedure:      onTenant(func() *nopacsv1.QueryRequest { return &nopacsv1.QueryRequest{} }, master.RoleOperator),
+		nopacsv1connect.NodeServiceRetrieveProcedure:   onTenant(func() *nopacsv1.RetrieveRequest { return &nopacsv1.RetrieveRequest{} }, master.RoleOperator),
+
+		// WorklistService: "writer on the tenant." to make, change or cancel
+		// a step; "reader on the tenant." to list; "operator on the
+		// tenant." to read one with its values.
+		nopacsv1connect.WorklistServiceCreateStepProcedure: onTenant(func() *nopacsv1.CreateStepRequest { return &nopacsv1.CreateStepRequest{} }, master.RoleWriter),
+		nopacsv1connect.WorklistServiceUpdateStepProcedure: onTenant(func() *nopacsv1.UpdateStepRequest { return &nopacsv1.UpdateStepRequest{} }, master.RoleWriter),
+		nopacsv1connect.WorklistServiceCancelStepProcedure: onTenant(func() *nopacsv1.CancelStepRequest { return &nopacsv1.CancelStepRequest{} }, master.RoleWriter),
+		nopacsv1connect.WorklistServiceGetStepProcedure:    onTenant(func() *nopacsv1.GetStepRequest { return &nopacsv1.GetStepRequest{} }, master.RoleOperator),
+		nopacsv1connect.WorklistServiceListStepsProcedure:  onTenant(func() *nopacsv1.ListStepsRequest { return &nopacsv1.ListStepsRequest{} }, master.RoleReader),
 
 		// ProfileService: "admin on the tenant." to make a version,
 		// "operator on the tenant." to read, check, try, explain and
@@ -431,9 +464,15 @@ func Contract() Table {
 			func() *nopacsv1.GetStatusRequest { return &nopacsv1.GetStatusRequest{} },
 			func(m *nopacsv1.GetStatusRequest) access.Requirement { return onMonitorScope(m.GetScope()) },
 		),
+		// "...; admin on the installation for the installation's feed."
 		nopacsv1connect.MonitorServiceWatchProcedure: byMessage(
 			func() *nopacsv1.WatchRequest { return &nopacsv1.WatchRequest{} },
-			func(m *nopacsv1.WatchRequest) access.Requirement { return onMonitorScope(m.GetScope()) },
+			func(m *nopacsv1.WatchRequest) access.Requirement {
+				if m.GetInstallationFeed() {
+					return access.OnInstallation(master.RoleAdmin)
+				}
+				return onMonitorScope(m.GetScope())
+			},
 		),
 	}
 }
@@ -479,6 +518,17 @@ func onTenant[M tenanted](newMsg func() M, role master.Role) Entry {
 	return byMessage(newMsg, func(m M) access.Requirement { return tenantRole(m.GetTenant(), role, false) })
 }
 
+// webhookRead is the entry of a read of webhooks: "reader on the tenant;
+// with no tenant, admin on the installation."
+func webhookRead[M tenanted](newMsg func() M) Entry {
+	return byMessage(newMsg, func(m M) access.Requirement {
+		if m.GetTenant() == "" {
+			return access.OnInstallation(master.RoleAdmin)
+		}
+		return tenantRole(m.GetTenant(), master.RoleReader, false)
+	})
+}
+
 // tenantRole is the requirement of role on the tenant named name, or of
 // operator when operator is set. A request with no tenant is held to the
 // role on the installation, as onScope holds one with no scope.
@@ -496,8 +546,8 @@ func tenantRole(name string, role master.Role, operator bool) access.Requirement
 // alone sets on a tenant: SetSetting and UnsetSetting of one need admin on
 // the installation, whatever the scope. Restated from the server's list of
 // settings, so the table stays test data and its test compares the two.
-var installationSet = map[string]bool{"receiver.ports": true, "incoming.limit": true, "sender.tenant-max-associations": true,
-	"receiver.allow-as-received": true, "deid.pixel-limit": true,
+var installationSet = map[string]bool{"receiver.ports": true, "incoming.limit": true, "sender.tenant-max-associations": true, "job.send-batch-max": true,
+	"receiver.allow-as-received": true, "deid.pixel-limit": true, "download.direct": true,
 	"import.allowed-roots": true, "import.max-units": true,
 	"retention.shorten-notice": true, "retention.max-per-pass": true,
 	"correction.batch-max": true, "quota.bytes": true, "quota.instances": true,

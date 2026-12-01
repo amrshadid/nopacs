@@ -118,6 +118,7 @@ func importDefinitions() []Definition {
 		// installation's admin names a root.
 		Name:     ImportRoots,
 		Default:  "",
+		Secret:   true,
 		Validate: func(v string) error { _, err := ParseImportRoots(v); return err },
 	}, {
 		// Handed out per tenant, as receiver.ports: empty by default, and no

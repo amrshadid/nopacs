@@ -154,6 +154,18 @@ import (
 // contract answers no event of another history, and it would take a
 // history column on every event.
 type Events interface {
+	Feed
+	// StatusSnapshot reads, in one snapshot of the database, the cursor of
+	// the feed and the counts a status reports: an event after the cursor
+	// is a change the counts do not hold, and one at or before it is one
+	// they do.
+	StatusSnapshot(ctx context.Context) (StatusSnapshot, error)
+}
+
+// Feed is an event feed's own operations: what a tenant's feed (Events) and
+// the installation's (InstallationFeed) share, with the same cursors,
+// retention and histories.
+type Feed interface {
 	// AppendEvents writes up to MaxEventBatch events the server reports,
 	// all or none, and returns how many were new. Each has a key the
 	// caller makes (master.ValidateID); an event whose key the feed holds
@@ -184,11 +196,6 @@ type Events interface {
 	// read from it answers the events committed later, which is where a
 	// reader that starts "from now" starts.
 	EventCursor(ctx context.Context) (string, error)
-	// StatusSnapshot reads, in one snapshot of the database, the cursor of
-	// the feed and the counts a status reports: an event after the cursor
-	// is a change the counts do not hold, and one at or before it is one
-	// they do.
-	StatusSnapshot(ctx context.Context) (StatusSnapshot, error)
 	// CheckpointEvents records that at the time at the newest event
 	// committed was the one it is now, for PruneEvents to measure an
 	// event's age by. A checkpoint is written only when events were

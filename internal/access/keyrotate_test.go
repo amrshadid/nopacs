@@ -1,6 +1,7 @@
 package access_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -125,8 +126,9 @@ func TestRotateKeyRefusals(t *testing.T) {
 	wantErr(t, "zero decision", err, fault.Denied, access.MessageDenied)
 }
 
-// TestSetKeyRulesAccess guards SetKeyRules: admin only, valid rules only, and
-// the key's next request judged by the new rules.
+// TestSetKeyRulesAccess guards SetKeyRules: admin only, valid rules only,
+// the key's next request judged by the new rules, and the entry of a change
+// with the rules before and after.
 func TestSetKeyRulesAccess(t *testing.T) {
 	e := newEnv(t)
 	k := e.key(t0.Add(time.Hour), on(master.Installation, master.RoleAdmin))
@@ -143,6 +145,26 @@ func TestSetKeyRulesAccess(t *testing.T) {
 	}
 	_, err = e.access.Check(e.ctx, access.APIKey(k.full), access.OnInstallation(master.RoleAdmin), facts("M"))
 	wantErr(t, "outside its new networks", err, fault.Unauthenticated, access.MessageUnauthenticated)
+	// A second change: its entry tells the rules before and after.
+	cert := strings.Repeat("ab", 32)
+	if _, err := e.access.SetKeyRules(e.ctx, e.admin("SetKeyRules"), k.id, master.KeyRules{ClientCert: cert}); err != nil {
+		t.Fatal(err)
+	}
+	entries, _, err := e.master.ListAudit(e.ctx, master.AuditFilter{}, master.Page{Limit: master.MaxPageLimit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The log lists the newest first.
+	var last master.AuditEntry
+	for _, en := range entries {
+		if en.Method == "SetKeyRules" && en.Outcome == master.OutcomeDone && last.ID == "" {
+			last = en
+		}
+	}
+	if last.Details["previous_networks"] != "10.0.0.0/8" || last.Details["previous_client_cert_sha256"] != "" ||
+		last.Details["client_cert_sha256"] != cert || last.Details["networks"] != "" {
+		t.Errorf("the entry of the second change: %v", last.Details)
+	}
 	_, err = e.access.SetKeyRules(e.ctx, e.admin("SetKeyRules"), k.id, master.KeyRules{ClientCert: "nothex"})
 	wantErr(t, "malformed", err, fault.Invalid, "")
 	_, err = e.access.SetKeyRules(e.ctx, e.admin("SetKeyRules"), "nope", rules)

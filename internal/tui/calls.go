@@ -106,6 +106,9 @@ func keysPage(c *ctx, owner, gen int, token string) tea.Cmd {
 type grantFilter struct {
 	keyID string
 	scope *v1.Scope
+	// targetMasked says the key of a key's list is known to be a masked key,
+	// whose grants a masked caller may change.
+	targetMasked bool
 }
 
 // grantsPage asks for one page of grants.

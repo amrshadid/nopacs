@@ -162,7 +162,10 @@ func (a *Access) AuditStats() AuditStats {
 // the change, in one transaction. Record never blocks and never fails; an
 // entry it cannot queue is dropped and counted (AuditStats).
 func (a *Access) Record(d Decision, outcome master.Outcome, reason string, facts Facts) {
-	a.enqueueRecord(a.store, d.Entry(outcome, reason, facts))
+	e, write := a.fold(d, outcome, d.Entry(outcome, reason, facts))
+	if write {
+		a.enqueueRecord(a.store, e)
+	}
 }
 
 // RecordTo is Record for an allowed request that concerned a tenant: its
@@ -171,7 +174,10 @@ func (a *Access) Record(d Decision, outcome master.Outcome, reason string, facts
 // instead, with the detail DetailRerouted and the tenant's name. A sink that
 // is not comparable is refused: the entry is counted as failed and logged.
 func (a *Access) RecordTo(sink Sink, d Decision, outcome master.Outcome, reason string, facts Facts) {
-	e := d.Entry(outcome, reason, facts)
+	e, write := a.fold(d, outcome, d.Entry(outcome, reason, facts))
+	if !write {
+		return
+	}
 	if sink == nil {
 		a.enqueueRecord(a.store, e)
 		return

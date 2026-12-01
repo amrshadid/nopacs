@@ -103,11 +103,14 @@ func newTenantList(c *ctx) (screen, tea.Cmd) {
 	if c.acc.onInstallation(v1.Role_ROLE_ADMIN) {
 		l.actions = []action{{key: "n", help: "new", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 			return push(newCreateTenant(c), nil)
-		}}, {key: "d", help: "remove", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		}}, {key: "d", help: "remove", needsRow: true, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			t, _ := ref.(*v1.Tenant)
 			s, cmd := newRemoveTenant(c, t.GetName(), 1)
 			return push(s, cmd)
 		}}}
+		// Removing a tenant, a loss only the host's operator can reclaim, is
+		// a person's decision: a masked key is not offered it.
+		l.actions = allowed(c, "", l.actions)
 		l.empty = "no tenant yet: press n to make one"
 	}
 	nl, cmd := l.start(c)

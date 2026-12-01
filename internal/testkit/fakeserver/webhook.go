@@ -65,10 +65,21 @@ func (s *Server) webhook(tenant, name string) (*v1.Webhook, error) {
 	return w, nil
 }
 
+// beginHook takes the lock for a tenant's webhooks, or for the
+// installation's own when the tenant is empty, as the contract names them.
+func (s *Server) beginHook(tenant string) error {
+	if tenant == "" {
+		s.mu.Lock()
+		s.arch.ensure()
+		return nil
+	}
+	return s.begin(tenant)
+}
+
 // beginWebhookChange takes the lock and refuses a masked key, as the server
 // refuses it every change of a webhook.
 func (s *Server) beginWebhookChange(tenant string) error {
-	if err := s.begin(tenant); err != nil {
+	if err := s.beginHook(tenant); err != nil {
 		return err
 	}
 	if s.hooks.made == nil {
@@ -92,9 +103,13 @@ func (h webhookHandler) CreateWebhook(_ context.Context, req *v1.CreateWebhookRe
 	if _, ok := s.hooks.made[key(req.GetTenant(), req.GetName())]; ok {
 		return nil, fault.New(fault.Conflict, "the tenant has a webhook named "+req.GetName())
 	}
+	if req.GetTenant() == "" && (req.GetAllowIdentified() || req.GetFormat() == v1.WebhookFormat_WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY) {
+		return nil, fault.New(fault.Invalid, "the installation's webhooks deliver event JSON only, never marked allow_identified")
+	}
 	now := timestamppb.New(s.now())
 	w := &v1.Webhook{Name: req.GetName(), Url: req.GetUrl(), EventTypes: req.GetEventTypes(), State: v1.WebhookState_WEBHOOK_STATE_ACTIVE,
-		History: "history-1", Cursor: FakeWebhookCursor, SecretVersions: []*v1.WebhookSecretVersion{{Version: 1}}, CreateTime: now, UpdateTime: now}
+		History: "history-1", Cursor: FakeWebhookCursor, SecretVersions: []*v1.WebhookSecretVersion{{Version: 1}}, CreateTime: now, UpdateTime: now,
+		Format: req.GetFormat(), Mode: req.GetMode(), AllowIdentified: req.GetAllowIdentified(), CredentialSet: req.GetCredential() != ""}
 	s.hooks.made[key(req.GetTenant(), req.GetName())] = w
 	return &v1.CreateWebhookResponse{Webhook: proto.CloneOf(w), Secret: s.newWebhookSecret()}, nil
 }
@@ -102,7 +117,7 @@ func (h webhookHandler) CreateWebhook(_ context.Context, req *v1.CreateWebhookRe
 // GetWebhook answers one webhook.
 func (h webhookHandler) GetWebhook(_ context.Context, req *v1.GetWebhookRequest) (*v1.GetWebhookResponse, error) {
 	s := h.s
-	err := s.begin(req.GetTenant())
+	err := s.beginHook(req.GetTenant())
 	defer s.mu.Unlock()
 	if err != nil {
 		return nil, err
@@ -118,7 +133,7 @@ func (h webhookHandler) GetWebhook(_ context.Context, req *v1.GetWebhookRequest)
 // page.
 func (h webhookHandler) ListWebhooks(_ context.Context, req *v1.ListWebhooksRequest) (*v1.ListWebhooksResponse, error) {
 	s := h.s
-	err := s.begin(req.GetTenant())
+	err := s.beginHook(req.GetTenant())
 	defer s.mu.Unlock()
 	if err != nil {
 		return nil, err
@@ -156,6 +171,17 @@ func (h webhookHandler) UpdateWebhook(_ context.Context, req *v1.UpdateWebhookRe
 			w.Url = req.GetWebhook().GetUrl()
 		case "event_types":
 			w.EventTypes = req.GetWebhook().GetEventTypes()
+		case "format":
+			w.Format = req.GetWebhook().GetFormat()
+		case "mode":
+			w.Mode = req.GetWebhook().GetMode()
+			if w.Mode != v1.WebhookMode_WEBHOOK_MODE_FHIR_SERVER {
+				w.CredentialSet = false
+			}
+		case "allow_identified":
+			w.AllowIdentified = req.GetWebhook().GetAllowIdentified()
+		case "credential":
+			w.CredentialSet = req.GetWebhook().GetCredential() != ""
 		default:
 			return nil, fault.New(fault.Invalid, "update_mask: "+strconv.Quote(p)+" names no field that can be changed")
 		}
@@ -282,4 +308,29 @@ func (h webhookHandler) TestWebhook(_ context.Context, req *v1.TestWebhookReques
 		res.Delivered, res.Code, res.Phrase = false, 500, "the endpoint answered an error"
 	}
 	return res, nil
+}
+
+// ListWebhookDeliveries answers a delivery log of two attempts at the
+// webhook's place, newest first: a delivery after a failure, or, for a URL
+// that says "refuses", two failures.
+func (h webhookHandler) ListWebhookDeliveries(_ context.Context, req *v1.ListWebhookDeliveriesRequest) (*v1.ListWebhookDeliveriesResponse, error) {
+	s := h.s
+	err := s.beginHook(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	w, err := s.webhook(req.GetTenant(), req.GetName())
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	newest := &v1.WebhookDelivery{AttemptTime: timestamppb.New(now), Code: 204, Phrase: "delivered", Latency: durationpb.New(31 * time.Millisecond),
+		EventCursor: w.GetCursor()}
+	if strings.Contains(w.GetUrl(), "refuses") {
+		newest.Code, newest.Phrase = 500, "the endpoint answered an error"
+	}
+	older := &v1.WebhookDelivery{AttemptTime: timestamppb.New(now.Add(-5 * time.Second)), Phrase: "the endpoint could not be reached in time",
+		Latency: durationpb.New(10 * time.Second), EventCursor: w.GetCursor()}
+	return &v1.ListWebhookDeliveriesResponse{Deliveries: []*v1.WebhookDelivery{newest, older}}, nil
 }

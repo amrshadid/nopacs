@@ -33,7 +33,41 @@ const (
 	// A700, audited and reported. Set by the installation's admin only, as
 	// qr.caller-associations.
 	QRCallerFindsPerMinute = "qr.caller-finds-per-minute"
+	// QRTranscodeMaxBytes is the largest instance a C-MOVE or C-GET sends
+	// decoded or re-encoded for a peer that accepted no context of the
+	// syntax it is stored in (ParseQRTranscodeMaxBytes), measured as the
+	// larger of its stored bytes and its pixels decoded: the DICOM library
+	// reads such an instance whole into memory, one at a time per
+	// retrieve, where an instance sent as stored streams. A larger one is
+	// not sent, listed with why. Installation-only: the memory is the
+	// server's, which tenants share.
+	QRTranscodeMaxBytes = "qr.transcode-max-bytes"
 )
+
+// The bounds and default of qr.transcode-max-bytes.
+const (
+	// MinQRTranscodeMaxBytes is the smallest: below it an ordinary CT
+	// slice could not be sent decoded.
+	MinQRTranscodeMaxBytes = 1 << 20
+	// MaxQRTranscodeMaxBytes is the largest, as deid.pixel-limit's: past
+	// it one retrieve's instance would pass any memory a server has.
+	MaxQRTranscodeMaxBytes = 64 << 30
+	// DefaultQRTranscodeMaxBytes is the built-in value, 1 GiB.
+	DefaultQRTranscodeMaxBytes = 1 << 30
+)
+
+// ParseQRTranscodeMaxBytes reads qr.transcode-max-bytes: a size
+// (ParseSize) from MinQRTranscodeMaxBytes to MaxQRTranscodeMaxBytes.
+func ParseQRTranscodeMaxBytes(v string) (int64, error) {
+	n, err := ParseSize(v)
+	if err != nil {
+		return 0, err
+	}
+	if n < MinQRTranscodeMaxBytes || n > MaxQRTranscodeMaxBytes {
+		return 0, errors.New("is a size from 1MiB to 64GiB")
+	}
+	return n, nil
+}
 
 // The bounds of the Query/Retrieve settings.
 const (
@@ -129,5 +163,14 @@ func qrDefinitions() []Definition {
 		TenantOverride:          true,
 		TenantSetByInstallation: true,
 		Validate:                func(v string) error { _, err := ParseQRCallerFindsPerMinute(v); return err },
+	}, {
+		// 1 GiB, as deid.pixel-limit: a 2,000-frame 512 by 512 CT of 16
+		// bits decoded, while a few retrieves at once (qr.max-retrieves)
+		// stay within an ordinary server's memory; an installation that
+		// serves larger instances to such viewers raises it without a new
+		// release.
+		Name:     QRTranscodeMaxBytes,
+		Default:  "1GiB",
+		Validate: func(v string) error { _, err := ParseQRTranscodeMaxBytes(v); return err },
 	}}
 }

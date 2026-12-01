@@ -305,16 +305,118 @@ scan, keeps it whole, and serves it through an API with keys.
   subject's label; `qr.max-matches` ends a C-FIND A700. A C-MOVE goes only
   to a DIMSE sender the block lists, found by its called AE title (A801
   otherwise), and connects as that sender; every instance is sent as
-  archived, read through the checked reads, in its stored syntax, never
-  transcoded, failures listed in (0008,0058). Each C-MOVE and C-GET is a job
-  (`Job.qr_move`, `Job.qr_get`) whose count of instances read and handed
-  over is ended with its audit entry, `qr.max-retrieves` of them at once
-  per receiver; each C-FIND is audited as a read; key tags are recorded,
+  archived, read through the checked reads, in its stored syntax when the
+  peer accepted it and otherwise decoded losslessly onto the best context
+  the peer accepted for its class (Explicit VR Little Endian first, lossy
+  encoding never chosen, the archive's copy unchanged; an instance past
+  `qr.transcode-max-bytes`, or in JPEG 2000 Part 2 or JPEG XL, is not sent),
+  failures listed in (0008,0058); a C-GET is answered also to a caller that
+  proposes no role selection. Each C-MOVE and C-GET is a job (`Job.qr_move`,
+  `Job.qr_get`) counting each instance as the peer answered its C-STORE
+  (sent, warned, or refused with why, agreeing with the Failed SOP Instance
+  UID List), ended with its audit entry, which counts the instances sent
+  decoded by syntax, `qr.max-retrieves` of them at once per receiver; each C-FIND is audited as a read; key tags are recorded,
   never values. Data archived as received is answered only when the block
   allows it. Checked with dcmtk's findscu, movescu and getscu (findscu over
   mutual TLS too) and with pynetdicom against a pydicom reference filter,
-  and against the identifiers and negotiations of Horos, Weasis, 3D Slicer
-  and RadiAnt.
+  against the identifiers and negotiations of Horos, Weasis, 3D Slicer
+  and RadiAnt, and a study stored in RLE, JPEG Lossless and JPEG 2000 got
+  by callers that take only Explicit VR Little Endian, its pixels equal to
+  pydicom's decoding.
+- Storage Commitment answered by a DIMSE receiver (PS3.4 Annex J, push
+  model, as SCP), turned on by the receiver's commitment block
+  (`DimseReceiver.commitment`, `nopacs receiver set --commit-caller
+  --commit-destination --commit-wait --commit-protected --commit-require-tls`,
+  `--no-commit`). Closed apart from storing, its callers named by address
+  range or client certificate, never an AE title alone. An instance is
+  committed once the catalog holds it whole (written, read back against its
+  SHA-256, not marked damaged; with protected, on every replica too); at
+  `commitment.timeout` (1h) what is not is reported failed, 0112H or 0110H.
+  The report goes on a new association to the listed sender of the
+  requestor's AE title, proposing the SCP role and retried for a day, or on
+  the request's own association within the block's wait. At a receiver that
+  de-identifies each instance is found by the keyed remapping of the UID
+  asked about and reported by the UID the requestor sent; the Transaction UID
+  and references as received are kept only sealed with the installation key
+  until the report is sent. Requests are rows, so a restart loses none;
+  removing the receiver or its block ends its open requests in that change,
+  and an hourly sweep ends those no receiver serves; a receiver holds at most
+  100 requests (200,000 instances) open, a caller at most
+  `qr.caller-associations` associations; an open Transaction UID is known by
+  its HMAC under the tenant's UID key; setting the block needs a key that may
+  choose destinations, never a masked one;
+  events `commitment_requested`, `commitment_answered`, `commitment_refused`
+  and durable audit entries name counts, never UIDs. Checked with a
+  pynetdicom requestor on both paths, the stored files searched afterwards
+  for the UIDs sent.
+- Download links: `DataService.MakeLinks` (`nopacs link`, `client.make_links`,
+  `makeLinks`) makes, for one instance or each instance of a scan, a URL any
+  HTTP client fetches without a key for up to 15 minutes (tenant setting
+  `download.link-lifetime`). A link is the plain HTTP download with a token
+  signed by a key derived from the installation key; each fetch is checked as
+  the key that made it (revoking the key or removing its grant ends its
+  links), fetches only its one instance, and only the bytes it was made for, as a
+  reader; no cache keeps its answer, keeps every check of a
+  download, and is audited. A masked key makes no link to data archived as
+  received. With `download.direct` (set by the installation's admin, off by
+  default), a link to a de-identified instance on an S3 storage is answered by
+  a one-minute presigned redirect carrying the archive's SHA-256.
+- Modality Worklist and MPPS answered by a DIMSE receiver (PS3.4 Annexes K
+  and F, as SCP), turned on by the receiver's worklist block
+  (`DimseReceiver.worklist`, `nopacs receiver set --wl-find --wl-mpps
+  --wl-caller TITLE@CIDR=STATIONS --wl-require-tls`, `--no-wl`): callers by
+  address range or client certificate, each seeing only the steps of its
+  stations; setting it refused to a masked key, audited before and after.
+  Steps come from the platform through `WorklistService` / `nopacs worklist`
+  as DICOM JSON (Table K.6-1; Study Instance UID and Referenced Study
+  Sequence filled when missing), kept sealed with the installation key beside
+  a clear prefilter, readable by an operator only and never by a masked key,
+  removed `worklist.keep` after their study arrives, their MPPS ends or they
+  are canceled, `worklist.expire` after their start if never performed.
+  Matching per Table K.6-1: single value for station, modality, Patient ID,
+  accession and requested procedure ID, start date and time as one period,
+  names without regard to case, the empty SPS item answered whole, at most
+  `worklist.max-matches`, answers in `worklist.charset`. MPPS joined to its
+  study by the receiver's remapped UIDs, no data set kept, statuses 0106,
+  0111, 0112, 0120 and 0110 with A710, a UID assigned to an N-CREATE that
+  names none; the step follows its MPPS; `session_completed` once every
+  instance a completed MPPS names is archived or quarantined, and an `mpps`
+  summary in `session_settled`. Events `worklist_step_created`, `_updated`,
+  `_canceled`, `_removed`, `worklist_refused`, `mpps_in_progress`,
+  `mpps_completed`, `mpps_discontinued`, `session_completed` carry ids,
+  labels, codes and counts only. Checked with pynetdicom and with dcmtk's
+  findscu against wlmscpfs serving the same steps. A step's making and
+  removal times are answered only to an operator whose key is not masked;
+  `worklist.keep` and `worklist.expire` are refused to a masked key;
+  `worklist_step_removed` says whether the step was canceled, expired or
+  kept; an MPPS whose SOP Instance UID is not a UID is refused 0117, and an
+  N-SET reaches only an MPPS its own receiver took; `session_completed` is
+  checked again when a reception of the study settles and, until then, less
+  and less often.
+- Pulling studies from other archives: a tenant's nodes, DICOM peers asked by
+  C-FIND, C-MOVE and C-GET or DICOMweb services asked by QIDO-RS and WADO-RS,
+  every connection through sender.destinations, a DICOMweb credential sealed
+  with the installation key (NodeService, `nopacs node`). `nopacs query` asks a
+  node with the condition language restricted to what an identifier can say and
+  streams its original answers to an operator only, never stored, logged or
+  audited by value. `nopacs retrieve` pulls whole studies in as a job, one unit
+  per study, each file landing through the tenant's own receiver (C-MOVE to a
+  DIMSE receiver, C-GET and WADO-RS through a receiver of type job); what arrived
+  is counted by the study's archived UID without a map of originals, and
+  `nopacs job report` (JobService.GetJobReport) says per study what was expected,
+  what the node sent and what arrived, quarantined by reason and, with
+  --verify-instances, missing by archived UID. The originals a job asks for are
+  sealed until it ends and deleted with its end. A node lands its files through
+  a receiver that de-identifies, or through one that archives as received only
+  with allow_identified, which an admin on the installation sets; a masked key
+  is not shown such a retrieve's originals. A study is asked for by one retrieve
+  at a time; a C-GET or WADO-RS file of another study than the one asked is
+  refused and counted; a node's answer is bounded (1 MiB a DIMSE message, 4
+  queries of a tenant's nodes at once, retrieve.max-study-bytes a DICOMweb
+  study), and a receiver a node names is not removed. A DICOMweb search is
+  read one match at a time (each at most 1 MiB); a C-GET to a node that does
+  not answer SOP Classes in Study proposes common image classes in
+  compressed syntaxes too.
 - DICOMweb frames of the JPEG XL transfer syntaxes are answered as
   `image/jxl` (PS3.18 Table 8.7.3-2).
 
@@ -767,11 +869,176 @@ scan, keeps it whole, and serves it through an API with keys.
   only). A batch that stops part way says what was done and is not armed
   again; an audit export never replaces a file; a held file's header is
   shown without values unless they are asked for (audited).
+  It manages the nodes a tenant queries and pulls studies from (add,
+  change, remove, try), asks a node which studies it holds (its original
+  values shown on screen only, never kept), pulls marked studies in as a
+  job, and follows each retrieve job's report study by study.
+  It schedules a tenant's worklist (steps without their values, counts and a
+  status filter, a step made or replaced from DICOM JSON, cancel, and an
+  operator's view of a step's values behind a warning), sets a DICOM
+  receiver's worklist and storage commitment blocks and shows its commitment
+  events, makes download links of a scan or an instance and copies the first
+  to the clipboard, follows the installation's own events with a jump to
+  their audit entries, manages the installation's webhooks and a webhook's
+  FHIR body and allow-identified mark, shows a session's MPPS, and offers a
+  masked key nothing that would let identified data into the archive, give
+  power over people's keys and grants, or remove a tenant.
 - The API gives each instance's size (`InstanceMetadata.size_bytes`), each
   key's roles in the key list for an installation admin (`Key.grants`;
   `nopacs key list` shows them), and extends a key's expiry in place
   (`AccessService.ExtendKey`, admin, audited, bounded by `key.max-lifetime`;
   `nopacs key extend <id> (--by 30d | --until TIME)`).
+- A change of configuration records in its audit entry what it replaced: a
+  setting's value on the scope before and after; each changed field of a
+  receiver, sender, storage, webhook (its URL without userinfo, query or
+  fragment) or node; a grant's role; a key's expiry,
+  networks and client certificate. A credential or secret is recorded only as
+  "replaced", the installation's disk paths (settings marked secret) only as
+  "changed"; long values are recorded by count, SHA-256 and numbered pieces.
+- `SettingsService.ListSettingDefinitions` answers what each setting is
+  (form, built-in default, range or choices, off value, who may set it,
+  secret, one-line meaning) with the installation's and the tenant's values;
+  `nopacs setting list --definitions`, and `setting get` shows form, default,
+  range and meaning. The interactive program's settings screens show the
+  tenant's own, installation and built-in values, offer a field fitted to the
+  setting's form, and `u` goes back one level.
+- `ListAuditEntries` filters by `request_id` and leaves out successful reads
+  with `exclude_reads`; each entry answers `read`, `seq` and `sealed`.
+  `nopacs audit list --exclude-reads --request-id` and a SEALED column. The
+  interactive program's audit screen asks the server for each view and finds
+  a request's entries by its id.
+- Reads repeated on a timer: a caller sending `Nopacs-Refresh: 1` (the
+  interactive program does) has identical successful reads within a minute
+  folded into the next entry's `repeated_reads` count; changes, refusals and
+  failures are always written.
+- `CreateJob`, `CreateTransfer`, `CreateKey` and `NodeService/Retrieve` take
+  an optional `request_id`: the same id from the same caller within 24 hours
+  answers what the first request made instead of making it twice, and two
+  retries at once make one change (a repeated `CreateKey` answers the key
+  without its secret, which is shown once). `job create`, `transfer create`
+  and `key create` take `--request-id`.
+- `nopacs mcp`: the archive served to an AI assistant as a Model Context
+  Protocol server over stdio (revision 2026-07-28, and 2025-11-25 back to
+  2024-11-05 by their initialize handshake), read-only and only with a masked
+  key: the local operator and a key that is not masked are refused at start.
+  Tools list tenants, subjects, sessions and scans, search (with counts and
+  facets) and its fields, read a scan's archived header cut to the attributes
+  named, say whether a session has settled, follow jobs and their reports,
+  answer up to 1,000 rows of a search, which the server itself stops at, so
+  the export is recorded whole, and give the agent guide; resources
+  hold the agent guide, the condition language and a tenant's search fields.
+  No tool sends, changes, deletes or downloads. Answers are bounded (200 rows
+  a list, 256 KiB of text, 4 requests at once and 32 waiting or running, each
+  within --timeout), a refusal names the server's reason and request id, and
+  standard error holds one line per request and no value. Checked with the
+  MCP inspector and a scripted session against a real server.
+- `nopacs mcp` also runs the command line's configuration commands for an
+  assistant, one tool per kind of thing (`manage_settings`,
+  `manage_receivers`, `manage_profiles`, `manage_retention`,
+  `manage_quarantine`, `manage_jobs`, ...; `command_help`). Every change is
+  previewed first (the exact command line run, the fields before and after,
+  the server's own preview; `correction delete` and `recall` carry the
+  server's own token to the change) and made only by a second call with the preview's
+  confirm token: single-use, 5 minutes, bound to the exact arguments by an
+  HMAC under a key each run draws. Still a masked key only; the server
+  refuses whatever chooses a destination or answers original values, and no
+  tool reads or writes a local file or makes a key. A test fails when a
+  command has neither a tool nor a recorded reason. Recipe: running NoPACs
+  beside XNAT, then in front of it (`docs/use/recipes/xnat-in-front.md`).
+- Batch send: `CreateJob` with `send_batch` (and `nopacs job create --file
+  LIST` or `--from-search CONDITION [--level LEVEL]`) makes one send job per
+  target, all in one transaction or none, at most the tenant's
+  `job.send-batch-max` (10,000 by default; set on a tenant by the
+  installation's admin). Ids are the batch's followed by `-1`, `-2`…; a
+  repeated request id answers every job. The audit names the count and the
+  targets, or their count and SHA-256 when long, and a search's fields, never
+  its values. Refused to a masked key.
+- Send jobs pause and resume (`JobService.PauseJob`/`ResumeJob`, `nopacs job
+  pause|resume`, `p`/`u` on a send job's screen). Units not started wait
+  without spending an attempt; a scan being sent stops at its next progress
+  record and goes on from there. Resume needs operator for a send job and
+  admin for a batch delete, and is never allowed to a masked key.
+- `QuarantineService.DecideQuarantinedFiles` releases or rejects the held
+  files a filter of `ListQuarantinedFiles` matches: a preview counts them
+  (1,000 a call) and gives a confirm token that decides exactly those, each
+  file with its own audit entry. `nopacs quarantine release|reject --all` let
+  the server decide, a thousand a call; the interactive program's quarantine
+  list gets "decide all shown" (`a`).
+- `nopacs subject show`, `nopacs session show` (catalog rows with their
+  counts), `nopacs scan show ... --instance ID` (one instance's header),
+  `nopacs profile bases`, and `nopacs dataset check <tenant> <bag>`: a bag
+  written by `download --layout bagit` checked against the tenant through
+  `ResolveInstances`, each file present, changed or missing, exit 1 when any
+  is not present. `--wait` on `transfer create` and `reception retry`.
+- One confirmation model: a command that removes, revokes or skips something
+  for good (tenant, storage, receiver and sender remove, webhook delete and
+  skip, key revoke, grant remove, and the data commands) asks on a terminal
+  for the name or id to be typed; `--yes` skips the question and is required
+  without a terminal (exit 2, nothing sent); `--dry-run` says what would
+  happen and sends nothing. `nopacs` alone in a terminal opens the
+  interactive program, as the root help and `agent-guide` say.
+- Event `retention_due` (`RetentionDue`: the session's labels and the rule):
+  written once for a session under a rule by the hourly check of retention's
+  clock, never while retention is paused; `nopacs watch` prints it and a
+  webhook delivers it.
+- The installation's event feed: key, grant, tenant and configuration
+  changes told as they commit. The master keeps a feed of its own, with a
+  tenant's cursors, retention and histories: `key_changed` (created, revoked,
+  rotated with its successor, rules changed, extended, suspended by a
+  restore, reinstated, expiring once a UTC day within key.expiry-warning,
+  expired, once each, blocked), `grant_changed` (set, removed, with the roles
+  before and after, and the grants a rotation gives its successor) and
+  `tenant_changed` (created, removed, state changed), each written in the
+  transaction of its audit entry, and `config_changed` for the
+  installation's settings and webhooks. A tenant's own changes of
+  configuration (storages and switches, receivers, senders, nodes, webhooks,
+  routes, retention rules, profiles, pixel templates, settings) are written
+  to its feed as `config_changed` with their entry, told on a stream only to
+  an admin of the tenant or the installation, and copied, once each, into
+  the installation's (a tenant's last changes before its removal included).
+  Each names ids, the acting key, the audit entry and the fields a change
+  named, never a key's value, a secret or a field's value.
+  `MonitorService.Watch` with `installation_feed` and `nopacs watch
+  --installation` follow it; `WebhookService` with no tenant, and `nopacs
+  webhook ... @installation`, make webhooks that deliver it; both are the
+  installation's admin's alone. A restore of the master begins a new history
+  of the feed.
+- FHIR ImagingStudy webhooks: a tenant's webhook may carry, in place of the
+  event, an HL7 FHIR 4.0.1 ImagingStudy of the session each completion names
+  (`session_settled`, `session_completed`), built from the catalog when it is
+  delivered, with the archived UIDs, date and labels only (the subject a reference by
+  identifier to its label, no Patient made); the values of sessions and scans
+  archived as received (their UIDs, date and descriptions) are left out, such
+  scans only counted and a session with nothing de-identified not sent, unless
+  the webhook is marked `allow_identified`, which only an admin on the
+  installation sets or redirects, never a masked key (`--allow-identified`). `format`
+  (`event_json`, `fhir_imagingstudy`) and `mode` (`notify`: a signed POST of
+  `application/fhir+json`; `fhir_server`: a conditional update `PUT
+  <base>/ImagingStudy?identifier=urn:dicom:uid|urn:oid:<uid>&identifier=urn:nopacs:<tenant>:session|<labels>`,
+  one resource per study and tenant, a 4xx retried and then pausing the
+  webhook, with a bearer token sealed with the installation key and shown
+  only as `credential_set`) on `WebhookService`, `nopacs webhook create|update
+  --format fhir-imagingstudy [--fhir-server] [--credential-file|-env|-stdin]
+  [--no-credential]`, and the webhook form of the interactive program.
+  Instances listed while a session holds at most 10,000 in at most 500 scans
+  (a scan whose metadata file cannot be read is sent without them); bodies at most 4 MiB.
+  A test of a FHIR server reads its `/metadata`. Checked against HAPI FHIR
+  (`make check-fhir`).
+- A masked key, even an admin's, is refused whatever decides whether
+  identified data enters the archive (a receiver kept as received or without
+  a profile, a profile change or rule set activation forced past its trial,
+  a held file released through a profile it names, the setting
+  receiver.allow-as-received), any change of a key that is not masked or of
+  its own grants, rules and expiry, giving admin, and removing a tenant; it
+  may change other masked keys and revoke itself. Each refusal is audited
+  with the masked mark.
+- `SettingDefinition.refused_to_masked` tells a program which settings a
+  masked key may never change (storage quotas, the base profile, worklist
+  retention, archiving as received), from the server's one list. The
+  interactive program uses it, keeps the lines of a setting of several lines,
+  refuses to re-send the value that applies, and changes a receiver's
+  Query/Retrieve, worklist and storage commitment blocks each from its own key
+  (Q, W, M), sending only that block.
 - Both clients wire every service of the contract, with a test that
   compares them with `api/proto`; they stream the bulk export's rows (CSV or
   JSON Lines) and fail unless the server's trailers prove it whole, download
@@ -808,8 +1075,13 @@ scan, keeps it whole, and serves it through an API with keys.
   masked key may call it.
 - Webhooks: a tenant's events pushed to a platform. `WebhookService`
   (Create, Get, List, Update, Delete, RotateWebhookSecret, Pause, Resume,
-  SkipWebhookEvent, Test) and `nopacs webhook
-  create|list|show|update|rotate|pause|resume|skip|test|delete`. Each event is
+  SkipWebhookEvent, Test, ListWebhookDeliveries) and `nopacs webhook
+  create|list|show|deliveries|update|rotate|pause|resume|skip|test|delete`.
+  Each attempt is a row of the webhook's delivery log (time, HTTP status or
+  the server's fixed words for why no answer came, latency, the event's
+  cursor; never a body, header or URL), the newest 200 kept by the delivery's
+  own transaction; `ListWebhookDeliveries` (reader), `nopacs webhook
+  deliveries` and `l` in the interactive program read it. Each event is
   one HTTP POST signed by the Standard Webhooks scheme (`webhook-id`,
   `webhook-timestamp`, `webhook-signature` `v1,` HMAC-SHA256; two signatures
   during a rotation's overlap of up to 7 days), in the feed's order, one in
@@ -829,12 +1101,16 @@ scan, keeps it whole, and serves it through an API with keys.
   allow-listed dial senders use is one package shared with webhooks.
 - Bulk metadata export: `GET /tenants/<tenant>/export` and `nopacs export
   <tenant> ['<condition>'] [--level scan|session|subject] [--format csv|jsonl]
-  [--fields ...] [--spreadsheet-safe] [--to FILE]` write the rows of a search
+  [--fields ...] [--spreadsheet-safe] [--limit N] [--to FILE]` write the rows of a search
   (labels, counts and the indexed header values of the level and above) as
   RFC 4180 CSV or JSON Lines, read in pages of 1,000 and streamed, the end
   proved by the trailers `Nopacs-Rows` and `Nopacs-Complete` (and a last JSON
   Lines line `{"_end": true, "rows": N}`), which the command checks before it
-  keeps a file. A key that may not learn original values is exported what
+  keeps a file. With `limit` (`--limit N`, and `limit` in both clients' export)
+  the server stops after N rows and the export is still proved whole: the
+  trailer `Nopacs-More` (and `"more": true` on the JSON Lines end line) says
+  when rows that match were left out, and the audit entry records the limit
+  and the rows written. A key that may not learn original values is exported what
   its search finds: subjects and sessions archived as received are left out,
   a subject's totals count only the sessions the key may see, and a scan in a
   session archived as received has no session values. `--spreadsheet-safe`

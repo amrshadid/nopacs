@@ -345,9 +345,13 @@ func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, 
 	// any request is served.
 	var tenantNetworks access.TenantNetworks
 	values := settingvalue.Reader{Master: m}
+	// The keys' notices to the installation's feed run apart from the
+	// requests that raise them; they are waited for at the stop, before the
+	// master closes.
+	notices := newKeyNotices(log, m)
 	a, err = access.New(access.Config{
 		Store: m, Clock: clock.Now, NewID: server.NewID, Log: log,
-		Events: access.LogEvents(log),
+		Events: notices.Events(),
 		TenantNetworks: func(ctx context.Context, t access.TenantRef) (settings.Networks, error) {
 			if tenantNetworks == nil {
 				return nil, nil
@@ -355,6 +359,8 @@ func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, 
 			return tenantNetworks(ctx, t)
 		},
 		ExpiryWarning: values.KeyExpiryWarning,
+		// Download links are signed with a key derived from the key file.
+		Keys: keys,
 	})
 	if err != nil {
 		return nil, nil, err
@@ -409,7 +415,10 @@ func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, 
 	if err != nil {
 		return nil, nil, err
 	}
-	return srv, built.Reception, nil
+	if built.Reception == nil {
+		return srv, notices, nil
+	}
+	return srv, runners{notices, built.Reception}, nil
 }
 
 // serveUntilStopped starts the server and waits for a stop signal or a

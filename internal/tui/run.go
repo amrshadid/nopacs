@@ -85,7 +85,10 @@ func IsTerminal(r any) bool {
 // newModel makes the root model for options.
 func newModel(ctxt context.Context, o Options) model {
 	c := &ctx{
-		base:    ctxt,
+		// Every call tells the server its reads repeat: the screens read
+		// again on a timer, and an identical read is recorded once a minute,
+		// with a count, instead of an entry a tick.
+		base:    client.WithRepeatedReads(ctxt),
 		client:  o.Client,
 		where:   o.Where,
 		st:      styler{on: o.Color},

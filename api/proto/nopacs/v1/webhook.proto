@@ -86,18 +86,37 @@ import "nopacs/v1/monitor.proto";
 // sees the webhooks and their state. Every method acts inside one tenant,
 // named by the request's tenant field, so a request into a tenant that is
 // not ready is answered UNAVAILABLE.
+//
+// With the tenant field empty, every method acts on the installation's
+// webhooks instead, kept in the master database, which deliver the
+// installation's own feed (MonitorService.Watch with installation_feed):
+// keys, grants and tenants changed, the installation's settings and
+// webhooks changed, and a copy of every tenant's changes of configuration.
+// They are the installation's admin's alone, to make, change and read,
+// since they deliver every change of keys and grants; delivery, signing, retries and states are a
+// tenant's webhook's, and a body's data.tenant is the tenant a copied change
+// was made in, empty for the installation's own. A restore of the master
+// begins a new history of that feed, delivered from its first event.
 service WebhookService {
   // CreateWebhook makes a webhook that delivers the events committed from
   // now on, never the feed's past, and answers its secret once.
   //
   // Role: admin on the tenant.
   // Audit: one entry in the tenant's log, with the webhook's name as its
-  // object, and its URL and event types in details; never the secret.
+  // object, and its URL, event types, format, mode and whether it holds a
+  // credential in details; never the secret or the credential.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant; also a
   // masked key), invalid (a name, a URL that is not absolute http or https
   // with a host, or that holds a user name, a password or a fragment, an
-  // event type unspecified or named twice, more than 16 types), not found
+  // event type unspecified or named twice, more than 16 types; a format or
+  // mode this version does not know, the FHIR server mode without the FHIR
+  // format or with a URL that has a query, the FHIR format with an event
+  // type other than session_settled and session_completed, a credential
+  // without the FHIR server mode or longer than 4096 bytes, a format other
+  // than event JSON, or allow_identified, for the installation's webhooks),
+  // permission denied also for allow_identified from a caller who is not an
+  // admin on the installation (recorded in the installation's log), not found
   // (a tenant that does not exist, for a caller who may list every tenant),
   // conflict (the tenant has a webhook with that name), precondition (a host
   // or port webhook.destinations does not allow; an http URL while
@@ -108,7 +127,7 @@ service WebhookService {
   // GetWebhook answers one webhook of a tenant, with where its delivery
   // stands; never its secret.
   //
-  // Role: reader on the tenant.
+  // Role: reader on the tenant; with no tenant, admin on the installation.
   // Audit: one entry in the tenant's log, with the webhook's name as its
   // object.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
@@ -123,7 +142,7 @@ service WebhookService {
   // ListWebhooks answers the webhooks of a tenant, ordered by name, each
   // without its secret.
   //
-  // Role: reader on the tenant.
+  // Role: reader on the tenant; with no tenant, admin on the installation.
   // Audit: one entry in the tenant's log.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid,
@@ -135,16 +154,24 @@ service WebhookService {
   }
 
   // UpdateWebhook changes the fields of a webhook its update_mask names,
-  // "url" and "event_types", and no other, under every rule CreateWebhook
-  // applies to them. Its place in the feed stays: a change of types applies
-  // from the next event it reads.
+  // "url", "event_types", "format", "mode", "credential" and
+  // "allow_identified" (an admin on the installation's alone, as is a URL
+  // of a webhook that has it), and no other,
+  // under every rule CreateWebhook applies to them, judged on the webhook
+  // as it would stand. Its place in the feed stays: a change of types or
+  // format applies from the next event it reads. A mode other than the
+  // FHIR server removes the credential held; a change of the URL of a
+  // webhook that holds a credential names "credential" too (given again,
+  // or empty to remove it), so a credential is never sent where it was not
+  // given.
   //
   // Role: admin on the tenant.
   // Audit: one entry in the tenant's log, with the webhook's name as its
-  // object, and its URL and event types after the change in details.
+  // object, and its URL, event types, format, mode and whether it holds a
+  // credential after the change in details.
   // Errors: as CreateWebhook's, and invalid (an empty mask, a path that is
-  // not url or event_types), not found (the tenant has no webhook with that
-  // name); never conflict.
+  // not one of those; a URL changed without the credential it holds), not
+  // found (the tenant has no webhook with that name); never conflict.
   rpc UpdateWebhook(UpdateWebhookRequest) returns (UpdateWebhookResponse) {
     option idempotency_level = IDEMPOTENT;
   }
@@ -255,6 +282,27 @@ service WebhookService {
   rpc TestWebhook(TestWebhookRequest) returns (TestWebhookResponse) {
     option idempotency_level = IDEMPOTENT;
   }
+
+  // ListWebhookDeliveries answers a webhook's delivery log: its recent
+  // attempts at an event, newest first, each with when it was made, the HTTP
+  // status answered or the server's fixed words for why none came, how long
+  // it took and the event's cursor. The log keeps the newest 200 attempts of
+  // each webhook; the attempt that adds one removes the oldest past them. A
+  // row never holds a request's or an answer's body, a header's value or the
+  // webhook's URL. A test delivery (TestWebhook) is not in the log.
+  //
+  // Role: reader on the tenant; with no tenant, admin on the installation.
+  // Audit: one entry in the tenant's log, with the webhook's name as its
+  // object.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (a
+  // name, a page size, a page token of another webhook or list), not found
+  // (the tenant has no webhook with that name; a tenant that does not exist,
+  // for a caller who may list every tenant), unavailable (the tenant's
+  // database does not answer, or the tenant is not ready).
+  rpc ListWebhookDeliveries(ListWebhookDeliveriesRequest) returns (ListWebhookDeliveriesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 // Webhook is one webhook of a tenant and where its delivery stands. It
@@ -319,6 +367,101 @@ message Webhook {
 
   // When a person last changed it. Read-only.
   google.protobuf.Timestamp update_time = 16;
+
+  // What a delivery's body holds; unspecified in a request for
+  // WEBHOOK_FORMAT_EVENT_JSON, which an answer names. A webhook of the
+  // installation is always WEBHOOK_FORMAT_EVENT_JSON: its feed names no
+  // session.
+  WebhookFormat format = 17;
+
+  // How a delivery is sent; unspecified in a request for
+  // WEBHOOK_MODE_NOTIFY, which an answer names. WEBHOOK_MODE_FHIR_SERVER
+  // only with WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY and a URL without a query.
+  WebhookMode mode = 18;
+
+  // SECRET. The bearer credential a FHIR server is sent (RFC 6750,
+  // "Authorization: Bearer"), with WEBHOOK_MODE_FHIR_SERVER only: it only
+  // comes in, sealed with the installation key by the server, and is always
+  // empty in an answer; credential_set says whether one is held. Never in
+  // a log, an event, an error or an audit entry.
+  string credential = 19 [debug_redact = true];
+
+  // Whether the server holds a credential for this webhook. Answered by the
+  // server; ignored in a request.
+  bool credential_set = 20;
+
+  // Lets a body of WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY carry the values of
+  // sessions and scans archived as received (a receiver without a profile):
+  // their Study, Series and SOP Instance UIDs, study date and series
+  // descriptions, which are the sender's own. Without it such a session is
+  // sent without its Study Instance UID and date, its scans archived as
+  // received are left out of the series and only counted, and a session
+  // with nothing de-identified is not sent. Only an admin on the
+  // installation, or the local operator, sets or clears it, or changes the
+  // URL of a webhook that has it, as a sender's allow_identified; never a
+  // masked key. Never on the installation's webhooks.
+  bool allow_identified = 21;
+}
+
+// WebhookFormat is what a webhook's delivery body holds.
+enum WebhookFormat {
+  // Not set: WEBHOOK_FORMAT_EVENT_JSON in a request.
+  WEBHOOK_FORMAT_UNSPECIFIED = 0;
+
+  // The Standard Webhooks envelope of each event, as WebhookService says.
+  WEBHOOK_FORMAT_EVENT_JSON = 1;
+
+  // An HL7 FHIR 4.0.1 ImagingStudy resource (hl7.org/fhir/r4/imagingstudy.html)
+  // of the session a completion event names, application/fhir+json, built
+  // from the catalog when it is delivered. Such a webhook delivers
+  // EVENT_TYPE_SESSION_SETTLED and EVENT_TYPE_SESSION_COMPLETED only (the
+  // event_types it names are among them; none for both), and each sends the
+  // study whole as it stands, so a study told complete twice is sent twice.
+  // The resource holds what the tenant archives: identifier the Study
+  // Instance UID ("urn:dicom:uid", "urn:oid:<uid>", official) and the
+  // session's label ("urn:nopacs:<tenant>:session", "<subject>/<session>",
+  // secondary); status "available"; subject a logical reference to a
+  // Patient by identifier, the subject's label ("urn:nopacs:<tenant>:subject"),
+  // no Patient resource made; started the archived study date when it is a
+  // date; the modalities (system "http://dicom.nema.org/resources/ontology/DCM",
+  // "OT" for a series of none); numberOfSeries and numberOfInstances; each
+  // series with its uid, number, modality, description and
+  // numberOfInstances, and its instances with uid, sopClass
+  // ("urn:ietf:rfc:3986", "urn:oid:<uid>") and number while the session
+  // holds at most 10,000 instances in at most 500 scans (a scan whose
+  // metadata file cannot be read is sent without its instances). In a
+  // tenant that de-identifies, every UID, date and label is the archived
+  // one; the values of rows archived as received are left out unless the
+  // webhook is marked allow_identified. A body is at most 4 MiB: past it
+  // the instances are left out, and past it even so the webhook is paused
+  // (WEBHOOK_REASON_BODY_TOO_LARGE). A completion of a session the catalog
+  // no longer holds, or that holds nothing the webhook may carry, is passed.
+  WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY = 2;
+}
+
+// WebhookMode is how a webhook's delivery is sent.
+enum WebhookMode {
+  // Not set: WEBHOOK_MODE_NOTIFY in a request.
+  WEBHOOK_MODE_UNSPECIFIED = 0;
+
+  // One POST of the body to the URL, signed by the Standard Webhooks scheme.
+  WEBHOOK_MODE_NOTIFY = 1;
+
+  // A conditional update of the study on a FHIR server whose base the URL
+  // is (FHIR 4.0.1 RESTful API, conditional update): PUT
+  // <url>/ImagingStudy?identifier=urn:dicom:uid|urn:oid:<Study Instance UID>&identifier=urn:nopacs:<tenant>:session|<subject>/<session>
+  // of the ImagingStudy (both identifiers, which the server joins with AND,
+  // so two tenants that hold one Study Instance UID never overwrite each
+  // other; the session's alone when the Study Instance UID is left out),
+  // which the server answers 201 the first time and 200 after, so one study
+  // is one resource however often it completes. An answer of 4xx is a
+  // failure as for any webhook: tried again on the schedule, then the
+  // webhook is paused. Sent
+  // with Accept application/fhir+json, Prefer return=minimal, the bearer
+  // credential when one is held, and the Standard Webhooks headers. A test
+  // delivery reads <url>/metadata instead, writing nothing. With
+  // WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY only.
+  WEBHOOK_MODE_FHIR_SERVER = 2;
 }
 
 // WebhookSecretVersion is one version of a webhook's secret, without the
@@ -334,7 +477,7 @@ message WebhookSecretVersion {
 
 // CreateWebhookRequest makes a webhook.
 message CreateWebhookRequest {
-  // The tenant's name. Required.
+  // The tenant's name; empty for the installation's webhooks.
   string tenant = 1;
 
   // The webhook's name (Webhook.name). Required.
@@ -345,6 +488,19 @@ message CreateWebhookRequest {
 
   // The types it delivers (Webhook.event_types); empty for every type.
   repeated EventType event_types = 4;
+
+  // What its body holds (Webhook.format); unspecified for event JSON.
+  WebhookFormat format = 5;
+
+  // How it is sent (Webhook.mode); unspecified for a notification.
+  WebhookMode mode = 6;
+
+  // SECRET. The FHIR server's bearer credential (Webhook.credential); empty
+  // for none.
+  string credential = 7 [debug_redact = true];
+
+  // Webhook.allow_identified: an admin on the installation's alone.
+  bool allow_identified = 8;
 }
 
 // CreateWebhookResponse answers the webhook made, and its secret, once.
@@ -359,7 +515,7 @@ message CreateWebhookResponse {
 
 // GetWebhookRequest names one webhook.
 message GetWebhookRequest {
-  // The tenant's name. Required.
+  // The tenant's name; empty for the installation's webhooks.
   string tenant = 1;
 
   // The webhook's name. Required.
@@ -374,7 +530,7 @@ message GetWebhookResponse {
 
 // ListWebhooksRequest asks for a page of a tenant's webhooks.
 message ListWebhooksRequest {
-  // The tenant's name. Required.
+  // The tenant's name; empty for the installation's webhooks.
   string tenant = 1;
 
   // The most webhooks to answer, 1 to 1000; 0 for 100.
@@ -395,14 +551,15 @@ message ListWebhooksResponse {
 
 // UpdateWebhookRequest changes some fields of a webhook.
 message UpdateWebhookRequest {
-  // The tenant's name. Required.
+  // The tenant's name; empty for the installation's webhooks.
   string tenant = 1;
 
   // The webhook: its name names it, and the fields the mask names hold
   // their new values. Required.
   Webhook webhook = 2;
 
-  // The fields to change: "url", "event_types". Required, not empty.
+  // The fields to change: "url", "event_types", "format", "mode",
+  // "credential", "allow_identified". Required, not empty.
   google.protobuf.FieldMask update_mask = 3;
 }
 
@@ -414,7 +571,7 @@ message UpdateWebhookResponse {
 
 // DeleteWebhookRequest names the webhook to remove.
 message DeleteWebhookRequest {
-  // The tenant's name. Required.
+  // The tenant's name; empty for the installation's webhooks.
   string tenant = 1;
 
   // The webhook's name. Required.
@@ -429,7 +586,7 @@ message DeleteWebhookResponse {
 
 // RotateWebhookSecretRequest asks for a webhook's next secret.
 message RotateWebhookSecretRequest {
-  // The tenant's name. Required.
+  // The tenant's name; empty for the installation's webhooks.
   string tenant = 1;
 
   // The webhook's name. Required.
@@ -452,7 +609,7 @@ message RotateWebhookSecretResponse {
 
 // PauseWebhookRequest names the webhook to pause.
 message PauseWebhookRequest {
-  // The tenant's name. Required.
+  // The tenant's name; empty for the installation's webhooks.
   string tenant = 1;
 
   // The webhook's name. Required.
@@ -467,7 +624,7 @@ message PauseWebhookResponse {
 
 // ResumeWebhookRequest names the webhook to resume.
 message ResumeWebhookRequest {
-  // The tenant's name. Required.
+  // The tenant's name; empty for the installation's webhooks.
   string tenant = 1;
 
   // The webhook's name. Required.
@@ -486,7 +643,7 @@ message ResumeWebhookResponse {
 
 // SkipWebhookEventRequest names the webhook whose next event is passed.
 message SkipWebhookEventRequest {
-  // The tenant's name. Required.
+  // The tenant's name; empty for the installation's webhooks.
   string tenant = 1;
 
   // The webhook's name. Required.
@@ -511,7 +668,7 @@ message SkipWebhookEventResponse {
 
 // TestWebhookRequest names the webhook to test.
 message TestWebhookRequest {
-  // The tenant's name. Required.
+  // The tenant's name; empty for the installation's webhooks.
   string tenant = 1;
 
   // The webhook's name. Required.
@@ -534,4 +691,50 @@ message TestWebhookResponse {
 
   // The test delivery's webhook-id, made for it alone.
   string webhook_id = 5;
+}
+
+// WebhookDelivery is one attempt of a webhook's delivery log.
+message WebhookDelivery {
+  // When the attempt was made.
+  google.protobuf.Timestamp attempt_time = 1;
+
+  // The HTTP status answered; 0 for no answer.
+  int32 code = 2;
+
+  // The server's fixed words for the outcome (as Webhook.last_phrase): what
+  // failed when no answer came, such as "the host name did not resolve" or
+  // "the endpoint could not be reached in time". Never a value the endpoint
+  // sent.
+  string phrase = 3;
+
+  // How long the attempt took, from the request's start to the answer read
+  // or to the failure.
+  google.protobuf.Duration latency = 4;
+
+  // The cursor of the event the attempt carried (as Event.cursor); opaque.
+  string event_cursor = 5;
+}
+
+// ListWebhookDeliveriesRequest asks for a page of a webhook's delivery log.
+message ListWebhookDeliveriesRequest {
+  // The tenant's name; empty for the installation's webhooks.
+  string tenant = 1;
+
+  // The webhook's name. Required.
+  string name = 2;
+
+  // The most attempts to answer, 1 to 1000; 0 for 100.
+  int32 page_size = 3;
+
+  // The next_page_token of the page before; empty for the first page.
+  string page_token = 4;
+}
+
+// ListWebhookDeliveriesResponse answers a page of a webhook's delivery log.
+message ListWebhookDeliveriesResponse {
+  // The attempts, newest first.
+  repeated WebhookDelivery deliveries = 1;
+
+  // The token of the next page; empty after the last.
+  string next_page_token = 2;
 }

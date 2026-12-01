@@ -85,10 +85,11 @@ func TestSendingPlans(t *testing.T) {
 		 FROM (SELECT i, CASE WHEN i % 4 = 0 THEN 'pending' WHEN i % 4 = 1 THEN 'copying' ELSE 'in_step' END AS s
 		   FROM generate_series(1, 40000) i) AS x`,
 		// The sessions' retention times: under four rules, due within a
-		// thousand seconds, one in ten due under none.
+		// thousand seconds, one in ten due under none; most noted as due.
 		`INSERT INTO retention_sessions SELECT '2.25.1.' || i, timestamptz 'epoch', timestamptz 'epoch', NULL, NULL,
 		   CASE WHEN i % 10 = 0 THEN NULL ELSE timestamptz 'epoch' + (i % 1000) * interval '1 second' END,
-		   CASE WHEN i % 10 = 0 THEN '' ELSE 'r' || (i % 4) END, CASE WHEN i % 10 = 0 THEN '' ELSE 'review' END, ''
+		   CASE WHEN i % 10 = 0 THEN '' ELSE 'r' || (i % 4) END, CASE WHEN i % 10 = 0 THEN '' ELSE 'review' END, '',
+		   CASE WHEN i % 10 IN (0, 1) THEN '' ELSE 'r' || (i % 4) END
 		 FROM generate_series(1, 40000) i`,
 		`ANALYZE`)
 	for _, c := range sendingDialect.Plans() {

@@ -12,6 +12,7 @@ from nopacs import v1
 from nopacs.client import Client
 from nopacs.download import Download, DownloadedFile
 from nopacs.errors import Error
+from nopacs.links import Link
 from nopacs.reasons import Reason
 from nopacs.webhook import WebhookVerificationError, verify_webhook
 
@@ -20,6 +21,7 @@ __all__ = [
     "Download",
     "DownloadedFile",
     "Error",
+    "Link",
     "Reason",
     "WebhookVerificationError",
     "v1",

@@ -77,7 +77,7 @@ def group_reconcile(p):
     be = row_of(p, s.uids["be1"][0])
     subject = be["subject"]
     cid = p.mj("correction", "delete", "lab", subject, "--reason", "consent withdrawn", "--yes")["correction"]["id"]
-    p.m("key", "revoke", second_id)
+    p.m("key", "revoke", second_id, "--yes")
     live = p.dump("live.json")
     p.stop()
 

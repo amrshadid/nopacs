@@ -72,11 +72,11 @@ func (a *app) lastUse(k *v1.Key) string {
 
 // newKeyCreate builds "key create".
 func (a *app) newKeyCreate() *cobra.Command {
-	var holder, expires string
+	var holder, expires, requestID string
 	var noExpiry, masked bool
 	var rules ruleFlags
 	cmd := &cobra.Command{
-		Use:   "create --holder TEXT [--masked] [--expires 90d | --no-expiry] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX]",
+		Use:   "create --holder TEXT [--masked] [--expires 90d | --no-expiry] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [--request-id ID]",
 		Short: "Make a key and show it once",
 		Long: `Make a key for a person or a system and show it once.
 
@@ -109,7 +109,7 @@ A masked key can make and rotate only masked keys.`,
   nopacs key create --holder scanner-bridge --network 10.20.0.0/16 --client-cert bridge.pem`,
 		Args: exactArgs(0),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, _ []string) error {
-			req := &v1.CreateKeyRequest{Holder: holder, Masked: masked}
+			req := &v1.CreateKeyRequest{Holder: holder, Masked: masked, RequestId: requestID}
 			nets, cert, err := rules.read(a)
 			if err != nil {
 				return err
@@ -139,6 +139,12 @@ A masked key can make and rotate only masked keys.`,
 			if a.opts.json {
 				return messageOut(a, res, nil)
 			}
+			if res.GetSecret() == "" {
+				// A request id used before: the key was made by the first run,
+				// whose answer alone carried its secret.
+				return fault.New(fault.Conflict, "--request-id "+output.Clean(requestID)+" made the key "+output.Clean(res.GetKey().GetId())+
+					" before; its secret was shown then and is not kept: revoke that key and make a new one with a new id")
+			}
 			// The key, alone on its line, on standard output: the only place
 			// a secret is ever printed.
 			if err := a.write(func(w io.Writer) error {
@@ -157,6 +163,7 @@ A masked key can make and rotate only masked keys.`,
 	cmd.Flags().StringVar(&expires, "expires", "", "how long the key works: a number and s, m, h, d or w, such as 90d (default: the installation's setting key.default-lifetime, 90 days unless set)")
 	cmd.Flags().BoolVar(&noExpiry, "no-expiry", false, "make a key that never expires (admin on the installation only)")
 	cmd.Flags().BoolVar(&masked, "masked", false, "make a masked key, for an AI agent or another outside service: never answered an original value; cannot be removed later")
+	addRequestIDFlag(cmd, &requestID)
 	rules.add(cmd)
 	_ = cmd.MarkFlagRequired("holder")
 	cmd.MarkFlagsMutuallyExclusive("expires", "no-expiry")
@@ -258,8 +265,9 @@ the part of a key between "nopacs_" and the second underscore.`,
 // newKeyRevoke builds "key revoke".
 func (a *app) newKeyRevoke() *cobra.Command {
 	var withSuccessors bool
+	var cf confirmFlags
 	cmd := &cobra.Command{
-		Use:   "revoke <id> [--with-successors]",
+		Use:   "revoke <id> [--with-successors] [--yes | --dry-run]",
 		Short: "End a key for good",
 		Long: `Revoke a key: from this moment a request with it is refused. Its grants stay
 listed, so the record shows what it could do, but they give nothing. Revoking a
@@ -270,12 +278,23 @@ Revoking a rotated key does not revoke the key that replaced it: ending the old
 key early, once its holder has switched, is the common case. When a successor
 made by rotation still works, revoke says so. --with-successors revokes the
 whole chain the key began: its successor, that key's successor, and so on,
-each with its own entry in the audit log, as a leaked key calls for.`,
+each with its own entry in the audit log, as a leaked key calls for.
+
+On a terminal the command asks for the key's id to be typed again; --yes skips
+the question, and without a terminal --yes is required (exit 2 otherwise,
+nothing sent). --dry-run says what it would do and sends nothing.`,
 		Example: `  nopacs key revoke k8Zp2QvXn5Rt
-  nopacs key revoke k8Zp2QvXn5Rt --with-successors`,
+  nopacs key revoke k8Zp2QvXn5Rt --with-successors --yes`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkKeyID(args[0]); err != nil {
+				return err
+			}
+			effect := "revoke key " + args[0] + " for good"
+			if withSuccessors {
+				effect += ", with every key made from it by rotation"
+			}
+			if ok, err := a.gate(cf, "the id", args[0], "revoked", effect); !ok {
 				return err
 			}
 			c, closeClient, err := a.open(cmd)
@@ -343,6 +362,7 @@ each with its own entry in the audit log, as a leaked key calls for.`,
 		}),
 	}
 	cmd.Flags().BoolVar(&withSuccessors, "with-successors", false, "also revoke every key made from this one by rotation, in turn")
+	cf.add(cmd)
 	return cmd
 }
 

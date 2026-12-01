@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
@@ -44,9 +45,27 @@ func (a *app) previewDetails(t *v1.CorrectionTarget, p *v1.DeletePreview) []outp
 	return pairs
 }
 
+// deleteConfirmed makes the delete a preview's token confirms and writes it.
+func (a *app) deleteConfirmed(ctx context.Context, cmd *cobra.Command, c *client.Client, tenantName string, target *v1.CorrectionTarget,
+	reason, confirm string, override bool, overrideReason string) error {
+	res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DeleteResponse, error) {
+		return c.Corrections.Delete(ctx, &v1.DeleteRequest{Tenant: tenantName, Target: target, Reason: reason, Confirm: confirm,
+			OverrideRetention: override, OverrideReason: overrideReason})
+	})
+	if err != nil {
+		return err
+	}
+	cor := res.GetCorrection()
+	return messageOut(a, res, func(w io.Writer) error {
+		_, err := fmt.Fprintf(w, "deleted %s: correction %s; its bytes are purged after %s; undo with: nopacs correction undo %s %s --reason TEXT\n",
+			targetText(target), cor.GetId(), a.whenOr(cor.GetPurgeTime(), "-"), output.Clean(tenantName), cor.GetId())
+		return err
+	})
+}
+
 // newCorrectionDelete builds "correction delete".
 func (a *app) newCorrectionDelete() *cobra.Command {
-	var reason, instance, overrideReason string
+	var reason, instance, overrideReason, confirm string
 	var yes, preview, override bool
 	cmd := &cobra.Command{
 		Use:   "delete <tenant> <subject>[/<session>[/<scan>]] [--instance UID] --reason TEXT [--preview] [--yes]",
@@ -102,6 +121,11 @@ that refuses it. A hold is never overridden: release it first.`,
 				return err
 			}
 			defer closeClient()
+			if confirm != "" {
+				// The token of a preview already shown: the delete acts on
+				// exactly what it showed, or the server refuses it.
+				return a.deleteConfirmed(ctx, cmd, c, args[0], target, reason, confirm, override, overrideReason)
+			}
 			prev, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DeleteResponse, error) {
 				return c.Corrections.Delete(ctx, &v1.DeleteRequest{Tenant: args[0], Target: target, Reason: reason, ValidateOnly: true,
 					OverrideRetention: override, OverrideReason: overrideReason})
@@ -124,21 +148,14 @@ that refuses it. A hold is never overridden: release it first.`,
 				targetText(target), prev.GetPreview().GetCounts().GetInstances())); err != nil {
 				return err
 			}
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DeleteResponse, error) {
-				return c.Corrections.Delete(ctx, &v1.DeleteRequest{Tenant: args[0], Target: target, Reason: reason, Confirm: prev.GetPreview().GetConfirm(),
-					OverrideRetention: override, OverrideReason: overrideReason})
-			})
-			if err != nil {
-				return err
-			}
-			cor := res.GetCorrection()
-			return messageOut(a, res, func(w io.Writer) error {
-				_, err := fmt.Fprintf(w, "deleted %s: correction %s; its bytes are purged after %s; undo with: nopacs correction undo %s %s --reason TEXT\n",
-					targetText(target), cor.GetId(), a.whenOr(cor.GetPurgeTime(), "-"), output.Clean(args[0]), cor.GetId())
-				return err
-			})
+			return a.deleteConfirmed(ctx, cmd, c, args[0], target, reason, prev.GetPreview().GetConfirm(), override, overrideReason)
 		}),
 	}
+	// A preview's token given back: what "nopacs mcp" passes once a person
+	// approved the preview it showed, so the delete is the one shown. Hidden,
+	// as a person at a terminal is shown the preview by the command itself.
+	cmd.Flags().StringVar(&confirm, "confirm", "", "the confirm token of a preview, to delete exactly what it showed")
+	_ = cmd.Flags().MarkHidden("confirm")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the correction (required)")
 	cmd.Flags().StringVar(&instance, "instance", "", "delete only this instance of the scan, by its id")
 	cmd.Flags().BoolVar(&preview, "preview", false, "show what the delete would remove, and delete nothing")
@@ -146,5 +163,6 @@ that refuses it. A hold is never overridden: release it first.`,
 	cmd.Flags().BoolVar(&override, "override-retention", false, "delete data a retention rule keeps at least until a time to come; needs --override-reason and an admin on the installation")
 	cmd.Flags().StringVar(&overrideReason, "override-reason", "", "why the retention rule is lifted, in your own words, kept with the correction and in the audit entry (with --override-retention)")
 	_ = cmd.MarkFlagRequired("reason")
+	cmd.MarkFlagsMutuallyExclusive("confirm", "preview")
 	return cmd
 }

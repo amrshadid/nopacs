@@ -130,7 +130,9 @@ func (k Sending) StartJobUnit(ctx context.Context, fence tenant.WorkFence, now t
 				return err
 			}
 		}
-		if r.job.State != tenant.JobQueued {
+		if r.job.State != tenant.JobQueued || r.job.Paused {
+			// A paused job's unit is given back by its worker, and the
+			// job stays queued until a unit of it starts after the resume.
 			return nil
 		}
 		if _, err := tx.Exec(ctx, `UPDATE jobs SET state = 'running', started = ?, state_at = ? WHERE id = ? AND state = 'queued'`,
@@ -592,6 +594,17 @@ func (k Sending) ReleaseJobUnit(ctx context.Context, fence tenant.WorkFence, due
 		}
 		if r.job.State.Ended() {
 			return k.endReleasedUnit(ctx, tx, fence, isScan, now)
+		}
+		switch {
+		case r.job.Paused:
+			// Whatever it was given back for, a paused job's unit waits
+			// for the resume, which makes it due again.
+			due = tenant.PausedUntil
+		case reason == tenant.ReasonPaused:
+			// Resumed between the unit's reading of the pause and this
+			// write: a resume moves only the units queued then, so this
+			// one is made due now, never left waiting for nobody.
+			due = now
 		}
 		_, err = tx.Exec(ctx, `UPDATE work SET state = 'queued', owner = '', due = ?, last_error = ?,
 			max_attempts = CASE WHEN max_attempts < ? THEN max_attempts + 1 ELSE max_attempts END, updated = ? WHERE id = ? AND attempt = ?`,

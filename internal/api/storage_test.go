@@ -199,7 +199,7 @@ func testSetStorage(t *testing.T) {
 		{name: "no storage", as: f.lab1Admin, call: set(nil, []string{"capacity_bytes"}), code: connect.CodeInvalidArgument, msg: "storage"},
 		{name: "not there", as: f.lab1Admin, call: set(&v1.Storage{Name: "none"}, []string{"capacity_bytes"}), code: connect.CodeNotFound},
 		{name: "the capacity", as: f.lab1Admin, call: set(capacity, []string{"capacity_bytes"}),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "main", details: map[string]string{"update_mask": "capacity_bytes"}},
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "main", details: map[string]string{"update_mask": "capacity_bytes", "capacity_bytes_before": "0", "capacity_bytes_after": "1099511627776"}},
 			check: func(t *testing.T, o outcome) {
 				first = o.res.(*v1.SetStorageResponse).GetStorage()
 				if first.GetCapacityBytes() != 1<<40 || first.GetDirectory().GetPath() != "mri" {

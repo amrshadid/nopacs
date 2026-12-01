@@ -38,6 +38,25 @@ type formField struct {
 	// hint and takes no text, so nothing typed into it is sent as a name the
 	// server never offered.
 	empty bool
+	// lines, when set, draws a text field over that many lines, its text
+	// broken where a line is full: a document typed or pasted whole, which a
+	// line would show a sliver of.
+	lines int
+}
+
+// linesField is a text field of several lines that keeps its line breaks,
+// filled with value: ctrl+j breaks a line, a paste keeps its own.
+func linesField(label, hint, value string, rows int) formField {
+	return formField{label: label, hint: hint, lines: rows, in: field{limit: maxLinesRunes, keepLines: true}.set(value)}
+}
+
+// maxLinesRunes bounds a value of several lines typed into a form.
+const maxLinesRunes = 16 << 10
+
+// documentField is a text field that takes a whole document, up to limit
+// runes, drawn over rows lines.
+func documentField(label, hint string, limit, rows int) formField {
+	return formField{label: label, hint: hint, lines: rows, in: field{limit: limit}}
 }
 
 // emptyChoice is a choice field with nothing to choose from, its hint saying
@@ -218,6 +237,13 @@ func (f formScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	// copy its own before changing one.
 	f.fields = append([]formField{}, f.fields...)
 	cur := &f.fields[f.focus]
+	if k.String() == "ctrl+j" && cur.in.keepLines {
+		// A field of several lines takes a line break where enter would
+		// move on.
+		cur.in = cur.in.insert("\n")
+		f.msg = ""
+		return f, nil
+	}
 	switch k.String() {
 	case "esc":
 		return f, back(false, "")
@@ -310,7 +336,9 @@ func (f formScreen) keys() []keyHelp {
 		verb = "ok"
 	}
 	ks := []keyHelp{{"tab", "next field"}, {"enter", verb}, {"esc", "cancel"}}
-	if f.focus < len(f.fields) && f.fields[f.focus].multi {
+	if f.focus < len(f.fields) && f.fields[f.focus].in.keepLines {
+		ks = append([]keyHelp{{"ctrl+j", "new line"}}, ks...)
+	} else if f.focus < len(f.fields) && f.fields[f.focus].multi {
 		ks = append([]keyHelp{{"left/right", "move"}, {"space", "mark"}}, ks...)
 	} else if f.focus < len(f.fields) && len(f.fields[f.focus].choices) > 0 {
 		ks = append([]keyHelp{{"left/right", "choose"}}, ks...)
@@ -359,6 +387,18 @@ func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, a
 		}
 		avail := c.w - 2 - labelW - 2
 		var text, options string
+		if fld.lines > 0 {
+			rows, x, y := fld.in.renderLines(avail, fld.lines)
+			if i == f.focus {
+				cx, cy, at = 2+labelW+2+x, len(lines)+y, len(lines)
+			}
+			lines = append(lines, prefix+label+"  "+rows[0])
+			for _, r := range rows[1:] {
+				lines = append(lines, "  "+padRight("", labelW)+"  "+r)
+			}
+			lines = append(lines, f.hintLines(c, fld, i == f.focus, allHints, labelW, avail)...)
+			continue
+		}
 		if fld.multi {
 			text = trunc(clean(fld.chosenText()), max(avail, 1))
 			if i == f.focus {
@@ -398,13 +438,37 @@ func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, a
 		if options != "" {
 			lines = append(lines, "  "+padRight("", labelW)+"  "+options)
 		}
-		if fld.hint != "" && (allHints || i == f.focus) {
-			lines = append(lines, "  "+padRight("", labelW)+"  "+c.st.faint(trunc(clean(fld.hint), max(avail, 1))))
-		}
+		lines = append(lines, f.hintLines(c, fld, i == f.focus, allHints, labelW, avail)...)
 	}
 	lines = append(lines, "")
 	lines = append(lines, f.statusLines(c)...)
 	return lines, cx, cy, at
+}
+
+// maxHintLines bounds the lines the focused field's hint takes.
+const maxHintLines = 3
+
+// hintLines are the lines of a field's hint under it: the focused field's
+// whole, across up to maxHintLines lines, so what it asks for is read
+// without a word cut at the edge; another field's on one line, when every
+// hint is shown.
+func (f formScreen) hintLines(c *ctx, fld formField, focused, allHints bool, labelW, avail int) []string {
+	if fld.hint == "" || (!allHints && !focused) {
+		return nil
+	}
+	pad := "  " + padRight("", labelW) + "  "
+	if !focused {
+		return []string{pad + c.st.faint(trunc(clean(fld.hint), max(avail, 1)))}
+	}
+	ls := wrap(clean(fld.hint), max(avail, 1))
+	if len(ls) > maxHintLines {
+		ls = append(ls[:maxHintLines-1], trunc(strings.Join(ls[maxHintLines-1:], " "), max(avail, 1)))
+	}
+	out := make([]string, len(ls))
+	for i, l := range ls {
+		out[i] = pad + c.st.faint(l)
+	}
+	return out
 }
 
 // maxStatusLines bounds the lines the form's refusal may take, so a long

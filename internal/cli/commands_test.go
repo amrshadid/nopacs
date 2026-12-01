@@ -274,11 +274,24 @@ func TestKeyCommands(t *testing.T) {
 	expect(t, r.run("key", "show", "k00000000001"), 0,
 		"ID:        k00000000001\nHolder:    ci\nStatus:    active\nCreated:   2026-11-17 15:00:00 +03:00\n"+
 			"Expires:   2027-02-15 15:00:00 +03:00\nLast used: never\nRevoked:   -\n", "")
-	expect(t, r.run("key", "revoke", "k00000000001"), 0, "key k00000000001 (ci) revoked at 2026-11-17 15:00:00 +03:00\n", "")
+	// Without a terminal and without --yes a revoke sends nothing (exit 2);
+	// --dry-run says what it would do and sends nothing either.
+	before := r.fake.Requests()
+	if res := r.run("key", "revoke", "k00000000001"); res.code != 2 || !strings.Contains(res.stderr, "nothing was revoked") || r.fake.Requests() != before {
+		t.Errorf("revoke without --yes and without a terminal: %+v", res)
+	}
+	expect(t, r.run("key", "revoke", "k00000000001", "--dry-run"), 0, "dry run: this would revoke key k00000000001 for good; nothing was sent\n", "")
+	if r.fake.Requests() != before {
+		t.Errorf("a dry run sent %d requests", r.fake.Requests()-before)
+	}
+	if res := r.run("key", "revoke", "k00000000001", "--dry-run", "--yes"); res.code != 2 {
+		t.Errorf("--dry-run with --yes: %+v, want exit 2", res)
+	}
+	expect(t, r.run("key", "revoke", "k00000000001", "--yes"), 0, "key k00000000001 (ci) revoked at 2026-11-17 15:00:00 +03:00\n", "")
 	if s := r.run("key", "show", "k00000000001").stdout; !strings.Contains(s, "Status:    revoked") {
 		t.Errorf("show after revoke:\n%s", s)
 	}
-	document(t, r.run("key", "revoke", "k00000000002", "--json"))
+	document(t, r.run("key", "revoke", "k00000000002", "--json", "--yes"))
 	document(t, r.run("key", "show", "k00000000002", "--json"))
 
 	// An expired key is told from an active one by the clock.
@@ -312,7 +325,7 @@ func TestKeyIsNotShownAnywhereElse(t *testing.T) {
 	r.must("tenant", "create", "lab1")
 	for _, args := range [][]string{
 		{"key", "list"}, {"key", "list", "--json"}, {"key", "show", "k00000000001"}, {"key", "show", "k00000000001", "--json"},
-		{"key", "revoke", "k00000000001"}, {"key", "revoke", "k00000000001", "--json"},
+		{"key", "revoke", "k00000000001", "--yes"}, {"key", "revoke", "k00000000001", "--json", "--yes"},
 		{"grant", "set", "k00000000001", "--role", "reader", "--tenant", "lab1"},
 		{"grant", "list", "--key-id", "k00000000001", "--json"}, {"whoami"}, {"audit", "list"},
 	} {
@@ -371,11 +384,14 @@ func TestGrantCommands(t *testing.T) {
 		t.Errorf("list --json: %v", gs)
 	}
 
-	expect(t, r.run("grant", "remove", "k00000000001", "--tenant", "lab1"), 0,
+	if res := r.run("grant", "remove", "k00000000001", "--tenant", "lab1"); res.code != 2 || !strings.Contains(res.stderr, "nothing was removed") {
+		t.Errorf("grant remove without --yes and without a terminal: %+v, want exit 2", res)
+	}
+	expect(t, r.run("grant", "remove", "k00000000001", "--tenant", "lab1", "--yes"), 0,
 		"key k00000000001 holds no grant on tenant lab1 (it was operator)\n", "")
-	expect(t, r.run("grant", "remove", "k00000000001", "--tenant", "lab1"), 0,
+	expect(t, r.run("grant", "remove", "k00000000001", "--tenant", "lab1", "--yes"), 0,
 		"key k00000000001 holds no grant on tenant lab1 (it held none)\n", "")
-	if doc := document(t, r.run("grant", "remove", "k00000000001", "--installation", "--json")); doc["previousRole"] != "ROLE_ADMIN" {
+	if doc := document(t, r.run("grant", "remove", "k00000000001", "--installation", "--json", "--yes")); doc["previousRole"] != "ROLE_ADMIN" {
 		t.Errorf("remove --json: %v", doc)
 	}
 
@@ -384,7 +400,7 @@ func TestGrantCommands(t *testing.T) {
 	expect(t, res, 2, "", "nopacs: grant set: the writer role is not given on the installation (request id req-000013)\n")
 	res = r.run("grant", "set", "knosuchkey01", "--role", "reader", "--tenant", "lab1")
 	expect(t, res, 4, "", "nopacs: grant set: no key has that id (request id req-000014)\n")
-	r.must("key", "revoke", "k00000000001")
+	r.must("key", "revoke", "k00000000001", "--yes")
 	res = r.run("grant", "set", "k00000000001", "--role", "reader", "--tenant", "lab1")
 	expect(t, res, 1, "", "nopacs: grant set: the key is revoked (request id req-000016)\n")
 
@@ -405,19 +421,31 @@ func TestGrantCommands(t *testing.T) {
 // TestSettingCommands guards every setting command in both forms: where a
 // value comes from (built-in default, installation, a tenant's override),
 // a tenant's override and the way back from it, the installation's value and
-// the way back to the built-in default, and a tenant scope refused for a
-// setting set on the installation only.
+// the way back to the built-in default, a tenant scope refused for a
+// setting set on the installation only, and what a setting is (form,
+// default, range, meaning) on get and on list --definitions.
 func TestSettingCommands(t *testing.T) {
 	r := newRig(t)
 	r.must("tenant", "create", "lab1")
 	expect(t, r.run("setting", "get", "test.retention"), 0,
-		"Name:  test.retention\nValue: 365d\nFrom:  built-in default\n", "")
+		"Name:    test.retention\nValue:   365d\nFrom:    built-in default\nDefault: 365d\n", "")
 	expect(t, r.run("setting", "get", "test.retention", "--tenant", "lab1"), 0,
-		"Name:  test.retention\nValue: 365d\nFrom:  built-in default\n", "")
+		"Name:    test.retention\nValue:   365d\nFrom:    built-in default\nDefault: 365d\n", "")
 	expect(t, r.run("setting", "set", "test.retention", "90d", "--tenant", "lab1"), 0,
 		"Name:  test.retention\nValue: 90d\nFrom:  tenant lab1 (override)\n", "")
 	expect(t, r.run("setting", "get", "test.retention", "--tenant", "lab1"), 0,
-		"Name:  test.retention\nValue: 90d\nFrom:  tenant lab1 (override)\n", "")
+		"Name:    test.retention\nValue:   90d\nFrom:    tenant lab1 (override)\nDefault: 365d\n", "")
+	expect(t, r.run("setting", "get", "key.default-lifetime"), 0,
+		"Name:    key.default-lifetime\nValue:   90d\nFrom:    built-in default\nForm:    duration\nDefault: 90d\nRange:   1h to 3650d\n"+
+			"Meaning: how long a key made with no expiry works\n", "")
+	if got := r.run("setting", "list", "--definitions", "--tenant", "lab1"); got.code != 0 ||
+		!strings.Contains(got.stdout, "test.retention") || !strings.Contains(got.stdout, "90d") || !strings.Contains(got.stdout, "the tenant's own") ||
+		!strings.Contains(got.stdout, "one of manual, auto") || !strings.Contains(got.stdout, "0 for never") {
+		t.Errorf("list --definitions: %+v", got)
+	}
+	if defs := document(t, r.run("setting", "list", "--definitions", "--json"))["definitions"].([]any); len(defs) < 60 {
+		t.Errorf("list --definitions --json: %d definitions", len(defs))
+	}
 	expect(t, r.run("setting", "set", "test.retention", "400d"), 0,
 		"Name:  test.retention\nValue: 400d\nFrom:  installation\n", "")
 	expect(t, r.run("setting", "list", "--tenant", "lab1"), 0,
@@ -436,6 +464,7 @@ func TestSettingCommands(t *testing.T) {
 			"audit.retention                 0                built-in default\n"+
 			"audit.seal-interval             10m              built-in default\n"+
 			"backup.max-duration             6h               built-in default\n"+
+			"commitment.timeout              1h               built-in default\n"+
 			"correction.batch-max            10000            built-in default\n"+
 			"deid.base-profile                                built-in default\n"+
 			"deid.change-trial-sessions      20               built-in default\n"+
@@ -443,6 +472,8 @@ func TestSettingCommands(t *testing.T) {
 			"deid.memory                     2GiB             built-in default\n"+
 			"deid.pixel-limit                1GiB             built-in default\n"+
 			"delete.grace                    7d               built-in default\n"+
+			"download.direct                 false            built-in default\n"+
+			"download.link-lifetime          15m              built-in default\n"+
 			"events.retention                90d              built-in default\n"+
 			"import.allowed-roots                             built-in default\n"+
 			"import.max-dir-entries          200000           built-in default\n"+
@@ -451,13 +482,16 @@ func TestSettingCommands(t *testing.T) {
 			"import.server-max-units         8                built-in default\n"+
 			"incoming.limit                  0                built-in default\n"+
 			"job.failures-kept               10000            built-in default\n"+
+			"job.send-batch-max              10000            built-in default\n"+
 			"key.default-lifetime            90d              built-in default\n"+
 			"key.expiry-warning              7d               built-in default\n"+
 			"key.max-lifetime                3650d            built-in default\n"+
+			"mpps.keep                       30d              built-in default\n"+
 			"qr.caller-associations          8                built-in default\n"+
 			"qr.caller-finds-per-minute      600              built-in default\n"+
 			"qr.max-matches                  10000            built-in default\n"+
 			"qr.max-retrieves                4                built-in default\n"+
+			"qr.transcode-max-bytes          1GiB             built-in default\n"+
 			"quarantine.warn-age             30d              built-in default\n"+
 			"quarantine.warn-bytes           0                built-in default\n"+
 			"quota.bytes                                      built-in default\n"+
@@ -478,6 +512,7 @@ func TestSettingCommands(t *testing.T) {
 			"retention.max-clock-step        2d               built-in default\n"+
 			"retention.max-per-pass          1000             built-in default\n"+
 			"retention.shorten-notice        30d              built-in default\n"+
+			"retrieve.max-study-bytes        16GiB            built-in default\n"+
 			"scrub.archive-sample            0%               built-in default\n"+
 			"scrub.interval                  30d              built-in default\n"+
 			"scrub.rate                      64MiB            built-in default\n"+
@@ -492,7 +527,11 @@ func TestSettingCommands(t *testing.T) {
 			"test.retention                  400d             installation\n"+
 			"transfer.wait                   24h              built-in default\n"+
 			"webhook.allow-plain-http        false            built-in default\n"+
-			"webhook.destinations                             built-in default\n", "")
+			"webhook.destinations                             built-in default\n"+
+			"worklist.charset                ISO_IR 192       built-in default\n"+
+			"worklist.expire                 7d               built-in default\n"+
+			"worklist.keep                   3d               built-in default\n"+
+			"worklist.max-matches            500              built-in default\n", "")
 	expect(t, r.run("setting", "unset", "test.retention", "--tenant", "lab1"), 0,
 		"tenant lab1 has no override of test.retention; now applies: 400d (installation)\n", "")
 	expect(t, r.run("setting", "list", "--tenant", "lab1"), 0, "NAME  VALUE  FROM\n", "")
@@ -504,7 +543,7 @@ func TestSettingCommands(t *testing.T) {
 		t.Errorf("get --json: %v", doc)
 	}
 	document(t, r.run("setting", "set", "key.default-lifetime", "30d", "--json"))
-	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 69 {
+	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 80 {
 		t.Errorf("list --json: %v", ss)
 	}
 	document(t, r.run("setting", "unset", "test.retention", "--tenant", "lab1", "--json"))
@@ -537,18 +576,26 @@ func TestAuditCommands(t *testing.T) {
 	r.fake.AddAudit(&v1.AuditEntry{Id: "1", Time: at("2026-11-10T09:00:00Z"), KeyId: "k2", Method: "/nopacs.v1.AccessService/RevokeKey", Object: "k1", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_REFUSED, RequestId: "req-1", Reason: "permission denied"})
 	r.fake.AddAudit(&v1.AuditEntry{Id: "t1", Time: at("2026-11-16T10:00:00Z"), KeyId: "k1", Tenant: "lab1", Method: "/nopacs.v1.SettingsService/SetSetting", Object: "audit.retention", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE, RequestId: "req-t1"})
 
+	r.fake.AddAudit(&v1.AuditEntry{Id: "0", Time: at("2026-11-09T09:00:00Z"), KeyId: "k3", Method: "/nopacs.v1.AccessService/ListKeys", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE, RequestId: "req-0", Sealed: true})
 	expect(t, r.run("audit", "list"), 0,
-		"TIME                        WHO        METHOD                      TENANT  OBJECT  OUTCOME  REQUEST ID  REASON\n"+
-			"2026-11-17 12:00:00 +03:00  k1         TenantService/CreateTenant  -       lab1    done     req-3       -\n"+
-			"2026-11-16 12:00:00 +03:00  local:501  AccessService/CreateKey     -       -       failed   req-2       the master database does not answer\n"+
-			"2026-11-10 12:00:00 +03:00  k2         AccessService/RevokeKey     -       k1      refused  req-1       permission denied\n", "")
-	if es := document(t, r.run("audit", "list", "--json"))["entries"].([]any); len(es) != 3 {
+		"TIME                        WHO        METHOD                      TENANT  OBJECT  OUTCOME  REQUEST ID  SEALED  REASON\n"+
+			"2026-11-17 12:00:00 +03:00  k1         TenantService/CreateTenant  -       lab1    done     req-3       no      -\n"+
+			"2026-11-16 12:00:00 +03:00  local:501  AccessService/CreateKey     -       -       failed   req-2       no      the master database does not answer\n"+
+			"2026-11-10 12:00:00 +03:00  k2         AccessService/RevokeKey     -       k1      refused  req-1       no      permission denied\n"+
+			"2026-11-09 12:00:00 +03:00  k3         AccessService/ListKeys      -       -       done     req-0       yes     -\n", "")
+	if es := document(t, r.run("audit", "list", "--json"))["entries"].([]any); len(es) != 4 {
 		t.Errorf("list --json: %d entries", len(es))
 	}
 	// Each filter reaches the server and narrows what it answers.
 	count := func(args ...string) int {
 		res := r.run(append([]string{"audit", "list", "--json"}, args...)...)
 		return len(document(t, res)["entries"].([]any))
+	}
+	if n := count("--exclude-reads"); n != 3 {
+		t.Errorf("--exclude-reads: %d entries, want the 3 that are not a read", n)
+	}
+	if n := count("--request-id", "req-2"); n != 1 {
+		t.Errorf("--request-id req-2: %d entries, want 1", n)
 	}
 	if n := count("--key-id", "k1"); n != 1 {
 		t.Errorf("--key-id k1: %d entries, want 1", n)

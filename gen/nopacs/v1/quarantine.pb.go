@@ -26,6 +26,60 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// QuarantineDecision is what DecideQuarantinedFiles does with each held
+// file it matches.
+type QuarantineDecision int32
+
+const (
+	// Refused as invalid.
+	QuarantineDecision_QUARANTINE_DECISION_UNSPECIFIED QuarantineDecision = 0
+	// Release each, as it is, through the receiver it came to.
+	QuarantineDecision_QUARANTINE_DECISION_RELEASE QuarantineDecision = 1
+	// Reject each, its bytes removed for good, with the reason given.
+	QuarantineDecision_QUARANTINE_DECISION_REJECT QuarantineDecision = 2
+)
+
+// Enum value maps for QuarantineDecision.
+var (
+	QuarantineDecision_name = map[int32]string{
+		0: "QUARANTINE_DECISION_UNSPECIFIED",
+		1: "QUARANTINE_DECISION_RELEASE",
+		2: "QUARANTINE_DECISION_REJECT",
+	}
+	QuarantineDecision_value = map[string]int32{
+		"QUARANTINE_DECISION_UNSPECIFIED": 0,
+		"QUARANTINE_DECISION_RELEASE":     1,
+		"QUARANTINE_DECISION_REJECT":      2,
+	}
+)
+
+func (x QuarantineDecision) Enum() *QuarantineDecision {
+	p := new(QuarantineDecision)
+	*p = x
+	return p
+}
+
+func (x QuarantineDecision) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (QuarantineDecision) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_quarantine_proto_enumTypes[0].Descriptor()
+}
+
+func (QuarantineDecision) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_quarantine_proto_enumTypes[0]
+}
+
+func (x QuarantineDecision) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use QuarantineDecision.Descriptor instead.
+func (QuarantineDecision) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{0}
+}
+
 // QuarantineReason is why a file was quarantined. A reason added in a later
 // version is a new value; a client shows a value it does not know as a
 // reason it cannot name, with the record's details. The keys each reason
@@ -303,11 +357,11 @@ func (x QuarantineReason) String() string {
 }
 
 func (QuarantineReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_quarantine_proto_enumTypes[0].Descriptor()
+	return file_nopacs_v1_quarantine_proto_enumTypes[1].Descriptor()
 }
 
 func (QuarantineReason) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_quarantine_proto_enumTypes[0]
+	return &file_nopacs_v1_quarantine_proto_enumTypes[1]
 }
 
 func (x QuarantineReason) Number() protoreflect.EnumNumber {
@@ -316,7 +370,7 @@ func (x QuarantineReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use QuarantineReason.Descriptor instead.
 func (QuarantineReason) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{0}
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{1}
 }
 
 // QuarantineState is what has been decided about a quarantined file.
@@ -360,11 +414,11 @@ func (x QuarantineState) String() string {
 }
 
 func (QuarantineState) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_quarantine_proto_enumTypes[1].Descriptor()
+	return file_nopacs_v1_quarantine_proto_enumTypes[2].Descriptor()
 }
 
 func (QuarantineState) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_quarantine_proto_enumTypes[1]
+	return &file_nopacs_v1_quarantine_proto_enumTypes[2]
 }
 
 func (x QuarantineState) Number() protoreflect.EnumNumber {
@@ -373,7 +427,7 @@ func (x QuarantineState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use QuarantineState.Descriptor instead.
 func (QuarantineState) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{1}
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{2}
 }
 
 // ReleaseMode is how a released file is run through the pipeline again.
@@ -412,11 +466,11 @@ func (x ReleaseMode) String() string {
 }
 
 func (ReleaseMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_quarantine_proto_enumTypes[2].Descriptor()
+	return file_nopacs_v1_quarantine_proto_enumTypes[3].Descriptor()
 }
 
 func (ReleaseMode) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_quarantine_proto_enumTypes[2]
+	return &file_nopacs_v1_quarantine_proto_enumTypes[3]
 }
 
 func (x ReleaseMode) Number() protoreflect.EnumNumber {
@@ -425,7 +479,244 @@ func (x ReleaseMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReleaseMode.Descriptor instead.
 func (ReleaseMode) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{3}
+}
+
+// DecideQuarantinedFilesRequest is a preview or a confirm of a decision on
+// the held files a filter matches.
+type DecideQuarantinedFilesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tenant, by name. Required.
+	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// The filters, as ListQuarantinedFiles takes them; its tenant, state,
+	// page_size and page_token are empty, since only held files are decided
+	// and the server pages itself. Absent for every held file.
+	Filter *ListQuarantinedFilesRequest `protobuf:"bytes,2,opt,name=filter,proto3" json:"filter,omitempty"`
+	// What is done with each file. Required.
+	Decision QuarantineDecision `protobuf:"varint,3,opt,name=decision,proto3,enum=nopacs.v1.QuarantineDecision" json:"decision,omitempty"`
+	// For a reject, why, kept on each record: required, as
+	// RejectQuarantinedFile's. For a release, kept with each release, as
+	// ReleaseQuarantinedFile's reason; optional.
+	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	// Asks for the preview only: the count and a confirm token; nothing is
+	// decided.
+	ValidateOnly bool `protobuf:"varint,5,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// The confirm token of a preview of the same filter, decision and
+	// reason. Required unless validate_only; at most 256 bytes.
+	Confirm       string `protobuf:"bytes,6,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecideQuarantinedFilesRequest) Reset() {
+	*x = DecideQuarantinedFilesRequest{}
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecideQuarantinedFilesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecideQuarantinedFilesRequest) ProtoMessage() {}
+
+func (x *DecideQuarantinedFilesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecideQuarantinedFilesRequest.ProtoReflect.Descriptor instead.
+func (*DecideQuarantinedFilesRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *DecideQuarantinedFilesRequest) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *DecideQuarantinedFilesRequest) GetFilter() *ListQuarantinedFilesRequest {
+	if x != nil {
+		return x.Filter
+	}
+	return nil
+}
+
+func (x *DecideQuarantinedFilesRequest) GetDecision() QuarantineDecision {
+	if x != nil {
+		return x.Decision
+	}
+	return QuarantineDecision_QUARANTINE_DECISION_UNSPECIFIED
+}
+
+func (x *DecideQuarantinedFilesRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *DecideQuarantinedFilesRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *DecideQuarantinedFilesRequest) GetConfirm() string {
+	if x != nil {
+		return x.Confirm
+	}
+	return ""
+}
+
+// QuarantineDecideFailure is a file a decision did not decide, and why.
+type QuarantineDecideFailure struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The quarantined file's id.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Why, in words for a person, from the server's fixed phrases; never a
+	// value read from the file.
+	Message       string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QuarantineDecideFailure) Reset() {
+	*x = QuarantineDecideFailure{}
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QuarantineDecideFailure) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QuarantineDecideFailure) ProtoMessage() {}
+
+func (x *QuarantineDecideFailure) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QuarantineDecideFailure.ProtoReflect.Descriptor instead.
+func (*QuarantineDecideFailure) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *QuarantineDecideFailure) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *QuarantineDecideFailure) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+// DecideQuarantinedFilesResponse answers a preview or a confirm.
+type DecideQuarantinedFilesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The held files matched: for a preview, those the confirm would decide;
+	// for a confirm, those decided or listed in failures. At most 1000.
+	Files int64 `protobuf:"varint,1,opt,name=files,proto3" json:"files,omitempty"`
+	// Whether held files beyond those match the filter.
+	More bool `protobuf:"varint,2,opt,name=more,proto3" json:"more,omitempty"`
+	// For a preview, the token its confirm takes; empty for a confirm.
+	Confirm string `protobuf:"bytes,3,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	// For a confirm, the files decided.
+	Decided int64 `protobuf:"varint,4,opt,name=decided,proto3" json:"decided,omitempty"`
+	// For a confirm, the files not decided, each with why.
+	Failures      []*QuarantineDecideFailure `protobuf:"bytes,5,rep,name=failures,proto3" json:"failures,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecideQuarantinedFilesResponse) Reset() {
+	*x = DecideQuarantinedFilesResponse{}
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecideQuarantinedFilesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecideQuarantinedFilesResponse) ProtoMessage() {}
+
+func (x *DecideQuarantinedFilesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecideQuarantinedFilesResponse.ProtoReflect.Descriptor instead.
+func (*DecideQuarantinedFilesResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *DecideQuarantinedFilesResponse) GetFiles() int64 {
+	if x != nil {
+		return x.Files
+	}
+	return 0
+}
+
+func (x *DecideQuarantinedFilesResponse) GetMore() bool {
+	if x != nil {
+		return x.More
+	}
+	return false
+}
+
+func (x *DecideQuarantinedFilesResponse) GetConfirm() string {
+	if x != nil {
+		return x.Confirm
+	}
+	return ""
+}
+
+func (x *DecideQuarantinedFilesResponse) GetDecided() int64 {
+	if x != nil {
+		return x.Decided
+	}
+	return 0
+}
+
+func (x *DecideQuarantinedFilesResponse) GetFailures() []*QuarantineDecideFailure {
+	if x != nil {
+		return x.Failures
+	}
+	return nil
 }
 
 // Caller is who sent data to a receiver.
@@ -447,7 +738,7 @@ type Caller struct {
 
 func (x *Caller) Reset() {
 	*x = Caller{}
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[0]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -459,7 +750,7 @@ func (x *Caller) String() string {
 func (*Caller) ProtoMessage() {}
 
 func (x *Caller) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[0]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -472,7 +763,7 @@ func (x *Caller) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Caller.ProtoReflect.Descriptor instead.
 func (*Caller) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{0}
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Caller) GetCallingAeTitle() string {
@@ -598,7 +889,7 @@ type QuarantinedFile struct {
 
 func (x *QuarantinedFile) Reset() {
 	*x = QuarantinedFile{}
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[1]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -610,7 +901,7 @@ func (x *QuarantinedFile) String() string {
 func (*QuarantinedFile) ProtoMessage() {}
 
 func (x *QuarantinedFile) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[1]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -623,7 +914,7 @@ func (x *QuarantinedFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuarantinedFile.ProtoReflect.Descriptor instead.
 func (*QuarantinedFile) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{1}
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *QuarantinedFile) GetId() string {
@@ -865,7 +1156,7 @@ type ListQuarantinedFilesRequest struct {
 
 func (x *ListQuarantinedFilesRequest) Reset() {
 	*x = ListQuarantinedFilesRequest{}
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[2]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -877,7 +1168,7 @@ func (x *ListQuarantinedFilesRequest) String() string {
 func (*ListQuarantinedFilesRequest) ProtoMessage() {}
 
 func (x *ListQuarantinedFilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[2]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -890,7 +1181,7 @@ func (x *ListQuarantinedFilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListQuarantinedFilesRequest.ProtoReflect.Descriptor instead.
 func (*ListQuarantinedFilesRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{2}
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListQuarantinedFilesRequest) GetTenant() string {
@@ -983,7 +1274,7 @@ type ListQuarantinedFilesResponse struct {
 
 func (x *ListQuarantinedFilesResponse) Reset() {
 	*x = ListQuarantinedFilesResponse{}
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[3]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -995,7 +1286,7 @@ func (x *ListQuarantinedFilesResponse) String() string {
 func (*ListQuarantinedFilesResponse) ProtoMessage() {}
 
 func (x *ListQuarantinedFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[3]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1008,7 +1299,7 @@ func (x *ListQuarantinedFilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListQuarantinedFilesResponse.ProtoReflect.Descriptor instead.
 func (*ListQuarantinedFilesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{3}
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListQuarantinedFilesResponse) GetFiles() []*QuarantinedFile {
@@ -1048,7 +1339,7 @@ type GetQuarantinedFileRequest struct {
 
 func (x *GetQuarantinedFileRequest) Reset() {
 	*x = GetQuarantinedFileRequest{}
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[4]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1060,7 +1351,7 @@ func (x *GetQuarantinedFileRequest) String() string {
 func (*GetQuarantinedFileRequest) ProtoMessage() {}
 
 func (x *GetQuarantinedFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[4]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1073,7 +1364,7 @@ func (x *GetQuarantinedFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetQuarantinedFileRequest.ProtoReflect.Descriptor instead.
 func (*GetQuarantinedFileRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{4}
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetQuarantinedFileRequest) GetTenant() string {
@@ -1127,7 +1418,7 @@ type GetQuarantinedFileResponse struct {
 
 func (x *GetQuarantinedFileResponse) Reset() {
 	*x = GetQuarantinedFileResponse{}
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[5]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1139,7 +1430,7 @@ func (x *GetQuarantinedFileResponse) String() string {
 func (*GetQuarantinedFileResponse) ProtoMessage() {}
 
 func (x *GetQuarantinedFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[5]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1152,7 +1443,7 @@ func (x *GetQuarantinedFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetQuarantinedFileResponse.ProtoReflect.Descriptor instead.
 func (*GetQuarantinedFileResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{5}
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetQuarantinedFileResponse) GetFile() *QuarantinedFile {
@@ -1234,7 +1525,7 @@ type ReleaseQuarantinedFileRequest struct {
 
 func (x *ReleaseQuarantinedFileRequest) Reset() {
 	*x = ReleaseQuarantinedFileRequest{}
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[6]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1246,7 +1537,7 @@ func (x *ReleaseQuarantinedFileRequest) String() string {
 func (*ReleaseQuarantinedFileRequest) ProtoMessage() {}
 
 func (x *ReleaseQuarantinedFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[6]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1259,7 +1550,7 @@ func (x *ReleaseQuarantinedFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseQuarantinedFileRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseQuarantinedFileRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{6}
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ReleaseQuarantinedFileRequest) GetTenant() string {
@@ -1322,7 +1613,7 @@ type ReleaseQuarantinedFileResponse struct {
 
 func (x *ReleaseQuarantinedFileResponse) Reset() {
 	*x = ReleaseQuarantinedFileResponse{}
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[7]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1334,7 +1625,7 @@ func (x *ReleaseQuarantinedFileResponse) String() string {
 func (*ReleaseQuarantinedFileResponse) ProtoMessage() {}
 
 func (x *ReleaseQuarantinedFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[7]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1347,7 +1638,7 @@ func (x *ReleaseQuarantinedFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseQuarantinedFileResponse.ProtoReflect.Descriptor instead.
 func (*ReleaseQuarantinedFileResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{7}
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ReleaseQuarantinedFileResponse) GetFile() *QuarantinedFile {
@@ -1373,7 +1664,7 @@ type RejectQuarantinedFileRequest struct {
 
 func (x *RejectQuarantinedFileRequest) Reset() {
 	*x = RejectQuarantinedFileRequest{}
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[8]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1385,7 +1676,7 @@ func (x *RejectQuarantinedFileRequest) String() string {
 func (*RejectQuarantinedFileRequest) ProtoMessage() {}
 
 func (x *RejectQuarantinedFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[8]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1398,7 +1689,7 @@ func (x *RejectQuarantinedFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RejectQuarantinedFileRequest.ProtoReflect.Descriptor instead.
 func (*RejectQuarantinedFileRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{8}
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RejectQuarantinedFileRequest) GetTenant() string {
@@ -1433,7 +1724,7 @@ type RejectQuarantinedFileResponse struct {
 
 func (x *RejectQuarantinedFileResponse) Reset() {
 	*x = RejectQuarantinedFileResponse{}
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[9]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1445,7 +1736,7 @@ func (x *RejectQuarantinedFileResponse) String() string {
 func (*RejectQuarantinedFileResponse) ProtoMessage() {}
 
 func (x *RejectQuarantinedFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_quarantine_proto_msgTypes[9]
+	mi := &file_nopacs_v1_quarantine_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1458,7 +1749,7 @@ func (x *RejectQuarantinedFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RejectQuarantinedFileResponse.ProtoReflect.Descriptor instead.
 func (*RejectQuarantinedFileResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{9}
+	return file_nopacs_v1_quarantine_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RejectQuarantinedFileResponse) GetFile() *QuarantinedFile {
@@ -1472,7 +1763,23 @@ var File_nopacs_v1_quarantine_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"\n" +
-	"\x1anopacs/v1/quarantine.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18nopacs/v1/receiver.proto\"t\n" +
+	"\x1anopacs/v1/quarantine.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18nopacs/v1/receiver.proto\"\x89\x02\n" +
+	"\x1dDecideQuarantinedFilesRequest\x12\x16\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12>\n" +
+	"\x06filter\x18\x02 \x01(\v2&.nopacs.v1.ListQuarantinedFilesRequestR\x06filter\x129\n" +
+	"\bdecision\x18\x03 \x01(\x0e2\x1d.nopacs.v1.QuarantineDecisionR\bdecision\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12#\n" +
+	"\rvalidate_only\x18\x05 \x01(\bR\fvalidateOnly\x12\x18\n" +
+	"\aconfirm\x18\x06 \x01(\tR\aconfirm\"C\n" +
+	"\x17QuarantineDecideFailure\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xbe\x01\n" +
+	"\x1eDecideQuarantinedFilesResponse\x12\x14\n" +
+	"\x05files\x18\x01 \x01(\x03R\x05files\x12\x12\n" +
+	"\x04more\x18\x02 \x01(\bR\x04more\x12\x18\n" +
+	"\aconfirm\x18\x03 \x01(\tR\aconfirm\x12\x18\n" +
+	"\adecided\x18\x04 \x01(\x03R\adecided\x12>\n" +
+	"\bfailures\x18\x05 \x03(\v2\".nopacs.v1.QuarantineDecideFailureR\bfailures\"t\n" +
 	"\x06Caller\x12(\n" +
 	"\x10calling_ae_title\x18\x01 \x01(\tR\x0ecallingAeTitle\x12&\n" +
 	"\x0fcalled_ae_title\x18\x02 \x01(\tR\rcalledAeTitle\x12\x18\n" +
@@ -1559,7 +1866,11 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\"O\n" +
 	"\x1dRejectQuarantinedFileResponse\x12.\n" +
-	"\x04file\x18\x01 \x01(\v2\x1a.nopacs.v1.QuarantinedFileR\x04file*\x98\x06\n" +
+	"\x04file\x18\x01 \x01(\v2\x1a.nopacs.v1.QuarantinedFileR\x04file*z\n" +
+	"\x12QuarantineDecision\x12#\n" +
+	"\x1fQUARANTINE_DECISION_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bQUARANTINE_DECISION_RELEASE\x10\x01\x12\x1e\n" +
+	"\x1aQUARANTINE_DECISION_REJECT\x10\x02*\x98\x06\n" +
 	"\x10QuarantineReason\x12!\n" +
 	"\x1dQUARANTINE_REASON_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bQUARANTINE_REASON_NOT_DICOM\x10\x01\x12,\n" +
@@ -1590,12 +1901,13 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"\x19QUARANTINE_STATE_REJECTED\x10\x03*a\n" +
 	"\vReleaseMode\x12\x1c\n" +
 	"\x18RELEASE_MODE_UNSPECIFIED\x10\x00\x12\x16\n" +
-	"\x12RELEASE_MODE_AS_IS\x10\x01\"\x04\b\x02\x10\x02*\x16RELEASE_MODE_OVERWRITE2\xce\x03\n" +
+	"\x12RELEASE_MODE_AS_IS\x10\x01\"\x04\b\x02\x10\x02*\x16RELEASE_MODE_OVERWRITE2\xbd\x04\n" +
 	"\x11QuarantineService\x12l\n" +
 	"\x14ListQuarantinedFiles\x12&.nopacs.v1.ListQuarantinedFilesRequest\x1a'.nopacs.v1.ListQuarantinedFilesResponse\"\x03\x90\x02\x01\x12f\n" +
 	"\x12GetQuarantinedFile\x12$.nopacs.v1.GetQuarantinedFileRequest\x1a%.nopacs.v1.GetQuarantinedFileResponse\"\x03\x90\x02\x01\x12r\n" +
 	"\x16ReleaseQuarantinedFile\x12(.nopacs.v1.ReleaseQuarantinedFileRequest\x1a).nopacs.v1.ReleaseQuarantinedFileResponse\"\x03\x90\x02\x02\x12o\n" +
-	"\x15RejectQuarantinedFile\x12'.nopacs.v1.RejectQuarantinedFileRequest\x1a(.nopacs.v1.RejectQuarantinedFileResponse\"\x03\x90\x02\x02B\x99\x01\n" +
+	"\x15RejectQuarantinedFile\x12'.nopacs.v1.RejectQuarantinedFileRequest\x1a(.nopacs.v1.RejectQuarantinedFileResponse\"\x03\x90\x02\x02\x12m\n" +
+	"\x16DecideQuarantinedFiles\x12(.nopacs.v1.DecideQuarantinedFilesRequest\x1a).nopacs.v1.DecideQuarantinedFilesResponseB\x99\x01\n" +
 	"\rcom.nopacs.v1B\x0fQuarantineProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
 
@@ -1611,58 +1923,67 @@ func file_nopacs_v1_quarantine_proto_rawDescGZIP() []byte {
 	return file_nopacs_v1_quarantine_proto_rawDescData
 }
 
-var file_nopacs_v1_quarantine_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_nopacs_v1_quarantine_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_nopacs_v1_quarantine_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_nopacs_v1_quarantine_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_nopacs_v1_quarantine_proto_goTypes = []any{
-	(QuarantineReason)(0),                  // 0: nopacs.v1.QuarantineReason
-	(QuarantineState)(0),                   // 1: nopacs.v1.QuarantineState
-	(ReleaseMode)(0),                       // 2: nopacs.v1.ReleaseMode
-	(*Caller)(nil),                         // 3: nopacs.v1.Caller
-	(*QuarantinedFile)(nil),                // 4: nopacs.v1.QuarantinedFile
-	(*ListQuarantinedFilesRequest)(nil),    // 5: nopacs.v1.ListQuarantinedFilesRequest
-	(*ListQuarantinedFilesResponse)(nil),   // 6: nopacs.v1.ListQuarantinedFilesResponse
-	(*GetQuarantinedFileRequest)(nil),      // 7: nopacs.v1.GetQuarantinedFileRequest
-	(*GetQuarantinedFileResponse)(nil),     // 8: nopacs.v1.GetQuarantinedFileResponse
-	(*ReleaseQuarantinedFileRequest)(nil),  // 9: nopacs.v1.ReleaseQuarantinedFileRequest
-	(*ReleaseQuarantinedFileResponse)(nil), // 10: nopacs.v1.ReleaseQuarantinedFileResponse
-	(*RejectQuarantinedFileRequest)(nil),   // 11: nopacs.v1.RejectQuarantinedFileRequest
-	(*RejectQuarantinedFileResponse)(nil),  // 12: nopacs.v1.RejectQuarantinedFileResponse
-	nil,                                    // 13: nopacs.v1.QuarantinedFile.DetailsEntry
-	(*timestamppb.Timestamp)(nil),          // 14: google.protobuf.Timestamp
-	(*ProfileVersionRef)(nil),              // 15: nopacs.v1.ProfileVersionRef
+	(QuarantineDecision)(0),                // 0: nopacs.v1.QuarantineDecision
+	(QuarantineReason)(0),                  // 1: nopacs.v1.QuarantineReason
+	(QuarantineState)(0),                   // 2: nopacs.v1.QuarantineState
+	(ReleaseMode)(0),                       // 3: nopacs.v1.ReleaseMode
+	(*DecideQuarantinedFilesRequest)(nil),  // 4: nopacs.v1.DecideQuarantinedFilesRequest
+	(*QuarantineDecideFailure)(nil),        // 5: nopacs.v1.QuarantineDecideFailure
+	(*DecideQuarantinedFilesResponse)(nil), // 6: nopacs.v1.DecideQuarantinedFilesResponse
+	(*Caller)(nil),                         // 7: nopacs.v1.Caller
+	(*QuarantinedFile)(nil),                // 8: nopacs.v1.QuarantinedFile
+	(*ListQuarantinedFilesRequest)(nil),    // 9: nopacs.v1.ListQuarantinedFilesRequest
+	(*ListQuarantinedFilesResponse)(nil),   // 10: nopacs.v1.ListQuarantinedFilesResponse
+	(*GetQuarantinedFileRequest)(nil),      // 11: nopacs.v1.GetQuarantinedFileRequest
+	(*GetQuarantinedFileResponse)(nil),     // 12: nopacs.v1.GetQuarantinedFileResponse
+	(*ReleaseQuarantinedFileRequest)(nil),  // 13: nopacs.v1.ReleaseQuarantinedFileRequest
+	(*ReleaseQuarantinedFileResponse)(nil), // 14: nopacs.v1.ReleaseQuarantinedFileResponse
+	(*RejectQuarantinedFileRequest)(nil),   // 15: nopacs.v1.RejectQuarantinedFileRequest
+	(*RejectQuarantinedFileResponse)(nil),  // 16: nopacs.v1.RejectQuarantinedFileResponse
+	nil,                                    // 17: nopacs.v1.QuarantinedFile.DetailsEntry
+	(*timestamppb.Timestamp)(nil),          // 18: google.protobuf.Timestamp
+	(*ProfileVersionRef)(nil),              // 19: nopacs.v1.ProfileVersionRef
 }
 var file_nopacs_v1_quarantine_proto_depIdxs = []int32{
-	0,  // 0: nopacs.v1.QuarantinedFile.reason:type_name -> nopacs.v1.QuarantineReason
-	13, // 1: nopacs.v1.QuarantinedFile.details:type_name -> nopacs.v1.QuarantinedFile.DetailsEntry
-	1,  // 2: nopacs.v1.QuarantinedFile.state:type_name -> nopacs.v1.QuarantineState
-	3,  // 3: nopacs.v1.QuarantinedFile.caller:type_name -> nopacs.v1.Caller
-	14, // 4: nopacs.v1.QuarantinedFile.quarantine_time:type_name -> google.protobuf.Timestamp
-	14, // 5: nopacs.v1.QuarantinedFile.decide_time:type_name -> google.protobuf.Timestamp
-	2,  // 6: nopacs.v1.QuarantinedFile.release_mode:type_name -> nopacs.v1.ReleaseMode
-	15, // 7: nopacs.v1.QuarantinedFile.release_profile:type_name -> nopacs.v1.ProfileVersionRef
-	1,  // 8: nopacs.v1.ListQuarantinedFilesRequest.state:type_name -> nopacs.v1.QuarantineState
-	0,  // 9: nopacs.v1.ListQuarantinedFilesRequest.reason:type_name -> nopacs.v1.QuarantineReason
-	14, // 10: nopacs.v1.ListQuarantinedFilesRequest.start_time:type_name -> google.protobuf.Timestamp
-	14, // 11: nopacs.v1.ListQuarantinedFilesRequest.end_time:type_name -> google.protobuf.Timestamp
-	4,  // 12: nopacs.v1.ListQuarantinedFilesResponse.files:type_name -> nopacs.v1.QuarantinedFile
-	4,  // 13: nopacs.v1.GetQuarantinedFileResponse.file:type_name -> nopacs.v1.QuarantinedFile
-	2,  // 14: nopacs.v1.ReleaseQuarantinedFileRequest.mode:type_name -> nopacs.v1.ReleaseMode
-	15, // 15: nopacs.v1.ReleaseQuarantinedFileRequest.profile:type_name -> nopacs.v1.ProfileVersionRef
-	4,  // 16: nopacs.v1.ReleaseQuarantinedFileResponse.file:type_name -> nopacs.v1.QuarantinedFile
-	4,  // 17: nopacs.v1.RejectQuarantinedFileResponse.file:type_name -> nopacs.v1.QuarantinedFile
-	5,  // 18: nopacs.v1.QuarantineService.ListQuarantinedFiles:input_type -> nopacs.v1.ListQuarantinedFilesRequest
-	7,  // 19: nopacs.v1.QuarantineService.GetQuarantinedFile:input_type -> nopacs.v1.GetQuarantinedFileRequest
-	9,  // 20: nopacs.v1.QuarantineService.ReleaseQuarantinedFile:input_type -> nopacs.v1.ReleaseQuarantinedFileRequest
-	11, // 21: nopacs.v1.QuarantineService.RejectQuarantinedFile:input_type -> nopacs.v1.RejectQuarantinedFileRequest
-	6,  // 22: nopacs.v1.QuarantineService.ListQuarantinedFiles:output_type -> nopacs.v1.ListQuarantinedFilesResponse
-	8,  // 23: nopacs.v1.QuarantineService.GetQuarantinedFile:output_type -> nopacs.v1.GetQuarantinedFileResponse
-	10, // 24: nopacs.v1.QuarantineService.ReleaseQuarantinedFile:output_type -> nopacs.v1.ReleaseQuarantinedFileResponse
-	12, // 25: nopacs.v1.QuarantineService.RejectQuarantinedFile:output_type -> nopacs.v1.RejectQuarantinedFileResponse
-	22, // [22:26] is the sub-list for method output_type
-	18, // [18:22] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	9,  // 0: nopacs.v1.DecideQuarantinedFilesRequest.filter:type_name -> nopacs.v1.ListQuarantinedFilesRequest
+	0,  // 1: nopacs.v1.DecideQuarantinedFilesRequest.decision:type_name -> nopacs.v1.QuarantineDecision
+	5,  // 2: nopacs.v1.DecideQuarantinedFilesResponse.failures:type_name -> nopacs.v1.QuarantineDecideFailure
+	1,  // 3: nopacs.v1.QuarantinedFile.reason:type_name -> nopacs.v1.QuarantineReason
+	17, // 4: nopacs.v1.QuarantinedFile.details:type_name -> nopacs.v1.QuarantinedFile.DetailsEntry
+	2,  // 5: nopacs.v1.QuarantinedFile.state:type_name -> nopacs.v1.QuarantineState
+	7,  // 6: nopacs.v1.QuarantinedFile.caller:type_name -> nopacs.v1.Caller
+	18, // 7: nopacs.v1.QuarantinedFile.quarantine_time:type_name -> google.protobuf.Timestamp
+	18, // 8: nopacs.v1.QuarantinedFile.decide_time:type_name -> google.protobuf.Timestamp
+	3,  // 9: nopacs.v1.QuarantinedFile.release_mode:type_name -> nopacs.v1.ReleaseMode
+	19, // 10: nopacs.v1.QuarantinedFile.release_profile:type_name -> nopacs.v1.ProfileVersionRef
+	2,  // 11: nopacs.v1.ListQuarantinedFilesRequest.state:type_name -> nopacs.v1.QuarantineState
+	1,  // 12: nopacs.v1.ListQuarantinedFilesRequest.reason:type_name -> nopacs.v1.QuarantineReason
+	18, // 13: nopacs.v1.ListQuarantinedFilesRequest.start_time:type_name -> google.protobuf.Timestamp
+	18, // 14: nopacs.v1.ListQuarantinedFilesRequest.end_time:type_name -> google.protobuf.Timestamp
+	8,  // 15: nopacs.v1.ListQuarantinedFilesResponse.files:type_name -> nopacs.v1.QuarantinedFile
+	8,  // 16: nopacs.v1.GetQuarantinedFileResponse.file:type_name -> nopacs.v1.QuarantinedFile
+	3,  // 17: nopacs.v1.ReleaseQuarantinedFileRequest.mode:type_name -> nopacs.v1.ReleaseMode
+	19, // 18: nopacs.v1.ReleaseQuarantinedFileRequest.profile:type_name -> nopacs.v1.ProfileVersionRef
+	8,  // 19: nopacs.v1.ReleaseQuarantinedFileResponse.file:type_name -> nopacs.v1.QuarantinedFile
+	8,  // 20: nopacs.v1.RejectQuarantinedFileResponse.file:type_name -> nopacs.v1.QuarantinedFile
+	9,  // 21: nopacs.v1.QuarantineService.ListQuarantinedFiles:input_type -> nopacs.v1.ListQuarantinedFilesRequest
+	11, // 22: nopacs.v1.QuarantineService.GetQuarantinedFile:input_type -> nopacs.v1.GetQuarantinedFileRequest
+	13, // 23: nopacs.v1.QuarantineService.ReleaseQuarantinedFile:input_type -> nopacs.v1.ReleaseQuarantinedFileRequest
+	15, // 24: nopacs.v1.QuarantineService.RejectQuarantinedFile:input_type -> nopacs.v1.RejectQuarantinedFileRequest
+	4,  // 25: nopacs.v1.QuarantineService.DecideQuarantinedFiles:input_type -> nopacs.v1.DecideQuarantinedFilesRequest
+	10, // 26: nopacs.v1.QuarantineService.ListQuarantinedFiles:output_type -> nopacs.v1.ListQuarantinedFilesResponse
+	12, // 27: nopacs.v1.QuarantineService.GetQuarantinedFile:output_type -> nopacs.v1.GetQuarantinedFileResponse
+	14, // 28: nopacs.v1.QuarantineService.ReleaseQuarantinedFile:output_type -> nopacs.v1.ReleaseQuarantinedFileResponse
+	16, // 29: nopacs.v1.QuarantineService.RejectQuarantinedFile:output_type -> nopacs.v1.RejectQuarantinedFileResponse
+	6,  // 30: nopacs.v1.QuarantineService.DecideQuarantinedFiles:output_type -> nopacs.v1.DecideQuarantinedFilesResponse
+	26, // [26:31] is the sub-list for method output_type
+	21, // [21:26] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_quarantine_proto_init() }
@@ -1676,8 +1997,8 @@ func file_nopacs_v1_quarantine_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_quarantine_proto_rawDesc), len(file_nopacs_v1_quarantine_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   11,
+			NumEnums:      4,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

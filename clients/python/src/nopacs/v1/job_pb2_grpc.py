@@ -567,6 +567,11 @@ class JobServiceStub:
                 request_serializer=nopacs_dot_v1_dot_job__pb2.ListImportUnitsRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_job__pb2.ListImportUnitsResponse.FromString,
                 _registered_method=True)
+        self.GetJobReport = channel.unary_unary(
+                '/nopacs.v1.JobService/GetJobReport',
+                request_serializer=nopacs_dot_v1_dot_job__pb2.GetJobReportRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_job__pb2.GetJobReportResponse.FromString,
+                _registered_method=True)
 
 
 class JobServiceServicer:
@@ -1083,26 +1088,43 @@ class JobServiceServicer:
         contains "a/b" and not "ab") the path of a queued or running import job
         of the same receiver is refused.
 
-        A send job is refused to a masked key (Key.masked): what leaves the
-        archive, and for whom, is a person's choice.
+        A batch send (SendBatchJob) makes one send job per target, all in one
+        transaction or none; its search, when it names one, is read when the
+        request is served, a page at a time, with the rows a search by the
+        same key would answer. A request_id sent again answers every job of
+        the batch.
+
+        A send job and a batch send are refused to a masked key (Key.masked):
+        what leaves the archive, and for whom, is a person's choice.
 
         Role: operator on the tenant.
         Audit: one entry in the tenant's log, with the new job's id as its
         object, and its kind, its sender and the path of labels of its target
         in details; for a scrub, its storage; for a rebuild, its mode; for an
-        import, its receiver and its root's name, never its path or map file.
+        import, its receiver and its root's name, never its path or map file;
+        for a batch send, its first job's id as its object, and in details its
+        sender, its source (targets or search), a search's level and the fields
+        its condition compares (never a value), the number of jobs made, and
+        its targets' paths of labels: whole when they fit one detail,
+        otherwise their count, the SHA-256 of the whole list joined by commas
+        and as many numbered pieces as the entry has room for.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant; also a send
-        job from a masked key), invalid
+        job or a batch send from a masked key), invalid
         (also no kind, a label that does not pass the label rule, a level named
         without the one above it, and a reception given, which only the
         server sets; for an import, a path or map file that breaks the path
         rule, both a map file and an inline map, an inline map past 3 MiB,
         counts given, which only the server sets, and a map configuration
-        given in part or that breaks its rule), not found (the tenant holds no subject, session or scan
-        with those labels; the tenant has no profile version of that name and
+        given in part or that breaks its rule; for a batch send, both targets
+        and a query, neither, a level without a query or not one of the three
+        words, and a query that does not parse or is longer than 4096 bytes), not found (the tenant holds no subject, session or scan
+        with those labels, for a batch send naming the target's place, "target
+        3"; a batch send's search that matches no row; the tenant has no profile version of that name and
         number; a tenant that does not exist, for a caller who may list every
-        tenant), precondition (a sender the tenant does not have; a scrub of a
+        tenant), precondition (a sender the tenant does not have; a batch send
+        of more targets than job.send-batch-max; a search naming an attribute
+        still being filled; a scrub of a
         storage the tenant does not have, or while another scrub of it is
         queued or running; a rebuild while another rebuild is queued or
         running, or whose scratch_schema does not exist, holds a table, is the
@@ -1188,11 +1210,16 @@ class JobServiceServicer:
 
     def PauseJob(self, request, context):
         """PauseJob pauses a queued or running job: it stays in its state, with
-        Job.paused set, and starts no more work until ResumeJob; work already
-        started finishes (for a batch delete, the delete of the target being
-        met). Only a batch delete job (DeleteBatchJob) pauses in this version.
-        A job already paused is answered as it stands. Stopping work is
-        an operator's to ask, as a cancel is.
+        Job.paused set and its reason "paused", and starts no more work until
+        ResumeJob. A send job (SendJob) and a batch delete job
+        (DeleteBatchJob) pause in this version. For a batch delete, the delete
+        of the target being met finishes. For a send job, its units not
+        started wait, spending no attempt; a unit sending stops at its next
+        record of progress (at most 64 instances or one second), what the peer
+        answered recorded, and goes on from there once resumed; a job paused
+        before it started stays queued. A job already paused is answered as it
+        stands. Stopping work is an operator's to ask, as a cancel is; a
+        paused job is canceled as any other.
 
         Role: operator on the tenant.
         Audit: one entry in the tenant's log, with the job's id as its object.
@@ -1212,14 +1239,17 @@ class JobServiceServicer:
     def ResumeJob(self, request, context):
         """ResumeJob lets a paused job go on from where it stopped. A job not
         paused is answered as it stands. A batch delete resumed deletes again,
-        so it needs what the batch needed.
+        so it needs what the batch needed: admin on the tenant, checked before
+        anything changes and answered permission denied to an operator. A
+        send job resumed sends again, which an operator may ask, as making it.
 
-        Role: admin on the tenant, never a masked key: a person decides how
-        much of the archive goes at once.
+        Role: operator on the tenant, never a masked key: a person decides how
+        much of the archive goes at once, and where.
         Audit: one entry in the tenant's log, with the job's id as its object.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant; a masked
-        key, which never deletes in bulk), invalid, not found (the tenant has no
+        key, which never deletes or sends in bulk; an operator resuming a batch
+        delete), invalid, not found (the tenant has no
         job with that id; a tenant that does not exist, for a caller who may
         list every tenant), precondition (the job is of a kind that does not
         pause, or has ended; a tenant moved or fenced, with ErrorInfo reason
@@ -1341,6 +1371,29 @@ class JobServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetJobReport(self, request, context):
+        """GetJobReport answers what a job found, part by part, for a kind that
+        keeps a report: a retrieve job (RetrieveReport), study by study, what
+        the node said each study held, what it said it sent, and what arrived
+        (received, archived, duplicate, quarantined by reason, missing by
+        archived UID). A report names studies by archived UID and subjects and
+        sessions by label only. A page never passes 4 MB, so it may hold fewer
+        studies than page_size, or none; only an empty next_page_token means
+        the last page.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log, with the job's id as its object.
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant), invalid,
+        not found (the tenant has no job with that id; a tenant that does not
+        exist, for a caller who may list every tenant), precondition (the job is
+        of a kind that keeps no report), unavailable (the tenant's database does
+        not answer, or the tenant is not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_JobServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -1393,6 +1446,11 @@ def add_JobServiceServicer_to_server(servicer, server):
                     servicer.ListImportUnits,
                     request_deserializer=nopacs_dot_v1_dot_job__pb2.ListImportUnitsRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_job__pb2.ListImportUnitsResponse.SerializeToString,
+            ),
+            'GetJobReport': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetJobReport,
+                    request_deserializer=nopacs_dot_v1_dot_job__pb2.GetJobReportRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_job__pb2.GetJobReportResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -2148,6 +2206,33 @@ class JobService:
             '/nopacs.v1.JobService/ListImportUnits',
             nopacs_dot_v1_dot_job__pb2.ListImportUnitsRequest.SerializeToString,
             nopacs_dot_v1_dot_job__pb2.ListImportUnitsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetJobReport(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.JobService/GetJobReport',
+            nopacs_dot_v1_dot_job__pb2.GetJobReportRequest.SerializeToString,
+            nopacs_dot_v1_dot_job__pb2.GetJobReportResponse.FromString,
             options,
             channel_credentials,
             insecure,

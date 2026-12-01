@@ -146,6 +146,21 @@ func TestAStalledBackupHoldsNoEventBack(t *testing.T) {
 		// cipher's 64 KiB chunks, so the backup writes while its read
 		// transaction is open.
 		const before = 3000
+		// The tenant's own setup may have written events already (a
+		// recorded change of configuration is one); the section holds
+		// them too.
+		earlier := 0
+		for cursor := ""; ; {
+			page, err := events.ReadEvents(r.ctx, cursor, nil, 500)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page.Events) == 0 {
+				break
+			}
+			earlier += len(page.Events)
+			cursor = page.Cursor
+		}
 		var batch []tenant.EventAppend
 		for i := range before {
 			e, err := tenant.NewEvent(&tenant.StorageSpaceChanged{Storage: "main", State: tenant.StorageRecovered, UsedBytes: int64(i)}, time.Now())
@@ -219,8 +234,8 @@ func TestAStalledBackupHoldsNoEventBack(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the backup held open does not verify: %v", err)
 		}
-		if got := countEvents(t, out.buf.Bytes(), r); got != before {
-			t.Fatalf("the tenant's section holds %d events, want the %d before its moment (sections %+v)", got, before, v.Sums)
+		if got := countEvents(t, out.buf.Bytes(), r); got != earlier+before {
+			t.Fatalf("the tenant's section holds %d events, want the %d before its moment (sections %+v)", got, earlier+before, v.Sums)
 		}
 	})
 }

@@ -40,6 +40,7 @@ var settingForms = map[string]string{
 	"import.server-max-units":        "A whole number. The most import units of every tenant together that the server works at once.",
 	"incoming.limit":                 "A size, such as `200GiB`. The most bytes a tenant may hold in the incoming area; `0` means no limit of the tenant's own.",
 	"job.failures-kept":              "A whole number. How many refused instances (and instances sent with a warning) a job lists; the rest are counted, not listed.",
+	"job.send-batch-max":             "A whole number. The most targets one batch send (`job create --file` or `--from-search`) names; each target is one send job, all made in one transaction.",
 	"key.default-lifetime":           "A period. How long a key made with no expiry works.",
 	"key.expiry-warning":             "A period. A key expiring within it is listed in the status of every tenant and reported in the server's log once a day.",
 	"key.max-lifetime":               "A period. No key is made or rotated to live longer.",
@@ -60,8 +61,17 @@ var settingForms = map[string]string{
 	"read.per-server":                "A whole number. The most reads the server holds open at once; it may not be below `read.per-caller`.",
 	"qr.max-matches":                 "A whole number. The most matches a C-FIND a DIMSE receiver answers sends, after which it ends out of resources (A700) asking to narrow the query; and the most instances a C-MOVE or C-GET plans, past which it is refused the same way before anything is sent.",
 	"qr.max-retrieves":               "A whole number. The most C-MOVE and C-GET operations one DIMSE receiver of the tenant runs at once; one more is refused out of resources (A702) and asked again by its requestor.",
+	"qr.transcode-max-bytes":         "A size. The largest instance, its stored bytes or its pixels decoded whichever is larger, that a C-MOVE or C-GET sends decoded or re-encoded for a peer that accepted no context of its stored syntax; such an instance is held whole in memory while it is sent, and a larger one is not sent and is listed with why.",
 	"qr.caller-associations":         "A whole number from 1 to 64. The most Query/Retrieve associations one caller, by its address, holds open on a DIMSE receiver of the tenant while it is served; an operation past it is refused out of resources (A700 for a C-FIND, A702 for a retrieve), audited and reported by the event qr_refused.",
+	"commitment.timeout":             "A period. How long a storage commitment request a DIMSE receiver of the tenant took waits for its instances to be archived; when it passes, every instance not held whole is reported failed (0112H, or 0110H for one held but damaged or not yet on every replica a protected block waits for), and the report is sent.",
+	"download.link-lifetime":         "A period. The longest a download link of the tenant lives, and the life of one made without its own; no link lives past 15 minutes whatever is set.",
+	"download.direct":                "`true` or `false`. Whether a fetch of a download link of the tenant may be redirected to a signed URL of the instance's own storage (an S3 storage), for a whole instance archived de-identified; such a fetch loses the server's check of the bytes as they are sent, the turn to a replica, the bound of open reads and the end of the transfer when the key is revoked.",
 	"qr.caller-finds-per-minute":     "A whole number from 1 to 10000. The most C-FINDs one caller, by its address, makes of a DIMSE receiver of the tenant in a minute; one more is refused out of resources (A700), audited and reported by the event qr_refused.",
+	"worklist.keep":                  "A period. How long a scheduled procedure step of the tenant's worklist is kept after its study's first reception settles, its MPPS ends, or it is canceled; it is then removed, its sealed values with it, with the event worklist_step_removed.",
+	"worklist.expire":                "A period. How long a step that was never performed is kept after its scheduled start before it is removed.",
+	"worklist.max-matches":           "A whole number from 1 to 10000. The most steps one Modality Worklist C-FIND a DIMSE receiver of the tenant answers; past it the query ends out of resources (A700) asking to narrow it.",
+	"worklist.charset":               "One of `ISO_IR 192` (UTF-8), `ISO_IR 100` and the other single-byte sets of PS3.3 C.12.1.1.2. The Specific Character Set worklist answers are written in; an answer whose names the set cannot hold is written in UTF-8 instead.",
+	"mpps.keep":                      "A period. How long the record of a Modality Performed Procedure Step (its status, counts and archived UIDs) is kept after it ends, or after it was made for one that never ends.",
 	"receiver.allow-as-received":     "`true` or `false`. Whether a receiver of the tenant may archive what it receives without de-identifying it.",
 	"receiver.bind-addresses":        "IP addresses separated by commas; the first is the default. Empty: listen on every address.",
 	"receiver.header-limit":          "A size. The most memory a file's header may take, counted with a fixed cost for each element and item beside the values (a header of many short elements counts about four to five times its bytes; a binary value left in the file counts for its element only); a larger one is quarantined with its bytes kept.",
@@ -81,6 +91,7 @@ var settingForms = map[string]string{
 	"storage.s3-endpoints":           "One URL per line, optionally followed by `plain-http` and `private-address`. Empty: no S3 storage.",
 	"webhook.allow-plain-http":       "`true` or `false`. Whether a webhook's URL may be plain http.",
 	"webhook.destinations":           "One line per destination, in the form of `sender.destinations`: where a tenant's webhooks may deliver. Empty: no webhook can be made.",
+	"retrieve.max-study-bytes":       "A size, such as `16GiB`. The most bytes a retrieve reads from a DICOMweb node for one study; a study larger fails with that reason.",
 	"transfer.wait":                  "A period. How long a transfer between tenants may wait on refusals that pass by themselves (the target's receiver busy or over its quota, a tenant not ready); past it the transfer's job ends failed and the subject is free again.",
 }
 
@@ -107,6 +118,7 @@ var settingBounds = map[string][4]string{
 	"import.max-units":               {"0", "1", "64", "65"},
 	"import.server-max-units":        {"0", "1", "256", "257"},
 	"job.failures-kept":              {"99", "100", "1000000", "1000001"},
+	"job.send-batch-max":             {"0", "1", "100000", "100001"},
 	"key.default-lifetime":           {"59m", "1h", "3650d", "3651d"},
 	"key.expiry-warning":             {"59m", "1h", "365d", "366d"},
 	"key.max-lifetime":               {"59m", "1h", "3650d", "3651d"},
@@ -130,10 +142,18 @@ var settingBounds = map[string][4]string{
 	"search.facet-rows":              {"999", "1000", "100000000", "100000001"},
 	"qr.max-matches":                 {"99", "100", "1000000", "1000001"},
 	"qr.max-retrieves":               {"0", "1", "64", "65"},
+	"qr.transcode-max-bytes":         {"1023KiB", "1MiB", "64GiB", "65GiB"},
 	"qr.caller-associations":         {"0", "1", "64", "65"},
 	"qr.caller-finds-per-minute":     {"0", "1", "10000", "10001"},
+	"commitment.timeout":             {"59s", "1m", "7d", "8d"},
+	"download.link-lifetime":         {"59s", "1m", "15m", "16m"},
+	"worklist.keep":                  {"59m", "1h", "30d", "31d"},
+	"worklist.expire":                {"23h", "1d", "90d", "91d"},
+	"worklist.max-matches":           {"0", "1", "10000", "10001"},
+	"mpps.keep":                      {"23h", "1d", "365d", "366d"},
 	"sender.max-associations":        {"0", "1", "1024", "1025"},
 	"sender.tenant-max-associations": {"0", "1", "1024", "1025"},
+	"retrieve.max-study-bytes":       {"1023KiB", "1MiB", "1TiB", "1025GiB"},
 	"transfer.wait":                  {"59m", "1h", "30d", "31d"},
 }
 
@@ -186,11 +206,20 @@ func renderSettings(string) (string, error) {
 		if d.Default != "" {
 			def = "`" + d.Default + "`"
 		}
+		// The range is the catalog's own (settings.Definition.Min and Max);
+		// settingBounds holds the values just outside it, which the test
+		// checks against the setting's rule, so both must agree.
 		rng := "-"
-		if r, ok := settingBounds[d.Name]; ok {
-			rng = "`" + r[1] + "` to `" + r[2] + "`"
-			if d.Name == "audit.retention" || d.Name == "scrub.interval" || d.Name == "replica.rate" {
-				rng = "`0`, or " + rng
+		r, ok := settingBounds[d.Name]
+		switch {
+		case ok != (d.Min != "" || d.Max != ""):
+			return "", fmt.Errorf("the setting %s has a range in the catalog or in settingBounds, not in both", d.Name)
+		case ok && (r[1] != d.Min || r[2] != d.Max):
+			return "", fmt.Errorf("settingBounds gives %s the range %s to %s; the catalog says %s to %s", d.Name, r[1], r[2], d.Min, d.Max)
+		case ok:
+			rng = "`" + d.Min + "` to `" + d.Max + "`"
+			if d.OffMeans != "" && d.Off != "" {
+				rng = "`" + d.Off + "`, or " + rng
 			}
 		}
 		fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s | %s | no |\n", d.Name, def, cell(scopeOf(d)), cell(whoOf(d)), rng, cell(form))

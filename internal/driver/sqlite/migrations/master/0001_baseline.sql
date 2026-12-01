@@ -138,6 +138,25 @@ CREATE INDEX audit_by_time    ON audit (at, id);
 CREATE INDEX audit_by_tenant  ON audit (tenant_name, at, id);
 CREATE INDEX audit_by_key     ON audit (key_id, at, id);
 CREATE INDEX audit_by_outcome ON audit (outcome, at, id);
+-- The entries of one request, found by its id (a request writes one entry,
+-- a few when it reinstates keys), so a person who holds a request id from an
+-- error reads what it did without reading the log.
+CREATE INDEX audit_by_request ON audit (request_id) WHERE request_id <> '';
+
+-- The request ids callers gave changes they may send again: one claim per
+-- caller, method and id, taken in the change's transaction with its entry,
+-- so a retry within a day answers what the first made instead of making it
+-- twice; result is the first change's object. Claims older than a day are
+-- let go at the next claim, by created.
+CREATE TABLE request_repeats (
+    caller     TEXT    NOT NULL,
+    method     TEXT    NOT NULL,
+    request_id TEXT    NOT NULL,
+    result     TEXT    NOT NULL,
+    created    INTEGER NOT NULL,
+    PRIMARY KEY (caller, method, request_id)
+) STRICT;
+CREATE INDEX request_repeats_by_age ON request_repeats (created);
 
 -- One entry per place in the chain. NULLs are distinct in a UNIQUE index
 -- (sqlite.org/lang_createindex.html), so every unsealed entry fits.
@@ -179,3 +198,134 @@ CREATE TABLE audit_anchors (
     to_seq INTEGER NOT NULL CHECK (to_seq >= 1),
     digest BLOB    NOT NULL CHECK (length(digest) = 32)
 ) STRICT;
+
+-- The installation's event feed, in the form a tenant's takes: one row per
+-- change of keys, grants, tenants and installation settings, written in the
+-- transaction of the change and its audit entry, and a copy of each
+-- tenant's configuration changes. id orders the feed: the one writer runs
+-- one transaction at a time, so the order of ids is the order of commits,
+-- and AUTOINCREMENT makes ids only grow, even after every row has been
+-- pruned (sqlite.org/autoinc.html). payload is JSON, stored and returned
+-- whole and never searched inside; it names ids, never a key's value. key
+-- is the caller's key of an event the server appended or copied, NULL for
+-- one the store wrote with its change.
+CREATE TABLE events (
+    id      INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    type    TEXT    NOT NULL,
+    at      INTEGER NOT NULL,
+    payload TEXT    NOT NULL,
+    key     TEXT
+) STRICT;
+
+-- A filtered read walks the events of each type it names after the cursor;
+-- an unfiltered read and the pruning walk the ids themselves.
+CREATE INDEX events_by_type ON events (type, id);
+-- An appended event is written once per key.
+CREATE UNIQUE INDEX events_by_key ON events (key) WHERE key IS NOT NULL;
+
+-- What pruning removed: every event whose id is at or below pruned_through
+-- is gone, and every event above it is kept. It moves in the pruning's
+-- transaction, so a reader whose cursor is below it is told its cursor
+-- expired, never answered from past a gap. One row, made here.
+CREATE TABLE event_marks (
+    one            INTEGER NOT NULL PRIMARY KEY CHECK (one = 1),
+    pruned_through INTEGER NOT NULL CHECK (pruned_through >= 0)
+) STRICT;
+INSERT INTO event_marks (one, pruned_through) VALUES (1, 0);
+
+-- Checkpoints of the event feed, recorded by the server with its own clock:
+-- at the time at, the newest event committed was through. Retention removes
+-- every event up to the newest checkpoint older than its period, so an
+-- event's age is measured by the server's clock from when it was written,
+-- never by the time the event itself carries.
+CREATE TABLE event_checkpoints (
+    at      INTEGER NOT NULL PRIMARY KEY,
+    through INTEGER NOT NULL CHECK (through >= 0)
+) STRICT;
+
+-- The event feed's history: one row, its id 32 lowercase hexadecimal digits
+-- of a random value, made with the database and made again when a restore
+-- brings back an earlier master, and since when it holds; so a consumer
+-- that keys what it read by (history, cursor) knows the feed began again.
+CREATE TABLE event_history (
+    one     INTEGER NOT NULL PRIMARY KEY CHECK (one = 1),
+    id      TEXT    NOT NULL CHECK (length(id) = 32),
+    started INTEGER NOT NULL
+) STRICT;
+INSERT INTO event_history (one, id, started) VALUES (1, lower(hex(randomblob(16))),
+    CAST((julianday('now') - 2440587.5) * 86400000000 AS INTEGER));
+
+-- Where the copy of each tenant's configuration changes into the feed
+-- stands, by tenant name: the cursor of the tenant's own feed after the last
+-- change copied, moved in the transaction that writes the copy, so each
+-- change is copied once. A tenant created again under a name holds a cursor
+-- of the old tenant's feed, which its feed refuses as another tenant's, and
+-- its copy starts again from its first event.
+CREATE TABLE event_relays (
+    tenant TEXT NOT NULL PRIMARY KEY,
+    cursor TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+
+-- Up to when the keys expired are told in the feed: a key whose expiry is
+-- after told_through and passed is told at the next round, with the mark
+-- moved in the same transaction, so each expiry is told once. NULL until the
+-- first round, which tells none of the keys expired before it. One row.
+CREATE TABLE key_expiry_marks (
+    one          INTEGER NOT NULL PRIMARY KEY CHECK (one = 1),
+    told_through INTEGER
+) STRICT;
+INSERT INTO key_expiry_marks (one, told_through) VALUES (1, NULL);
+
+-- The installation's webhooks, each a durable reader of the installation's
+-- event feed, as a tenant's webhooks are of its feed: the same columns, the
+-- same meaning (migrations/tenant/0001_baseline.sql). Its secrets are in
+-- webhook_secrets, sealed under a context naming the installation. The
+-- installation's feed holds no session, so format and mode keep their
+-- defaults here.
+CREATE TABLE webhooks (
+    name                 TEXT    NOT NULL PRIMARY KEY,
+    url                  TEXT    NOT NULL,
+    event_types          TEXT    NOT NULL,
+    format               TEXT    NOT NULL DEFAULT 'event_json' CHECK (format IN ('event_json', 'fhir_imagingstudy')),
+    mode                 TEXT    NOT NULL DEFAULT 'notify' CHECK (mode IN ('notify', 'fhir_server')),
+    credential           BLOB,
+    allow_identified     INTEGER NOT NULL DEFAULT 0 CHECK (allow_identified IN (0, 1)),
+    state                TEXT    NOT NULL CHECK (state IN ('active', 'paused', 'expired', 'disabled')),
+    paused_reason        TEXT    NOT NULL,
+    history              TEXT    NOT NULL,
+    cursor               TEXT    NOT NULL,
+    attempt              INTEGER NOT NULL CHECK (attempt >= 0),
+    next_attempt         INTEGER,
+    last_attempt         INTEGER,
+    last_code            INTEGER NOT NULL CHECK (last_code BETWEEN 0 AND 999),
+    last_phrase          TEXT    NOT NULL,
+    consecutive_failures INTEGER NOT NULL CHECK (consecutive_failures >= 0),
+    created              INTEGER NOT NULL,
+    updated              INTEGER NOT NULL,
+    CHECK ((state = 'active') = (paused_reason = ''))
+) STRICT;
+
+-- An installation webhook's signing secrets, one row per version, sealed by
+-- the server with the installation key; never read back by a webhook's
+-- read, which names the versions only.
+CREATE TABLE webhook_secrets (
+    name      TEXT    NOT NULL,
+    version   INTEGER NOT NULL CHECK (version >= 1),
+    sealed    BLOB    NOT NULL CHECK (length(sealed) > 0),
+    not_after INTEGER,
+    PRIMARY KEY (name, version)
+) STRICT, WITHOUT ROWID;
+
+-- An installation webhook's delivery log: one row per request made to its
+-- endpoint, the newest 200 of each webhook kept; no body, header value or
+-- URL.
+CREATE TABLE webhook_attempts (
+    seq        INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    name       TEXT    NOT NULL,
+    at         INTEGER NOT NULL,
+    code       INTEGER NOT NULL CHECK (code BETWEEN 0 AND 999),
+    phrase     TEXT    NOT NULL,
+    latency_us INTEGER NOT NULL CHECK (latency_us >= 0),
+    event      TEXT    NOT NULL
+) STRICT;
+CREATE INDEX webhook_attempts_by_name ON webhook_attempts (name, seq);

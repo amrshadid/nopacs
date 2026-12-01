@@ -3,6 +3,7 @@
 import ipaddress
 import re
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from datetime import timedelta
 from typing import Any, Optional
 
 import grpc
@@ -19,6 +20,7 @@ from nopacs.v1 import (
     job_pb2_grpc,
     metadata_pb2_grpc,
     monitor_pb2_grpc,
+    node_pb2_grpc,
     profile_pb2_grpc,
     quarantine_pb2_grpc,
     receiver_pb2_grpc,
@@ -33,10 +35,12 @@ from nopacs.v1 import (
     tenant_pb2_grpc,
     transfer_pb2_grpc,
     webhook_pb2_grpc,
+    worklist_pb2_grpc,
 )
 from nopacs.download import Download, download_scan
 from nopacs.errors import Error
 from nopacs.export import HttpTarget, export_rows
+from nopacs.links import make_links
 
 # A key is the visible ASCII characters, with no space: anything else cannot
 # be an HTTP header value, and would be echoed back by the transport's errors.
@@ -275,6 +279,7 @@ class Client:
         self.jobs = stub(job_pb2_grpc, "JobServiceStub")
         self.metadata = stub(metadata_pb2_grpc, "MetadataServiceStub")
         self.monitor = stub(monitor_pb2_grpc, "MonitorServiceStub")
+        self.nodes = stub(node_pb2_grpc, "NodeServiceStub")
         self.profiles = stub(profile_pb2_grpc, "ProfileServiceStub")
         self.quarantine = stub(quarantine_pb2_grpc, "QuarantineServiceStub")
         self.receivers = stub(receiver_pb2_grpc, "ReceiverServiceStub")
@@ -289,6 +294,7 @@ class Client:
         self.tenants = stub(tenant_pb2_grpc, "TenantServiceStub")
         self.transfers = stub(transfer_pb2_grpc, "TransferServiceStub")
         self.webhooks = stub(webhook_pb2_grpc, "WebhookServiceStub")
+        self.worklist = stub(worklist_pb2_grpc, "WorklistServiceStub")
 
     def health(self, service: str = "") -> bool:
         """Ask the server's health service whether it is serving.
@@ -324,6 +330,7 @@ class Client:
         fields: Optional[Sequence[str]] = None,
         format: str = "csv",
         spreadsheet_safe: bool = False,
+        limit: Optional[int] = None,
     ) -> Iterator[dict]:
         """Stream the rows of a search over a tenant, one dict for each subject, session or scan.
 
@@ -349,6 +356,9 @@ class Client:
                 (``=``, ``+``, ``-``, ``@``) with a leading apostrophe, for a
                 file a person opens in a spreadsheet. It changes those cells,
                 a negative number among them, so leave it off for a program.
+            limit: the most rows to answer; the server stops there and the
+                export is still proved whole. None (the default) for every
+                row that matches.
 
         The rows come as they are read, so the iterator holds one at a time.
         The server proves the end of an export with the trailers
@@ -375,6 +385,7 @@ class Client:
             fields=fields,
             format=format,
             spreadsheet_safe=spreadsheet_safe,
+            limit=limit,
         )
 
     def download_scan(
@@ -396,6 +407,54 @@ class Client:
         """
         return download_scan(
             self, tenant, subject_label, session_label, scan_label, directory, timeout=timeout
+        )
+
+    def make_links(
+        self,
+        tenant: str,
+        subject_label: str,
+        session_label: str,
+        scan_label: str,
+        instance_id: str = "",
+        *,
+        lifetime: Optional[timedelta] = None,
+        base_url: Optional[str] = None,
+    ) -> list:
+        """Make download links: URLs any HTTP client fetches without a key, for a short time.
+
+        ``base_url``, when given, is the address the links are joined to, its
+        path kept, such as ``https://proxy.example.org/nopacs`` for a proxy
+        that serves the API under a path; otherwise this client's scheme,
+        host and port.
+
+        One link for the named instance, or one for each instance of the scan
+        (every page is asked for). Each is the server's plain HTTP download of
+        the instance with a signed token, joined to this client's address, so
+        a browser, curl or a pipeline's node fetches it as is. A fetch is
+        checked as this client's key: revoking the key, or removing its grant,
+        ends every link it made. Links end after ``lifetime`` (at most the
+        tenant's ``download.link-lifetime``, 15 minutes by default and never
+        more; None for that).
+
+        Returns:
+            a list of nopacs.Link, each with its URL, length, SHA-256 and end.
+
+        Raises:
+            nopacs.Error: refused (a masked key and a scan archived as
+                received, a lifetime out of bounds) or not found.
+            ValueError: the client's address is a Unix socket, which no
+                browser reaches.
+        """
+        return make_links(
+            self,
+            HttpTarget.of(*self._http_args),
+            tenant,
+            subject_label,
+            session_label,
+            scan_label,
+            instance_id,
+            lifetime,
+            base_url,
         )
 
     def close(self) -> None:

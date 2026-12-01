@@ -10,12 +10,39 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 const keyColumns = `id, hash, holder, created, expires, last_used, revoked, networks, client_cert, last_address, successor, suspended, masked`
 
 // insertKeySQL adds a key: a new one, or a rotation's successor.
 const insertKeySQL = `INSERT INTO api_keys (id, hash, holder, created, expires, networks, client_cert, masked) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
+
+// successorGrantEvents writes a grant_changed event for each grant a
+// rotation copied to its successor, in the rotation's transaction, which
+// holds the feed's lock already, so a platform that caches grants learns
+// the new key's as it learns the key.
+func successorGrantEvents(ctx context.Context, tx pgx.Tx, audit master.AuditEntry, successor string) error {
+	rows, err := tx.Query(ctx, `SELECT g.scope, coalesce(t.name, ''), g.role FROM grants g LEFT JOIN tenants t ON t.id = g.tenant_id
+		WHERE g.key_id = $1 ORDER BY g.scope`, successor)
+	type grantRow struct{ scope, name, role string }
+	list, err := collect(rows, err, func(r scanner) (grantRow, error) {
+		var g grantRow
+		return g, r.Scan(&g.scope, &g.name, &g.role)
+	})
+	if err != nil {
+		return err
+	}
+	events := make([]tenant.EventRecord, 0, len(list))
+	for _, g := range list {
+		e, err := tenant.GrantEvent(audit, successor, master.Scope{TenantID: g.scope}, g.name, "", master.Role(g.role))
+		if err != nil {
+			return err
+		}
+		events = append(events, e)
+	}
+	return writeEvents(ctx, tx, events...)
+}
 
 // scanKey reads one row of keyColumns.
 func scanKey(row scanner) (master.Key, error) {
@@ -59,7 +86,11 @@ func (m *Master) CreateKey(ctx context.Context, k master.Key, audit master.Audit
 		if err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, m.red, audit)
+		e, err := tenant.KeyEvent(audit, k.ID, tenant.KeyCreated, "", k.Expires)
+		if err != nil {
+			return err
+		}
+		return m.auditWithEvent(ctx, tx, audit, e)
 	})
 }
 
@@ -182,7 +213,11 @@ func (m *Master) RevokeKey(ctx context.Context, id string, at time.Time, audit m
 			return err
 		}
 		revoked = micros(at)
-		return insertAudit(ctx, tx, m.red, audit.WithRevocation(false))
+		e, err := tenant.KeyEvent(audit, id, tenant.KeyRevoked, "", time.Time{})
+		if err != nil {
+			return err
+		}
+		return m.auditWithEvent(ctx, tx, audit.WithRevocation(false), e)
 	})
 	if err != nil {
 		return time.Time{}, err
@@ -255,7 +290,11 @@ func (m *Master) SetKeyRules(ctx context.Context, id string, rules master.KeyRul
 			rules.Networks.String(), rules.ClientCert, id); err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, m.red, audit)
+		e, err := tenant.KeyEvent(audit, id, tenant.KeyRulesChanged, "", time.Time{})
+		if err != nil {
+			return err
+		}
+		return m.auditWithEvent(ctx, tx, audit, e)
 	})
 }
 
@@ -303,7 +342,11 @@ func (m *Master) ExtendKey(ctx context.Context, id string, expires, previous tim
 		if _, err := tx.Exec(ctx, `UPDATE api_keys SET expires = $1 WHERE id = $2`, expires, id); err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, m.red, audit)
+		e, err := tenant.KeyEvent(audit, id, tenant.KeyExtended, "", expires)
+		if err != nil {
+			return err
+		}
+		return m.auditWithEvent(ctx, tx, audit, e)
 	})
 }
 
@@ -364,7 +407,14 @@ func (m *Master) RotateKey(ctx context.Context, id string, successor master.Key,
 			next.Expires = micros(next.Expires)
 		}
 		made = next
-		return insertAudit(ctx, tx, m.red, audit.WithDetails(master.DetailSuccessor, next.ID, master.DetailOldExpires, ends.Format(time.RFC3339Nano)))
+		e, err := tenant.KeyEvent(audit, id, tenant.KeyRotated, next.ID, ends)
+		if err != nil {
+			return err
+		}
+		if err := m.auditWithEvent(ctx, tx, audit.WithDetails(master.DetailSuccessor, next.ID, master.DetailOldExpires, ends.Format(time.RFC3339Nano)), e); err != nil {
+			return err
+		}
+		return successorGrantEvents(ctx, tx, audit, next.ID)
 	})
 	if err != nil {
 		return master.Key{}, err

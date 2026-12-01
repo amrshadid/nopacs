@@ -92,10 +92,21 @@ func (t *Tenant) write(ctx context.Context, message string, fn func(tx *sql.Tx, 
 }
 
 // audited ends a change a person or a key asked for: its audit entry is
-// written in its transaction, then its Guard runs, last, as Store says.
+// written in its transaction, with its config_changed event when it changes
+// the tenant's configuration (tenant.ConfigEvent), then its Guard runs,
+// last, as Store says.
 func audited(ctx context.Context, tx *sql.Tx, s *tenantStatements, audit master.AuditEntry, guard tenant.Guard) error {
-	if err := execAudit(ctx, tx.StmtContext(ctx, s.insertAudit), audit); err != nil {
+	if err := changeAudit(ctx, tx, tx.StmtContext(ctx, s.insertAudit), audit); err != nil {
 		return err
+	}
+	e, ok, err := tenant.ConfigEvent(audit)
+	if err != nil {
+		return err
+	}
+	if ok {
+		if _, err := writeEvent(ctx, tx, e, nil); err != nil {
+			return err
+		}
 	}
 	return runLast(ctx, tx, guarded(guard))
 }

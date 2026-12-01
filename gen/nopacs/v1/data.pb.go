@@ -13,6 +13,8 @@ package nopacsv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -24,6 +26,273 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+// MakeLinksRequest names what to make links for: one instance of a scan, or
+// every instance of the scan, a page at a time.
+type MakeLinksRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tenant, by name. Required.
+	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// The subject's label. Required.
+	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
+	// The session's label. Required.
+	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// The scan's label. Required.
+	ScanLabel string `protobuf:"bytes,4,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The id of one instance of the scan. Empty for every instance of the
+	// scan, in order of instance id.
+	InstanceId string `protobuf:"bytes,5,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
+	// How long the links live, from 1 second to the tenant's setting
+	// download.link-lifetime (15 minutes by default, and never more). Absent
+	// for the setting's value.
+	Lifetime *durationpb.Duration `protobuf:"bytes,6,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
+	// The most links in one answer, for a scan, 1 to 1000; 0 for 100.
+	PageSize int32 `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// The next_page_token of an earlier answer to the same request, to go on
+	// after its last instance; empty for the first page.
+	PageToken     string `protobuf:"bytes,8,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MakeLinksRequest) Reset() {
+	*x = MakeLinksRequest{}
+	mi := &file_nopacs_v1_data_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MakeLinksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MakeLinksRequest) ProtoMessage() {}
+
+func (x *MakeLinksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_data_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MakeLinksRequest.ProtoReflect.Descriptor instead.
+func (*MakeLinksRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *MakeLinksRequest) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *MakeLinksRequest) GetSubjectLabel() string {
+	if x != nil {
+		return x.SubjectLabel
+	}
+	return ""
+}
+
+func (x *MakeLinksRequest) GetSessionLabel() string {
+	if x != nil {
+		return x.SessionLabel
+	}
+	return ""
+}
+
+func (x *MakeLinksRequest) GetScanLabel() string {
+	if x != nil {
+		return x.ScanLabel
+	}
+	return ""
+}
+
+func (x *MakeLinksRequest) GetInstanceId() string {
+	if x != nil {
+		return x.InstanceId
+	}
+	return ""
+}
+
+func (x *MakeLinksRequest) GetLifetime() *durationpb.Duration {
+	if x != nil {
+		return x.Lifetime
+	}
+	return nil
+}
+
+func (x *MakeLinksRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *MakeLinksRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+// DownloadLink is one instance's download link.
+type DownloadLink struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The instance's id.
+	InstanceId string `protobuf:"bytes,1,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
+	// The link: the path and query, starting "/", to be joined to the API's
+	// address. It lets whoever holds it fetch the instance until it ends, as
+	// a key would, so it is a secret: kept out of logs, and handed only to
+	// whom the fetch is meant for.
+	Url string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	// The instance's length in bytes.
+	Length int64 `protobuf:"varint,3,opt,name=length,proto3" json:"length,omitempty"`
+	// The SHA-256 of its bytes, in lowercase hexadecimal, 64 characters: what
+	// the client checks a fetch against, a redirected one above all.
+	Sha256 string `protobuf:"bytes,4,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	// Whether a fetch may be redirected to the instance's storage (the
+	// tenant's download.direct is "true", the instance was archived
+	// de-identified, and its storage is an S3 storage), losing the checks
+	// MakeLinks names for a redirect. The server decides at each fetch.
+	Direct        bool `protobuf:"varint,5,opt,name=direct,proto3" json:"direct,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DownloadLink) Reset() {
+	*x = DownloadLink{}
+	mi := &file_nopacs_v1_data_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DownloadLink) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DownloadLink) ProtoMessage() {}
+
+func (x *DownloadLink) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_data_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DownloadLink.ProtoReflect.Descriptor instead.
+func (*DownloadLink) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *DownloadLink) GetInstanceId() string {
+	if x != nil {
+		return x.InstanceId
+	}
+	return ""
+}
+
+func (x *DownloadLink) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *DownloadLink) GetLength() int64 {
+	if x != nil {
+		return x.Length
+	}
+	return 0
+}
+
+func (x *DownloadLink) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *DownloadLink) GetDirect() bool {
+	if x != nil {
+		return x.Direct
+	}
+	return false
+}
+
+// MakeLinksResponse is the links made.
+type MakeLinksResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A link for each instance, in order of instance id.
+	Links []*DownloadLink `protobuf:"bytes,1,rep,name=links,proto3" json:"links,omitempty"`
+	// When every link of this answer ends.
+	ExpireTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expire_time,json=expireTime,proto3" json:"expire_time,omitempty"`
+	// The token of the next page, empty after the last.
+	NextPageToken string `protobuf:"bytes,3,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MakeLinksResponse) Reset() {
+	*x = MakeLinksResponse{}
+	mi := &file_nopacs_v1_data_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MakeLinksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MakeLinksResponse) ProtoMessage() {}
+
+func (x *MakeLinksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_data_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MakeLinksResponse.ProtoReflect.Descriptor instead.
+func (*MakeLinksResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *MakeLinksResponse) GetLinks() []*DownloadLink {
+	if x != nil {
+		return x.Links
+	}
+	return nil
+}
+
+func (x *MakeLinksResponse) GetExpireTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpireTime
+	}
+	return nil
+}
+
+func (x *MakeLinksResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
 
 // ScanMarker opens the instances of one scan in a stream of ReadFiles.
 type ScanMarker struct {
@@ -48,7 +317,7 @@ type ScanMarker struct {
 
 func (x *ScanMarker) Reset() {
 	*x = ScanMarker{}
-	mi := &file_nopacs_v1_data_proto_msgTypes[0]
+	mi := &file_nopacs_v1_data_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60,7 +329,7 @@ func (x *ScanMarker) String() string {
 func (*ScanMarker) ProtoMessage() {}
 
 func (x *ScanMarker) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_data_proto_msgTypes[0]
+	mi := &file_nopacs_v1_data_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -73,7 +342,7 @@ func (x *ScanMarker) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScanMarker.ProtoReflect.Descriptor instead.
 func (*ScanMarker) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{0}
+	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ScanMarker) GetSubjectLabel() string {
@@ -155,7 +424,7 @@ type ArchivedFile struct {
 
 func (x *ArchivedFile) Reset() {
 	*x = ArchivedFile{}
-	mi := &file_nopacs_v1_data_proto_msgTypes[1]
+	mi := &file_nopacs_v1_data_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -167,7 +436,7 @@ func (x *ArchivedFile) String() string {
 func (*ArchivedFile) ProtoMessage() {}
 
 func (x *ArchivedFile) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_data_proto_msgTypes[1]
+	mi := &file_nopacs_v1_data_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -180,7 +449,7 @@ func (x *ArchivedFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArchivedFile.ProtoReflect.Descriptor instead.
 func (*ArchivedFile) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{1}
+	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ArchivedFile) GetInstanceId() string {
@@ -269,7 +538,7 @@ type FileChunk struct {
 
 func (x *FileChunk) Reset() {
 	*x = FileChunk{}
-	mi := &file_nopacs_v1_data_proto_msgTypes[2]
+	mi := &file_nopacs_v1_data_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -281,7 +550,7 @@ func (x *FileChunk) String() string {
 func (*FileChunk) ProtoMessage() {}
 
 func (x *FileChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_data_proto_msgTypes[2]
+	mi := &file_nopacs_v1_data_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -294,7 +563,7 @@ func (x *FileChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileChunk.ProtoReflect.Descriptor instead.
 func (*FileChunk) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{2}
+	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *FileChunk) GetOffset() int64 {
@@ -329,7 +598,7 @@ type ReadPosition struct {
 
 func (x *ReadPosition) Reset() {
 	*x = ReadPosition{}
-	mi := &file_nopacs_v1_data_proto_msgTypes[3]
+	mi := &file_nopacs_v1_data_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -341,7 +610,7 @@ func (x *ReadPosition) String() string {
 func (*ReadPosition) ProtoMessage() {}
 
 func (x *ReadPosition) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_data_proto_msgTypes[3]
+	mi := &file_nopacs_v1_data_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -354,7 +623,7 @@ func (x *ReadPosition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadPosition.ProtoReflect.Descriptor instead.
 func (*ReadPosition) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{3}
+	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ReadPosition) GetSessionLabel() string {
@@ -410,7 +679,7 @@ type ReadFilesRequest struct {
 
 func (x *ReadFilesRequest) Reset() {
 	*x = ReadFilesRequest{}
-	mi := &file_nopacs_v1_data_proto_msgTypes[4]
+	mi := &file_nopacs_v1_data_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -422,7 +691,7 @@ func (x *ReadFilesRequest) String() string {
 func (*ReadFilesRequest) ProtoMessage() {}
 
 func (x *ReadFilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_data_proto_msgTypes[4]
+	mi := &file_nopacs_v1_data_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -435,7 +704,7 @@ func (x *ReadFilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadFilesRequest.ProtoReflect.Descriptor instead.
 func (*ReadFilesRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{4}
+	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ReadFilesRequest) GetTenant() string {
@@ -505,7 +774,7 @@ type ReadFilesResponse struct {
 
 func (x *ReadFilesResponse) Reset() {
 	*x = ReadFilesResponse{}
-	mi := &file_nopacs_v1_data_proto_msgTypes[5]
+	mi := &file_nopacs_v1_data_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -517,7 +786,7 @@ func (x *ReadFilesResponse) String() string {
 func (*ReadFilesResponse) ProtoMessage() {}
 
 func (x *ReadFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_data_proto_msgTypes[5]
+	mi := &file_nopacs_v1_data_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -530,7 +799,7 @@ func (x *ReadFilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadFilesResponse.ProtoReflect.Descriptor instead.
 func (*ReadFilesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{5}
+	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ReadFilesResponse) GetPart() isReadFilesResponse_Part {
@@ -596,7 +865,31 @@ var File_nopacs_v1_data_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_data_proto_rawDesc = "" +
 	"\n" +
-	"\x14nopacs/v1/data.proto\x12\tnopacs.v1\"\xc5\x01\n" +
+	"\x14nopacs/v1/data.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa7\x02\n" +
+	"\x10MakeLinksRequest\x12\x16\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
+	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
+	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x1d\n" +
+	"\n" +
+	"scan_label\x18\x04 \x01(\tR\tscanLabel\x12\x1f\n" +
+	"\vinstance_id\x18\x05 \x01(\tR\n" +
+	"instanceId\x125\n" +
+	"\blifetime\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\blifetime\x12\x1b\n" +
+	"\tpage_size\x18\a \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\b \x01(\tR\tpageToken\"\x8e\x01\n" +
+	"\fDownloadLink\x12\x1f\n" +
+	"\vinstance_id\x18\x01 \x01(\tR\n" +
+	"instanceId\x12\x15\n" +
+	"\x03url\x18\x02 \x01(\tB\x03\x80\x01\x01R\x03url\x12\x16\n" +
+	"\x06length\x18\x03 \x01(\x03R\x06length\x12\x16\n" +
+	"\x06sha256\x18\x04 \x01(\tR\x06sha256\x12\x16\n" +
+	"\x06direct\x18\x05 \x01(\bR\x06direct\"\xa7\x01\n" +
+	"\x11MakeLinksResponse\x12-\n" +
+	"\x05links\x18\x01 \x03(\v2\x17.nopacs.v1.DownloadLinkR\x05links\x12;\n" +
+	"\vexpire_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"expireTime\x12&\n" +
+	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\"\xc5\x01\n" +
 	"\n" +
 	"ScanMarker\x12#\n" +
 	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
@@ -643,9 +936,10 @@ const file_nopacs_v1_data_proto_rawDesc = "" +
 	"\x04file\x18\x01 \x01(\v2\x17.nopacs.v1.ArchivedFileH\x00R\x04file\x12,\n" +
 	"\x05chunk\x18\x02 \x01(\v2\x14.nopacs.v1.FileChunkH\x00R\x05chunk\x12+\n" +
 	"\x04scan\x18\x03 \x01(\v2\x15.nopacs.v1.ScanMarkerH\x00R\x04scanB\x06\n" +
-	"\x04part2\\\n" +
+	"\x04part2\xa6\x01\n" +
 	"\vDataService\x12M\n" +
-	"\tReadFiles\x12\x1b.nopacs.v1.ReadFilesRequest\x1a\x1c.nopacs.v1.ReadFilesResponse\"\x03\x90\x02\x010\x01B\x93\x01\n" +
+	"\tReadFiles\x12\x1b.nopacs.v1.ReadFilesRequest\x1a\x1c.nopacs.v1.ReadFilesResponse\"\x03\x90\x02\x010\x01\x12H\n" +
+	"\tMakeLinks\x12\x1b.nopacs.v1.MakeLinksRequest\x1a\x1c.nopacs.v1.MakeLinksResponse\"\x00B\x93\x01\n" +
 	"\rcom.nopacs.v1B\tDataProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
 
@@ -661,27 +955,37 @@ func file_nopacs_v1_data_proto_rawDescGZIP() []byte {
 	return file_nopacs_v1_data_proto_rawDescData
 }
 
-var file_nopacs_v1_data_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_nopacs_v1_data_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_nopacs_v1_data_proto_goTypes = []any{
-	(*ScanMarker)(nil),        // 0: nopacs.v1.ScanMarker
-	(*ArchivedFile)(nil),      // 1: nopacs.v1.ArchivedFile
-	(*FileChunk)(nil),         // 2: nopacs.v1.FileChunk
-	(*ReadPosition)(nil),      // 3: nopacs.v1.ReadPosition
-	(*ReadFilesRequest)(nil),  // 4: nopacs.v1.ReadFilesRequest
-	(*ReadFilesResponse)(nil), // 5: nopacs.v1.ReadFilesResponse
+	(*MakeLinksRequest)(nil),      // 0: nopacs.v1.MakeLinksRequest
+	(*DownloadLink)(nil),          // 1: nopacs.v1.DownloadLink
+	(*MakeLinksResponse)(nil),     // 2: nopacs.v1.MakeLinksResponse
+	(*ScanMarker)(nil),            // 3: nopacs.v1.ScanMarker
+	(*ArchivedFile)(nil),          // 4: nopacs.v1.ArchivedFile
+	(*FileChunk)(nil),             // 5: nopacs.v1.FileChunk
+	(*ReadPosition)(nil),          // 6: nopacs.v1.ReadPosition
+	(*ReadFilesRequest)(nil),      // 7: nopacs.v1.ReadFilesRequest
+	(*ReadFilesResponse)(nil),     // 8: nopacs.v1.ReadFilesResponse
+	(*durationpb.Duration)(nil),   // 9: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
 }
 var file_nopacs_v1_data_proto_depIdxs = []int32{
-	3, // 0: nopacs.v1.ReadFilesRequest.start_after:type_name -> nopacs.v1.ReadPosition
-	1, // 1: nopacs.v1.ReadFilesResponse.file:type_name -> nopacs.v1.ArchivedFile
-	2, // 2: nopacs.v1.ReadFilesResponse.chunk:type_name -> nopacs.v1.FileChunk
-	0, // 3: nopacs.v1.ReadFilesResponse.scan:type_name -> nopacs.v1.ScanMarker
-	4, // 4: nopacs.v1.DataService.ReadFiles:input_type -> nopacs.v1.ReadFilesRequest
-	5, // 5: nopacs.v1.DataService.ReadFiles:output_type -> nopacs.v1.ReadFilesResponse
-	5, // [5:6] is the sub-list for method output_type
-	4, // [4:5] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	9,  // 0: nopacs.v1.MakeLinksRequest.lifetime:type_name -> google.protobuf.Duration
+	1,  // 1: nopacs.v1.MakeLinksResponse.links:type_name -> nopacs.v1.DownloadLink
+	10, // 2: nopacs.v1.MakeLinksResponse.expire_time:type_name -> google.protobuf.Timestamp
+	6,  // 3: nopacs.v1.ReadFilesRequest.start_after:type_name -> nopacs.v1.ReadPosition
+	4,  // 4: nopacs.v1.ReadFilesResponse.file:type_name -> nopacs.v1.ArchivedFile
+	5,  // 5: nopacs.v1.ReadFilesResponse.chunk:type_name -> nopacs.v1.FileChunk
+	3,  // 6: nopacs.v1.ReadFilesResponse.scan:type_name -> nopacs.v1.ScanMarker
+	7,  // 7: nopacs.v1.DataService.ReadFiles:input_type -> nopacs.v1.ReadFilesRequest
+	0,  // 8: nopacs.v1.DataService.MakeLinks:input_type -> nopacs.v1.MakeLinksRequest
+	8,  // 9: nopacs.v1.DataService.ReadFiles:output_type -> nopacs.v1.ReadFilesResponse
+	2,  // 10: nopacs.v1.DataService.MakeLinks:output_type -> nopacs.v1.MakeLinksResponse
+	9,  // [9:11] is the sub-list for method output_type
+	7,  // [7:9] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_data_proto_init() }
@@ -689,7 +993,7 @@ func file_nopacs_v1_data_proto_init() {
 	if File_nopacs_v1_data_proto != nil {
 		return
 	}
-	file_nopacs_v1_data_proto_msgTypes[5].OneofWrappers = []any{
+	file_nopacs_v1_data_proto_msgTypes[8].OneofWrappers = []any{
 		(*ReadFilesResponse_File)(nil),
 		(*ReadFilesResponse_Chunk)(nil),
 		(*ReadFilesResponse_Scan)(nil),
@@ -700,7 +1004,7 @@ func file_nopacs_v1_data_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_data_proto_rawDesc), len(file_nopacs_v1_data_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -588,22 +588,25 @@ bucket that keeps them, so it may change at any time.`,
 
 // newStorageRemove builds "storage remove".
 func (a *app) newStorageRemove() *cobra.Command {
-	var yes bool
+	var cf confirmFlags
 	cmd := &cobra.Command{
-		Use:   "remove <tenant> <name> --yes",
+		Use:   "remove <tenant> <name> [--yes | --dry-run]",
 		Short: "Remove a storage's configuration (no file is deleted)",
 		Long: `Remove a storage's configuration from a tenant. It never deletes a file: it is
 refused while the storage holds any archived file or while a receiver names it
 as its storage, so the configuration of a storage that holds data is never lost.
 A repeated command finds no storage and exits 4.
 
-Without --yes nothing is sent: the command says what it would do and exits 2.`,
-		Example: `  nopacs storage remove lab1 old          # says what would happen, exits 2
+On a terminal the command asks for the storage's name to be typed again; --yes
+skips the question, and without a terminal --yes is required (exit 2
+otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
+		Example: `  nopacs storage remove lab1 old --dry-run
   nopacs storage remove lab1 old --yes`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if !yes {
-				return fault.New(fault.Invalid, fmt.Sprintf("nothing was removed: this would remove the configuration of storage %q of tenant %q; no file is deleted; run it again with --yes to do it", output.Clean(args[1]), output.Clean(args[0])))
+			if ok, err := a.gate(cf, "the name of storage", args[1], "removed",
+				fmt.Sprintf("remove the configuration of storage %q of tenant %q; no file is deleted", output.Clean(args[1]), output.Clean(args[0]))); !ok {
+				return err
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -622,7 +625,7 @@ Without --yes nothing is sent: the command says what it would do and exits 2.`,
 			})
 		}),
 	}
-	cmd.Flags().BoolVar(&yes, "yes", false, "really remove the configuration; without it the command only says what it would do")
+	cf.add(cmd)
 	return cmd
 }
 

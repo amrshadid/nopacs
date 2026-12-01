@@ -2,7 +2,7 @@
 library (the standardwebhooks package) and the standard library alone, for
 the outside check of NoPACs' webhook delivery against a real server:
 
-    webhook-receiver.py <port> <secret file> <count> <seconds> <out file>
+    webhook-receiver.py <port> <secret file> <count> <seconds> <out file> [--any-times]
 
 It listens on 127.0.0.1:<port> over plain HTTP and verifies every request's
 webhook-id, webhook-timestamp and webhook-signature over the exact body with
@@ -11,10 +11,12 @@ check. It answers the first verified request 500, so the server must deliver
 that event again, with the same webhook-id, before any event after it, and
 every later one 204. It keeps each delivery once by its webhook-id (at least
 once: a repeat is counted, not kept), checks that the events kept arrive in
-the order of their times
+the order of their times (not with --any-times, for a feed whose times are
+not in its order: the caller then compares the cursors kept with the feed)
 and that no event arrives after one later in the feed has been delivered,
 and stops when it has kept <count> events or after <seconds>. It writes the
-kept events to <out file>, one JSON line each (id, type, cursor, time), and
+kept events to <out file>, one JSON line each (id, type, cursor, time, the
+body's data.tenant and the event as delivered), and
 prints "kept <n> repeats <r> refused <x>". Any disagreement exits with
 status 1 and a reason on standard error.
 """
@@ -52,6 +54,7 @@ class State:
         self.failed_id = None
         self.retried = False
         self.problems = []
+        self.any_times = False
         self.done = threading.Event()
 
     def take(self, headers, body):
@@ -75,8 +78,9 @@ class State:
                 self.repeats += 1
                 return 204
             event = delivery["data"]["event"]
-            entry = {"id": msg_id, "type": delivery["type"], "cursor": event.get("cursor", ""), "time": event.get("time", "")}
-            if self.kept and moment(entry["time"]) < moment(self.kept[-1]["time"]):
+            entry = {"id": msg_id, "type": delivery["type"], "cursor": event.get("cursor", ""), "time": event.get("time", ""),
+                     "tenant": delivery["data"].get("tenant", ""), "event": event}
+            if not self.any_times and self.kept and moment(entry["time"]) < moment(self.kept[-1]["time"]):
                 self.problems.append("an event arrived after a later one: " + entry["time"] + " after " + self.kept[-1]["time"])
             self.ids.add(msg_id)
             self.kept.append(entry)
@@ -104,12 +108,17 @@ def handler_for(state):
 
 def main(argv):
     """Runs the endpoint until it kept count events or the time is up."""
-    if len(argv) != 5:
-        fail("usage: webhook-receiver.py <port> <secret file> <count> <seconds> <out file>")
+    if len(argv) not in (5, 6) or (len(argv) == 6 and argv[5] != "--any-times"):
+        fail("usage: webhook-receiver.py <port> <secret file> <count> <seconds> <out file> [--any-times]")
     port, secret_file, count, seconds, out_file = int(argv[0]), argv[1], int(argv[2]), float(argv[3]), argv[4]
     with open(secret_file) as f:
         hook = Webhook(f.read().strip())
     state = State(hook, count)
+    # The installation's feed is in commit order while each event's time is
+    # its audit entry's, when the change was asked for, so two changes
+    # committed close together may carry times out of that order: there
+    # the caller compares the order kept with the feed's own.
+    state.any_times = len(argv) == 6
     server = ThreadingHTTPServer(("127.0.0.1", port), handler_for(state))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

@@ -9,6 +9,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // ReinstateKeys implements master.KeyReinstatement. The keys are read and
@@ -61,7 +62,12 @@ func (m *Master) ReinstateKeys(ctx context.Context, ids []string, all bool, audi
 			}
 		}
 		for i, id := range reinstated {
-			if err := insertAudit(ctx, tx, s, master.ReinstatedEntry(audit, i+1, id)); err != nil {
+			entry := master.ReinstatedEntry(audit, i+1, id)
+			e, err := tenant.KeyEvent(entry, id, tenant.KeyReinstated, "", time.Time{})
+			if err != nil {
+				return err
+			}
+			if err := auditWithEvent(ctx, tx, s, entry, e); err != nil {
 				return err
 			}
 		}

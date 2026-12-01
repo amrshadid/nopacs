@@ -84,6 +84,9 @@ type exchange struct {
 	// audit entry by design: the metrics, read every few seconds by a
 	// scraper, holding counts and no tenant's content.
 	unaudited bool
+	// repeats is the request's RefreshHeader: the caller repeats its reads
+	// on a timer (access.Request.RepeatedReads).
+	repeats bool
 }
 
 // pass is the request path, the one function every routed request goes
@@ -131,7 +134,7 @@ func (s *Server) pass(ctx context.Context, x exchange, next func(context.Context
 		local, isLocal := localFrom(ctx)
 		call.Credential = credential(x.authorization, local, isLocal)
 	}
-	call.Facts = access.Request{Method: x.method, RemoteAddress: x.remote, RequestID: id}
+	call.Facts = access.Request{Method: x.method, RemoteAddress: x.remote, RequestID: id, RepeatedReads: x.repeats}
 	o, judged := originFrom(ctx)
 	if judged {
 		call.Facts.Local, call.Facts.ClientCert = o.local, o.clientCert
@@ -287,6 +290,7 @@ var errBodyTooSlow = connect.NewError(connect.CodeInvalidArgument, "the request'
 // request id), which the table cannot change.
 func withFacts(base, table access.Request) access.Request {
 	base.Object = table.Object
+	base.Target = table.Target
 	base.Details = table.Details
 	return base
 }

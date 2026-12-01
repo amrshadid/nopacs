@@ -45,7 +45,8 @@ var (
 // AuditServiceClient is a client for the nopacs.v1.AuditService service.
 type AuditServiceClient interface {
 	// ListAuditEntries answers the entries of the installation's log or of one
-	// tenant's log, newest first, filtered by key, by outcome and by time.
+	// tenant's log, newest first, filtered by key, by outcome, by time, by a
+	// request's id, and, with exclude_reads, without the reads that succeeded.
 	//
 	// Role: admin on the scope asked for.
 	// Audit: one entry in the log of the scope asked for, with the filters in
@@ -69,7 +70,8 @@ func NewAuditServiceClient(client *connect.Client) AuditServiceClient {
 // AuditServiceHandler is an implementation of the nopacs.v1.AuditService service.
 type AuditServiceHandler interface {
 	// ListAuditEntries answers the entries of the installation's log or of one
-	// tenant's log, newest first, filtered by key, by outcome and by time.
+	// tenant's log, newest first, filtered by key, by outcome, by time, by a
+	// request's id, and, with exclude_reads, without the reads that succeeded.
 	//
 	// Role: admin on the scope asked for.
 	// Audit: one entry in the log of the scope asked for, with the filters in

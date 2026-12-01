@@ -8,6 +8,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // The names of the lists, as their cursors carry them, so a cursor from one
@@ -56,7 +57,11 @@ func (m *Master) CreateTenant(ctx context.Context, t master.Tenant, audit master
 		if err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, s, audit)
+		e, err := tenant.LifecycleEvent(audit, t, tenant.TenantCreated, "", t.State)
+		if err != nil {
+			return err
+		}
+		return auditWithEvent(ctx, tx, s, audit, e)
 	})
 }
 
@@ -164,7 +169,20 @@ func (m *Master) SetTenantState(ctx context.Context, id string, state master.Ten
 		if err := oneRow(res, err, "no such tenant"); err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, s, audit.WithStateChange(master.TenantState(old), state))
+		entry := audit.WithStateChange(master.TenantState(old), state)
+		if master.TenantState(old) == state {
+			// The tenant was in that state already: nothing changed to tell.
+			return insertAudit(ctx, tx, s, entry)
+		}
+		var name string
+		if err := tx.QueryRowContext(ctx, `SELECT name FROM tenants WHERE id = ?`, id).Scan(&name); err != nil {
+			return err
+		}
+		e, err := tenant.LifecycleEvent(audit, master.Tenant{ID: id, Name: name}, tenant.TenantStateChanged, master.TenantState(old), state)
+		if err != nil {
+			return err
+		}
+		return auditWithEvent(ctx, tx, s, entry, e)
 	})
 }
 
@@ -186,6 +204,14 @@ func (m *Master) RemoveTenant(ctx context.Context, id string, audit master.Audit
 		// The grants go first, in the same transaction: the foreign key
 		// refuses a tenant removed under its grants, so a forgotten step
 		// fails loudly instead of leaving grants on nothing.
+		var name string
+		err := tx.QueryRowContext(ctx, `SELECT name FROM tenants WHERE id = ?`, id).Scan(&name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fault.New(fault.NotFound, "no such tenant")
+		}
+		if err != nil {
+			return err
+		}
 		if _, err := tx.StmtContext(ctx, s.deleteTenantGrants).ExecContext(ctx, id); err != nil {
 			return err
 		}
@@ -193,6 +219,14 @@ func (m *Master) RemoveTenant(ctx context.Context, id string, audit master.Audit
 		if err := oneRow(res, err, "no such tenant"); err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, s, audit)
+		// Its feed is gone with it: where its copy stood is of no use.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM event_relays WHERE tenant = ?`, name); err != nil {
+			return err
+		}
+		e, err := tenant.LifecycleEvent(audit, master.Tenant{ID: id, Name: name}, tenant.TenantRemoved, "", "")
+		if err != nil {
+			return err
+		}
+		return auditWithEvent(ctx, tx, s, audit, e)
 	})
 }

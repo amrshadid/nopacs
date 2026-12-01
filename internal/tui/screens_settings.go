@@ -17,6 +17,14 @@ func newSettingList(c *ctx, scope *v1.Scope) (screen, tea.Cmd) {
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return settingsPage(c, l.id, l.gen, token, l.params.(*v1.Scope))
 	}
+	if c.acc.maskedKey() {
+		// This list does not know which settings the server refuses a
+		// masked key (a setting's definition says, and the areas screen
+		// reads it): a masked key changes settings there, never here.
+		l.empty = "nothing is set here"
+		nl, cmd := l.start(c)
+		return nl, tea.Batch(cmd, say(maskedSettingRefusal))
+	}
 	l.actions = []action{{key: "s", help: "set", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 		s, cmd := newSetSetting(c, scope)
 		return push(s, cmd)

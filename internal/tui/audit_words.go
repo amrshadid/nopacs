@@ -61,6 +61,7 @@ var auditMethods = map[string]methodWords{
 	"CatalogService/ListScans":            {"listed scans", true},
 	"CatalogService/GetScan":              {"read a scan", true},
 	"DataService/ReadFiles":               {"read files", true},
+	"DataService/MakeLinks":               {"made download links", false},
 	"MetadataService/GetScanMetadata":     {"read a scan's header", true},
 	"MetadataService/GetInstanceMetadata": {"read an instance's header", true},
 	"SearchService/Search":                {"searched", true},
@@ -125,6 +126,7 @@ var auditMethods = map[string]methodWords{
 	"QuarantineService/GetQuarantinedFile":     {"read a held file", true},
 	"QuarantineService/ReleaseQuarantinedFile": {"released a held file", false},
 	"QuarantineService/RejectQuarantinedFile":  {"rejected a held file", false},
+	"QuarantineService/DecideQuarantinedFiles": {"decided held files at once", false},
 	"ReceptionService/ListReceptions":          {"listed receptions", true},
 	"ReceptionService/GetReception":            {"read a reception", true},
 	"ReceptionService/GetSessionIngest":        {"read a session's arrival", true},
@@ -186,27 +188,48 @@ var auditMethods = map[string]methodWords{
 	"RetentionService/ListHolds":           {"listed holds", true},
 
 	// Settings and tenants.
-	"SettingsService/GetSetting":   {"read a setting", true},
-	"SettingsService/SetSetting":   {"set a setting", false},
-	"SettingsService/UnsetSetting": {"unset a setting", false},
-	"SettingsService/ListSettings": {"listed settings", true},
-	"TenantService/CreateTenant":   {"made a tenant", false},
-	"TenantService/GetTenant":      {"read a tenant", true},
-	"TenantService/ListTenants":    {"listed tenants", true},
-	"TenantService/RemoveTenant":   {"removed a tenant", false},
-	"TenantService/ReclaimTenant":  {"reclaimed a tenant", false},
+	"SettingsService/GetSetting":             {"read a setting", true},
+	"SettingsService/SetSetting":             {"set a setting", false},
+	"SettingsService/UnsetSetting":           {"unset a setting", false},
+	"SettingsService/ListSettings":           {"listed settings", true},
+	"SettingsService/ListSettingDefinitions": {"listed what each setting is", true},
+	"TenantService/CreateTenant":             {"made a tenant", false},
+	"TenantService/GetTenant":                {"read a tenant", true},
+	"TenantService/ListTenants":              {"listed tenants", true},
+	"TenantService/RemoveTenant":             {"removed a tenant", false},
+	"TenantService/ReclaimTenant":            {"reclaimed a tenant", false},
 
 	// Webhooks.
-	"WebhookService/CreateWebhook":       {"made a webhook", false},
-	"WebhookService/GetWebhook":          {"read a webhook", true},
-	"WebhookService/ListWebhooks":        {"listed webhooks", true},
-	"WebhookService/UpdateWebhook":       {"changed a webhook", false},
-	"WebhookService/DeleteWebhook":       {"deleted a webhook", false},
-	"WebhookService/RotateWebhookSecret": {"renewed a webhook's secret", false},
-	"WebhookService/PauseWebhook":        {"paused a webhook", false},
-	"WebhookService/ResumeWebhook":       {"resumed a webhook", false},
-	"WebhookService/SkipWebhookEvent":    {"skipped a webhook event", false},
-	"WebhookService/TestWebhook":         {"tested a webhook", false},
+	"WebhookService/CreateWebhook":         {"made a webhook", false},
+	"WebhookService/GetWebhook":            {"read a webhook", true},
+	"WebhookService/ListWebhooks":          {"listed webhooks", true},
+	"WebhookService/UpdateWebhook":         {"changed a webhook", false},
+	"WebhookService/DeleteWebhook":         {"deleted a webhook", false},
+	"WebhookService/RotateWebhookSecret":   {"renewed a webhook's secret", false},
+	"WebhookService/PauseWebhook":          {"paused a webhook", false},
+	"WebhookService/ResumeWebhook":         {"resumed a webhook", false},
+	"WebhookService/SkipWebhookEvent":      {"skipped a webhook event", false},
+	"WebhookService/TestWebhook":           {"tested a webhook", false},
+	"WebhookService/ListWebhookDeliveries": {"read a webhook's deliveries", true},
+
+	// Nodes, their queries and retrieves.
+	"NodeService/CreateNode":  {"added a node", false},
+	"NodeService/GetNode":     {"read a node", true},
+	"NodeService/ListNodes":   {"listed nodes", true},
+	"NodeService/UpdateNode":  {"changed a node", false},
+	"NodeService/DeleteNode":  {"removed a node", false},
+	"NodeService/EchoNode":    {"tried a node", false},
+	"NodeService/Query":       {"queried a node", true},
+	"NodeService/Retrieve":    {"started a retrieve from a node", false},
+	"JobService/GetJobReport": {"read a job's report", true},
+
+	// The worklist, whose values never reach the log: the step's id and its
+	// modality only.
+	"WorklistService/CreateStep": {"scheduled a worklist step", false},
+	"WorklistService/UpdateStep": {"changed a worklist step", false},
+	"WorklistService/CancelStep": {"canceled a worklist step", false},
+	"WorklistService/GetStep":    {"read a worklist step's values", true},
+	"WorklistService/ListSteps":  {"listed the worklist", true},
 
 	// HTTP routes, by their pattern.
 	"GET /metrics": {"read the metrics", true},
@@ -215,10 +238,17 @@ var auditMethods = map[string]methodWords{
 	"GET /tenants/{tenant}/dicom-web/{rest...}":                             {"read by DICOMweb", true},
 	"POST /tenants/{tenant}/dicom-web/{rest...}":                            {"stored by DICOMweb (STOW-RS)", false},
 
-	// DICOM query and retrieve from a node.
-	"dimse.CFind": {"searched by DICOM (C-FIND)", true},
-	"dimse.CMove": {"sent by DICOM (C-MOVE)", true},
-	"dimse.CGet":  {"sent by DICOM (C-GET)", true},
+	// What a DICOM peer asked of a receiver: a query (Query/Retrieve or the
+	// worklist), a retrieve, an MPPS report (PS3.4 Annex F), a storage
+	// commitment (Annex J) and its report, and an association refused.
+	"dimse.CFind":        {"searched by DICOM (C-FIND: Query/Retrieve or worklist)", true},
+	"dimse.CMove":        {"sent by DICOM (C-MOVE)", true},
+	"dimse.CGet":         {"sent by DICOM (C-GET)", true},
+	"dimse.NCreate":      {"took a modality's MPPS (N-CREATE)", false},
+	"dimse.NSet":         {"took a change of a modality's MPPS (N-SET)", false},
+	"dimse.NAction":      {"took a storage commitment request (N-ACTION)", false},
+	"dimse.NEventReport": {"reported a storage commitment (N-EVENT-REPORT)", false},
+	"dimse.Associate":    {"asked for a DICOM association", true},
 
 	// Steps the server takes by itself.
 	"scrub.schedule":                         {"scheduled a scrub", false},

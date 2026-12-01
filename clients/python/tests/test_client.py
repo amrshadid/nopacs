@@ -22,6 +22,7 @@ SERVICE_ATTRIBUTES = {
     "JobService": "jobs",
     "MetadataService": "metadata",
     "MonitorService": "monitor",
+    "NodeService": "nodes",
     "ProfileService": "profiles",
     "QuarantineService": "quarantine",
     "ReceiverService": "receivers",
@@ -36,6 +37,7 @@ SERVICE_ATTRIBUTES = {
     "TenantService": "tenants",
     "TransferService": "transfers",
     "WebhookService": "webhooks",
+    "WorklistService": "worklist",
 }
 
 

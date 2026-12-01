@@ -16,12 +16,15 @@ import (
 func (a *app) newJobPause() *cobra.Command {
 	return &cobra.Command{
 		Use:   "pause <tenant> <id>",
-		Short: "Pause a batch delete job until it is resumed",
+		Short: "Pause a send job or a batch delete job until it is resumed",
 		Long: `Pause a queued or running job: it stays in its state, starts no more work,
-and goes on from where it stopped once resumed ("job resume"). The target being
-deleted when the pause lands finishes. Only a batch delete job pauses in this
-version; another kind, or a job that ended, is refused (exit 5). A job already
-paused is answered as it stands. Needs the operator role on the tenant.`,
+and goes on from where it stopped once resumed ("job resume"); its reason reads
+"paused". A send job's scan being sent stops at its next record of progress
+(at most 64 instances or a second), what the peer answered kept; a batch
+delete's target being deleted finishes. Only a send job and a batch delete job
+pause in this version; another kind, or a job that ended, is refused (exit 5).
+A job already paused is answered as it stands. Needs the operator role on the
+tenant.`,
 		Example: `  nopacs job pause lab1 job_8Qm2`,
 		Args:    exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -45,10 +48,11 @@ paused is answered as it stands. Needs the operator role on the tenant.`,
 func (a *app) newJobResume() *cobra.Command {
 	return &cobra.Command{
 		Use:   "resume <tenant> <id>",
-		Short: "Let a paused batch delete job go on",
+		Short: "Let a paused send job or batch delete job go on",
 		Long: `Let a paused job go on from where it stopped. A job not paused is answered as
-it stands. A batch delete resumed deletes again, so it needs the admin role on
-the tenant, and a masked key is refused.`,
+it stands. A send job resumes for the operator role on the tenant; a batch
+delete resumed deletes again, so it needs the admin role. A masked key is
+refused either way.`,
 		Example: `  nopacs job resume lab1 job_8Qm2`,
 		Args:    exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {

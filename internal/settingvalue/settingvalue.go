@@ -381,3 +381,10 @@ func (t Tenant) FailuresKept(ctx context.Context) (int, error) {
 	v, err := t.r.Tenant(ctx, t.st, settings.JobFailuresKept)
 	return typed(settings.JobFailuresKept, v, err, settings.ParseFailuresKept)
 }
+
+// SendBatchMax returns job.send-batch-max as it applies on the tenant: the
+// most targets one batch send names.
+func (t Tenant) SendBatchMax(ctx context.Context) (int, error) {
+	v, err := t.r.Tenant(ctx, t.st, settings.JobSendBatchMax)
+	return typed(settings.JobSendBatchMax, v, err, settings.ParseSendBatchMax)
+}

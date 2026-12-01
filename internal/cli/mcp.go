@@ -1,0 +1,155 @@
+package cli
+
+import (
+	"context"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/mcp"
+	"github.com/amrshadid/nopacs/internal/version"
+)
+
+// mcpInstructions tell the assistant, once, what the server is and how to
+// start: the host shows them to the model with the tool list.
+const mcpInstructions = `Access to a NoPACs research imaging archive through a masked key: ` +
+	`every value answered is the archived, de-identified one, and the key is refused whatever chooses where data goes or answers original values. ` +
+	`The archive holds tenants; a tenant holds subjects, a subject sessions (studies), a session scans (series), each named by a label. ` +
+	`Start with list_tenants, then list_subjects or search. Read the resource nopacs://guide/conditions before writing a search condition, ` +
+	`and call search_attributes for the fields a tenant can search. Every list answers at most "limit" rows and a "nextPageToken" when more exist: ` +
+	`pass it back as "page_token" for the next page. ` +
+	`The manage_ tools run the nopacs command line's configuration commands (settings, receivers, profiles, retention, quarantine, jobs, ...); ` +
+	`read command_help for a command first. A change takes two calls: the first answers a preview with a confirm_token, ` +
+	`which you show the person; only after they approve, the second call with the token makes the change. ` +
+	`A refusal names its reason in capitals (NOT_FOUND, PERMISSION_DENIED, INVALID_ARGUMENT, ...).`
+
+// newMCP builds "nopacs mcp".
+func (a *app) newMCP() *cobra.Command {
+	return &cobra.Command{
+		Use:   "mcp",
+		Short: "Serve the archive to an AI assistant over the Model Context Protocol (stdio), with a masked key",
+		Long: `Serve this installation to an AI assistant as a Model Context Protocol (MCP)
+server: the assistant's host starts "nopacs mcp" and speaks JSON-RPC to it on
+standard input and output. It offers tools that read the archive (tenants, the
+catalog of subjects, sessions and scans, search and its fields, a scan's
+metadata, a session's arrivals, jobs and their reports, the rows of a search)
+and resources (the agent guide, the condition language, a tenant's search
+fields).
+
+Its manage_ tools run the configuration commands of this command line
+(settings, tenants, keys and grants, storages, receivers, profiles, routing,
+retention and holds, quarantine, corrections, jobs, the audit log's check),
+each as this program runs it. A change takes two calls: the first answers a
+preview (the equivalent command line, what the thing holds now and what would
+change, the server's own preview where the command has one) and a confirm
+token; only a second call with that token makes the change, so a person in
+the assistant's host approves each one. A token is single-use, expires after
+5 minutes and is refused for any other arguments. No tool reads or writes a
+file of this computer, sends or downloads data, or makes a key.
+
+It refuses to start unless the key in use is masked (nopacs key create
+--masked): a masked key is never answered a value outside its de-identified
+form, and the server refuses it whatever chooses where data goes (a storage,
+a sender, a forward, a webhook) or answers original values; the local
+operator, who holds every value, is refused too. The assistant has the key's
+grants and no more, and every call it makes is recorded in the server's audit
+log under the key. Standard output carries only the protocol; one line per
+request (its method, tool and outcome, never an argument, a value or a token)
+goes to standard error.
+
+Each answer is bounded: at most 200 rows a list, 1000 rows an export, and
+256 KiB of text; at most 4 requests run at once and 32 wait or run, each
+within --timeout.`,
+		Example: `  nopacs mcp --context lab-agent
+  NOPACS_SERVER=https://nopacs.example.org:8443 nopacs mcp --key-file ~/.nopacs/agent.key`,
+		Args: noArgs,
+		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, _ []string) error {
+			c, closeClient, err := a.open(cmd)
+			if err != nil {
+				return err
+			}
+			defer closeClient()
+			if err := a.requireMasked(ctx, c, cmd); err != nil {
+				return err
+			}
+			srv := a.mcpServer(c, cmd.Root())
+			in := a.env.Stdin
+			if in == nil {
+				in = strings.NewReader("")
+			}
+			if err := srv.Serve(ctx, in, a.env.Stdout); err != nil {
+				return fault.Wrap(fault.Internal, err, "mcp: "+err.Error())
+			}
+			return nil
+		}),
+	}
+}
+
+// requireMasked asks the server who is calling and refuses unless it is a
+// masked key: the assistant must never get access the person's command line
+// would not give a masked key, and never a value outside its de-identified
+// form. The flag cannot be removed from a key, so one check at the start
+// holds for the life of the process.
+func (a *app) requireMasked(ctx context.Context, c *client.Client, cmd *cobra.Command) error {
+	res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.WhoAmIResponse, error) {
+		return c.Access.WhoAmI(ctx, &v1.WhoAmIRequest{})
+	})
+	if err != nil {
+		return err
+	}
+	const how = "; make one with \"nopacs key create --masked --holder NAME\", grant it the reader role on a tenant, and start this with that key (--context, or --server with --key-file)"
+	p := res.GetPrincipal()
+	if p.GetLocalOperator() != nil {
+		return fault.New(fault.Denied, "mcp serves an AI assistant only with a masked key, and this caller is the local operator, who is answered every original value"+how)
+	}
+	if !p.GetKey().GetMasked() {
+		return fault.New(fault.Denied, "mcp serves an AI assistant only with a masked key, and key "+p.GetKey().GetId()+" is not masked"+how)
+	}
+	a.line("mcp: serving with masked key " + p.GetKey().GetId() + " (" + c.Target() + ")")
+	return nil
+}
+
+// mcpServer builds the protocol server: the tools and resources over c.
+func (a *app) mcpServer(c *client.Client, root *cobra.Command) *mcp.Server {
+	t := &mcpTools{a: a, c: c, root: root, confirms: &mcp.Confirmations{Now: a.env.Now}}
+	return &mcp.Server{
+		Name:         "nopacs",
+		Version:      version.Get().Version,
+		Instructions: mcpInstructions,
+		Tools:        t.list(),
+		Resources:    t.resources,
+		Templates: []mcp.ResourceTemplate{{
+			URITemplate: mcpAttributesPrefix + "{tenant}" + mcpAttributesSuffix, Name: "search-attributes",
+			Title: "A tenant's search fields", MIMEType: "application/json",
+			Description: "Every field a search condition can name in the tenant: what it holds, its kind, an example, whether it is ready.",
+		}},
+		Read:      t.read,
+		Log:       func(s string) { a.line("mcp: " + s) },
+		MaxResult: mcpMaxResult,
+		Timeout:   a.opts.timeout,
+	}
+}
+
+// mcpMaxResult bounds the text of one tool answer: large enough for a page
+// of rows, small enough that an assistant's context is not flooded.
+const mcpMaxResult = 256 << 10
+
+// The resources' fixed URIs, and the parts of a tenant's attributes URI.
+const (
+	mcpGuideURI         = "nopacs://guide/agent"
+	mcpConditionsURI    = "nopacs://guide/conditions"
+	mcpAttributesPrefix = "nopacs://tenants/"
+	mcpAttributesSuffix = "/search-attributes"
+)
+
+// guideText is the agent guide as "nopacs agent-guide" prints it.
+func guideText(root *cobra.Command) (string, error) {
+	var b strings.Builder
+	if err := writeGuide(&b, buildGuide(root)); err != nil {
+		return "", err
+	}
+	return b.String(), nil
+}

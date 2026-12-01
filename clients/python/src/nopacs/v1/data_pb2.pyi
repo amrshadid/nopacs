@@ -1,9 +1,58 @@
+import datetime
+
+from google.protobuf import duration_pb2 as _duration_pb2
+from google.protobuf import timestamp_pb2 as _timestamp_pb2
+from google.protobuf.internal import containers as _containers
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
-from collections.abc import Mapping as _Mapping
+from collections.abc import Iterable as _Iterable, Mapping as _Mapping
 from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
+
+class MakeLinksRequest(_message.Message):
+    __slots__ = ("tenant", "subject_label", "session_label", "scan_label", "instance_id", "lifetime", "page_size", "page_token")
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
+    LIFETIME_FIELD_NUMBER: _ClassVar[int]
+    PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
+    PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    subject_label: str
+    session_label: str
+    scan_label: str
+    instance_id: str
+    lifetime: _duration_pb2.Duration
+    page_size: int
+    page_token: str
+    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., lifetime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ...) -> None: ...
+
+class DownloadLink(_message.Message):
+    __slots__ = ("instance_id", "url", "length", "sha256", "direct")
+    INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
+    URL_FIELD_NUMBER: _ClassVar[int]
+    LENGTH_FIELD_NUMBER: _ClassVar[int]
+    SHA256_FIELD_NUMBER: _ClassVar[int]
+    DIRECT_FIELD_NUMBER: _ClassVar[int]
+    instance_id: str
+    url: str
+    length: int
+    sha256: str
+    direct: bool
+    def __init__(self, instance_id: _Optional[str] = ..., url: _Optional[str] = ..., length: _Optional[int] = ..., sha256: _Optional[str] = ..., direct: _Optional[bool] = ...) -> None: ...
+
+class MakeLinksResponse(_message.Message):
+    __slots__ = ("links", "expire_time", "next_page_token")
+    LINKS_FIELD_NUMBER: _ClassVar[int]
+    EXPIRE_TIME_FIELD_NUMBER: _ClassVar[int]
+    NEXT_PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    links: _containers.RepeatedCompositeFieldContainer[DownloadLink]
+    expire_time: _timestamp_pb2.Timestamp
+    next_page_token: str
+    def __init__(self, links: _Optional[_Iterable[_Union[DownloadLink, _Mapping]]] = ..., expire_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
 class ScanMarker(_message.Message):
     __slots__ = ("subject_label", "session_label", "scan_label", "manifest_sha256", "instance_count")

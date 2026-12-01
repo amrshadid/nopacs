@@ -25,7 +25,7 @@ _sym_db = _symbol_database.Default()
 from nopacs.v1 import scope_pb2 as nopacs_dot_v1_dot_scope__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x18nopacs/v1/settings.proto\x12\tnopacs.v1\x1a\x15nopacs/v1/scope.proto\"q\n\x07Setting\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x1f\n\x05scope\x18\x02 \x01(\x0b\x32\x10.nopacs.v1.Scope\x12\r\n\x05value\x18\x03 \x01(\t\x12(\n\x06source\x18\x04 \x01(\x0e\x32\x18.nopacs.v1.SettingSource\"B\n\x11GetSettingRequest\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x1f\n\x05scope\x18\x02 \x01(\x0b\x32\x10.nopacs.v1.Scope\"9\n\x12GetSettingResponse\x12#\n\x07setting\x18\x01 \x01(\x0b\x32\x12.nopacs.v1.Setting\"8\n\x11SetSettingRequest\x12#\n\x07setting\x18\x01 \x01(\x0b\x32\x12.nopacs.v1.Setting\"9\n\x12SetSettingResponse\x12#\n\x07setting\x18\x01 \x01(\x0b\x32\x12.nopacs.v1.Setting\"D\n\x13UnsetSettingRequest\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x1f\n\x05scope\x18\x02 \x01(\x0b\x32\x10.nopacs.v1.Scope\";\n\x14UnsetSettingResponse\x12#\n\x07setting\x18\x01 \x01(\x0b\x32\x12.nopacs.v1.Setting\"]\n\x13ListSettingsRequest\x12\x1f\n\x05scope\x18\x01 \x01(\x0b\x32\x10.nopacs.v1.Scope\x12\x11\n\tpage_size\x18\x02 \x01(\x05\x12\x12\n\npage_token\x18\x03 \x01(\t\"U\n\x14ListSettingsResponse\x12$\n\x08settings\x18\x01 \x03(\x0b\x32\x12.nopacs.v1.Setting\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t*\x88\x01\n\rSettingSource\x12\x1e\n\x1aSETTING_SOURCE_UNSPECIFIED\x10\x00\x12\x1b\n\x17SETTING_SOURCE_BUILT_IN\x10\x01\x12\x1f\n\x1bSETTING_SOURCE_INSTALLATION\x10\x02\x12\x19\n\x15SETTING_SOURCE_TENANT\x10\x03\x32\xdd\x02\n\x0fSettingsService\x12N\n\nGetSetting\x12\x1c.nopacs.v1.GetSettingRequest\x1a\x1d.nopacs.v1.GetSettingResponse\"\x03\x90\x02\x01\x12N\n\nSetSetting\x12\x1c.nopacs.v1.SetSettingRequest\x1a\x1d.nopacs.v1.SetSettingResponse\"\x03\x90\x02\x02\x12T\n\x0cUnsetSetting\x12\x1e.nopacs.v1.UnsetSettingRequest\x1a\x1f.nopacs.v1.UnsetSettingResponse\"\x03\x90\x02\x02\x12T\n\x0cListSettings\x12\x1e.nopacs.v1.ListSettingsRequest\x1a\x1f.nopacs.v1.ListSettingsResponse\"\x03\x90\x02\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x18nopacs/v1/settings.proto\x12\tnopacs.v1\x1a\x15nopacs/v1/scope.proto\"\xed\x03\n\x11SettingDefinition\x12\x0c\n\x04name\x18\x01 \x01(\t\x12$\n\x04\x66orm\x18\x02 \x01(\x0e\x32\x16.nopacs.v1.SettingForm\x12\x15\n\rdefault_value\x18\x03 \x01(\t\x12\x0f\n\x07minimum\x18\x04 \x01(\t\x12\x0f\n\x07maximum\x18\x05 \x01(\t\x12\x0f\n\x07\x63hoices\x18\x06 \x03(\t\x12\x15\n\rhas_off_value\x18\x07 \x01(\x08\x12\x11\n\toff_value\x18\x08 \x01(\t\x12\x13\n\x0boff_meaning\x18\t \x01(\t\x12\x17\n\x0ftenant_override\x18\n \x01(\x08\x12\x1b\n\x13set_by_installation\x18\x0b \x01(\x08\x12\x13\n\x0btenant_only\x18\x0c \x01(\x08\x12\x0e\n\x06secret\x18\r \x01(\x08\x12\x0f\n\x07meaning\x18\x0e \x01(\t\x12\x1a\n\x12installation_value\x18\x0f \x01(\t\x12\x1e\n\x16installation_value_set\x18\x10 \x01(\x08\x12\x14\n\x0ctenant_value\x18\x11 \x01(\t\x12\x18\n\x10tenant_value_set\x18\x12 \x01(\x08\x12(\n\x06source\x18\x13 \x01(\x0e\x32\x18.nopacs.v1.SettingSource\x12\x19\n\x11refused_to_masked\x18\x14 \x01(\x08\"@\n\x1dListSettingDefinitionsRequest\x12\x1f\n\x05scope\x18\x01 \x01(\x0b\x32\x10.nopacs.v1.Scope\"S\n\x1eListSettingDefinitionsResponse\x12\x31\n\x0b\x64\x65\x66initions\x18\x01 \x03(\x0b\x32\x1c.nopacs.v1.SettingDefinition\"q\n\x07Setting\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x1f\n\x05scope\x18\x02 \x01(\x0b\x32\x10.nopacs.v1.Scope\x12\r\n\x05value\x18\x03 \x01(\t\x12(\n\x06source\x18\x04 \x01(\x0e\x32\x18.nopacs.v1.SettingSource\"B\n\x11GetSettingRequest\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x1f\n\x05scope\x18\x02 \x01(\x0b\x32\x10.nopacs.v1.Scope\"9\n\x12GetSettingResponse\x12#\n\x07setting\x18\x01 \x01(\x0b\x32\x12.nopacs.v1.Setting\"8\n\x11SetSettingRequest\x12#\n\x07setting\x18\x01 \x01(\x0b\x32\x12.nopacs.v1.Setting\"9\n\x12SetSettingResponse\x12#\n\x07setting\x18\x01 \x01(\x0b\x32\x12.nopacs.v1.Setting\"D\n\x13UnsetSettingRequest\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x1f\n\x05scope\x18\x02 \x01(\x0b\x32\x10.nopacs.v1.Scope\";\n\x14UnsetSettingResponse\x12#\n\x07setting\x18\x01 \x01(\x0b\x32\x12.nopacs.v1.Setting\"]\n\x13ListSettingsRequest\x12\x1f\n\x05scope\x18\x01 \x01(\x0b\x32\x10.nopacs.v1.Scope\x12\x11\n\tpage_size\x18\x02 \x01(\x05\x12\x12\n\npage_token\x18\x03 \x01(\t\"U\n\x14ListSettingsResponse\x12$\n\x08settings\x18\x01 \x03(\x0b\x32\x12.nopacs.v1.Setting\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t*\xa0\x02\n\x0bSettingForm\x12\x1c\n\x18SETTING_FORM_UNSPECIFIED\x10\x00\x12\x15\n\x11SETTING_FORM_TEXT\x10\x01\x12\x19\n\x15SETTING_FORM_DURATION\x10\x02\x12\x15\n\x11SETTING_FORM_SIZE\x10\x03\x12\x16\n\x12SETTING_FORM_COUNT\x10\x04\x12\x15\n\x11SETTING_FORM_BOOL\x10\x05\x12\x18\n\x14SETTING_FORM_PERCENT\x10\x06\x12\x17\n\x13SETTING_FORM_CHOICE\x10\x07\x12\x15\n\x11SETTING_FORM_LIST\x10\x08\x12\x16\n\x12SETTING_FORM_LINES\x10\t\x12\x19\n\x15SETTING_FORM_NETWORKS\x10\n*\x88\x01\n\rSettingSource\x12\x1e\n\x1aSETTING_SOURCE_UNSPECIFIED\x10\x00\x12\x1b\n\x17SETTING_SOURCE_BUILT_IN\x10\x01\x12\x1f\n\x1bSETTING_SOURCE_INSTALLATION\x10\x02\x12\x19\n\x15SETTING_SOURCE_TENANT\x10\x03\x32\xd1\x03\n\x0fSettingsService\x12N\n\nGetSetting\x12\x1c.nopacs.v1.GetSettingRequest\x1a\x1d.nopacs.v1.GetSettingResponse\"\x03\x90\x02\x01\x12N\n\nSetSetting\x12\x1c.nopacs.v1.SetSettingRequest\x1a\x1d.nopacs.v1.SetSettingResponse\"\x03\x90\x02\x02\x12T\n\x0cUnsetSetting\x12\x1e.nopacs.v1.UnsetSettingRequest\x1a\x1f.nopacs.v1.UnsetSettingResponse\"\x03\x90\x02\x02\x12T\n\x0cListSettings\x12\x1e.nopacs.v1.ListSettingsRequest\x1a\x1f.nopacs.v1.ListSettingsResponse\"\x03\x90\x02\x01\x12r\n\x16ListSettingDefinitions\x12(.nopacs.v1.ListSettingDefinitionsRequest\x1a).nopacs.v1.ListSettingDefinitionsResponse\"\x03\x90\x02\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -40,26 +40,36 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_SETTINGSSERVICE'].methods_by_name['UnsetSetting']._serialized_options = b'\220\002\002'
   _globals['_SETTINGSSERVICE'].methods_by_name['ListSettings']._loaded_options = None
   _globals['_SETTINGSSERVICE'].methods_by_name['ListSettings']._serialized_options = b'\220\002\001'
-  _globals['_SETTINGSOURCE']._serialized_start=735
-  _globals['_SETTINGSOURCE']._serialized_end=871
-  _globals['_SETTING']._serialized_start=62
-  _globals['_SETTING']._serialized_end=175
-  _globals['_GETSETTINGREQUEST']._serialized_start=177
-  _globals['_GETSETTINGREQUEST']._serialized_end=243
-  _globals['_GETSETTINGRESPONSE']._serialized_start=245
-  _globals['_GETSETTINGRESPONSE']._serialized_end=302
-  _globals['_SETSETTINGREQUEST']._serialized_start=304
-  _globals['_SETSETTINGREQUEST']._serialized_end=360
-  _globals['_SETSETTINGRESPONSE']._serialized_start=362
-  _globals['_SETSETTINGRESPONSE']._serialized_end=419
-  _globals['_UNSETSETTINGREQUEST']._serialized_start=421
-  _globals['_UNSETSETTINGREQUEST']._serialized_end=489
-  _globals['_UNSETSETTINGRESPONSE']._serialized_start=491
-  _globals['_UNSETSETTINGRESPONSE']._serialized_end=550
-  _globals['_LISTSETTINGSREQUEST']._serialized_start=552
-  _globals['_LISTSETTINGSREQUEST']._serialized_end=645
-  _globals['_LISTSETTINGSRESPONSE']._serialized_start=647
-  _globals['_LISTSETTINGSRESPONSE']._serialized_end=732
-  _globals['_SETTINGSSERVICE']._serialized_start=874
-  _globals['_SETTINGSSERVICE']._serialized_end=1223
+  _globals['_SETTINGSSERVICE'].methods_by_name['ListSettingDefinitions']._loaded_options = None
+  _globals['_SETTINGSSERVICE'].methods_by_name['ListSettingDefinitions']._serialized_options = b'\220\002\001'
+  _globals['_SETTINGFORM']._serialized_start=1382
+  _globals['_SETTINGFORM']._serialized_end=1670
+  _globals['_SETTINGSOURCE']._serialized_start=1673
+  _globals['_SETTINGSOURCE']._serialized_end=1809
+  _globals['_SETTINGDEFINITION']._serialized_start=63
+  _globals['_SETTINGDEFINITION']._serialized_end=556
+  _globals['_LISTSETTINGDEFINITIONSREQUEST']._serialized_start=558
+  _globals['_LISTSETTINGDEFINITIONSREQUEST']._serialized_end=622
+  _globals['_LISTSETTINGDEFINITIONSRESPONSE']._serialized_start=624
+  _globals['_LISTSETTINGDEFINITIONSRESPONSE']._serialized_end=707
+  _globals['_SETTING']._serialized_start=709
+  _globals['_SETTING']._serialized_end=822
+  _globals['_GETSETTINGREQUEST']._serialized_start=824
+  _globals['_GETSETTINGREQUEST']._serialized_end=890
+  _globals['_GETSETTINGRESPONSE']._serialized_start=892
+  _globals['_GETSETTINGRESPONSE']._serialized_end=949
+  _globals['_SETSETTINGREQUEST']._serialized_start=951
+  _globals['_SETSETTINGREQUEST']._serialized_end=1007
+  _globals['_SETSETTINGRESPONSE']._serialized_start=1009
+  _globals['_SETSETTINGRESPONSE']._serialized_end=1066
+  _globals['_UNSETSETTINGREQUEST']._serialized_start=1068
+  _globals['_UNSETSETTINGREQUEST']._serialized_end=1136
+  _globals['_UNSETSETTINGRESPONSE']._serialized_start=1138
+  _globals['_UNSETSETTINGRESPONSE']._serialized_end=1197
+  _globals['_LISTSETTINGSREQUEST']._serialized_start=1199
+  _globals['_LISTSETTINGSREQUEST']._serialized_end=1292
+  _globals['_LISTSETTINGSRESPONSE']._serialized_start=1294
+  _globals['_LISTSETTINGSRESPONSE']._serialized_end=1379
+  _globals['_SETTINGSSERVICE']._serialized_start=1812
+  _globals['_SETTINGSSERVICE']._serialized_end=2277
 # @@protoc_insertion_point(module_scope)

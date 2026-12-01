@@ -55,7 +55,7 @@ import (
 const (
 	corsAllowMethods = "GET, HEAD, POST"
 	corsAllowHeaders = "Authorization, Content-Type, Connect-Protocol-Version, Connect-Timeout-Ms, " +
-		"Grpc-Timeout, X-Grpc-Web, X-User-Agent, Range, If-Range, Accept"
+		"Grpc-Timeout, X-Grpc-Web, X-User-Agent, Range, If-Range, Accept, Nopacs-Refresh"
 	corsExposeHeaders = "Nopacs-Request-Id, Grpc-Status, Grpc-Message, Grpc-Status-Details-Bin, " +
 		"ETag, Content-Range, Accept-Ranges, Warning"
 	// corsMaxAge is how long a browser may keep a preflight's answer: two

@@ -10,6 +10,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // CreateKey implements master.Store.
@@ -35,8 +36,38 @@ func (m *Master) CreateKey(ctx context.Context, k master.Key, audit master.Audit
 		if err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, s, audit)
+		e, err := tenant.KeyEvent(audit, k.ID, tenant.KeyCreated, "", k.Expires)
+		if err != nil {
+			return err
+		}
+		return auditWithEvent(ctx, tx, s, audit, e)
 	})
+}
+
+// successorGrantEvents writes a grant_changed event for each grant a
+// rotation copied to its successor, in the rotation's transaction, so a
+// platform that caches grants learns the new key's as it learns the key.
+func successorGrantEvents(ctx context.Context, tx *sql.Tx, audit master.AuditEntry, successor string) error {
+	rows, err := tx.QueryContext(ctx, `SELECT g.scope, coalesce(t.name, ''), g.role FROM grants g LEFT JOIN tenants t ON t.id = g.tenant_id
+		WHERE g.key_id = ? ORDER BY g.scope`, successor)
+	type grantRow struct{ scope, name, role string }
+	list, err := collect(rows, err, func(r interface{ Scan(...any) error }) (grantRow, error) {
+		var g grantRow
+		return g, r.Scan(&g.scope, &g.name, &g.role)
+	})
+	if err != nil {
+		return err
+	}
+	for _, g := range list {
+		e, err := tenant.GrantEvent(audit, successor, master.Scope{TenantID: g.scope}, g.name, "", master.Role(g.role))
+		if err != nil {
+			return err
+		}
+		if _, err := writeEvent(ctx, tx, e, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 const keyColumns = `id, hash, holder, created, expires, last_used, revoked, networks, client_cert, last_address, successor, suspended, masked`
@@ -179,7 +210,11 @@ func (m *Master) RevokeKey(ctx context.Context, id string, at time.Time, audit m
 			return err
 		}
 		revoked = fromMicros(micros(at))
-		return insertAudit(ctx, tx, s, audit.WithRevocation(false))
+		e, err := tenant.KeyEvent(audit, id, tenant.KeyRevoked, "", time.Time{})
+		if err != nil {
+			return err
+		}
+		return auditWithEvent(ctx, tx, s, audit.WithRevocation(false), e)
 	})
 	if err != nil {
 		return time.Time{}, err
@@ -222,7 +257,11 @@ func (m *Master) SetKeyRules(ctx context.Context, id string, rules master.KeyRul
 			rules.Networks.String(), rules.ClientCert, id); err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, s, audit)
+		e, err := tenant.KeyEvent(audit, id, tenant.KeyRulesChanged, "", time.Time{})
+		if err != nil {
+			return err
+		}
+		return auditWithEvent(ctx, tx, s, audit, e)
 	})
 }
 
@@ -271,7 +310,11 @@ func (m *Master) ExtendKey(ctx context.Context, id string, expires, previous tim
 		if _, err := tx.ExecContext(ctx, `UPDATE api_keys SET expires = ? WHERE id = ?`, micros(expires), id); err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, s, audit)
+		e, err := tenant.KeyEvent(audit, id, tenant.KeyExtended, "", expires)
+		if err != nil {
+			return err
+		}
+		return auditWithEvent(ctx, tx, s, audit, e)
 	})
 }
 
@@ -327,7 +370,14 @@ func (m *Master) RotateKey(ctx context.Context, id string, successor master.Key,
 			next.Expires = fromMicros(micros(next.Expires))
 		}
 		made = next
-		return insertAudit(ctx, tx, s, audit.WithDetails(master.DetailSuccessor, next.ID, master.DetailOldExpires, ends.Format(time.RFC3339Nano)))
+		e, err := tenant.KeyEvent(audit, id, tenant.KeyRotated, next.ID, ends)
+		if err != nil {
+			return err
+		}
+		if err := auditWithEvent(ctx, tx, s, audit.WithDetails(master.DetailSuccessor, next.ID, master.DetailOldExpires, ends.Format(time.RFC3339Nano)), e); err != nil {
+			return err
+		}
+		return successorGrantEvents(ctx, tx, audit, next.ID)
 	})
 	if err != nil {
 		return master.Key{}, err

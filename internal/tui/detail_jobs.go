@@ -26,6 +26,8 @@ func jobKindWord(j *v1.Job) string {
 		return "rebuild the catalog"
 	case *v1.Job_ImportJob:
 		return "import"
+	case *v1.Job_Retrieve:
+		return "retrieve studies from a node"
 	case *v1.Job_Replicate:
 		return "copy to a replica"
 	case *v1.Job_Repair:
@@ -40,6 +42,16 @@ func jobKindWord(j *v1.Job) string {
 		return "de-identification coverage"
 	}
 	return ""
+}
+
+// jobCountWords are the words of a job's two outcomes: those of the command
+// line, and for a retrieve the instances archived (or found already held) and
+// the files held in quarantine, which is what its counts are.
+func jobCountWords(j *v1.Job) (sent, refused string) {
+	if j.GetRetrieve() != nil {
+		return "archived", "held in quarantine"
+	}
+	return output.JobCountWords(j)
 }
 
 // upperFirst puts the first letter of s in upper case, for a label made of a
@@ -67,7 +79,7 @@ func jobPanels(c *ctx, j *v1.Job) []panelSpec {
 	cn := j.GetCounts()
 	failed := cn.GetInstancesRefused() + cn.GetInstancesWarned()
 	if failed > 0 || j.GetFailuresNotListed() > 0 {
-		_, refused := output.JobCountWords(j)
+		_, refused := jobCountWords(j)
 		ps := []pair{{upperFirst(refused), num(cn.GetInstancesRefused())}, {"With a warning", num(cn.GetInstancesWarned())}}
 		if n := j.GetFailuresNotListed(); n > 0 {
 			ps = append(ps, pair{"Not listed", num(n) + " past the number a job keeps"})
@@ -100,7 +112,7 @@ const maxTallies = 8
 func jobProgressLines(c *ctx, j *v1.Job) func(inner int) []string {
 	return func(inner int) []string {
 		cn := j.GetCounts()
-		sent, refused := output.JobCountWords(j)
+		sent, refused := jobCountWords(j)
 		t := toneNone
 		if cn.GetInstancesRefused() > 0 {
 			t = toneWarn
@@ -169,6 +181,11 @@ func jobWhatPairs(j *v1.Job) []pair {
 	}
 	for _, p := range output.ReplicationJobPairs(j) {
 		ps = append(ps, pair{p.Label, p.Value})
+	}
+	if r := j.GetRetrieve(); r != nil {
+		ps = append(ps, pair{"Pulls from", "node " + r.GetNode() + " by " + retrieveMethodWord(r.GetMethod())}, pair{"Through", "receiver " + r.GetReceiver()},
+			pair{"Studies", num(r.GetStudies())}, pair{"Verifies instances", yesNoWord(r.GetVerifyInstances())}, pair{"Why", r.GetReason()},
+			pair{"Report", "R shows each study: what the node sent, what arrived, what differs"})
 	}
 	if sj := j.GetScrub(); sj != nil {
 		ps = append(ps, pair{"Scrubs", orWords(sj.GetStorage(), "every storage")})

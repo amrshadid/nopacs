@@ -40,6 +40,9 @@ const (
 	detailCursor = "cursor"
 	detailTypes  = "types"
 	detailEvents = "events"
+	// detailFeed is "installation" for a stream of the installation's own
+	// feed.
+	detailFeed = "feed"
 )
 
 // watchDetails returns the details of a Watch's entries: its scope, whether
@@ -60,7 +63,11 @@ func watchDetails(r *v1.WatchRequest) map[string]string {
 	if len(names) > 0 {
 		types = strings.Join(names, ",")
 	}
-	return map[string]string{detailScope: scopeDetail(r.GetScope()), detailCursor: cursors, detailTypes: types}
+	out := map[string]string{detailScope: scopeDetail(r.GetScope()), detailCursor: cursors, detailTypes: types}
+	if r.GetInstallationFeed() {
+		out[detailFeed] = "installation"
+	}
+	return out
 }
 
 // Watch streams the events of one tenant or of every tenant, as the
@@ -90,25 +97,38 @@ func (s monitorService) Watch(ctx context.Context, req *v1.WatchRequest, stream 
 	if err != nil {
 		return c.fail(d, err)
 	}
-	if scope.IsInstallation() && req.GetCursor() != "" {
+	own := req.GetInstallationFeed()
+	switch {
+	case own && !scope.IsInstallation():
+		return c.fail(d, invalid("installation_feed", "is set with the installation scope only"))
+	case own && (len(req.GetTenantCursors()) > 0 || req.GetResume()):
+		return c.fail(d, invalid("tenant_cursors", "and resume are unset with the installation's feed"))
+	case scope.IsInstallation() && !own && req.GetCursor() != "":
 		return c.fail(d, invalid("cursor", "is empty with every tenant"))
-	}
-	if !scope.IsInstallation() && (len(req.GetTenantCursors()) > 0 || req.GetResume()) {
+	case !scope.IsInstallation() && (len(req.GetTenantCursors()) > 0 || req.GetResume()):
 		return c.fail(d, invalid("tenant_cursors", "and resume are unset with one tenant"))
 	}
 	if len(req.GetCursor()) > MaxPageTokenLength {
 		return c.fail(d, invalid("cursor", "is at most 1 KiB"))
 	}
 	var st tenant.Store
-	var feed tenant.Events
+	var feed events.Reader
+	if own {
+		f, err := c.installationFeed()
+		if err != nil {
+			return c.fail(d, err)
+		}
+		feed = f
+	}
 	if !scope.IsInstallation() {
 		if st, err = c.sinkFor(ctx, d, scope, watchDetails(req)); err != nil {
 			return err
 		}
-		var ok bool
-		if feed, ok = st.(tenant.Events); !ok {
+		f, ok := st.(tenant.Events)
+		if !ok {
 			return c.failIn(d, st, fault.New(fault.Unavailable, "the tenant's database keeps no event feed"))
 		}
+		feed = f
 	}
 	if c.feeds == nil {
 		return c.failIn(d, st, fault.New(fault.Unavailable, "this server streams no events"))
@@ -130,12 +150,16 @@ func (s monitorService) Watch(ctx context.Context, req *v1.WatchRequest, stream 
 		}
 		return nil
 	}
+	send = withholdConfig(own || seesConfigChanges(d, scope), send)
 	owner := ownerOf(d)
 	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: map[string]string{detailStream: "opened"}})
-	if scope.IsInstallation() {
+	switch {
+	case own:
+		err = c.feeds.Watch(ctx, events.Watch{Tenant: events.InstallationFeed, Owner: owner, Reader: feed, Cursor: req.GetCursor(), Types: types}, send)
+	case scope.IsInstallation():
 		err = c.feeds.WatchAll(ctx, events.WatchAll{Owner: owner, Tenants: feedTenants{c}, Cursors: req.GetTenantCursors(),
 			Resume: req.GetResume(), Types: types}, send)
-	} else {
+	default:
 		err = c.feeds.Watch(ctx, events.Watch{Tenant: scope.Tenant, Owner: owner, Reader: feed, Cursor: req.GetCursor(), Types: types}, send)
 	}
 	end := access.Facts{Details: map[string]string{detailStream: "ended", detailEvents: strconv.FormatInt(carried.Load(), 10)}}
@@ -244,7 +268,7 @@ func watchMessage(m events.Message) *v1.WatchResponse {
 			EventHistory: k.History, TenantEventHistories: k.TenantHistories,
 		}}}
 	}
-	return &v1.WatchResponse{Kind: &v1.WatchResponse_Event{Event: eventMessage(m.Tenant, *m.Event)}}
+	return &v1.WatchResponse{Kind: &v1.WatchResponse_Event{Event: eventMessage(eventTenant(m.Tenant, *m.Event), *m.Event)}}
 }
 
 // word returns the contract's enum value whose name is prefix and w in
@@ -364,6 +388,12 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 			Caller:    &v1.Caller{CallingAeTitle: p.Caller.CallingAETitle, CalledAeTitle: p.Caller.CalledAETitle, Address: p.Caller.Address},
 			Operation: v1.QrOperation(word("QR_OPERATION_", string(p.Operation), v1.QrOperation_value)),
 			Refusal:   v1.QrRefusal(word("QR_REFUSAL_", string(p.Refusal), v1.QrRefusal_value))}}
+	case *tenant.RetentionDue:
+		m.Payload = &v1.Event_RetentionDue{RetentionDue: &v1.RetentionDue{SubjectLabel: p.SubjectLabel, SessionLabel: p.SessionLabel, Rule: p.Rule}}
+	default:
+		commitmentEventMessage(m, e.Payload)
+		worklistEventMessage(m, e.Payload)
+		installationEventMessage(m, e.Payload)
 	}
 	return m
 }

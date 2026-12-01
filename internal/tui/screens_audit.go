@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -66,16 +65,15 @@ func newAuditList(c *ctx, scope *v1.Scope) (screen, tea.Cmd) {
 
 // newAuditListOf makes an audit list for a filter. Its view key steps through
 // changes and refusals, everything, and refusals only; the filter key opens a
-// form that sends the list a filterSetMsg. Each read follows pages until the
-// screen is filled or auditReadPages are read, and the pane under the table
-// says how many entries the rows were found in.
+// form that sends the list a filterSetMsg. The server answers each view as
+// it is (the changes without the reads), one page a read.
 func newAuditListOf(c *ctx, f auditFilter) (screen, tea.Cmd) {
 	l := newList(c, topicAudit, auditHeading(f), auditColumns(f.scope), "no entry")
 	l.params = f
 	l.crumbText = "audit log"
 	l.cmdOf = func(l listScreen) string { return auditCommand(l.params.(auditFilter)) }
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
-		return auditPage(c, l.id, l.gen, token, l.params.(auditFilter), l.rowsShown(c)+pageAhead)
+		return auditPage(c, l.id, l.gen, token, l.params.(auditFilter))
 	}
 	l.open = func(c *ctx, l listScreen, r row) tea.Cmd {
 		e, _ := r.ref.(*v1.AuditEntry)
@@ -134,7 +132,6 @@ func auditListMsg(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool)
 			return l, nil, true
 		}
 		f.read += msg.read
-		f.bounded = msg.bounded
 		if msg.namesRead && !f.namesRead {
 			f.names, f.namesRead = msg.names, true
 		}
@@ -162,14 +159,14 @@ func auditListMsg(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool)
 
 // auditRestart reads the list again from its newest entry with the filter f.
 func auditRestart(c *ctx, l listScreen, f auditFilter) (listScreen, tea.Cmd, bool) {
-	f.read, f.bounded = 0, false
+	f.read = 0
 	l.params, l.heading, l.empty = f, auditHeading(f), "no entry"
 	nl, cmd := l.start(c)
 	return nl, cmd, true
 }
 
-// auditEmpty is what an audit list says when its view kept no entry of those
-// read: where it stopped, and what shows more.
+// auditEmpty is what an audit list says when the server answered no entry
+// of its view, and what shows more.
 func auditEmpty(f auditFilter, more bool) string {
 	what := "no entry"
 	switch f.view {
@@ -181,13 +178,8 @@ func auditEmpty(f auditFilter, more bool) string {
 	if f.requestID != "" {
 		what += " of this request"
 	}
-	switch {
-	case f.bounded:
-		what += " among the " + num(int64(f.read)) + " newest entries read; move down to read further"
-	case more:
+	if more {
 		what += " yet; move down to read further"
-	case f.read > 0:
-		what += " among the " + num(int64(f.read)) + " entries of the log"
 	}
 	if f.view != viewEverything {
 		what += "; s shows " + f.view.next().name()
@@ -195,29 +187,27 @@ func auditEmpty(f auditFilter, more bool) string {
 	return what
 }
 
-// auditSummary says how many rows the view kept of the entries read, and why
-// the reading stopped when it stopped at its bound.
+// auditSummary says what the list shows, how many rows it holds, and
+// whether that is the whole log.
 func auditSummary(l listScreen) string {
 	f := l.params.(auditFilter)
 	if !l.loaded {
 		return ""
 	}
 	shown := num(int64(len(l.rows)))
-	read := num(int64(f.read))
 	var s string
 	switch f.view {
 	case viewEverything:
-		s = "every entry: " + shown + " shown of " + read + " read"
+		s = "every entry: " + shown + " shown"
 	case viewRefusals:
-		s = "refused entries: " + shown + " shown of " + read + " read"
+		s = "refused entries: " + shown + " shown"
 	default:
-		s = "changes and refusals: " + shown + " shown of " + read + " entries read; reads are left out"
+		s = "changes and refusals: " + shown + " shown; the server leaves the reads out"
 	}
-	switch {
-	case f.bounded:
-		s += "; stopped after " + strconv.Itoa(auditReadPages) + " pages, move down to read on"
-	case l.next == "":
+	if l.next == "" {
 		s += "; that is the whole log"
+	} else {
+		s += "; move down to read on"
 	}
 	return s
 }
@@ -267,18 +257,17 @@ func auditCommand(f auditFilter) string {
 	case f.view == viewRefusals:
 		cmd += " --outcome refused"
 	}
-	if f.start != nil {
-		cmd += " --since " + f.start.AsTime().UTC().Format("2006-01-02T15:04:05Z")
+	if f.view == viewChanges {
+		cmd += " --exclude-reads"
 	}
-	if f.end != nil {
-		cmd += " --until " + f.end.AsTime().UTC().Format("2006-01-02T15:04:05Z")
+	if f.requestID != "" {
+		cmd += " --request-id " + clean(f.requestID)
 	}
 	return cmd + auditCommandNote
 }
 
-// auditCommandNote follows the audit list's command on the hint line: the
-// command lists reads too, which the list's first view leaves out.
-const auditCommandNote = "     (every entry, newest first)"
+// auditCommandNote follows the audit list's command on the hint line.
+const auditCommandNote = "     (newest first)"
 
 // newAuditFilter makes the form that asks which outcome and which key's entries
 // to show, and tells the list with the given id.

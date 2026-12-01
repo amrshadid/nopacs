@@ -183,7 +183,7 @@ func TestKeyRevokeNamesLiveSuccessor(t *testing.T) {
 	r.must("key", "create", "--holder", "ci")
 	r.must("key", "rotate", "k00000000001")
 	r.must("key", "rotate", "k00000000002")
-	res := r.run("key", "revoke", "k00000000001")
+	res := r.run("key", "revoke", "k00000000001", "--yes")
 	if res.code != 0 || !strings.HasPrefix(res.stdout, "key k00000000001 (ci) revoked at ") || strings.Contains(res.stdout, "k00000000002") {
 		t.Fatalf("revoke of a rotated key: %+v", res)
 	}
@@ -195,7 +195,7 @@ func TestKeyRevokeNamesLiveSuccessor(t *testing.T) {
 	if show := r.run("key", "show", "k00000000002").stdout; !strings.Contains(show, "Status:    active") {
 		t.Errorf("the successor was revoked too:\n%s", show)
 	}
-	doc := document(t, r.run("key", "revoke", "k00000000001", "--with-successors", "--json"))
+	doc := document(t, r.run("key", "revoke", "k00000000001", "--with-successors", "--json", "--yes"))
 	keys, _ := doc["keys"].([]any)
 	if len(keys) != 3 {
 		t.Fatalf("revoke --with-successors --json: %v", doc)
@@ -206,7 +206,7 @@ func TestKeyRevokeNamesLiveSuccessor(t *testing.T) {
 			t.Errorf("key %d of the chain: %v, want %s revoked", i, k, id)
 		}
 	}
-	if res := r.run("key", "revoke", "k00000000001"); res.stderr != "" {
+	if res := r.run("key", "revoke", "k00000000001", "--yes"); res.stderr != "" {
 		t.Errorf("a note after the chain was revoked: %q", res.stderr)
 	}
 }
@@ -222,8 +222,8 @@ func TestKeyRevokeSaysWhatWasRevokedOnFailure(t *testing.T) {
 		procedure string
 		revoked   []string
 	}{
-		{"reading a successor", []string{"key", "revoke", "k00000000001"}, nopacsv1connect.AccessServiceGetKeyProcedure, []string{"k00000000001"}},
-		{"revoking a successor", []string{"key", "revoke", "k00000000001", "--with-successors"}, "", []string{"k00000000001"}},
+		{"reading a successor", []string{"key", "revoke", "k00000000001", "--yes"}, nopacsv1connect.AccessServiceGetKeyProcedure, []string{"k00000000001"}},
+		{"revoking a successor", []string{"key", "revoke", "k00000000001", "--with-successors", "--yes"}, "", []string{"k00000000001"}},
 	} {
 		r := newRig(t)
 		r.must("key", "create", "--holder", "ci")

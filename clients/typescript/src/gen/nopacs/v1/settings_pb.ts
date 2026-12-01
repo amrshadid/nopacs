@@ -15,7 +15,219 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/settings.proto.
  */
 export const file_nopacs_v1_settings: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvc2V0dGluZ3MucHJvdG8SCW5vcGFjcy52MSJxCgdTZXR0aW5nEgwKBG5hbWUYASABKAkSHwoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGUSDQoFdmFsdWUYAyABKAkSKAoGc291cmNlGAQgASgOMhgubm9wYWNzLnYxLlNldHRpbmdTb3VyY2UiQgoRR2V0U2V0dGluZ1JlcXVlc3QSDAoEbmFtZRgBIAEoCRIfCgVzY29wZRgCIAEoCzIQLm5vcGFjcy52MS5TY29wZSI5ChJHZXRTZXR0aW5nUmVzcG9uc2USIwoHc2V0dGluZxgBIAEoCzISLm5vcGFjcy52MS5TZXR0aW5nIjgKEVNldFNldHRpbmdSZXF1ZXN0EiMKB3NldHRpbmcYASABKAsyEi5ub3BhY3MudjEuU2V0dGluZyI5ChJTZXRTZXR0aW5nUmVzcG9uc2USIwoHc2V0dGluZxgBIAEoCzISLm5vcGFjcy52MS5TZXR0aW5nIkQKE1Vuc2V0U2V0dGluZ1JlcXVlc3QSDAoEbmFtZRgBIAEoCRIfCgVzY29wZRgCIAEoCzIQLm5vcGFjcy52MS5TY29wZSI7ChRVbnNldFNldHRpbmdSZXNwb25zZRIjCgdzZXR0aW5nGAEgASgLMhIubm9wYWNzLnYxLlNldHRpbmciXQoTTGlzdFNldHRpbmdzUmVxdWVzdBIfCgVzY29wZRgBIAEoCzIQLm5vcGFjcy52MS5TY29wZRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJVChRMaXN0U2V0dGluZ3NSZXNwb25zZRIkCghzZXR0aW5ncxgBIAMoCzISLm5vcGFjcy52MS5TZXR0aW5nEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSqIAQoNU2V0dGluZ1NvdXJjZRIeChpTRVRUSU5HX1NPVVJDRV9VTlNQRUNJRklFRBAAEhsKF1NFVFRJTkdfU09VUkNFX0JVSUxUX0lOEAESHwobU0VUVElOR19TT1VSQ0VfSU5TVEFMTEFUSU9OEAISGQoVU0VUVElOR19TT1VSQ0VfVEVOQU5UEAMy3QIKD1NldHRpbmdzU2VydmljZRJOCgpHZXRTZXR0aW5nEhwubm9wYWNzLnYxLkdldFNldHRpbmdSZXF1ZXN0Gh0ubm9wYWNzLnYxLkdldFNldHRpbmdSZXNwb25zZSIDkAIBEk4KClNldFNldHRpbmcSHC5ub3BhY3MudjEuU2V0U2V0dGluZ1JlcXVlc3QaHS5ub3BhY3MudjEuU2V0U2V0dGluZ1Jlc3BvbnNlIgOQAgISVAoMVW5zZXRTZXR0aW5nEh4ubm9wYWNzLnYxLlVuc2V0U2V0dGluZ1JlcXVlc3QaHy5ub3BhY3MudjEuVW5zZXRTZXR0aW5nUmVzcG9uc2UiA5ACAhJUCgxMaXN0U2V0dGluZ3MSHi5ub3BhY3MudjEuTGlzdFNldHRpbmdzUmVxdWVzdBofLm5vcGFjcy52MS5MaXN0U2V0dGluZ3NSZXNwb25zZSIDkAIBYgZwcm90bzM", [file_nopacs_v1_scope]);
+  fileDesc("Chhub3BhY3MvdjEvc2V0dGluZ3MucHJvdG8SCW5vcGFjcy52MSLtAwoRU2V0dGluZ0RlZmluaXRpb24SDAoEbmFtZRgBIAEoCRIkCgRmb3JtGAIgASgOMhYubm9wYWNzLnYxLlNldHRpbmdGb3JtEhUKDWRlZmF1bHRfdmFsdWUYAyABKAkSDwoHbWluaW11bRgEIAEoCRIPCgdtYXhpbXVtGAUgASgJEg8KB2Nob2ljZXMYBiADKAkSFQoNaGFzX29mZl92YWx1ZRgHIAEoCBIRCglvZmZfdmFsdWUYCCABKAkSEwoLb2ZmX21lYW5pbmcYCSABKAkSFwoPdGVuYW50X292ZXJyaWRlGAogASgIEhsKE3NldF9ieV9pbnN0YWxsYXRpb24YCyABKAgSEwoLdGVuYW50X29ubHkYDCABKAgSDgoGc2VjcmV0GA0gASgIEg8KB21lYW5pbmcYDiABKAkSGgoSaW5zdGFsbGF0aW9uX3ZhbHVlGA8gASgJEh4KFmluc3RhbGxhdGlvbl92YWx1ZV9zZXQYECABKAgSFAoMdGVuYW50X3ZhbHVlGBEgASgJEhgKEHRlbmFudF92YWx1ZV9zZXQYEiABKAgSKAoGc291cmNlGBMgASgOMhgubm9wYWNzLnYxLlNldHRpbmdTb3VyY2USGQoRcmVmdXNlZF90b19tYXNrZWQYFCABKAgiQAodTGlzdFNldHRpbmdEZWZpbml0aW9uc1JlcXVlc3QSHwoFc2NvcGUYASABKAsyEC5ub3BhY3MudjEuU2NvcGUiUwoeTGlzdFNldHRpbmdEZWZpbml0aW9uc1Jlc3BvbnNlEjEKC2RlZmluaXRpb25zGAEgAygLMhwubm9wYWNzLnYxLlNldHRpbmdEZWZpbml0aW9uInEKB1NldHRpbmcSDAoEbmFtZRgBIAEoCRIfCgVzY29wZRgCIAEoCzIQLm5vcGFjcy52MS5TY29wZRINCgV2YWx1ZRgDIAEoCRIoCgZzb3VyY2UYBCABKA4yGC5ub3BhY3MudjEuU2V0dGluZ1NvdXJjZSJCChFHZXRTZXR0aW5nUmVxdWVzdBIMCgRuYW1lGAEgASgJEh8KBXNjb3BlGAIgASgLMhAubm9wYWNzLnYxLlNjb3BlIjkKEkdldFNldHRpbmdSZXNwb25zZRIjCgdzZXR0aW5nGAEgASgLMhIubm9wYWNzLnYxLlNldHRpbmciOAoRU2V0U2V0dGluZ1JlcXVlc3QSIwoHc2V0dGluZxgBIAEoCzISLm5vcGFjcy52MS5TZXR0aW5nIjkKElNldFNldHRpbmdSZXNwb25zZRIjCgdzZXR0aW5nGAEgASgLMhIubm9wYWNzLnYxLlNldHRpbmciRAoTVW5zZXRTZXR0aW5nUmVxdWVzdBIMCgRuYW1lGAEgASgJEh8KBXNjb3BlGAIgASgLMhAubm9wYWNzLnYxLlNjb3BlIjsKFFVuc2V0U2V0dGluZ1Jlc3BvbnNlEiMKB3NldHRpbmcYASABKAsyEi5ub3BhY3MudjEuU2V0dGluZyJdChNMaXN0U2V0dGluZ3NSZXF1ZXN0Eh8KBXNjb3BlGAEgASgLMhAubm9wYWNzLnYxLlNjb3BlEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIlUKFExpc3RTZXR0aW5nc1Jlc3BvbnNlEiQKCHNldHRpbmdzGAEgAygLMhIubm9wYWNzLnYxLlNldHRpbmcSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJKqACCgtTZXR0aW5nRm9ybRIcChhTRVRUSU5HX0ZPUk1fVU5TUEVDSUZJRUQQABIVChFTRVRUSU5HX0ZPUk1fVEVYVBABEhkKFVNFVFRJTkdfRk9STV9EVVJBVElPThACEhUKEVNFVFRJTkdfRk9STV9TSVpFEAMSFgoSU0VUVElOR19GT1JNX0NPVU5UEAQSFQoRU0VUVElOR19GT1JNX0JPT0wQBRIYChRTRVRUSU5HX0ZPUk1fUEVSQ0VOVBAGEhcKE1NFVFRJTkdfRk9STV9DSE9JQ0UQBxIVChFTRVRUSU5HX0ZPUk1fTElTVBAIEhYKElNFVFRJTkdfRk9STV9MSU5FUxAJEhkKFVNFVFRJTkdfRk9STV9ORVRXT1JLUxAKKogBCg1TZXR0aW5nU291cmNlEh4KGlNFVFRJTkdfU09VUkNFX1VOU1BFQ0lGSUVEEAASGwoXU0VUVElOR19TT1VSQ0VfQlVJTFRfSU4QARIfChtTRVRUSU5HX1NPVVJDRV9JTlNUQUxMQVRJT04QAhIZChVTRVRUSU5HX1NPVVJDRV9URU5BTlQQAzLRAwoPU2V0dGluZ3NTZXJ2aWNlEk4KCkdldFNldHRpbmcSHC5ub3BhY3MudjEuR2V0U2V0dGluZ1JlcXVlc3QaHS5ub3BhY3MudjEuR2V0U2V0dGluZ1Jlc3BvbnNlIgOQAgESTgoKU2V0U2V0dGluZxIcLm5vcGFjcy52MS5TZXRTZXR0aW5nUmVxdWVzdBodLm5vcGFjcy52MS5TZXRTZXR0aW5nUmVzcG9uc2UiA5ACAhJUCgxVbnNldFNldHRpbmcSHi5ub3BhY3MudjEuVW5zZXRTZXR0aW5nUmVxdWVzdBofLm5vcGFjcy52MS5VbnNldFNldHRpbmdSZXNwb25zZSIDkAICElQKDExpc3RTZXR0aW5ncxIeLm5vcGFjcy52MS5MaXN0U2V0dGluZ3NSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RTZXR0aW5nc1Jlc3BvbnNlIgOQAgEScgoWTGlzdFNldHRpbmdEZWZpbml0aW9ucxIoLm5vcGFjcy52MS5MaXN0U2V0dGluZ0RlZmluaXRpb25zUmVxdWVzdBopLm5vcGFjcy52MS5MaXN0U2V0dGluZ0RlZmluaXRpb25zUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_nopacs_v1_scope]);
+
+/**
+ * SettingDefinition is one setting the server knows, and the values that
+ * apply on the scope asked.
+ *
+ * @generated from message nopacs.v1.SettingDefinition
+ */
+export type SettingDefinition = Message<"nopacs.v1.SettingDefinition"> & {
+  /**
+   * The setting's name.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * The form of its value.
+   *
+   * @generated from field: nopacs.v1.SettingForm form = 2;
+   */
+  form: SettingForm;
+
+  /**
+   * The built-in default: what applies when neither the installation nor a
+   * tenant has set a value.
+   *
+   * @generated from field: string default_value = 3;
+   */
+  defaultValue: string;
+
+  /**
+   * The least value the setting accepts, in its own form ("1h", "64MiB",
+   * "16"); empty when it has no range.
+   *
+   * @generated from field: string minimum = 4;
+   */
+  minimum: string;
+
+  /**
+   * The most value the setting accepts, in its own form; empty when it has
+   * no range.
+   *
+   * @generated from field: string maximum = 5;
+   */
+  maximum: string;
+
+  /**
+   * The values a SETTING_FORM_CHOICE setting accepts.
+   *
+   * @generated from field: repeated string choices = 6;
+   */
+  choices: string[];
+
+  /**
+   * True when the setting has a value outside its range that turns it off
+   * (off_value), which then means off_meaning.
+   *
+   * @generated from field: bool has_off_value = 7;
+   */
+  hasOffValue: boolean;
+
+  /**
+   * The value that turns the setting off, such as "0" or the empty value;
+   * meaningful only with has_off_value.
+   *
+   * @generated from field: string off_value = 8;
+   */
+  offValue: string;
+
+  /**
+   * What off_value means, such as "no bound" or "never".
+   *
+   * @generated from field: string off_meaning = 9;
+   */
+  offMeaning: string;
+
+  /**
+   * A tenant may hold its own value.
+   *
+   * @generated from field: bool tenant_override = 10;
+   */
+  tenantOverride: boolean;
+
+  /**
+   * A tenant's value is set by an admin on the installation only.
+   *
+   * @generated from field: bool set_by_installation = 11;
+   */
+  setByInstallation: boolean;
+
+  /**
+   * The setting has no installation value: a tenant without its own takes
+   * the built-in default.
+   *
+   * @generated from field: bool tenant_only = 12;
+   */
+  tenantOnly: boolean;
+
+  /**
+   * The value is shown only to whoever may set it and is never written
+   * into an audit entry: a change is recorded as "changed".
+   *
+   * @generated from field: bool secret = 13;
+   */
+  secret: boolean;
+
+  /**
+   * One line that says what the setting does.
+   *
+   * @generated from field: string meaning = 14;
+   */
+  meaning: string;
+
+  /**
+   * The installation's value; meaningful only with installation_value_set.
+   *
+   * @generated from field: string installation_value = 15;
+   */
+  installationValue: string;
+
+  /**
+   * Whether the installation has a value of its own; else the built-in
+   * default applies there.
+   *
+   * @generated from field: bool installation_value_set = 16;
+   */
+  installationValueSet: boolean;
+
+  /**
+   * On a tenant scope, the tenant's own value; meaningful only with
+   * tenant_value_set.
+   *
+   * @generated from field: string tenant_value = 17;
+   */
+  tenantValue: string;
+
+  /**
+   * Whether the tenant has a value of its own; else the installation's
+   * value applies, or the built-in default.
+   *
+   * @generated from field: bool tenant_value_set = 18;
+   */
+  tenantValueSet: boolean;
+
+  /**
+   * Where the value that applies on the scope asked comes from.
+   *
+   * @generated from field: nopacs.v1.SettingSource source = 19;
+   */
+  source: SettingSource;
+
+  /**
+   * A masked key may never set or unset the setting, whatever its grants:
+   * it holds a decision that is a person's (a storage quota, the tenant's
+   * base profile, how long the worklist keeps originals, whether a receiver
+   * may archive as received). SetSetting and UnsetSetting refuse such a
+   * change from a masked key with permission denied.
+   *
+   * @generated from field: bool refused_to_masked = 20;
+   */
+  refusedToMasked: boolean;
+};
+
+/**
+ * Describes the message nopacs.v1.SettingDefinition.
+ * Use `create(SettingDefinitionSchema)` to create a new message.
+ */
+export const SettingDefinitionSchema: GenMessage<SettingDefinition> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_settings, 0);
+
+/**
+ * ListSettingDefinitionsRequest names the scope whose values are answered.
+ *
+ * @generated from message nopacs.v1.ListSettingDefinitionsRequest
+ */
+export type ListSettingDefinitionsRequest = Message<"nopacs.v1.ListSettingDefinitionsRequest"> & {
+  /**
+   * A tenant (its own values and the installation's) or the installation.
+   * Required.
+   *
+   * @generated from field: nopacs.v1.Scope scope = 1;
+   */
+  scope?: Scope | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.ListSettingDefinitionsRequest.
+ * Use `create(ListSettingDefinitionsRequestSchema)` to create a new message.
+ */
+export const ListSettingDefinitionsRequestSchema: GenMessage<ListSettingDefinitionsRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_settings, 1);
+
+/**
+ * ListSettingDefinitionsResponse is every setting the server knows.
+ *
+ * @generated from message nopacs.v1.ListSettingDefinitionsResponse
+ */
+export type ListSettingDefinitionsResponse = Message<"nopacs.v1.ListSettingDefinitionsResponse"> & {
+  /**
+   * The settings, ordered by name.
+   *
+   * @generated from field: repeated nopacs.v1.SettingDefinition definitions = 1;
+   */
+  definitions: SettingDefinition[];
+};
+
+/**
+ * Describes the message nopacs.v1.ListSettingDefinitionsResponse.
+ * Use `create(ListSettingDefinitionsResponseSchema)` to create a new message.
+ */
+export const ListSettingDefinitionsResponseSchema: GenMessage<ListSettingDefinitionsResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_settings, 2);
 
 /**
  * Setting is one named value, set on the installation or on a tenant.
@@ -63,7 +275,7 @@ export type Setting = Message<"nopacs.v1.Setting"> & {
  * Use `create(SettingSchema)` to create a new message.
  */
 export const SettingSchema: GenMessage<Setting> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_settings, 0);
+  messageDesc(file_nopacs_v1_settings, 3);
 
 /**
  * GetSettingRequest names a setting and the scope to resolve it on.
@@ -93,7 +305,7 @@ export type GetSettingRequest = Message<"nopacs.v1.GetSettingRequest"> & {
  * Use `create(GetSettingRequestSchema)` to create a new message.
  */
 export const GetSettingRequestSchema: GenMessage<GetSettingRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_settings, 1);
+  messageDesc(file_nopacs_v1_settings, 4);
 
 /**
  * GetSettingResponse is the setting's value on the scope asked for.
@@ -114,7 +326,7 @@ export type GetSettingResponse = Message<"nopacs.v1.GetSettingResponse"> & {
  * Use `create(GetSettingResponseSchema)` to create a new message.
  */
 export const GetSettingResponseSchema: GenMessage<GetSettingResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_settings, 2);
+  messageDesc(file_nopacs_v1_settings, 5);
 
 /**
  * SetSettingRequest is the value to set.
@@ -135,7 +347,7 @@ export type SetSettingRequest = Message<"nopacs.v1.SetSettingRequest"> & {
  * Use `create(SetSettingRequestSchema)` to create a new message.
  */
 export const SetSettingRequestSchema: GenMessage<SetSettingRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_settings, 3);
+  messageDesc(file_nopacs_v1_settings, 6);
 
 /**
  * SetSettingResponse is the setting as stored.
@@ -156,7 +368,7 @@ export type SetSettingResponse = Message<"nopacs.v1.SetSettingResponse"> & {
  * Use `create(SetSettingResponseSchema)` to create a new message.
  */
 export const SetSettingResponseSchema: GenMessage<SetSettingResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_settings, 4);
+  messageDesc(file_nopacs_v1_settings, 7);
 
 /**
  * UnsetSettingRequest names a value to remove.
@@ -186,7 +398,7 @@ export type UnsetSettingRequest = Message<"nopacs.v1.UnsetSettingRequest"> & {
  * Use `create(UnsetSettingRequestSchema)` to create a new message.
  */
 export const UnsetSettingRequestSchema: GenMessage<UnsetSettingRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_settings, 5);
+  messageDesc(file_nopacs_v1_settings, 8);
 
 /**
  * UnsetSettingResponse is the setting as it now applies to the scope.
@@ -208,7 +420,7 @@ export type UnsetSettingResponse = Message<"nopacs.v1.UnsetSettingResponse"> & {
  * Use `create(UnsetSettingResponseSchema)` to create a new message.
  */
 export const UnsetSettingResponseSchema: GenMessage<UnsetSettingResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_settings, 6);
+  messageDesc(file_nopacs_v1_settings, 9);
 
 /**
  * ListSettingsRequest asks for a page of the settings set on one scope.
@@ -247,7 +459,7 @@ export type ListSettingsRequest = Message<"nopacs.v1.ListSettingsRequest"> & {
  * Use `create(ListSettingsRequestSchema)` to create a new message.
  */
 export const ListSettingsRequestSchema: GenMessage<ListSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_settings, 7);
+  messageDesc(file_nopacs_v1_settings, 10);
 
 /**
  * ListSettingsResponse is a page of settings.
@@ -275,7 +487,99 @@ export type ListSettingsResponse = Message<"nopacs.v1.ListSettingsResponse"> & {
  * Use `create(ListSettingsResponseSchema)` to create a new message.
  */
 export const ListSettingsResponseSchema: GenMessage<ListSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_settings, 8);
+  messageDesc(file_nopacs_v1_settings, 11);
+
+/**
+ * SettingForm is the form a setting's value takes. The value is always
+ * text; the form says which field fits it.
+ *
+ * @generated from enum nopacs.v1.SettingForm
+ */
+export enum SettingForm {
+  /**
+   * Not said.
+   *
+   * @generated from enum value: SETTING_FORM_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Any other text, such as a profile version.
+   *
+   * @generated from enum value: SETTING_FORM_TEXT = 1;
+   */
+  TEXT = 1,
+
+  /**
+   * A period: a whole number followed by s, m, h or d, such as "90d".
+   *
+   * @generated from enum value: SETTING_FORM_DURATION = 2;
+   */
+  DURATION = 2,
+
+  /**
+   * A size: a whole number of bytes, or followed by KiB, MiB, GiB, TiB or
+   * PiB, such as "256MiB".
+   *
+   * @generated from enum value: SETTING_FORM_SIZE = 3;
+   */
+  SIZE = 3,
+
+  /**
+   * A whole number.
+   *
+   * @generated from enum value: SETTING_FORM_COUNT = 4;
+   */
+  COUNT = 4,
+
+  /**
+   * "true" or "false".
+   *
+   * @generated from enum value: SETTING_FORM_BOOL = 5;
+   */
+  BOOL = 5,
+
+  /**
+   * A whole percentage, such as "90%".
+   *
+   * @generated from enum value: SETTING_FORM_PERCENT = 6;
+   */
+  PERCENT = 6,
+
+  /**
+   * One of SettingDefinition.choices.
+   *
+   * @generated from enum value: SETTING_FORM_CHOICE = 7;
+   */
+  CHOICE = 7,
+
+  /**
+   * Items separated by commas.
+   *
+   * @generated from enum value: SETTING_FORM_LIST = 8;
+   */
+  LIST = 8,
+
+  /**
+   * One item per line.
+   *
+   * @generated from enum value: SETTING_FORM_LINES = 9;
+   */
+  LINES = 9,
+
+  /**
+   * Address ranges separated by commas, each an address or address/bits.
+   *
+   * @generated from enum value: SETTING_FORM_NETWORKS = 10;
+   */
+  NETWORKS = 10,
+}
+
+/**
+ * Describes the enum nopacs.v1.SettingForm.
+ */
+export const SettingFormSchema: GenEnum<SettingForm> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_settings, 0);
 
 /**
  * SettingSource is where the value of a setting comes from.
@@ -317,7 +621,7 @@ export enum SettingSource {
  * Describes the enum nopacs.v1.SettingSource.
  */
 export const SettingSourceSchema: GenEnum<SettingSource> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_settings, 0);
+  enumDesc(file_nopacs_v1_settings, 1);
 
 /**
  * SettingsService reads and changes settings. The server knows a fixed list
@@ -455,7 +759,12 @@ export const SettingsService: GenService<{
    * installation's admin only, admin on the installation, whatever the
    * scope.
    * Audit: one entry in the log of the scope set, with the setting's name as
-   * its object; the value is not recorded.
+   * its object, and the value set on that scope before and after (details
+   * value_before and value_after; value_before_set "false" when none was
+   * set there; a value longer than one detail is recorded by its count of
+   * lines, its SHA-256 and numbered pieces). A setting whose value is shown
+   * only to whoever sets it (SettingDefinition.secret) is recorded only as
+   * the detail value "changed".
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid
    * (also a value the setting does not accept, and a scope the setting does
@@ -483,7 +792,8 @@ export const SettingsService: GenService<{
    * installation's admin only, admin on the installation, whatever the
    * scope.
    * Audit: one entry in the log of the scope, with the setting's name as its
-   * object.
+   * object, and the value removed, as SetSetting records a value before
+   * (value_after_set "false").
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid
    * (also a scope the setting does not take), not found
@@ -521,6 +831,32 @@ export const SettingsService: GenService<{
     methodKind: "unary";
     input: typeof ListSettingsRequestSchema;
     output: typeof ListSettingsResponseSchema;
+  },
+  /**
+   * ListSettingDefinitions answers every setting the server knows, ordered
+   * by name, in one answer (the list is the server's, about seventy): what
+   * each is (its form, range or choices, built-in default, who may set it,
+   * whether its value is secret, a line of meaning) and the values that
+   * apply on the scope asked: the installation's value, and on a tenant
+   * scope the tenant's own, so a program shows which applies and offers a
+   * field fitted to the form without a list of its own. The paths of
+   * storage.directory-roots and import.roots are answered as GetSetting
+   * answers them.
+   *
+   * Role: reader on the scope asked for.
+   * Audit: one entry in the log of the scope asked for.
+   * Errors: unauthenticated, permission denied (no grant; also a tenant that
+   * does not exist, for a caller who may not list every tenant), invalid,
+   * not found (a tenant that does not exist, for a caller who may list every
+   * tenant), unavailable (the database of the scope does not answer, or the
+   * tenant is not ready).
+   *
+   * @generated from rpc nopacs.v1.SettingsService.ListSettingDefinitions
+   */
+  listSettingDefinitions: {
+    methodKind: "unary";
+    input: typeof ListSettingDefinitionsRequestSchema;
+    output: typeof ListSettingDefinitionsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_settings, 0);

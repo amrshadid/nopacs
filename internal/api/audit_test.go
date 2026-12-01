@@ -13,9 +13,10 @@ import (
 )
 
 // testListAuditEntries guards ListAuditEntries: admin on the scope asked
-// for; the installation's log or the tenant's, newest first; each filter;
-// paging with its limits; each invalid filter; the listing recorded in the
-// log it read, with its filters.
+// for; the installation's log or the tenant's, newest first; each filter,
+// the reads left out and one request's entries among them; each entry's
+// read, seq and sealed; paging with its limits; each invalid filter; the
+// listing recorded in the log it read, with its filters.
 func testListAuditEntries(t *testing.T) {
 	f := settingsFixture(t)
 	// A hundred and fifty entries in the installation's log, so the default
@@ -39,7 +40,7 @@ func testListAuditEntries(t *testing.T) {
 		}
 	}
 	at := func(d time.Duration) *timestamppb.Timestamp { return timestamppb.New(t0.Add(d)) }
-	var token string
+	var token, setID string
 	f.run(t, []tcase{
 		{name: "no key", as: nobody, call: list(&v1.ListAuditEntriesRequest{Scope: installation()}), code: connect.CodeUnauthenticated},
 		{name: "installation, just below the role", as: f.instOperator, call: list(&v1.ListAuditEntriesRequest{Scope: installation()}), code: connect.CodePermissionDenied},
@@ -103,6 +104,42 @@ func testListAuditEntries(t *testing.T) {
 					t.Errorf("the newest entry is not the last listing: %v", es)
 				}
 			}},
+		{name: "tenant, a read is marked read", as: f.lab1Admin, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1")}),
+			check: func(t *testing.T, o outcome) {
+				for _, e := range o.res.(*v1.ListAuditEntriesResponse).GetEntries() {
+					want := e.GetMethod() == "/nopacs.v1.AuditService/ListAuditEntries" && e.GetOutcome() == v1.AuditOutcome_AUDIT_OUTCOME_DONE
+					if e.GetRead() != want || e.GetSealed() || e.GetSeq() != 0 {
+						t.Errorf("%s %s: read %v, sealed %v, seq %d", e.GetMethod(), e.GetOutcome(), e.GetRead(), e.GetSealed(), e.GetSeq())
+					}
+				}
+			}},
+		{name: "tenant, without the reads", as: f.lab1Admin, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1"), ExcludeReads: true}),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"exclude_reads": "true"}},
+			check: func(t *testing.T, o outcome) {
+				es := o.res.(*v1.ListAuditEntriesResponse).GetEntries()
+				if len(es) == 0 {
+					t.Fatal("no entries: the setting's change is not a read")
+				}
+				for _, e := range es {
+					if e.GetRead() {
+						t.Errorf("a read is listed: %v", e)
+					}
+				}
+				if es[0].GetMethod() != "/nopacs.v1.SettingsService/SetSetting" {
+					t.Errorf("the newest entry that is not a read is %v", es[0])
+				}
+				setID = es[0].GetRequestId()
+			}},
+		{name: "tenant, one request's entries", as: f.lab1Admin, call: func(c clients) outcome {
+			return list(&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1"), RequestId: setID})(c)
+		}, check: func(t *testing.T, o outcome) {
+			es := o.res.(*v1.ListAuditEntriesResponse).GetEntries()
+			if len(es) != 1 || es[0].GetRequestId() != setID || es[0].GetMethod() != "/nopacs.v1.SettingsService/SetSetting" {
+				t.Errorf("the entries of request %s: %v", setID, es)
+			}
+		}},
+		{name: "a request id past its bound", as: f.instAdmin, call: list(&v1.ListAuditEntriesRequest{Scope: installation(), RequestId: strings.Repeat("r", 257)}),
+			code: connect.CodeInvalidArgument, msg: "request_id"},
 		{name: "tenant, page_size at 1001", as: f.lab1Admin, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1"), PageSize: 1001}),
 			code: connect.CodeInvalidArgument, msg: "page_size", audit: inTenant("lab1", master.OutcomeFailed)},
 		{name: "no such tenant, may list", as: local, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("nolab")}), code: connect.CodeNotFound},

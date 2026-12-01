@@ -108,15 +108,24 @@ func newKeyList(c *ctx) (screen, tea.Cmd) {
 		}},
 		{key: "w", help: "renew", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			k, _ := ref.(*v1.Key)
+			if !c.acc.mayChangeKey(k) {
+				return say(maskedKeyRefusal)
+			}
 			s, cmd := newRenewKey(c, k)
 			return push(s, cmd)
 		}},
 		{key: "x", help: "extend", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			k, _ := ref.(*v1.Key)
+			if !c.acc.mayChangeKey(k) {
+				return say(maskedKeyRefusal)
+			}
 			return push(newExtendKey(c, k), nil)
 		}},
 		{key: "r", help: "revoke", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			k, _ := ref.(*v1.Key)
+			if !c.acc.mayRevokeKey(k) {
+				return say(maskedKeyRefusal)
+			}
 			s, cmd := newRevokeKey(c, k, 1)
 			return push(s, cmd)
 		}},
@@ -192,7 +201,7 @@ func newKeyDetail(c *ctx, k *v1.Key, fetch bool) (screen, tea.Cmd) {
 	s.actions = []action{
 		{key: "g", help: "grants", group: "Open", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			k, _ := ref.(*v1.Key)
-			s, cmd := newGrantList(c, grantFilter{keyID: k.GetId()})
+			s, cmd := newGrantList(c, grantFilter{keyID: k.GetId(), targetMasked: k.GetMasked()})
 			return push(s, cmd)
 		}},
 		{key: "w", help: "renew", group: "Change", do: func(c *ctx, _ screen, ref any) tea.Cmd {
@@ -215,6 +224,7 @@ func newKeyDetail(c *ctx, k *v1.Key, fetch bool) (screen, tea.Cmd) {
 		}},
 	}
 	s.actions = append(s.actions, reinstateAction(c)...)
+	s.actions = keyActionsFor(c, k, s.actions)
 	grants := keyGrants(c, s.id, k.GetId())
 	if fetch {
 		s.loading = true

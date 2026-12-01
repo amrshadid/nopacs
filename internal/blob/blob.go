@@ -159,6 +159,18 @@ type VersionPurger interface {
 	PurgeVersion(ctx context.Context, key, version string) (Removal, error)
 }
 
+// Presigner is a Store that can sign a URL of its own for a GET of one of
+// its objects, which a client without the storage's credentials fetches
+// from the storage directly until it ends (an S3 storage's presigned URL).
+// A storage that cannot (a directory) does not implement it, and its
+// objects are always served through the server.
+type Presigner interface {
+	// PresignGet returns a URL that fetches the whole object at key, valid
+	// for ttl. It reads nothing from the storage: whether the object is
+	// there is the caller's to know first.
+	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
+}
+
 // DirPruner is a Store whose keys are paths of directories that stay after
 // their last object is removed (a directory storage). RemoveEmptyDirs
 // removes the directory of dir, every directory beneath it, and then each

@@ -203,6 +203,15 @@ func (d fencedDB) CheckRetentionClock(ctx context.Context, c tenant.RetentionClo
 	return d.tenantDB.CheckRetentionClock(ctx, c)
 }
 
+// NoteRetentionDue asks the fence, then writes the events of the sessions
+// due.
+func (d fencedDB) NoteRetentionDue(ctx context.Context, now time.Time, limit int) (int, error) {
+	if err := d.fence(); err != nil {
+		return 0, err
+	}
+	return d.tenantDB.NoteRetentionDue(ctx, now, limit)
+}
+
 // QueueDispose asks the fence, then queues.
 func (d fencedDB) QueueDispose(ctx context.Context, q tenant.DisposeQueue, audit master.AuditEntry, guard tenant.Guard) (tenant.Job,
 	tenant.DisposalPreview, bool, error) {
