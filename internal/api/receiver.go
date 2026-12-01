@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"google.golang.org/protobuf/proto"
 
@@ -98,6 +99,16 @@ func (s receiverService) AddReceiver(ctx context.Context, req *v1.AddReceiverReq
 	}
 	if err := c.checkDeidentification(ctx, p, st, in); err != nil {
 		return nil, c.layerFail(d, st, access.Facts{}, err)
+	}
+	if err := maskedPlainNaming(d, in); err != nil {
+		return nil, c.failWith(d, nil, access.Facts{TenantName: req.GetTenant()}, err)
+	}
+	if d.Masked() && in.Deidentifies() {
+		if err := c.maskedNewProfile(ctx, p, in.Profile); err != nil {
+			// A refusal goes to the installation's log, as the check's own
+			// do: a refused caller causes no write in a tenant's database.
+			return nil, c.failWith(d, refusalSink(err, st), access.Facts{TenantName: req.GetTenant()}, err)
+		}
 	}
 	guard := c.adminGuard(d)
 	details := receiverDetails(in, true)
@@ -257,6 +268,20 @@ func (s receiverService) SetReceiver(ctx context.Context, req *v1.SetReceiverReq
 	result, err := tenant.ApplyReceiver(stored, change, fields)
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("receiver", err))
+	}
+	// A receiver that archives as received lets in identified data; a
+	// masked key may narrow it, never widen who or what it lets in. A
+	// refusal goes to the installation's log, as the check's own do.
+	if slices.Contains(fields, tenant.FieldNaming) {
+		if err := maskedPlainNaming(d, result); err != nil {
+			return nil, c.failWith(d, nil, access.Facts{TenantName: req.GetTenant(), Details: map[string]string{"widened": string(tenant.FieldNaming)}}, err)
+		}
+	}
+	if d.Masked() && !result.Deidentifies() {
+		if widened := asReceivedWidening(stored, result, fields); len(widened) > 0 {
+			err := fault.New(fault.Denied, access.MessageMaskedIdentified)
+			return nil, c.failWith(d, nil, access.Facts{TenantName: req.GetTenant(), Details: map[string]string{"widened": strings.Join(widened, ",")}}, err)
+		}
 	}
 	if err := c.checkReceiverPlace(ctx, st, result); err != nil {
 		return nil, c.failIn(d, st, err)

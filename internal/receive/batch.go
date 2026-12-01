@@ -14,6 +14,10 @@ import (
 type batchItem struct {
 	l landed
 	d decision
+	// seq is the item's place in the order files were handed to the
+	// batcher (batcher.track), 0 for a hold, which belongs to no
+	// reception.
+	seq uint64
 }
 
 // batcher writes the rows of landed files in batches: received files with
@@ -35,24 +39,106 @@ type batcher struct {
 	queued atomic.Int64
 
 	mu    sync.Mutex
-	retry []landed // files whose row could not be written yet
+	retry []retryEntry // files whose row could not be written yet
+	// seq numbers the received files handed to the batcher, in order.
+	seq uint64
+	// open holds, by reception, the seq of each of its files handed to the
+	// batcher and not yet written or put on the retry list; a reception
+	// with none has no entry.
+	open map[string]map[uint64]struct{}
+	// waiting holds, by reception, the seq of each of its files on the
+	// retry list: decided for it, their senders answered, their rows not
+	// written because the write failed. They are counted until checked
+	// again, so the reception does not close without them.
+	waiting map[string]map[uint64]struct{}
+	// marks holds, by reception, the last seq handed out when the quiet
+	// step, closing the reception for its max open time, first had to wait
+	// for its rows (awaiting).
+	marks map[string]uint64
+}
+
+// retryEntry is a file on the retry list. A file whose write failed keeps
+// the reception it was decided for and its seq, and is counted against that
+// reception (batcher.waiting) until it is checked again; one whose check
+// could not decide has neither, since no reception was chosen for it.
+type retryEntry struct {
+	l         landed
+	reception string
+	seq       uint64
 }
 
 func newBatcher(p *Pipeline) *batcher {
-	return &batcher{p: p, in: make(chan batchItem, 4*p.cfg.BatchSize)}
+	return &batcher{
+		p: p, in: make(chan batchItem, 4*p.cfg.BatchSize),
+		open: map[string]map[uint64]struct{}{}, waiting: map[string]map[uint64]struct{}{},
+		marks: map[string]uint64{},
+	}
 }
 
 // submit hands a checked file to the batcher. It waits while the batcher's
 // queue is full, which slows the senders down to what the database takes;
 // when ctx ends first, the file waits on the retry list instead, never
-// dropped.
+// dropped. The file is counted against its reception before submit returns,
+// so before its sender is answered (Accept).
 func (b *batcher) submit(ctx context.Context, it batchItem) {
 	b.queued.Add(1)
+	b.track(&it)
 	select {
 	case b.in <- it:
 	case <-ctx.Done():
 		b.queued.Add(-1)
-		b.later(it.l)
+		b.retryItem(it)
+		b.done([]batchItem{it})
+	}
+}
+
+// track gives a received file its seq, unless it has one, and counts it
+// among its reception's files not yet written.
+func (b *batcher) track(it *batchItem) {
+	if it.d.received == nil {
+		return
+	}
+	b.mu.Lock()
+	if it.seq == 0 {
+		b.seq++
+		it.seq = b.seq
+	}
+	addSeq(b.open, it.d.received.ReceptionID, it.seq)
+	b.mu.Unlock()
+}
+
+// done ends the count of items track counted: their rows are written, or
+// they went to the retry list (counted there by retryItem). The reception is
+// the one each was counted against, even when the write moved the file to
+// another.
+func (b *batcher) done(items []batchItem) {
+	b.mu.Lock()
+	for _, it := range items {
+		if it.seq != 0 {
+			dropSeq(b.open, it.d.received.ReceptionID, it.seq)
+		}
+	}
+	b.mu.Unlock()
+}
+
+// addSeq adds seq to the set of reception id in m.
+func addSeq(m map[string]map[uint64]struct{}, id string, seq uint64) {
+	set := m[id]
+	if set == nil {
+		set = map[uint64]struct{}{}
+		m[id] = set
+	}
+	set[seq] = struct{}{}
+}
+
+// dropSeq takes seq out of the set of reception id in m, and the set with it
+// once empty.
+func dropSeq(m map[string]map[uint64]struct{}, id string, seq uint64) {
+	if set := m[id]; set != nil {
+		delete(set, seq)
+		if len(set) == 0 {
+			delete(m, id)
+		}
 	}
 }
 
@@ -64,16 +150,75 @@ func (b *batcher) idle() bool {
 	return b.queued.Load() == 0 && len(b.retry) == 0
 }
 
-// pending reports whether a file has been handed to the batcher and its row
-// is not written yet. The sender of such a file was answered already, so the
-// reception it belongs to is not complete while this holds.
-func (b *batcher) pending() bool { return b.queued.Load() > 0 }
+// awaiting reports whether the reception id, found complete by the quiet
+// step, still has files decided for it whose senders were answered and
+// whose rows are not written: handed to the batcher or waiting on the retry
+// list, up to a mark. Files of other receptions never count.
+//
+// A reception found quiet within its max open time (kept false) waits for
+// every such file handed over until now: the mark is taken afresh at each
+// call, so a file answered before the step always joins the reception. Its
+// own traffic holds it only while its rows are written: each one moves its
+// last file time and makes it not complete.
+//
+// A reception past its max open time (kept true) may have a sender that
+// never stops, so a fresh mark each call could wait for ever: its mark is
+// taken at the first call and kept until forget, so the wait covers only
+// the files handed over before then, and ends once the batches that write
+// them have run, or once those on the retry list are written.
+func (b *batcher) awaiting(id string, kept bool) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	mark := b.seq
+	if kept {
+		if m, ok := b.marks[id]; ok {
+			mark = m
+		} else {
+			b.marks[id] = mark
+		}
+	}
+	for _, set := range []map[uint64]struct{}{b.open[id], b.waiting[id]} {
+		for s := range set {
+			if s <= mark {
+				return true
+			}
+		}
+	}
+	return false
+}
 
-// later puts a landed file on the retry list, checked again after the retry
-// interval.
+// forget drops the mark awaiting kept for the reception id: the quiet step
+// closed it, found it not complete after all, or stopped on an error, so a
+// later decision waits for the files handed over before it, not before an
+// earlier one.
+func (b *batcher) forget(id string) {
+	b.mu.Lock()
+	delete(b.marks, id)
+	b.mu.Unlock()
+}
+
+// later puts a landed file whose check could not decide on the retry list,
+// checked again after the retry interval. No reception was chosen for it,
+// so it holds none open.
 func (b *batcher) later(l landed) {
 	b.mu.Lock()
-	b.retry = append(b.retry, l)
+	b.retry = append(b.retry, retryEntry{l: l})
+	b.mu.Unlock()
+}
+
+// retryItem puts a decided file whose row could not be written on the retry
+// list, counted against the reception it was decided for (waiting) until it
+// is checked again, so that reception does not close without it. It is
+// called before the item's count in open ends (done), so the file is never
+// uncounted in between.
+func (b *batcher) retryItem(it batchItem) {
+	e := retryEntry{l: it.l}
+	b.mu.Lock()
+	if it.seq != 0 {
+		e.reception, e.seq = it.d.received.ReceptionID, it.seq
+		addSeq(b.waiting, e.reception, e.seq)
+	}
+	b.retry = append(b.retry, e)
 	b.mu.Unlock()
 }
 
@@ -94,6 +239,7 @@ func (b *batcher) run(stop <-chan struct{}) {
 			for _, it := range pending {
 				it.l.quota.written()
 			}
+			b.done(pending)
 			b.queued.Add(-int64(len(pending)))
 			pending = nil
 		}
@@ -141,20 +287,42 @@ func (b *batcher) run(stop <-chan struct{}) {
 }
 
 // recheck checks again every file on the retry list and returns those it
-// could decide; the rest stay on the list.
+// could decide, each counted against its reception (open); the rest stay on
+// the list, still counted against the reception they were decided for. A
+// file decided for the same reception again keeps its seq, so a mark taken
+// meanwhile still covers it; one decided for another (its reception closed)
+// is counted afresh against that one. Each moves from waiting to open under
+// one hold of the lock, so it is never uncounted in between.
 func (b *batcher) recheck(ctx context.Context) []batchItem {
 	b.mu.Lock()
 	list := b.retry
 	b.retry = nil
 	b.mu.Unlock()
 	var out []batchItem
-	for _, l := range list {
-		d, err := b.p.check(ctx, l)
+	for _, e := range list {
+		d, err := b.p.check(ctx, e.l)
 		if err != nil {
-			b.later(l)
+			b.mu.Lock()
+			b.retry = append(b.retry, e)
+			b.mu.Unlock()
 			continue
 		}
-		out = append(out, batchItem{l: l, d: d})
+		it := batchItem{l: e.l, d: d}
+		b.mu.Lock()
+		if d.received != nil {
+			if e.seq != 0 && d.received.ReceptionID == e.reception {
+				it.seq = e.seq
+			} else {
+				b.seq++
+				it.seq = b.seq
+			}
+			addSeq(b.open, d.received.ReceptionID, it.seq)
+		}
+		if e.seq != 0 {
+			dropSeq(b.waiting, e.reception, e.seq)
+		}
+		b.mu.Unlock()
+		out = append(out, it)
 	}
 	return out
 }
@@ -261,20 +429,27 @@ func (b *batcher) writeReceived(ctx context.Context, items []batchItem) {
 		for _, it := range items {
 			d, cerr := b.p.check(ctx, it.l)
 			if cerr != nil || (d.received != nil && d.received.ReceptionID == closed) {
+				// No open reception is known for it: the closed one
+				// takes nothing more.
 				b.later(it.l)
 				continue
 			}
-			again = append(again, batchItem{l: it.l, d: d})
+			// Counted against the reception it was decided for now while
+			// it is written, so that reception's quiet step waits for it.
+			a := batchItem{l: it.l, d: d}
+			b.track(&a)
+			again = append(again, a)
 		}
 		if len(again) > 0 {
 			b.flush(ctx, again)
+			b.done(again)
 		}
 		return
 	}
 	if err != nil {
 		b.p.log.Warn("received files could not be recorded; they are kept and tried again", "files", len(items), "reason", safe(err))
 		for _, it := range items {
-			b.later(it.l)
+			b.retryItem(it)
 		}
 		return
 	}

@@ -24,9 +24,18 @@ import (
 //     complete: the unit is completed with a new quiet unit due when the
 //     decision says, in one transaction (CompleteWork with next), so the
 //     reception always has its unit.
-//  3. Wait while the batcher holds files whose senders were answered and whose
-//     rows are not written yet: they belong to this reception, and its
-//     closing first would split the study. Then take the quiet step, guarded by the last file time the decision read
+//  3. Wait while the batcher holds files decided for this reception whose
+//     senders were answered and whose rows are not written yet, queued or
+//     on its retry list after a failed write (batcher.awaiting): closing it
+//     first would split the study. A file whose check could not decide yet
+//     has no reception and is not waited for; when it is decided, a
+//     reception closed meanwhile refuses it and it opens the next arrival.
+//     The wait is kept in memory only: Start runs Recover before the
+//     batcher and the workers, and Recover writes the row of every file a
+//     crash left without one that it can decide, so those rows are there
+//     before any quiet step runs; the restart rule of 2 gives senders still
+//     retrying a whole quiet period. Then take the quiet step, guarded by
+//     the last file time the decision read
 //     (ReceptionStep.LastFile): a batch of files written after the decision
 //     moves that time, the step is refused with ErrStateChanged, and the
 //     decision is made again. A batch written after the step is refused by
@@ -35,6 +44,16 @@ import (
 //     between 3 and 4 leaves the unit leased; when its lease ends it is
 //     claimed again and 1 completes it.
 func (p *Pipeline) quiet(ctx context.Context, w tenant.Work) error {
+	// The mark a max open time wait keeps (batcher.awaiting) lives only
+	// while this step reschedules itself to wait: every other way out
+	// drops it, an error included, so a later run never closes the
+	// reception over a file handed over after an earlier run's mark.
+	waiting := false
+	defer func() {
+		if !waiting {
+			p.batch.forget(w.ReceptionID)
+		}
+	}()
 	for {
 		r, _, err := p.store.Reception(ctx, w.ReceptionID)
 		if err != nil {
@@ -67,9 +86,19 @@ func (p *Pipeline) quiet(ctx context.Context, w tenant.Work) error {
 		}
 		// A file the sender was answered for may have no row yet: the batcher
 		// writes the rows a moment after the answer, and a reception closed in
-		// that moment would take the file as the first of another. The decision
-		// is made again when the batcher has written what it holds.
-		if p.batch.pending() {
+		// that moment would take the file as the first of another. The
+		// decision is made again when the batcher has written this
+		// reception's files: all those handed over until now for a quiet
+		// reception, those handed over before the first wait for one past
+		// its max open time. Files of other receptions never hold it
+		// (awaiting). The max open time is looked at itself, not the
+		// decision's reason, since quiet wins when both hold: rows written
+		// later than the quiet period after their files came (a slow
+		// database) make a reception whose sender never stops look quiet,
+		// and a fresh mark at each run would then hold it for ever.
+		timedOut := !now.Before(d.Opened.Add(maxOpen))
+		if p.batch.awaiting(r.ID, timedOut) {
+			waiting = timedOut
 			next := unitFor(kindQuiet, r.ID, now.Add(p.cfg.BatchInterval))
 			return p.complete(ctx, w, &next)
 		}

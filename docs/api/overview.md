@@ -80,9 +80,16 @@ cause is in the server's log under the request id.
 ## Request ids
 
 The server makes an id for every request and returns it in the response header
-`Nopacs-Request-Id`, on success and on error alike. A client cannot set it. The same
+`Nopacs-Request-Id`, on success and on error alike. A client cannot choose it. The same
 id is in the server's log line and in the request's audit entry, so quote it when you
 report a problem. The command line prints it with an error.
+
+A client may also send an id of its own, in the `request_id` field of the four calls
+that make something that must not be made twice: `CreateJob`, `CreateKey`, `Retrieve`
+and `CreateTransfer`. It is 1 to 64 characters, and the same id from the same caller
+within 24 hours answers what the first request made instead of making a second. It
+is for sending again after a lost answer, and has nothing to do with the header
+above.
 
 ## Paging
 
@@ -128,10 +135,37 @@ Every method of the contract is served but those `api/not-served.txt` in the rep
 lists (at this writing, none). Calling one of those, as an authenticated caller, answers
 `UNIMPLEMENTED`, and the tests keep the list true.
 
-The services: access (keys and grants), audit and audit seal, backup (a backup of
-the installation while it runs, and a tenant's export), catalog, correction, data (the files of a scan), deid, job, metadata,
-monitor (status and the live event feed), profile, quarantine, receiver, reception,
-replica, retention, sender, settings, storage and tenant. Each `*.proto` file holds one.
+The 27 services, one per `*.proto` file:
+
+| Service | What it holds |
+|---|---|
+| access | keys and grants |
+| audit | the audit log, read and exported |
+| audit seal | the signed seals that make the audit log tamper-evident |
+| backup | a backup of the installation while it runs, and a tenant's export |
+| catalog | subjects, sessions and scans |
+| correction | delete, relabel and replace, with a record |
+| data | the files of a scan |
+| deid | de-identification of data, checked after |
+| job | long work: checks, sends, imports and the like |
+| metadata | each instance's DICOM header |
+| monitor | status and the live event feed |
+| node | other archives to query and to retrieve studies from (C-FIND, C-MOVE, C-GET, QIDO-RS, WADO-RS) |
+| profile | de-identification profiles |
+| quarantine | what could not be archived, with its reason |
+| receiver | a tenant's receivers |
+| reception | receiving data through the API |
+| replica | copies of a storage, failover and repair |
+| retention | retention periods and holds |
+| route | each receiver's routing rules: which storage, profile and sender a study goes to |
+| search | finding subjects, sessions and scans by the values their files hold |
+| sender | where archived studies are sent |
+| settings | the installation's and a tenant's settings |
+| storage | a tenant's storages |
+| tenant | tenants |
+| transfer | copying or moving a subject or session into another tenant |
+| webhook | pushing events to a URL, for a tenant or for the installation |
+| worklist | the scheduled steps a receiver answers to modalities |
 
 ## Walkthroughs and clients
 

@@ -8,6 +8,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -71,7 +72,72 @@ func receiverChangeNeed(name string, rcv *v1.Receiver, paths []string) access.Re
 	if names(string(tenant.FieldDeidentification)) && (rcv.GetAsReceived() != nil || rcv.GetProfile() == nil) {
 		need = need.KeepsIdentified()
 	}
+	// A receiver open to any caller takes data from whoever reaches its
+	// port: "open to all" is something a person writes down, whatever the
+	// receiver does with what it gets.
+	if names(string(tenant.FieldDIMSEAnyCaller)) && rcv.GetDimse().GetAnyCaller() {
+		need = need.PersonsDecision()
+	}
+	// What arrives on a receiver's wire is always the sender's original,
+	// de-identified only once it lands, whatever the profile: clearing TLS
+	// lets it travel in clear, and its certificate and key files are the
+	// server's identity toward its callers and name files of the host. Each
+	// is a person's decision on every receiver, as plain transport is for
+	// senders and webhooks (the *.allow-plain-http settings). A receiver
+	// added without TLS is not refused: it is how every receiver starts.
+	if paths == nil && rcv.GetDimse().GetTls() != nil {
+		need = need.PersonsDecision()
+	}
+	for _, p := range paths {
+		switch tenant.ReceiverField(p) {
+		case tenant.FieldDIMSETLS, tenant.FieldDIMSETLSCert, tenant.FieldDIMSETLSKey:
+			need = need.PersonsDecision()
+		}
+	}
 	return need
+}
+
+// maskedPlainNaming returns the refusal of a masked key's receiver r, added
+// or with its naming rule changed, whose rule puts a received value into a
+// label as it is (tenant.Receiver.PlainPlaceholders: {PatientID},
+// {StudyDate}, a path part of an import); nil when none does, and for any
+// other caller. Labels are never withheld: they go into the storage's keys,
+// every list, search and event, and so to the masked key itself. A receiver
+// that de-identifies refuses such a rule for everyone; one that archives as
+// received may hold it only when a person wrote it. Hashed placeholders
+// carry no value and stay allowed.
+func maskedPlainNaming(d access.Decision, r tenant.Receiver) error {
+	if d.Masked() && len(r.PlainPlaceholders()) > 0 {
+		return fault.New(fault.Denied, access.MessageMaskedIdentified)
+	}
+	return nil
+}
+
+// asReceivedWidening returns the fields of fields that would widen what a
+// receiver that archives as received lets in: turning it on, its callers
+// (who may send, or anyone) and the AE title they call (a caller rule may
+// name it, so another title admits callers set up for it), its STOW-RS
+// keys, its storage, where it listens, what kinds and sizes of file it
+// takes, and an import receiver's fields (what it reads). Each lets
+// identified data into the archive that a person did not let in; a masked
+// key is refused them. Turning it off is not among them, nor its namespace,
+// which only feeds the hash a subject's label is made from and lets nothing
+// more in.
+func asReceivedWidening(stored, result tenant.Receiver, fields []tenant.ReceiverField) []string {
+	var out []string
+	for _, f := range fields {
+		switch f {
+		case tenant.FieldEnabled:
+			if result.Enabled && !stored.Enabled {
+				out = append(out, string(f))
+			}
+		case tenant.FieldStorage, tenant.FieldDIMSECallers, tenant.FieldDIMSEAnyCaller, tenant.FieldDIMSEBindAddress,
+			tenant.FieldDIMSEPort, tenant.FieldDIMSESOPClasses, tenant.FieldDIMSESyntaxes, tenant.FieldSTOWKeys,
+			tenant.FieldSTOWMaxRequest, tenant.FieldMaxFileBytes, tenant.FieldImporter, tenant.FieldDIMSEAETitle:
+			out = append(out, string(f))
+		}
+	}
+	return out
 }
 
 // blockMarks reports whether a change of a receiver's Query/Retrieve block

@@ -130,8 +130,9 @@ func (s replicaService) VerifySample(ctx context.Context, req *v1.VerifySampleRe
 	}
 	c.record(d, st, master.OutcomeDone, "", facts)
 	out := &v1.VerifySampleResponse{Population: population, Objects: make([]*v1.SampledObject, 0, len(got))}
+	w := withholderFor(ctx, d, p)
 	for _, o := range got {
-		out.Objects = append(out.Objects, sampledMessage(o))
+		out.Objects = append(out.Objects, w.sampled(o))
 	}
 	return out, nil
 }

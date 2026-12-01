@@ -128,12 +128,13 @@ func (s webhookService) CreateWebhook(ctx context.Context, req *v1.CreateWebhook
 		return nil, c.failIn(d, st, err)
 	}
 	out, err := p.AddWebhook(ctx, tenant.NewWebhook{Name: req.GetName(), URL: req.GetUrl(), EventTypes: types, Format: format, Mode: mode,
-		SealedCredential: credential, AllowIdentified: req.GetAllowIdentified(), Cursor: cursor, Sealed: sealed, Now: c.now()}, changeEntry(d, access.Facts{}), guard)
+		SealedCredential: credential, AllowIdentified: req.GetAllowIdentified(), Cursor: cursor, Sealed: sealed, Now: c.now()},
+		changeEntry(d, urlDigestFacts(c.auditURLDigest(req.GetUrl()))), guard)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	c.webhooks.WebhooksChanged(req.GetTenant())
-	return &v1.CreateWebhookResponse{Webhook: webhookMessage(out), Secret: sec.Text()}, nil
+	return &v1.CreateWebhookResponse{Webhook: webhookFor(d, out), Secret: sec.Text()}, nil
 }
 
 // GetWebhook answers one webhook of a tenant, never its secret.
@@ -155,7 +156,7 @@ func (s webhookService) GetWebhook(ctx context.Context, req *v1.GetWebhookReques
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
-	return &v1.GetWebhookResponse{Webhook: webhookMessage(out)}, nil
+	return &v1.GetWebhookResponse{Webhook: webhookFor(d, out)}, nil
 }
 
 // ListWebhooks answers a page of a tenant's webhooks, ordered by name.
@@ -180,7 +181,7 @@ func (s webhookService) ListWebhooks(ctx context.Context, req *v1.ListWebhooksRe
 	c.done(d, st)
 	out := &v1.ListWebhooksResponse{Webhooks: make([]*v1.Webhook, 0, len(items)), NextPageToken: next}
 	for _, it := range items {
-		out.Webhooks = append(out.Webhooks, webhookMessage(it))
+		out.Webhooks = append(out.Webhooks, webhookFor(d, it))
 	}
 	return out, nil
 }
@@ -269,10 +270,10 @@ func (s webhookService) UpdateWebhook(ctx context.Context, req *v1.UpdateWebhook
 	if err := installationWebhookFormat(req.GetTenant(), after.Format, after.Mode, after.AllowIdentified); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	// A URL may embed a token in its userinfo or query: the entry keeps its
-	// scheme, host, port and path only, as the store's own detail does.
+	// A URL may embed a token in its path or query: the entry keeps its
+	// origin and a keyed digest of the rest (auditURL).
 	bm, am := webhookMessage(stored), webhookMessage(after)
-	bm.Url, am.Url = tenant.WebhookAuditURL(bm.GetUrl()), tenant.WebhookAuditURL(am.GetUrl())
+	bm.Url, am.Url = c.auditURL(bm.GetUrl()), c.auditURL(am.GetUrl())
 	facts := access.Facts{Details: changeDetails(req.GetUpdateMask().GetPaths(), nil, changesOf(bm, am, in, paths))}
 	out, err := p.SetWebhook(ctx, change, changeEntry(d, facts), guard)
 	if fault.KindOf(err) == fault.NotFound {
@@ -282,7 +283,7 @@ func (s webhookService) UpdateWebhook(ctx context.Context, req *v1.UpdateWebhook
 		return nil, c.failIn(d, st, fieldOf("webhook", err))
 	}
 	c.webhooks.WebhooksChanged(req.GetTenant())
-	return &v1.UpdateWebhookResponse{Webhook: webhookMessage(out)}, nil
+	return &v1.UpdateWebhookResponse{Webhook: webhookFor(d, out)}, nil
 }
 
 // DeleteWebhook removes a webhook and its secrets.
@@ -307,7 +308,7 @@ func (s webhookService) DeleteWebhook(ctx context.Context, req *v1.DeleteWebhook
 		return nil, c.failIn(d, st, err)
 	}
 	c.webhooks.WebhooksChanged(req.GetTenant())
-	return &v1.DeleteWebhookResponse{Webhook: webhookMessage(out)}, nil
+	return &v1.DeleteWebhookResponse{Webhook: webhookFor(d, out)}, nil
 }
 
 // RotateWebhookSecret makes the webhook's next secret, sealed for its row
@@ -350,7 +351,7 @@ func (s webhookService) RotateWebhookSecret(ctx context.Context, req *v1.RotateW
 		return nil, c.failIn(d, st, err)
 	}
 	c.webhooks.WebhooksChanged(req.GetTenant())
-	return &v1.RotateWebhookSecretResponse{Webhook: webhookMessage(out), Secret: sec.Text()}, nil
+	return &v1.RotateWebhookSecretResponse{Webhook: webhookFor(d, out), Secret: sec.Text()}, nil
 }
 
 // webhookOverlap returns a rotation's overlap: whole seconds, 0 to 7 days;
@@ -388,7 +389,7 @@ func (s webhookService) PauseWebhook(ctx context.Context, req *v1.PauseWebhookRe
 	}
 	c.wakeFeed(feedName(req.GetTenant()))
 	c.webhooks.WebhooksChanged(req.GetTenant())
-	return &v1.PauseWebhookResponse{Webhook: webhookMessage(out)}, nil
+	return &v1.PauseWebhookResponse{Webhook: webhookFor(d, out)}, nil
 }
 
 // ResumeWebhook makes a webhook active again, from its place or from now.
@@ -420,7 +421,7 @@ func (s webhookService) ResumeWebhook(ctx context.Context, req *v1.ResumeWebhook
 	}
 	c.wakeFeed(feedName(req.GetTenant()))
 	c.webhooks.WebhooksChanged(req.GetTenant())
-	return &v1.ResumeWebhookResponse{Webhook: webhookMessage(out)}, nil
+	return &v1.ResumeWebhookResponse{Webhook: webhookFor(d, out)}, nil
 }
 
 // SkipWebhookEvent moves a webhook past the one event it would deliver
@@ -467,7 +468,7 @@ func (s webhookService) SkipWebhookEvent(ctx context.Context, req *v1.SkipWebhoo
 		return nil, c.failIn(d, st, err)
 	}
 	c.webhooks.WebhooksChanged(req.GetTenant())
-	return &v1.SkipWebhookEventResponse{Webhook: webhookMessage(out), SkippedCursor: ev.Cursor,
+	return &v1.SkipWebhookEventResponse{Webhook: webhookFor(d, out), SkippedCursor: ev.Cursor,
 		SkippedType: v1.EventType(word("EVENT_TYPE_", string(ev.Type), v1.EventType_value))}, nil
 }
 

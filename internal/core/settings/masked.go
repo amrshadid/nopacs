@@ -20,11 +20,48 @@ const (
 	MaskedWorklist
 	// MaskedIdentified is whether identified data may enter the archive.
 	MaskedIdentified
+	// MaskedTrust is who may reach the server and how long a credential
+	// lasts: the networks requests may come from, the proxies whose
+	// forwarded address is believed, the limits on failed calls and on what
+	// one Query/Retrieve caller may ask, the addresses and ports receivers
+	// may listen on, the browser origins that may read answers, the life of
+	// a key or a download link, and the server's directories an import may
+	// read. With
+	// any of them a key could lock people out, defeat their keys' network
+	// rules, or outlive the review a person gave it.
+	MaskedTrust
+	// MaskedDestination is where data and events may go and how they
+	// travel: the destinations senders and webhooks may reach, plain HTTP
+	// toward them, the directories storages may write in, the S3 endpoints
+	// storages may use (whose lines may allow plain HTTP and private
+	// addresses), and direct downloads from a bucket past the server's
+	// checks.
+	MaskedDestination
+	// MaskedRecord is what the archive keeps to answer for and undo what
+	// was done: how long sealed audit entries are kept, how often they are
+	// sealed, how long a deleted file stays undoable, and how long the
+	// tenant's events are kept, past which a webhook's place in the feed
+	// expires and a platform misses what happened.
+	MaskedRecord
+	// MaskedSafeguard is what stands between a change and its effect, or
+	// between damage and its discovery: the notice before a retention rule
+	// makes data due sooner, how much one disposal pass removes, how far
+	// the clock may jump before retention pauses, how many sessions a
+	// profile's trial reads before change control lets the version in, how
+	// often and how much a scrub checks the storages, whether damage is
+	// repaired from a replica, and the free space kept on every store. A
+	// masked key may make the changes these guard (a retention rule, a
+	// disposal, a profile change after a trial), so it must not also
+	// weaken the guard.
+	MaskedSafeguard
 )
 
 // maskedRefusals are the settings a masked key may never change, with why.
 // The one list: the API refuses the change by it, and a setting's definition
-// says so to a program that would offer the change.
+// says so to a program that would offer the change. The rest change only
+// limits of work and memory, warnings, alerts and how long working records
+// are kept, never who is trusted, where data goes, what is answered for or
+// what guards a change.
 var maskedRefusals = map[string]MaskedReason{
 	QuotaBytes:              MaskedQuota,
 	QuotaInstances:          MaskedQuota,
@@ -32,6 +69,47 @@ var maskedRefusals = map[string]MaskedReason{
 	WorklistKeep:            MaskedWorklist,
 	WorklistExpire:          MaskedWorklist,
 	ReceiverAllowAsReceived: MaskedIdentified,
+
+	AccessTrustedProxies:   MaskedTrust,
+	AccessForwardedHeader:  MaskedTrust,
+	AccessAllowedNetworks:  MaskedTrust,
+	AccessDeniedNetworks:   MaskedTrust,
+	AccessTenantNetworks:   MaskedTrust,
+	AccessFailureLimit:     MaskedTrust,
+	AccessFailureWindow:    MaskedTrust,
+	AccessBlockTime:        MaskedTrust,
+	APICORSOrigins:         MaskedTrust,
+	KeyMaxLifetime:         MaskedTrust,
+	DownloadLinkLifetime:   MaskedTrust,
+	ImportRoots:            MaskedTrust,
+	ImportAllowedRoots:     MaskedTrust,
+	KeyDefaultLifetime:     MaskedTrust,
+	ReceiverBindAddresses:  MaskedTrust,
+	ReceiverPorts:          MaskedTrust,
+	QRCallerAssociations:   MaskedTrust,
+	QRCallerFindsPerMinute: MaskedTrust,
+
+	SenderDestinations:    MaskedDestination,
+	SenderAllowPlainHTTP:  MaskedDestination,
+	WebhookDestinations:   MaskedDestination,
+	WebhookAllowPlainHTTP: MaskedDestination,
+	StorageDirectoryRoots: MaskedDestination,
+	StorageS3Endpoints:    MaskedDestination,
+	DownloadDirect:        MaskedDestination,
+
+	AuditRetention:    MaskedRecord,
+	AuditSealInterval: MaskedRecord,
+	DeleteGrace:       MaskedRecord,
+	EventsRetention:   MaskedRecord,
+
+	RetentionShortenNotice:  MaskedSafeguard,
+	RetentionMaxPerPass:     MaskedSafeguard,
+	RetentionMaxClockStep:   MaskedSafeguard,
+	DeidChangeTrialSessions: MaskedSafeguard,
+	ScrubInterval:           MaskedSafeguard,
+	ScrubArchiveSample:      MaskedSafeguard,
+	ReplicaRepair:           MaskedSafeguard,
+	StorageReserve:          MaskedSafeguard,
 }
 
 // MaskedRefusal says why a masked key may never set or unset the setting

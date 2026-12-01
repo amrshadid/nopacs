@@ -31,7 +31,10 @@
 // are matched: Scheduled Station AE Title, Modality and Patient ID by
 // single value alone (a "*" in them is a character), Patient's Name and
 // Scheduled Performing Physician's Name with wildcards and without regard
-// to case, a space matching the component separator "^", and the
+// to case, a space in the key matching a space or the component separator
+// "^" of the stored name (an addition to the wildcards of C.2.2.2.4, so a name
+// typed as "john smith" finds "JOHN^SMITH"; a name of more than six spaces is
+// refused), and the
 // Scheduled Procedure Step Start Date and Time as one period when both are
 // ranges (Table K.6-1). Of the optional keys these are matched: SPS ID,
 // Station Name, SPS Location, SPS Status, Accession Number and Requested

@@ -73,7 +73,7 @@ try {
   `corrections`, `data`, `deid`, `jobs`, `metadata`, `monitor`, `nodes`, `profiles`,
   `quarantine`, `receivers`, `receptions`, `replicas`, `retention`, `routes`,
   `search`, `senders`, `settings`, `storages`, `tenants`, `transfers`,
-  `webhooks`. A test compares these with every `service` in `api/proto`, so a
+  `webhooks`, `worklist`. A test compares these with every `service` in `api/proto`, so a
   service the contract gains cannot be left out. Each method takes the request
   (a plain object of its fields) and returns the response message; a
   server-streaming method returns an async iterable. `key` (`nopacs_<id>_<secret>`) is sent with every call as
@@ -149,6 +149,10 @@ try {
     secret's base64 bytes) and its timestamp (five minutes either way); it
     returns when the delivery is good and throws `WebhookVerificationError`
     when it is not. Pass the body exactly as received.
+- `makeLinks(clients, { baseUrl, tenant, subjectLabel, sessionLabel, scanLabel, instanceId?, lifetimeSeconds? })`
+  makes download links for one instance, or for every instance of a scan: URLs any
+  HTTP client fetches without a key, for a short time ([links](../../docs/use/links.md)).
+  It is in both `nopacs` and `nopacs/node`.
 - To bring your own transport, build it with `nopacsInterceptors(key)` among
   its interceptors and pass it as `transport`.
 - Messages, enums and service descriptors are in the generated modules, for

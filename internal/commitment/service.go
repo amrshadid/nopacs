@@ -3,7 +3,6 @@ package commitment
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net/netip"
 	"strconv"
@@ -482,8 +481,12 @@ func (s *Service) letGo(ctx context.Context, p tenant.Pipeline, r Request, rec t
 	default:
 	}
 	// Decided by a pass between the wait's end and here, and not handed:
-	// the pass reports it, as one whose association has ended.
-	return nil, errors.New("the request was decided elsewhere")
+	// the pass reports it, as one whose association has ended. The N-ACTION
+	// is answered as a processing failure with a comment (PS3.4 J.3.2.1.2);
+	// a plain error would be given whatever status the library chooses. The
+	// refusal has no reason of the contract's list: nothing was refused, and
+	// the request is kept and reported by the pass.
+	return nil, &Refusal{Comment: "the request was decided elsewhere"}
 }
 
 // answerOnAssociation ends a decided request as reported on its

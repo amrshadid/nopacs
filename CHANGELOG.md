@@ -890,8 +890,7 @@ scan, keeps it whole, and serves it through an API with keys.
   `nopacs key extend <id> (--by 30d | --until TIME)`).
 - A change of configuration records in its audit entry what it replaced: a
   setting's value on the scope before and after; each changed field of a
-  receiver, sender, storage, webhook (its URL without userinfo, query or
-  fragment) or node; a grant's role; a key's expiry,
+  receiver, sender, storage, webhook, STOW-RS sender or DICOMweb node URL as its scheme, host and port and an HMAC-SHA-256 of its path and query under a key derived from the installation key or node; a grant's role; a key's expiry,
   networks and client certificate. A credential or secret is recorded only as
   "replaced", the installation's disk paths (settings marked secret) only as
   "changed"; long values are recorded by count, SHA-256 and numbered pieces.
@@ -939,8 +938,7 @@ scan, keeps it whole, and serves it through an API with keys.
   previewed first (the exact command line run, the fields before and after,
   the server's own preview; `correction delete` and `recall` carry the
   server's own token to the change) and made only by a second call with the preview's
-  confirm token: single-use, 5 minutes, bound to the exact arguments by an
-  HMAC under a key each run draws. Still a masked key only; the server
+  confirm token: single-use, 5 minutes, bound to the exact arguments by an HMAC under a key each run draws. The token binds the change to its preview; it does not prove a person saw it, since the assistant receives it with the preview: a person's approval comes from the assistant host's own tool-approval prompt. `correction allow` is not offered to an assistant. Still a masked key only; the server
   refuses whatever chooses a destination or answers original values, and no
   tool reads or writes a local file or makes a key. A test fails when a
   command has neither a tool nor a recorded reason. Recipe: running NoPACs
@@ -1027,14 +1025,32 @@ scan, keeps it whole, and serves it through an API with keys.
 - A masked key, even an admin's, is refused whatever decides whether
   identified data enters the archive (a receiver kept as received or without
   a profile, a profile change or rule set activation forced past its trial,
-  a held file released through a profile it names, the setting
-  receiver.allow-as-received), any change of a key that is not masked or of
+  a held file released through a profile it names, the setting receiver.allow-as-received, a new receiver de-identifying with a profile version no person chose (one that is not the tenant's base, not run by another receiver and not passed by a person's trial)), any change of a key that is not masked or of
   its own grants, rules and expiry, giving admin, and removing a tenant; it
-  may change other masked keys and revoke itself. Each refusal is audited
-  with the masked mark.
+  may change other masked keys and revoke itself. It may not change the settings of who reaches the server, where data and
+  events go, or what the audit and an undo keep (access.*, api.cors-origins,
+  key.max-lifetime, download.link-lifetime, import.roots,
+  import.allowed-roots, sender.destinations, webhook.destinations,
+  sender.allow-plain-http, webhook.allow-plain-http, storage.directory-roots,
+  download.direct, audit.retention, audit.seal-interval, delete.grace,
+  key.default-lifetime, receiver.bind-addresses, receiver.ports,
+  qr.caller-associations, qr.caller-finds-per-minute, storage.s3-endpoints,
+  events.retention, retention.shorten-notice, retention.max-per-pass,
+  retention.max-clock-step, deid.change-trial-sessions, scrub.interval,
+  scrub.archive-sample, replica.repair, storage.reserve). On a receiver that keeps files as received it may not turn it on or change
+  its callers, the AE title they call, storage, listening address, port,
+  accepted SOP classes and transfer syntaxes, size bounds, STOW-RS keys or
+  import fields. On any receiver, added or changed, it opens nothing to any
+  caller, sets no naming rule with a plain placeholder (a hashed one is
+  allowed), and sets, changes or clears no TLS. It lets no value a delete
+  holds arrive again (AllowArrivals). A job's failures, scrub findings, corrections and their
+  holds, a storage's sample and a batch delete's targets answer it an
+  instance's id or key only while the catalog holds that instance with the
+  profile version that de-identified it; ResolveInstances answers others,
+  and deleted ones, as unknown.
+  Each refusal is audited with the masked mark.
 - `SettingDefinition.refused_to_masked` tells a program which settings a
-  masked key may never change (storage quotas, the base profile, worklist
-  retention, archiving as received), from the server's one list. The
+  masked key may never change (storage quotas, the base profile, worklist retention, archiving as received, network trust, receivers' addresses and ports and key and link lifetimes, destinations and plain transport, the audit's and events' retention, the grace of a delete, and the safeguards of retention, profile trials, scrubs, repair and free space), from the server's one list. The
   interactive program uses it, keeps the lines of a setting of several lines,
   refuses to re-send the value that applies, and changes a receiver's
   Query/Retrieve, worklist and storage commitment blocks each from its own key
@@ -1099,6 +1115,10 @@ scan, keeps it whole, and serves it through an API with keys.
   per webhook and version, never in an answer, log, event or audit entry.
   Admin makes and changes; a masked key is refused every change. The
   allow-listed dial senders use is one package shared with webhooks.
+  A webhook's, a STOW-RS sender's and a DICOMweb node's whole URL is answered
+  only to an admin of its scope whose key is not masked; every other reader
+  gets its scheme, host and port, since a platform may put a token in the
+  path or query.
 - Bulk metadata export: `GET /tenants/<tenant>/export` and `nopacs export
   <tenant> ['<condition>'] [--level scan|session|subject] [--format csv|jsonl]
   [--fields ...] [--spreadsheet-safe] [--limit N] [--to FILE]` write the rows of a search
@@ -1236,3 +1256,7 @@ scan, keeps it whole, and serves it through an API with keys.
 - Proofs from outside the binary (`make prove` and its sections) with tools
   that are not NoPACs: pydicom, dcmtk, curl, openssl, sqlite3, psql,
   dicomweb-client and a viewer.
+- The DICOM Conformance Statement is `CONFORMANCE.md` at the repository's
+  root, in the layout of PS3.2 Annex A with its date and revision history; a
+  test fails when its tables of Storage SOP classes, transfer syntaxes or
+  DIMSE statuses differ from what the server accepts and answers.

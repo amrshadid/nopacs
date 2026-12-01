@@ -58,8 +58,18 @@ while `webhook.allow-plain-http` is turned off, and, for a webhook whose URL
 names a host, a line that loses `private-address` or `link-local` (whether the
 name resolves to such an address is known only when it connects). A changed
 URL is tried at once, without waiting out a retry the old one was due. Do not
-put a secret in the URL: a reader of the tenant sees it, and the signature
-already proves who sent a delivery.
+put a secret in the URL: the signature already proves who sent a delivery,
+and a FHIR server's bearer token goes in `--credential-file`. Where a platform
+puts its own token in the URL (in the path, as a chat platform's incoming hook
+does, or in the query), the whole URL is answered only to an admin of the
+tenant (of the installation, for its webhooks) whose key is not masked; every
+other caller, a masked key included, is answered its scheme, host and port
+only. The audit log records the scheme, host and port, and the path and query
+only as an HMAC-SHA-256 under a key derived from the installation key
+(`https://hooks.example.org hmac-v1:…`, and `url_digest` on a creation), since
+a sealed entry is kept for good and a plain hash of a short token is undone by
+trying every value. The same holds for a STOW-RS sender's URL and a DICOMweb
+node's.
 
 A masked key can read webhooks but never make or change one: where the
 archive's events go is a person's choice.

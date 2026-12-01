@@ -57,6 +57,12 @@ const (
 	// is never a delete's confirm token, which a caller holding one could
 	// otherwise present as the other.
 	DownloadLink
+	// AuditURL derives the HMAC-SHA-256 key (RFC 2104) of the digest an
+	// audit entry records in place of a peer URL's path and query (see
+	// URLMAC), where a platform may have put a token: keyed, so a short
+	// token cannot be recovered from an exported entry by trying every
+	// value, while two entries of one URL still carry the same digest.
+	AuditURL
 )
 
 // labels holds each purpose's HKDF info string, in ASCII.
@@ -68,6 +74,7 @@ var labels = map[Purpose]string{ //nolint:gosec // G101: public HKDF info string
 	OwnerRecord:      "nopacs/owner-record/v1",
 	HoldRecord:       "nopacs/hold-record/v1",
 	DownloadLink:     "nopacs/download-link/v1",
+	AuditURL:         "nopacs/audit-url/v1",
 }
 
 // derivedSize is the length of every derived key: 32 bytes, which is the
@@ -278,6 +285,25 @@ func (k *Keys) LinkMAC(version uint32, message []byte) ([]byte, error) {
 		return nil, err
 	}
 	dd, err := d.need(DownloadLink)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(dd.key[:])
+	return hmacSHA256(dd.key, message), nil
+}
+
+// URLMAC returns the HMAC-SHA-256 (RFC 2104) of message under the key
+// derived for AuditURL from the given version of the installation key, as
+// RecordMAC does for a correction record: a writer passes SealVersion and
+// records it beside the MAC, so a person holding the URL can have the
+// server compute it again under the same version. A version the key file
+// does not hold is NotFound.
+func (k *Keys) URLMAC(version uint32, message []byte) ([]byte, error) {
+	d, err := k.DeriveVersion(AuditURL, version)
+	if err != nil {
+		return nil, err
+	}
+	dd, err := d.need(AuditURL)
 	if err != nil {
 		return nil, err
 	}

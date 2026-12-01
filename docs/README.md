@@ -18,7 +18,7 @@ The pages are grouped by what you came to do:
 | [operate](operate/running.md) | run a site | running; is the server up; settings; backup and moving a tenant; replicas; moving off a storage; scrub coverage; encryption at rest; choosing a database; upgrading; troubleshooting |
 | [use](use/command-line.md) | work in the archive | the command line; receiving; routing; reading; searching; sending; importing; correcting; retention and holds; profiles |
 | [api](api/overview.md) | build on it | the overview; reasons and retry delays; a walkthrough; DICOMweb; the clients |
-| [reference](reference/settings.md) | look a fact up | settings, commands, errors, events, metrics, environment variables, all generated from the code |
+| [reference](reference/settings.md) | look a fact up | settings, commands, errors, events, metrics, environment variables, all generated from the code; the [DICOM Conformance Statement](../CONFORMANCE.md) sits at the repository's root |
 | [develop](develop/architecture.md) | change the code | architecture; the databases; testing; gates; guides |
 
 ## By reader
@@ -73,7 +73,7 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 | find studies on another PACS or DICOMweb service and pull them in | [Pulling studies from other archives](use/pulling.md) |
 | find scans, sessions or subjects by the values their files hold | [Searching a tenant](use/searching.md) |
 | load a tenant's catalog and header values into a spreadsheet, a notebook or a database | [Exporting metadata](use/export.md) |
-| let an AI assistant read the archive, de-identified, and help configure it with a person approving each change | [AI assistants over MCP](use/mcp.md) |
+| let an AI assistant read the archive, de-identified, and help configure it, each change previewed first and approved in the assistant's host | [AI assistants over MCP](use/mcp.md) |
 | send archived data on to a PACS | [Sending data on](use/sending.md) |
 | run NoPACs beside XNAT, then in front of it, forwarding what it receives | [Recipe: NoPACs in front of XNAT](use/recipes/xnat-in-front.md) |
 | bring in a directory of existing files | [Importing a directory](use/importing.md) |
@@ -91,13 +91,13 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 | pick SQLite or Postgres | [Choosing a database](operate/database.md) |
 | find out why something fails | [Troubleshooting](operate/troubleshooting.md), [error kinds and codes](reference/errors.md) |
 | look up a setting, a flag, a metric | [settings](reference/settings.md), [commands](reference/commands.md), [metrics](reference/metrics.md), [events](reference/events.md), [environment](reference/environment.md) |
+| know which SOP classes, transfer syntaxes and DIMSE statuses the archive supports | [DICOM Conformance Statement](../CONFORMANCE.md) |
 | call the API from code | [The API overview](api/overview.md), [the clients](api/clients.md) |
 | add a driver, a method or a migration | [The guides](develop/architecture.md#next) |
 
 ## What is not written yet
 
-These are planned and have no page: the DICOM Conformance Statement and the
-de-identification support matrix (what is checked per kind of image and transfer
+These are planned and have no page: the de-identification support matrix (what is checked per kind of image and transfer
 syntax), the requirements map (which feature meets which technical requirement of
 HIPAA and GDPR, and how it is proven), the operations guide (signals and thresholds
 with examples), the originals policy, a recipe for a viewer behind a login, the
@@ -111,4 +111,8 @@ The pages above say plainly what each feature does not do yet.
   from what you see, the program is right and the page is a bug.
 - The pages in [reference](reference/settings.md) are written by `make docs` from the
   code, and `make check-docs` fails when one is out of date. Do not edit them by hand.
+  The [DICOM Conformance Statement](../CONFORMANCE.md), at the repository's root,
+  is written by hand; a change of what the DICOM services do changes it too, and
+  a test fails when its tables of storage SOP classes, transfer syntaxes and
+  DIMSE statuses differ from the code.
 - `make check-doc-links` fails when a link or an anchor in these pages does not resolve.

@@ -322,7 +322,23 @@ var maskedSettingMessages = map[settings.MaskedReason]string{
 	settings.MaskedBaseProfile: messageBaseMasked,
 	settings.MaskedWorklist:    messageWorklistMasked,
 	settings.MaskedIdentified:  access.MessageMaskedIdentified,
+	settings.MaskedTrust:       messageTrustMasked,
+	settings.MaskedDestination: access.MessageMaskedDestination,
+	settings.MaskedRecord:      messageRecordMasked,
+	settings.MaskedSafeguard:   messageSafeguardMasked,
 }
+
+// messageSafeguardMasked refuses a masked key a setting that stands between
+// a change and its effect, or between damage and its discovery.
+const messageSafeguardMasked = "the safeguards before a change takes effect, and the checks that find damage, are set by a person, never by a masked key"
+
+// messageTrustMasked and messageRecordMasked refuse a masked key a setting
+// of who may reach the server and how long a credential lasts, and of what
+// the archive keeps to answer for and undo changes.
+const (
+	messageTrustMasked  = "who may reach the server, what it trusts and how long a key or a link lasts are set by a person, never by a masked key"
+	messageRecordMasked = "how long the audit, deleted files and the tenant's events are kept, and how often the audit is sealed, are set by a person, never by a masked key"
+)
 
 // refusalSink returns the log a failure of a setting's change is recorded
 // in: a refusal in the installation's, as every refusal is, and anything

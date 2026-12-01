@@ -151,7 +151,7 @@ func (s correctionService) Delete(ctx context.Context, req *v1.DeleteRequest) (*
 		return nil, err
 	}
 	facts := access.Facts{Details: deleteDetails(req, nil)}
-	_, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +208,7 @@ func (s correctionService) Delete(ctx context.Context, req *v1.DeleteRequest) (*
 		return nil, c.failWith(d, st, facts, err)
 	}
 	prev.Confirm = ""
-	return &v1.DeleteResponse{Preview: previewMessage(prev), Correction: correctionMessage(made, true)}, nil
+	return &v1.DeleteResponse{Preview: previewMessage(prev), Correction: withholderFor(ctx, d, p).correction(made, true)}, nil
 }
 
 // overrideGuard returns the check a delete that lifts retention makes of
@@ -239,7 +239,7 @@ func (s correctionService) Relabel(ctx context.Context, req *v1.RelabelRequest) 
 		return nil, err
 	}
 	facts := access.Facts{Details: relabelDetails(req)}
-	_, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +275,7 @@ func (s correctionService) Relabel(ctx context.Context, req *v1.RelabelRequest) 
 			return err
 		})
 	}
-	return &v1.RelabelResponse{Correction: correctionMessage(made, true)}, nil
+	return &v1.RelabelResponse{Correction: withholderFor(ctx, d, p).correction(made, true)}, nil
 }
 
 // Replace puts a held quarantined file in place of the archived instance
@@ -309,7 +309,7 @@ func (s correctionService) Replace(ctx context.Context, req *v1.ReplaceRequest) 
 				return nil, c.failWith(d, st, facts, err)
 			}
 			c.record(d, st, master.OutcomeDone, "", access.Facts{Object: made.ID, Details: facts.Details})
-			return &v1.ReplaceResponse{Correction: correctionMessage(made, true)}, nil
+			return &v1.ReplaceResponse{Correction: withholderFor(ctx, d, p).correction(made, true)}, nil
 		}
 	}
 	src, err := c.replaceSources.ReplaceSource(ctx, req.GetTenant(), q)
@@ -345,7 +345,7 @@ func (s correctionService) Replace(ctx context.Context, req *v1.ReplaceRequest) 
 	case err != nil:
 		return nil, c.failWith(d, st, facts, err)
 	}
-	return &v1.ReplaceResponse{Correction: correctionMessage(made, true)}, nil
+	return &v1.ReplaceResponse{Correction: withholderFor(ctx, d, p).correction(made, true)}, nil
 }
 
 // archivedSum returns the checksum of an instance's archived bytes.
@@ -389,7 +389,7 @@ func (s correctionService) UndoCorrection(ctx context.Context, req *v1.UndoCorre
 	if err != nil {
 		return nil, err
 	}
-	_, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -413,7 +413,7 @@ func (s correctionService) UndoCorrection(ctx context.Context, req *v1.UndoCorre
 	if err != nil {
 		return nil, c.failWith(d, st, facts, correctionError(err))
 	}
-	return &v1.UndoCorrectionResponse{Correction: correctionMessage(out, true)}, nil
+	return &v1.UndoCorrectionResponse{Correction: withholderFor(ctx, d, p).correction(out, true)}, nil
 }
 
 // PurgeCorrection starts a committed correction's purge now and leaves the
@@ -424,7 +424,7 @@ func (s correctionService) PurgeCorrection(ctx context.Context, req *v1.PurgeCor
 	if err != nil {
 		return nil, err
 	}
-	_, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -450,7 +450,7 @@ func (s correctionService) PurgeCorrection(ctx context.Context, req *v1.PurgeCor
 			return err
 		})
 	}
-	return &v1.PurgeCorrectionResponse{Correction: correctionMessage(out, true)}, nil
+	return &v1.PurgeCorrectionResponse{Correction: withholderFor(ctx, d, p).correction(out, true)}, nil
 }
 
 // heldValueOf returns the value AllowArrivals names, checked.
@@ -477,7 +477,7 @@ func (s correctionService) AllowArrivals(ctx context.Context, req *v1.AllowArriv
 		return nil, err
 	}
 	facts := access.Facts{Details: allowDetails(req)}
-	_, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
 	if err != nil {
 		return nil, err
 	}
@@ -505,11 +505,11 @@ func (s correctionService) AllowArrivals(ctx context.Context, req *v1.AllowArriv
 	}
 	if cur.Kind == record.KindDelete && cur.State == record.StatePurged && cur.ArrivalsAllowed {
 		c.record(d, st, master.OutcomeDone, "", facts)
-		return &v1.AllowArrivalsResponse{Correction: correctionMessage(cur, true)}, nil
+		return &v1.AllowArrivalsResponse{Correction: withholderFor(ctx, d, p).correction(cur, true)}, nil
 	}
 	out, err := cs.AllowArrivals(ctx, req.GetId(), value, req.GetReason(), c.now(), changeEntry(d, facts), c.roleGuard(d, master.RoleAdmin))
 	if err != nil {
 		return nil, c.failWith(d, st, facts, correctionError(err))
 	}
-	return &v1.AllowArrivalsResponse{Correction: correctionMessage(out, true)}, nil
+	return &v1.AllowArrivalsResponse{Correction: withholderFor(ctx, d, p).correction(out, true)}, nil
 }

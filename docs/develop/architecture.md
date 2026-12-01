@@ -148,6 +148,70 @@ Each part is documented where it lives:
   them: lint enforces it for `testkit`; for the other two, `go list -deps
   ./cmd/nopacs-server` shows it.
 
+- **More rules with no I/O**, in `internal/core`:
+  [auditchain](../../internal/core/auditchain/doc.go) (the hash chain and signed checkpoints that make an audit log tamper-evident),
+  [importpath](../../internal/core/importpath/doc.go) (the rules of the paths an import reads),
+  [publicaddr](../../internal/core/publicaddr/publicaddr.go) (whether an address is one a server may connect to),
+  [record](../../internal/core/record/doc.go) (the small records a storage keeps so the catalog can be found again from it alone) and
+  [repattern](../../internal/core/repattern/doc.go) (regular expressions a person wrote, run within bounds).
+- **De-identification**:
+  [profile](../../internal/deid/profile/doc.go) (the profile language and its expansion),
+  [engine](../../internal/deid/engine/doc.go) (de-identifies a data set by a profile),
+  [check](../../internal/deid/check/doc.go) (finds any removed value still in a file),
+  [textmatch](../../internal/deid/textmatch/textmatch.go) (one-pass search for many patterns),
+  [trial](../../internal/trial/trial.go) (what a trial run shares between the server and the command line),
+  [forward](../../internal/forward/copy.go) (the de-identified copies a forward rule sends),
+  [deidjob](../../internal/deidjob/doc.go) (jobs that judge archived data against a profile) and
+  [deidcoverage](../../internal/deidcoverage/doc.go) (the report of elements no rule named).
+- **Catalog work and search**:
+  [query](../../internal/query/doc.go) (the condition language routing and search share),
+  [search](../../internal/search/attributes.go) (the search tables),
+  [searchfill](../../internal/searchfill/doc.go) (fills them for an attribute added later),
+  [rebuild](../../internal/rebuild/doc.go) (makes the catalog again from the storages),
+  [correct](../../internal/correct/doc.go) (delete, relabel and replace),
+  [holds](../../internal/holds/doc.go) (the records of holds on a storage),
+  [jobmeet](../../internal/jobmeet/jobmeet.go) (lets a job read the archive as it is now) and
+  [transfer](../../internal/transfer/doc.go) (copies or moves a subject or session into another tenant).
+- **Storage upkeep**:
+  [scrub](../../internal/scrub/doc.go) (rereads every stored object and compares it),
+  [replicate](../../internal/replicate/doc.go) (copies each scan to the replicas),
+  [repair](../../internal/repair/doc.go) (puts back what a scrub found missing or damaged),
+  [storageswitch](../../internal/storageswitch/doc.go) (makes a replica the primary),
+  [recall](../../internal/recall/doc.go) (brings cold objects back from an archive tier),
+  [pace](../../internal/pace/pace.go) (keeps background reads and writes to a rate) and
+  [blob/suitecheck](../../internal/blob/suitecheck/doc.go) (tests the storage contract suite itself).
+- **Backup and audit**:
+  [backup](../../internal/backup/doc.go) (backup and restore of an installation),
+  [snapshot](../../internal/snapshot/snapshot.go) (the port a backup reads databases through) and
+  [auditseal](../../internal/auditseal/doc.go) (seals, verifies and exports the audit logs).
+- **DICOM on the network, other than receiving**:
+  [send](../../internal/send/doc.go) (send jobs, by C-STORE or STOW-RS),
+  [remote](../../internal/remote/doc.go) (queries and retrieves against another archive),
+  [retrieve](../../internal/retrieve/doc.go) (the retrieve job),
+  [qr](../../internal/qr/doc.go) (answers C-FIND, C-MOVE and C-GET from the catalog),
+  [commitment](../../internal/commitment/doc.go) (Storage Commitment) and
+  [worklist](../../internal/worklist/doc.go) (Modality Worklist and MPPS).
+- **Outward connections and integrations**:
+  [dialer](../../internal/dialer/dialer.go) (connects out only to allowed addresses),
+  [webhook](../../internal/webhook/doc.go) (delivers events to platforms),
+  [fhir](../../internal/fhir/imagingstudy.go) (writes a session as a FHIR ImagingStudy) and
+  [mcp](../../internal/mcp/doc.go) (the Model Context Protocol server).
+- **Importing**: [dirimport](../../internal/dirimport/doc.go) (import jobs from a directory) and
+  [mapping](../../internal/dirimport/mapping/mapping.go) (an import's map file).
+- **Command line helpers**:
+  [auditexport](../../internal/cli/auditexport/auditexport.go) (the audit export file),
+  [contexts](../../internal/cli/contexts/doc.go) (named client contexts),
+  [download](../../internal/cli/download/doc.go) (checked, resumable downloads),
+  [newfile](../../internal/cli/newfile/newfile.go) (writes a file that never replaces one),
+  [pixeltemplate](../../internal/cli/pixeltemplate/pixeltemplate.go) (reads pixel template files) and
+  [ruleset](../../internal/cli/ruleset/ruleset.go) (reads a rule set file).
+- **Time, builds and tests of the whole**:
+  [clock](../../internal/clock/doc.go) (the server's "now", movable in a test build),
+  [interrupt](../../internal/interrupt/doc.go) (ends the server at a named step in a test build),
+  [version](../../internal/version/doc.go) (which build is running),
+  [leaktest](../../internal/leaktest/doc.go) (the seeded-identifier test of what a masked key can learn) and
+  the test-only programs under `internal/testkit/cmd` (`ptyserve`, `refdocs`, `searchddl`, `standin`).
+
 [internal/blob/readat](../../internal/blob/readat/doc.go) reads a stored object at offsets
 (`io.ReaderAt`) through the port's ranged reads, so go-dicom can read a header or
 walk the items of encapsulated pixel data without fetching the whole object.
@@ -223,7 +287,7 @@ work and an event not yet delivered are all rows.
 | A database is reached only through its port; no code outside a driver knows which | lint rules `master`, `tenant`, `registry`, `receive`, `api-driver`; only `driver/postgres` imports pgx (`postgres-library`) |
 | A storage is reached only through `blob.Store` | lint rules `blob`, `receive` |
 | Every driver passes its port's contract suite | each driver's tests run the suite; `make test-postgres` and `make test-s3` run it against Postgres and both S3 servers |
-| Only `receive/dimse` speaks DICOM on the network | lint rule `dicom-network` |
+| Only `receive/dimse`, `send` and `remote` speak DICOM on the network (go-dicom's `network` package); two files are excepted: a test of the API and one file of the de-identification engine that decodes a sequence | lint rule `dicom-network` |
 | Test helpers never reach the binary | lint rule `testkit` |
 | One error kind per kind the contract names, mapped in one place | `internal/api/codes` and its tests |
 | A secret never appears in a log, an error or an answer | `internal/secret` (unprintable type), `obs/redact`, the proof's searches of logs, audit and databases (`make prove`) |

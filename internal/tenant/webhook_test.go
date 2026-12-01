@@ -36,6 +36,30 @@ func TestParseWebhookURL(t *testing.T) {
 	}
 }
 
+// TestURLWithoutItsToken guards how a peer's URL is written where a token
+// in its path or query must not reach: its origin keeps only the scheme,
+// host and port, which is what a store's audit entry records; its rest is
+// the path and query as sent, and a URL with neither has no rest to digest.
+func TestURLWithoutItsToken(t *testing.T) {
+	const raw = "https://hooks.example.org:8443/services/T000/B000/SECRETPATHTOKEN?token=SECRETQUERY"
+	for _, got := range []string{tenant.URLOrigin(raw), tenant.WebhookAuditURL(raw)} {
+		if got != "https://hooks.example.org:8443" {
+			t.Errorf("origin: %q", got)
+		}
+	}
+	if rest, ok := tenant.URLRest(raw); !ok || rest != "/services/T000/B000/SECRETPATHTOKEN?token=SECRETQUERY" {
+		t.Errorf("rest: %q, %v", rest, ok)
+	}
+	for _, bare := range []string{"https://hooks.example.org", "https://hooks.example.org/"} {
+		if rest, ok := tenant.URLRest(bare); ok {
+			t.Errorf("%s has the rest %q", bare, rest)
+		}
+		if got := tenant.URLOrigin(bare); got != "https://hooks.example.org" {
+			t.Errorf("%s: origin %q", bare, got)
+		}
+	}
+}
+
 // TestWebhookHealthEvent guards the webhook_health payload: it carries the
 // webhook's name, state, reason, last status and failures only, a state and
 // reason that do not pair are refused, and the stored form reads back.

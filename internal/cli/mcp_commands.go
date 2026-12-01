@@ -89,7 +89,7 @@ var mcpCommands = map[string]mcpCover{
 	// Settings.
 	"setting get":   {tool: toolSettings, reads: true},
 	"setting list":  {tool: toolSettings, reads: true},
-	"setting set":   {tool: toolSettings, show: "setting get", showArgs: 1, showFlags: []string{"tenant"}, note: "quota.bytes, quota.instances, deid.base-profile, receiver.allow-as-received and the worklist's retention are refused to masked keys"},
+	"setting set":   {tool: toolSettings, show: "setting get", showArgs: 1, showFlags: []string{"tenant"}, note: "settings of quotas, the base profile, archiving as received, the worklist's retention, network trust and key lifetimes, destinations and plain transport, the audit and events' retention, and the safeguards of retention, trials and scrubs are refused to masked keys"},
 	"setting unset": {tool: toolSettings, show: "setting get", showArgs: 1, showFlags: []string{"tenant"}},
 
 	// Tenants.
@@ -230,7 +230,7 @@ var mcpCommands = map[string]mcpCover{
 	"correction replace":       {tool: toolCorrections},
 	"correction undo":          {tool: toolCorrections, show: "correction show", showArgs: 2},
 	"correction purge":         {tool: toolCorrections, show: "correction show", showArgs: 2},
-	"correction allow":         {tool: toolCorrections, show: "correction show", showArgs: 2},
+	"correction allow":         {why: whyMasked, note: "lets data a delete holds, often withdrawn by consent, arrive again: a person's decision"},
 	"correction delete-batch":  {why: whyBulk, note: "deletes many targets at once"},
 	"correction edit":          {why: whyValues, note: "writes values into archived files"},
 	"correction move":          {why: whyDestination, note: "chooses which subject a session is filed under"},

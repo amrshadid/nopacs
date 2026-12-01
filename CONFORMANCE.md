@@ -1,0 +1,1195 @@
+# NoPACs DICOM Conformance Statement
+
+| | |
+|---|---|
+| Product name | NoPACs: the server `nopacs-server` |
+| Product version | unreleased: the development line before the first release; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
+| Date of this statement | 2026-12-01 |
+| Document version | 1.0 |
+
+[Documentation index](docs/README.md) · [Query/Retrieve](docs/use/query-retrieve.md) · [Storage commitment](docs/use/commitment.md) · [Worklist and MPPS](docs/use/worklist.md) · [Pulling from other archives](docs/use/pulling.md) · [Sending data on](docs/use/sending.md) · [DICOMweb](docs/api/dicomweb.md)
+
+This is the DICOM Conformance Statement of NoPACs, in the layout of PS3.2
+Annex A, its sections numbered as there. It says what the server does on the
+network and with what it receives.
+
+## 1 Overview
+
+NoPACs is a research imaging archive. Each **tenant** (an archive of its own
+inside one installation) has **receivers**, which take DICOM in, and
+**senders**, which send it out. A DIMSE receiver is one Application Entity on
+its own port and AE title. It always stores and answers Verification; a person
+may also turn on, for the callers they list, Query/Retrieve, Storage
+Commitment, and the Modality Worklist with MPPS. Every receiver either
+de-identifies each file before it is stored, or (only where an admin allows it)
+archives it as received.
+
+**Table 1-1. Network services**
+
+| SOP class | UID | User of service (SCU) | Provider of service (SCP) |
+|---|---|---|---|
+| Verification | 1.2.840.10008.1.1 | yes | yes |
+| Storage SOP classes (169, [Table 4.2-2](#storage-sop-classes)) | | yes | yes |
+| Patient Root Query/Retrieve, FIND | 1.2.840.10008.5.1.4.1.2.1.1 | yes | yes |
+| Patient Root Query/Retrieve, MOVE | 1.2.840.10008.5.1.4.1.2.1.2 | no | yes |
+| Patient Root Query/Retrieve, GET | 1.2.840.10008.5.1.4.1.2.1.3 | no | yes |
+| Study Root Query/Retrieve, FIND | 1.2.840.10008.5.1.4.1.2.2.1 | yes | yes |
+| Study Root Query/Retrieve, MOVE | 1.2.840.10008.5.1.4.1.2.2.2 | yes | yes |
+| Study Root Query/Retrieve, GET | 1.2.840.10008.5.1.4.1.2.2.3 | yes | yes |
+| Storage Commitment Push Model | 1.2.840.10008.1.20.1 | no | yes |
+| Modality Worklist Information Model, FIND | 1.2.840.10008.5.1.4.31 | no | yes |
+| Modality Performed Procedure Step | 1.2.840.10008.3.1.2.3.3 | no | yes |
+
+The SCU roles are those of the server's own outbound work: sending to a peer
+(Storage, Verification), the C-MOVE sub-operations of a retrieve it answers,
+and asking another archive, a *node*, for studies (FIND, MOVE, GET,
+Verification). Patient/Study Only Query/Retrieve, which the standard retired,
+is never negotiated.
+
+**Table 1-2. Media services:** none ([section 5](#5-media-interchange)).
+
+DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
+[4.5](#45-dicomweb-services).
+
+## 2 Table of contents
+
+- [1 Overview](#1-overview)
+- [3 Introduction](#3-introduction): [revision history](#31-revision-history), [audience](#32-audience), [remarks](#33-remarks) (with what is [not supported](#331-not-supported) and the [known limits](#332-known-limits)), [terms and definitions](#34-terms-and-definitions), [basics of DICOM communication](#35-basics-of-dicom-communication), [abbreviations](#36-abbreviations), [references](#37-references)
+- [4 Networking](#4-networking)
+  - [4.1 Implementation model](#41-implementation-model)
+  - [4.2 AE specifications](#42-ae-specifications): [Receiver AE](#421-receiver-ae), [Sender AE](#422-sender-ae), [C-MOVE sub-operation SCU AE](#423-c-move-sub-operation-scu-ae), [Commitment report SCU AE](#424-commitment-report-scu-ae), [Node Query/Retrieve SCU AE](#425-node-queryretrieve-scu-ae)
+  - [4.3 Network interfaces](#43-network-interfaces)
+  - [4.4 Configuration](#44-configuration)
+  - [4.5 DICOMweb services](#45-dicomweb-services)
+- [5 Media interchange](#5-media-interchange)
+- [6 Support of character sets](#6-support-of-character-sets)
+- [7 Security](#7-security)
+- [8 Annexes](#8-annexes)
+
+## 3 Introduction
+
+### 3.1 Revision history
+
+| Document version | Date | Product version | Description |
+|---|---|---|---|
+| 1.0 | 2026-12-01 | unreleased (development line) | First statement: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server |
+
+A test of the repository (`internal/receive/dimse/conformance_test.go`) reads
+the tables of Storage SOP classes, of transfer syntaxes and of DIMSE statuses
+below and fails when one differs from what the code accepts and answers; a
+change to one of them changes the date above and adds a row here.
+
+### 3.2 Audience
+
+People who connect modalities, viewers, workstations and other archives to
+NoPACs, and who need to know what it accepts, answers and sends before they
+do: integrators, site administrators and developers. A reader is assumed to
+know the DICOM Standard's terms (PS3.2, PS3.4, PS3.7, PS3.8).
+
+### 3.3 Remarks
+
+This statement is written by hand from the code; where a claim concerns the
+network it was checked with dcmtk (`echoscu`, `findscu`, `movescu`, `getscu`,
+`storescu`, `storescp`) and pynetdicom against a running server. All DICOM
+bytes are read, written, sent and received through the go-dicom library;
+NoPACs parses no PDU and encodes no data set with code of its own.
+
+A statement alone does not promise that two products work together; testing
+the connection with the product at the other end does.
+
+#### 3.3.1 Not supported
+
+- Relational queries; combined date and time matching; fuzzy name matching;
+  sequence matching in C-FIND.
+- Patient/Study Only Query/Retrieve (retired); Composite Instance Root
+  Retrieve; Hanging Protocol, Color Palette, Implant Template and other
+  non-patient Query/Retrieve models; Unified Procedure Step.
+- Storage Commitment Pull Model (retired), and Storage Commitment as SCU:
+  the archive does not ask its peers to commit what it sends.
+- Transcoding by a sender; transcoding by DICOMweb.
+- JPEG Lossless Process 14 (1.2.840.10008.1.2.4.57) and Encapsulated
+  Uncompressed Explicit VR Little Endian in a receiver's default set.
+- Decoding JPEG 2000 Part 2 and JPEG XL for a C-GET or C-MOVE peer that does
+  not take the stored syntax.
+- PPS Exception Management; General Purpose Worklist; Instance Availability
+  Notification; N-GET, N-DELETE.
+- Media interchange (DICOMDIR); Print; rendered images and thumbnails over
+  DICOMweb.
+- User Identity Negotiation.
+
+#### 3.3.2 Known limits
+
+These are known, and stated plainly:
+
+- **Memory of a non-store request.** A C-FIND, C-MOVE, C-GET, N-ACTION,
+  N-CREATE or N-SET request is held in memory whole while it arrives, bounded
+  only by twice the receiver's largest file (8 GiB by default): an admitted
+  caller can make the server hold that much, which can stop every tenant.
+  A separate bound in the DICOM library is planned.
+- **An N-CREATE without a data set gets no answer.** The association waits
+  until the caller's own timeout ends it.
+- **The asynchronous operations window** a caller proposes is returned as
+  proposed, while one association's operations are performed one at a time.
+- **The implementation identity is the library's**: a peer sees go-dicom's
+  Implementation Class UID and Version Name, not NoPACs'.
+- **Storage Commitment.** A same-association wait holds the N-ACTION-RSP up
+  to 60 seconds, so a requestor with a shorter DIMSE timeout gives up first.
+  A report on the request's own association is recorded as reported once
+  handed to the library; a failure to write it then is not seen. The SOP
+  Class of a reference is not checked against the class stored (0119H is
+  never reported). An item of the Referenced SOP Sequence that is not a data
+  set is dropped by the library, neither committed nor listed failed. A
+  crash between keeping a request and its N-ACTION-RSP leaves it pending,
+  and a retry of the same Transaction UID is refused until it ends. A listed
+  caller may give another listed sender's AE title and have the report go
+  there.
+- **Query/Retrieve.** Instances after a C-CANCEL, or after the requestor is
+  gone, are counted refused in the job. A C-MOVE holding one instance past
+  `qr.transcode-max-bytes` sends that whole move as stored, so compressed
+  instances fail to an uncompressed-only destination. A connected peer that
+  stops reading is ended only after 60 seconds without progress. A C-GET
+  from a viewer that sends no role selection is served, but has been shown
+  only against pynetdicom.
+- **Worklist and MPPS.** Each query opens and matches up to 20,000 candidate
+  steps in memory. At the final N-SET, PPS End Date and Time and the
+  Performed Series Sequence are not enforced as type 1. MPPS and images
+  must come through receivers of the same kind (both de-identifying, or
+  both as received).
+- **Receiving.** One object sent again in another transfer syntax counts as
+  a different file and is held in quarantine. A header past
+  `receiver.header-limit` (64 MiB) is held. A file past the receiver's
+  largest is answered A700.
+- **Sending.** One association per scan; a peer that refuses the stored
+  syntax fails that instance, since nothing is transcoded. "Sent" is the
+  peer's word.
+- **Pulling from a node.** Study Root only; a node that cannot be reached
+  fails its studies at once, with no retry after a wait; a C-GET without SOP
+  Classes in Study proposes a fixed set of classes, and an instance of
+  another class may fail.
+
+### 3.4 Terms and definitions
+
+| Term | Meaning |
+|---|---|
+| Installation | one NoPACs server and the tenants it serves |
+| Tenant | an archive of its own inside an installation, with its own database, receivers, senders and keys |
+| Receiver | a way data comes into a tenant; a DIMSE receiver is one Application Entity listening on a port |
+| Sender | a peer a tenant sends data to; a DIMSE sender is one Application Entity that calls it |
+| Node | another archive a tenant queries and pulls studies from |
+| Block | the part of a receiver's configuration that turns on one more service (Query/Retrieve, commitment, worklist) for the callers it lists |
+| Subject, session, scan | the archive's patient, study and series, under the archive's own labels |
+| Application Entity (AE) | an end point of DICOM communication, named by its AE title |
+| Association | a connection on which two AEs agree what they will exchange |
+| Presentation context | one SOP class and the transfer syntaxes agreed for it on an association |
+| SOP class | a service applied to a kind of object, for example storage of CT images |
+| Transfer syntax | how a data set is encoded: byte order, explicit or implicit VR, compression |
+| De-identification | removing or replacing what identifies a patient, as PS3.15 Annex E sets out |
+| Quarantine | where a file the archive will not archive as it is waits, with its reason |
+
+### 3.5 Basics of DICOM communication
+
+Two Application Entities communicate over an association. The one that
+starts it (the requestor) proposes presentation contexts, each a SOP class
+with the transfer syntaxes it can use; the other (the acceptor) accepts or
+rejects each, choosing one transfer syntax for each it accepts. Each also
+proposes the largest PDU it will take. On the association, DIMSE messages
+carry commands (C-ECHO, C-STORE, C-FIND, C-MOVE, C-GET, N-ACTION,
+N-EVENT-REPORT, N-CREATE, N-SET) and their responses, each response with a
+status. Either side releases the association when done, or aborts it.
+
+### 3.6 Abbreviations
+
+| Abbreviation | Meaning |
+|---|---|
+| AE | Application Entity |
+| CIDR | Classless Inter-Domain Routing, an address range such as `10.0.0.0/8` |
+| DIMSE | DICOM Message Service Element |
+| IOD | Information Object Definition |
+| MPPS | Modality Performed Procedure Step |
+| MWL | Modality Worklist |
+| PDU | Protocol Data Unit |
+| PPS | Performed Procedure Step |
+| QIDO-RS, WADO-RS, STOW-RS | Query, Retrieve and Store over the Web, RESTful Services (PS3.18) |
+| RLE | Run Length Encoding |
+| SCP | Service Class Provider |
+| SCU | Service Class User |
+| SOP | Service-Object Pair |
+| SPS | Scheduled Procedure Step |
+| SR | Structured Report |
+| TCP/IP | Transmission Control Protocol / Internet Protocol |
+| TLS | Transport Layer Security |
+| UID | Unique Identifier |
+
+### 3.7 References
+
+The DICOM Standard, NEMA PS3 / ISO 12052, read in its current edition at the
+date of this statement; PS3.15 Annex E, Table E.1-1, which the
+de-identification is built from row for row, in edition 2026d.
+
+- PS3.2 Conformance (Annex A, the layout of this statement)
+- PS3.3 Information Object Definitions (C.12.1.1.2, character sets)
+- PS3.4 Service Class Specifications (Annexes A, B, C, F, J, K)
+- PS3.5 Data Structures and Encoding (10.1, transfer syntaxes)
+- PS3.7 Message Exchange (DIMSE commands and statuses)
+- PS3.8 Network Communication Support for Message Exchange (association negotiation)
+- PS3.10 Media Storage and File Format (Part 10 files)
+- PS3.15 Security and System Management Profiles (Annex B, TLS; Annex E, de-identification)
+- PS3.16 Content Mapping Resource (CID 7050)
+- PS3.18 Web Services (QIDO-RS, WADO-RS, STOW-RS)
+
+## 4 Networking
+
+### 4.1 Implementation model
+
+#### 4.1.1 Application data flow
+
+```mermaid
+flowchart LR
+  modality[Modality or archive] -- C-STORE --> recv[Receiver AE]
+  viewer[Viewer] -- C-FIND, C-MOVE, C-GET --> recv
+  modality -- N-ACTION, MWL C-FIND, MPPS --> recv
+  recv -- de-identify, check, archive --> archive[(Tenant's archive)]
+  archive --> move[C-MOVE sub-operation SCU AE] -- C-STORE --> dest[Move destination]
+  archive --> report[Commitment report SCU AE] -- N-EVENT-REPORT --> modality
+  archive --> sender[Sender AE] -- C-STORE --> peer[Peer]
+  pull[Node Query/Retrieve SCU AE] -- C-FIND, C-MOVE, C-GET --> node[Node]
+  node -- C-STORE --> recv
+```
+
+One server process serves every tenant. Each receiver listens on its own port,
+one of those the installation allots to the tenant (`receiver.ports`). A
+receiver's configuration is stored in the tenant's database; a change of its
+port, AE title, TLS, callers, SOP classes, transfer syntaxes or blocks
+restarts its listener after the stores in flight end.
+
+#### 4.1.2 Functional definition of AEs
+
+| Application Entity | What it does | AE title |
+|---|---|---|
+| Receiver AE | one per DIMSE receiver: Storage SCP and Verification SCP always; Query/Retrieve SCP, Storage Commitment SCP, Modality Worklist SCP and MPPS SCP when the receiver's blocks turn them on | the receiver's own (`--aet`); a caller must call it |
+| Sender AE | one per DIMSE sender: Storage SCU and Verification SCU | the sender's calling AE title; it calls the peer's called AE title |
+| C-MOVE sub-operation SCU | sends the instances of a C-MOVE the receiver answers, as the tenant's sender the move names | that sender's calling AE title |
+| Commitment report SCU | sends a deferred N-EVENT-REPORT on a new association, keeping the SCP role of Storage Commitment | that sender's calling AE title, or the receiver's when the sender names none |
+| Node Query/Retrieve SCU | asks a node by C-ECHO, C-FIND, C-MOVE and C-GET; takes C-GET sub-operations back as a Storage SCP on the same association | the node's calling AE title |
+
+#### 4.1.3 Sequencing of real-world activities
+
+- **A modality or another archive stores.** The receiver admits the caller,
+  writes each data set as a Part 10 file to an incoming area, answers
+  success once the file is whole and synced to disk, then de-identifies,
+  checks and archives the study once no file has come for its quiet period.
+- **A viewer queries and retrieves.** C-FIND over the catalog and search
+  tables; C-MOVE to a listed sender, C-GET back on the caller's association.
+- **A modality asks for commitment, its worklist, or reports MPPS.**
+- **A person sends data on, or pulls a study from a node.** These run as jobs
+  started through the API or the command line.
+
+### 4.2 AE specifications
+
+Every AE shares these:
+
+| Item | Value |
+|---|---|
+| Application Context Name | 1.2.840.10008.3.1.1.1 |
+| SCP/SCU Role Selection | accepted for the SOP classes the receiver supports, and echoed; proposed by the server for C-GET (SCP role for each storage class) and for a commitment report (SCP role of Storage Commitment) |
+| User Identity Negotiation | not used; who a caller is comes from its AE title, its address and, over TLS, its certificate |
+
+**Implementation identifying information** (every AE):
+
+| Item | Value |
+|---|---|
+| Implementation Class UID | 1.2.826.0.1.3680043.10.511 (the go-dicom library's) |
+| Implementation Version Name | the library's, `GO-DICOM-1.11.0` in this build |
+
+#### 4.2.1 Receiver AE
+
+##### 4.2.1.1 SOP classes
+
+| SOP class | Role | When |
+|---|---|---|
+| Verification | SCP | always |
+| The Storage SOP classes of [Table 4.2-2](#storage-sop-classes) | SCP | always (or the receiver's own list) |
+| Patient Root and Study Root Query/Retrieve, FIND, MOVE and GET | SCP | when the Query/Retrieve block turns each on |
+| Storage Commitment Push Model | SCP | when the commitment block turns it on |
+| Modality Worklist Information Model, FIND | SCP | when the worklist block turns it on |
+| Modality Performed Procedure Step | SCP | when the worklist block turns MPPS on |
+
+##### 4.2.1.2 Association policies
+
+###### 4.2.1.2.1 General
+
+| Item | Value |
+|---|---|
+| Maximum PDU length a receiver accepts | 131,072 bytes (128 KiB), whatever the caller proposes |
+
+###### 4.2.1.2.2 Number of associations
+
+| Item | Value |
+|---|---|
+| Associations one receiver serves at once | 64; one more is rejected transient, local-limit-exceeded |
+| Query/Retrieve associations one caller holds on one receiver | `qr.caller-associations` (8 by default, 1 to 64); past it a C-FIND is answered A700 and a retrieve A702 |
+
+A receiver reads each C-STORE's data set one PDU at a time and streams it to
+disk, so memory per association does not grow with an instance's size. A
+data set past twice the receiver's largest file (`--max-file-size`, 4 GiB by
+default, 1 KiB to 256 GiB) aborts the association; one somewhat past the
+largest file is answered A700, so the sender keeps it.
+
+A Query/Retrieve operation whose peer stops taking answers or instances is
+ended after 60 seconds without progress (ten minutes while an instance decoded
+for it is being sent from memory).
+
+###### 4.2.1.2.3 Asynchronous nature
+
+As acceptor, the Asynchronous Operations Window a caller proposes is returned
+as proposed, but the operations of one association are performed one at a
+time, in order.
+
+###### 4.2.1.2.4 Implementation identifying information
+
+As in [4.2](#42-ae-specifications): the go-dicom library's.
+
+##### 4.2.1.3 Association initiation policy
+
+The Receiver AE starts no association of its own. What it sends on a new
+association (C-MOVE sub-operations, a deferred commitment report) is sent by
+the AEs of [4.2.3](#423-c-move-sub-operation-scu-ae) and
+[4.2.4](#424-commitment-report-scu-ae).
+
+##### 4.2.1.4 Association acceptance policy
+
+###### Who is admitted
+
+A receiver is **closed by default**. It admits a caller one of its rules
+matches, and nobody when it lists none; "any caller" is something a person
+writes down (`--any-caller`). Rules are of three kinds, one list each:
+
+| List | Admits to | A rule names |
+|---|---|---|
+| The receiver's callers | Storage | a Calling AE Title, an address range (CIDR), or both; the title compared exactly, case and spaces included |
+| The Query/Retrieve block's callers | Query/Retrieve | an address range (at most an IPv4 `/8` or IPv6 `/32` without a certificate), optionally with a title, or a client certificate by its SHA-256; never a title alone |
+| The commitment block's callers | Storage Commitment | as Query/Retrieve |
+| The worklist block's callers | Modality Worklist and MPPS | as Query/Retrieve, each with the scheduled stations whose steps it may see |
+
+An IPv4 caller reaching a listener on every address (as an IPv4-mapped IPv6
+address) is compared as the IPv4 address it is. Each caller then negotiates
+only the SOP classes of the lists that admit it: Verification always; the
+receiver's storage classes when its storing rules admit it; the
+Query/Retrieve classes the block turns on (and, for C-GET, every storage
+class and transfer syntax, to send back on); Storage Commitment; the
+worklist classes. A caller admitted to store is not thereby admitted to
+query, nor the other way round. Every other proposed context is rejected
+abstract-syntax-not-supported (PS3.8 Table 9-18, result 3).
+
+The decision is made before anything is negotiated, in this order, so a
+stranger learns nothing of what the receiver accepts:
+
+| Situation | A-ASSOCIATE-RJ |
+|---|---|
+| No list admits the caller, whatever title it called | rejected-permanent, service-user, calling-AE-title-not-recognized (1, 1, 3) |
+| An admitted caller called another title | rejected-permanent, service-user, called-AE-title-not-recognized (1, 1, 7) |
+| The receiver serves 64 associations already | rejected-transient, service-provider (presentation), local-limit-exceeded (2, 3, 2) |
+| A caller admitted to store while the archive cannot take files (disk or storage below the reserve, the tenant over its incoming limit or its database not ready), or the listener starting or stopping | rejected-transient, service-provider (presentation), temporary-congestion (2, 3, 1) |
+
+A caller admitted only to query, ask for commitment or use the worklist takes
+no file, so a full disk does not turn it away. Every refused caller is
+reported as an event of the receiver, with why. At a receiver that answers
+Query/Retrieve or the worklist, a caller refused at the association is also
+an entry of the tenant's audit log, and so is every refused Query/Retrieve,
+commitment, worklist or MPPS operation.
+
+**Accepted presentation contexts**
+
+| Abstract syntax | Transfer syntaxes | Role | Extended negotiation |
+|---|---|---|---|
+| Verification | those of [Table 4.2-3](#transfer-syntaxes-a-receiver-accepts) | SCP | none |
+| Each Storage SOP class of [Table 4.2-2](#storage-sop-classes) | those of [Table 4.2-3](#transfer-syntaxes-a-receiver-accepts) | SCP | SCP/SCU Role Selection echoed |
+| Query/Retrieve FIND, MOVE and GET, Storage Commitment Push Model, Modality Worklist FIND, MPPS, as the blocks turn them on | those of [Table 4.2-3](#transfer-syntaxes-a-receiver-accepts) | SCP | none |
+
+When several transfer syntaxes of one context are acceptable, the library
+takes the first the caller proposed.
+
+###### 4.2.1.4.1 Activity: Verification
+
+C-ECHO is answered 0000 (Success) to every admitted caller (PS3.4 A.4).
+
+###### 4.2.1.4.2 Activity: Store
+
+###### Storage SOP classes
+
+By default a receiver accepts the 169 Storage SOP classes the go-dicom library
+lists (`network.AllStorageSOPClassUIDs`, PS3.4 Table B.5-1): image, waveform,
+structured report, presentation state, document, radiotherapy, segmentation,
+whole slide and the other storage classes of the current standard. A
+receiver may list its own (`--sop-class`, at most 512); Verification is
+always added. A class outside the list is rejected at negotiation
+(abstract-syntax-not-supported).
+
+**Table 4.2-2. Storage SOP classes**
+
+| SOP class | UID |
+|---|---|
+| Computed Radiography Image Storage | 1.2.840.10008.5.1.4.1.1.1 |
+| Digital X-Ray Image Storage - For Presentation | 1.2.840.10008.5.1.4.1.1.1.1 |
+| Digital X-Ray Image Storage - For Processing | 1.2.840.10008.5.1.4.1.1.1.1.1 |
+| Digital Mammography X-Ray Image Storage - For Presentation | 1.2.840.10008.5.1.4.1.1.1.2 |
+| Digital Mammography X-Ray Image Storage - For Processing | 1.2.840.10008.5.1.4.1.1.1.2.1 |
+| Digital Intra-Oral X-Ray Image Storage - For Presentation | 1.2.840.10008.5.1.4.1.1.1.3 |
+| Digital Intra-Oral X-Ray Image Storage - For Processing | 1.2.840.10008.5.1.4.1.1.1.3.1 |
+| CT Image Storage | 1.2.840.10008.5.1.4.1.1.2 |
+| Enhanced CT Image Storage | 1.2.840.10008.5.1.4.1.1.2.1 |
+| Legacy Converted Enhanced CT Image Storage | 1.2.840.10008.5.1.4.1.1.2.2 |
+| MR Image Storage | 1.2.840.10008.5.1.4.1.1.4 |
+| Enhanced MR Image Storage | 1.2.840.10008.5.1.4.1.1.4.1 |
+| MR Spectroscopy Storage | 1.2.840.10008.5.1.4.1.1.4.2 |
+| Enhanced MR Color Image Storage | 1.2.840.10008.5.1.4.1.1.4.3 |
+| Legacy Converted Enhanced MR Image Storage | 1.2.840.10008.5.1.4.1.1.4.4 |
+| Ultrasound Multi-frame Image Storage | 1.2.840.10008.5.1.4.1.1.3.1 |
+| Ultrasound Image Storage | 1.2.840.10008.5.1.4.1.1.6.1 |
+| Enhanced US Volume Storage | 1.2.840.10008.5.1.4.1.1.6.2 |
+| Secondary Capture Image Storage | 1.2.840.10008.5.1.4.1.1.7 |
+| Multi-frame Single Bit Secondary Capture Image Storage | 1.2.840.10008.5.1.4.1.1.7.1 |
+| Multi-frame Grayscale Byte Secondary Capture Image Storage | 1.2.840.10008.5.1.4.1.1.7.2 |
+| Multi-frame Grayscale Word Secondary Capture Image Storage | 1.2.840.10008.5.1.4.1.1.7.3 |
+| Multi-frame True Color Secondary Capture Image Storage | 1.2.840.10008.5.1.4.1.1.7.4 |
+| Nuclear Medicine Image Storage | 1.2.840.10008.5.1.4.1.1.20 |
+| Positron Emission Tomography Image Storage | 1.2.840.10008.5.1.4.1.1.128 |
+| Enhanced PET Image Storage | 1.2.840.10008.5.1.4.1.1.130 |
+| Legacy Converted Enhanced PET Image Storage | 1.2.840.10008.5.1.4.1.1.128.1 |
+| RT Image Storage | 1.2.840.10008.5.1.4.1.1.481.1 |
+| RT Dose Storage | 1.2.840.10008.5.1.4.1.1.481.2 |
+| RT Structure Set Storage | 1.2.840.10008.5.1.4.1.1.481.3 |
+| RT Beams Treatment Record Storage | 1.2.840.10008.5.1.4.1.1.481.4 |
+| RT Plan Storage | 1.2.840.10008.5.1.4.1.1.481.5 |
+| RT Brachy Treatment Record Storage | 1.2.840.10008.5.1.4.1.1.481.6 |
+| RT Treatment Summary Record Storage | 1.2.840.10008.5.1.4.1.1.481.7 |
+| RT Ion Plan Storage | 1.2.840.10008.5.1.4.1.1.481.8 |
+| RT Ion Beams Treatment Record Storage | 1.2.840.10008.5.1.4.1.1.481.9 |
+| X-Ray Angiographic Image Storage | 1.2.840.10008.5.1.4.1.1.12.1 |
+| Enhanced XA Image Storage | 1.2.840.10008.5.1.4.1.1.12.1.1 |
+| X-Ray Radiofluoroscopic Image Storage | 1.2.840.10008.5.1.4.1.1.12.2 |
+| Enhanced XRF Image Storage | 1.2.840.10008.5.1.4.1.1.12.2.1 |
+| X-Ray 3D Angiographic Image Storage | 1.2.840.10008.5.1.4.1.1.13.1.1 |
+| X-Ray 3D Craniofacial Image Storage | 1.2.840.10008.5.1.4.1.1.13.1.2 |
+| Breast Tomosynthesis Image Storage | 1.2.840.10008.5.1.4.1.1.13.1.3 |
+| VL Endoscopic Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.1 |
+| Video Endoscopic Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.1.1 |
+| VL Microscopic Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.2 |
+| Video Microscopic Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.2.1 |
+| VL Photographic Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.4 |
+| Video Photographic Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.4.1 |
+| Ophthalmic Photography 8 Bit Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.5.1 |
+| Ophthalmic Photography 16 Bit Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.5.2 |
+| Stereometric Relationship Storage | 1.2.840.10008.5.1.4.1.1.77.1.5.3 |
+| Ophthalmic Tomography Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.5.4 |
+| Wide Field Ophthalmic Photography Stereographic Projection Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.5.5 |
+| Wide Field Ophthalmic Photography 3D Coordinates Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.5.6 |
+| Ophthalmic Optical Coherence Tomography En Face Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.5.7 |
+| Ophthalmic Optical Coherence Tomography B-scan Volume Analysis Storage | 1.2.840.10008.5.1.4.1.1.77.1.5.8 |
+| VL Whole Slide Microscopy Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.6 |
+| Dermoscopic Photography Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.7 |
+| Confocal Microscopy Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.8 |
+| Confocal Microscopy Tiled Pyramidal Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.9 |
+| Intravascular Optical Coherence Tomography Image Storage - For Presentation | 1.2.840.10008.5.1.4.1.1.14.1 |
+| Intravascular Optical Coherence Tomography Image Storage - For Processing | 1.2.840.10008.5.1.4.1.1.14.2 |
+| Lensometry Measurements Storage | 1.2.840.10008.5.1.4.1.1.78.1 |
+| Autorefraction Measurements Storage | 1.2.840.10008.5.1.4.1.1.78.2 |
+| Keratometry Measurements Storage | 1.2.840.10008.5.1.4.1.1.78.3 |
+| Subjective Refraction Measurements Storage | 1.2.840.10008.5.1.4.1.1.78.4 |
+| Visual Acuity Measurements Storage | 1.2.840.10008.5.1.4.1.1.78.5 |
+| Spectacle Prescription Report Storage | 1.2.840.10008.5.1.4.1.1.78.6 |
+| Ophthalmic Axial Measurements Storage | 1.2.840.10008.5.1.4.1.1.78.7 |
+| Intraocular Lens Calculations Storage | 1.2.840.10008.5.1.4.1.1.78.8 |
+| Macular Grid Thickness and Volume Report Storage | 1.2.840.10008.5.1.4.1.1.79.1 |
+| Ophthalmic Visual Field Static Perimetry Measurements Storage | 1.2.840.10008.5.1.4.1.1.80.1 |
+| Ophthalmic Thickness Map Storage | 1.2.840.10008.5.1.4.1.1.81.1 |
+| Corneal Topography Map Storage | 1.2.840.10008.5.1.4.1.1.82.1 |
+| 12-lead ECG Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.1.1 |
+| General ECG Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.1.2 |
+| Ambulatory ECG Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.1.3 |
+| General 32-bit ECG Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.1.4 |
+| Hemodynamic Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.2.1 |
+| Cardiac Electrophysiology Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.3.1 |
+| Basic Voice Audio Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.4.1 |
+| General Audio Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.4.2 |
+| Arterial Pulse Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.5.1 |
+| Respiratory Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.6.1 |
+| Multi-channel Respiratory Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.6.2 |
+| Routine Scalp Electroencephalogram Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.7.1 |
+| Electromyogram Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.7.2 |
+| Electrooculogram Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.7.3 |
+| Sleep Electroencephalogram Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.7.4 |
+| Body Position Waveform Storage | 1.2.840.10008.5.1.4.1.1.9.8.1 |
+| Waveform Presentation State Storage | 1.2.840.10008.5.1.4.1.1.9.100.1 |
+| Waveform Acquisition Presentation State Storage | 1.2.840.10008.5.1.4.1.1.9.100.2 |
+| Basic Text SR Storage | 1.2.840.10008.5.1.4.1.1.88.11 |
+| Enhanced SR Storage | 1.2.840.10008.5.1.4.1.1.88.22 |
+| Comprehensive SR Storage | 1.2.840.10008.5.1.4.1.1.88.33 |
+| Comprehensive 3D SR Storage | 1.2.840.10008.5.1.4.1.1.88.34 |
+| Extensible SR Storage | 1.2.840.10008.5.1.4.1.1.88.35 |
+| Procedure Log Storage | 1.2.840.10008.5.1.4.1.1.88.40 |
+| Mammography CAD SR Storage | 1.2.840.10008.5.1.4.1.1.88.50 |
+| Key Object Selection Document Storage | 1.2.840.10008.5.1.4.1.1.88.59 |
+| Chest CAD SR Storage | 1.2.840.10008.5.1.4.1.1.88.65 |
+| X-Ray Radiation Dose SR Storage | 1.2.840.10008.5.1.4.1.1.88.67 |
+| Radiopharmaceutical Radiation Dose SR Storage | 1.2.840.10008.5.1.4.1.1.88.68 |
+| Colon CAD SR Storage | 1.2.840.10008.5.1.4.1.1.88.69 |
+| Implantation Plan SR Storage | 1.2.840.10008.5.1.4.1.1.88.70 |
+| Acquisition Context SR Storage | 1.2.840.10008.5.1.4.1.1.88.71 |
+| Simplified Adult Echo SR Storage | 1.2.840.10008.5.1.4.1.1.88.72 |
+| Patient Radiation Dose SR Storage | 1.2.840.10008.5.1.4.1.1.88.73 |
+| Planned Imaging Agent Administration SR Storage | 1.2.840.10008.5.1.4.1.1.88.74 |
+| Performed Imaging Agent Administration SR Storage | 1.2.840.10008.5.1.4.1.1.88.75 |
+| Enhanced X-Ray Radiation Dose SR Storage | 1.2.840.10008.5.1.4.1.1.88.76 |
+| Waveform Annotation SR Storage | 1.2.840.10008.5.1.4.1.1.88.77 |
+| Content Assessment Results Storage | 1.2.840.10008.5.1.4.1.1.90.1 |
+| Microscopy Bulk Simple Annotations Storage | 1.2.840.10008.5.1.4.1.1.91.1 |
+| Grayscale Softcopy Presentation State Storage | 1.2.840.10008.5.1.4.1.1.11.1 |
+| Color Softcopy Presentation State Storage | 1.2.840.10008.5.1.4.1.1.11.2 |
+| Pseudo-Color Softcopy Presentation State Storage | 1.2.840.10008.5.1.4.1.1.11.3 |
+| Blending Softcopy Presentation State Storage | 1.2.840.10008.5.1.4.1.1.11.4 |
+| XA/XRF Grayscale Softcopy Presentation State Storage | 1.2.840.10008.5.1.4.1.1.11.5 |
+| Grayscale Planar MPR Volumetric Presentation State Storage | 1.2.840.10008.5.1.4.1.1.11.6 |
+| Compositing Planar MPR Volumetric Presentation State Storage | 1.2.840.10008.5.1.4.1.1.11.7 |
+| Advanced Blending Presentation State Storage | 1.2.840.10008.5.1.4.1.1.11.8 |
+| Volume Rendering Volumetric Presentation State Storage | 1.2.840.10008.5.1.4.1.1.11.9 |
+| Segmented Volume Rendering Volumetric Presentation State Storage | 1.2.840.10008.5.1.4.1.1.11.10 |
+| Multiple Volume Rendering Volumetric Presentation State Storage | 1.2.840.10008.5.1.4.1.1.11.11 |
+| Variable Modality LUT Softcopy Presentation State Storage | 1.2.840.10008.5.1.4.1.1.11.12 |
+| Segmentation Storage | 1.2.840.10008.5.1.4.1.1.66.4 |
+| Surface Segmentation Storage | 1.2.840.10008.5.1.4.1.1.66.5 |
+| Surface Scan Mesh Storage | 1.2.840.10008.5.1.4.1.1.68.1 |
+| Tractography Results Storage | 1.2.840.10008.5.1.4.1.1.66.6 |
+| Label Map Segmentation Storage | 1.2.840.10008.5.1.4.1.1.66.7 |
+| Parametric Map Storage | 1.2.840.10008.5.1.4.1.1.30 |
+| Real World Value Mapping Storage | 1.2.840.10008.5.1.4.1.1.67 |
+| Raw Data Storage | 1.2.840.10008.5.1.4.1.1.66 |
+| Spatial Registration Storage | 1.2.840.10008.5.1.4.1.1.66.1 |
+| Spatial Fiducials Storage | 1.2.840.10008.5.1.4.1.1.66.2 |
+| Deformable Spatial Registration Storage | 1.2.840.10008.5.1.4.1.1.66.3 |
+| Encapsulated PDF Storage | 1.2.840.10008.5.1.4.1.1.104.1 |
+| Encapsulated CDA Storage | 1.2.840.10008.5.1.4.1.1.104.2 |
+| Encapsulated STL Storage | 1.2.840.10008.5.1.4.1.1.104.3 |
+| Encapsulated OBJ Storage | 1.2.840.10008.5.1.4.1.1.104.4 |
+| Encapsulated MTL Storage | 1.2.840.10008.5.1.4.1.1.104.5 |
+| RT Physician Intent Storage | 1.2.840.10008.5.1.4.1.1.481.10 |
+| RT Segment Annotation Storage | 1.2.840.10008.5.1.4.1.1.481.11 |
+| RT Radiation Set Storage | 1.2.840.10008.5.1.4.1.1.481.12 |
+| C-Arm Photon-Electron Radiation Storage | 1.2.840.10008.5.1.4.1.1.481.13 |
+| Tomotherapeutic Radiation Storage | 1.2.840.10008.5.1.4.1.1.481.14 |
+| Robotic-Arm Radiation Storage | 1.2.840.10008.5.1.4.1.1.481.15 |
+| RT Radiation Record Set Storage | 1.2.840.10008.5.1.4.1.1.481.16 |
+| RT Radiation Salvage Record Storage | 1.2.840.10008.5.1.4.1.1.481.17 |
+| Tomotherapeutic Radiation Record Storage | 1.2.840.10008.5.1.4.1.1.481.18 |
+| C-Arm Photon-Electron Radiation Record Storage | 1.2.840.10008.5.1.4.1.1.481.19 |
+| Robotic Radiation Record Storage | 1.2.840.10008.5.1.4.1.1.481.20 |
+| RT Radiation Set Delivery Instruction Storage | 1.2.840.10008.5.1.4.1.1.481.21 |
+| RT Treatment Preparation Storage | 1.2.840.10008.5.1.4.1.1.481.22 |
+| Enhanced RT Image Storage | 1.2.840.10008.5.1.4.1.1.481.23 |
+| Enhanced Continuous RT Image Storage | 1.2.840.10008.5.1.4.1.1.481.24 |
+| RT Brachy Application Setup Delivery Instruction Storage | 1.2.840.10008.5.1.4.34.10 |
+| Basic Structured Display Storage | 1.2.840.10008.5.1.4.1.1.131 |
+| CT Performed Procedure Protocol Storage | 1.2.840.10008.5.1.4.1.1.200.2 |
+| XA Performed Procedure Protocol Storage | 1.2.840.10008.5.1.4.1.1.200.8 |
+| Breast Projection X-Ray Image Storage - For Presentation | 1.2.840.10008.5.1.4.1.1.13.1.4 |
+| Breast Projection X-Ray Image Storage - For Processing | 1.2.840.10008.5.1.4.1.1.13.1.5 |
+| Photoacoustic Image Storage | 1.2.840.10008.5.1.4.1.1.6.3 |
+| Surface Scan Point Cloud Storage | 1.2.840.10008.5.1.4.1.1.68.2 |
+| VL Slide-Coordinates Microscopic Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.3 |
+| RT Beams Delivery Instruction Storage | 1.2.840.10008.5.1.4.34.7 |
+| RT Patient Position Acquisition Instruction Storage | 1.2.840.10008.5.1.4.1.1.481.25 |
+
+###### Transfer syntaxes a receiver accepts
+
+By default a receiver accepts every transfer syntax in each storage context
+the caller proposes, among these (checked with pynetdicom, one context per
+syntax, for CT, MR, Enhanced MR, Secondary Capture, Basic Text SR, Whole Slide,
+Segmentation, RT Plan, Encapsulated PDF and Grayscale Softcopy Presentation
+State):
+
+**Table 4.2-3. Transfer syntaxes a receiver accepts**
+
+| Transfer syntax | UID |
+|---|---|
+| Implicit VR Little Endian | 1.2.840.10008.1.2 |
+| Explicit VR Little Endian | 1.2.840.10008.1.2.1 |
+| Deflated Explicit VR Little Endian | 1.2.840.10008.1.2.1.99 |
+| Explicit VR Big Endian (retired) | 1.2.840.10008.1.2.2 |
+| JPEG Baseline (Process 1) | 1.2.840.10008.1.2.4.50 |
+| JPEG Extended (Process 2 and 4) | 1.2.840.10008.1.2.4.51 |
+| JPEG Lossless, First-Order Prediction (Process 14, Selection Value 1) | 1.2.840.10008.1.2.4.70 |
+| JPEG-LS Lossless | 1.2.840.10008.1.2.4.80 |
+| JPEG-LS Near-Lossless | 1.2.840.10008.1.2.4.81 |
+| JPEG 2000 (Lossless Only) | 1.2.840.10008.1.2.4.90 |
+| JPEG 2000 | 1.2.840.10008.1.2.4.91 |
+| JPEG 2000 Part 2 Multi-component (Lossless Only) | 1.2.840.10008.1.2.4.92 |
+| JPEG 2000 Part 2 Multi-component | 1.2.840.10008.1.2.4.93 |
+| JPIP Referenced | 1.2.840.10008.1.2.4.94 |
+| JPIP Referenced Deflate | 1.2.840.10008.1.2.4.95 |
+| MPEG2 Main Profile / Main Level | 1.2.840.10008.1.2.4.100 |
+| Fragmentable MPEG2 Main Profile / Main Level | 1.2.840.10008.1.2.4.100.1 |
+| MPEG2 Main Profile / High Level | 1.2.840.10008.1.2.4.101 |
+| Fragmentable MPEG2 Main Profile / High Level | 1.2.840.10008.1.2.4.101.1 |
+| MPEG-4 AVC/H.264 High Profile / Level 4.1 | 1.2.840.10008.1.2.4.102 |
+| Fragmentable MPEG-4 AVC/H.264 High Profile / Level 4.1 | 1.2.840.10008.1.2.4.102.1 |
+| MPEG-4 AVC/H.264 BD-compatible High Profile / Level 4.1 | 1.2.840.10008.1.2.4.103 |
+| Fragmentable MPEG-4 AVC/H.264 BD-compatible High Profile / Level 4.1 | 1.2.840.10008.1.2.4.103.1 |
+| MPEG-4 AVC/H.264 High Profile / Level 4.2 For 2D Video | 1.2.840.10008.1.2.4.104 |
+| Fragmentable MPEG-4 AVC/H.264 High Profile / Level 4.2 For 2D Video | 1.2.840.10008.1.2.4.104.1 |
+| MPEG-4 AVC/H.264 High Profile / Level 4.2 For 3D Video | 1.2.840.10008.1.2.4.105 |
+| Fragmentable MPEG-4 AVC/H.264 High Profile / Level 4.2 For 3D Video | 1.2.840.10008.1.2.4.105.1 |
+| MPEG-4 AVC/H.264 Stereo High Profile / Level 4.2 | 1.2.840.10008.1.2.4.106 |
+| Fragmentable MPEG-4 AVC/H.264 Stereo High Profile / Level 4.2 | 1.2.840.10008.1.2.4.106.1 |
+| HEVC/H.265 Main Profile / Level 5.1 | 1.2.840.10008.1.2.4.107 |
+| HEVC/H.265 Main 10 Profile / Level 5.1 | 1.2.840.10008.1.2.4.108 |
+| JPEG XL Lossless | 1.2.840.10008.1.2.4.110 |
+| JPEG XL JPEG Recompression | 1.2.840.10008.1.2.4.111 |
+| JPEG XL | 1.2.840.10008.1.2.4.112 |
+| High-Throughput JPEG 2000 (Lossless Only) | 1.2.840.10008.1.2.4.201 |
+| High-Throughput JPEG 2000 with RPCL Options (Lossless Only) | 1.2.840.10008.1.2.4.202 |
+| High-Throughput JPEG 2000 | 1.2.840.10008.1.2.4.203 |
+| JPIP HTJ2K Referenced | 1.2.840.10008.1.2.4.204 |
+| JPIP HTJ2K Referenced Deflate | 1.2.840.10008.1.2.4.205 |
+| RLE Lossless | 1.2.840.10008.1.2.5 |
+| SMPTE ST 2110-20 Uncompressed Progressive Active Video | 1.2.840.10008.1.2.7.1 |
+| SMPTE ST 2110-20 Uncompressed Interlaced Active Video | 1.2.840.10008.1.2.7.2 |
+| SMPTE ST 2110-30 PCM Digital Audio | 1.2.840.10008.1.2.7.3 |
+
+Not accepted by default: **JPEG Lossless, Non-Hierarchical (Process 14)**
+(1.2.840.10008.1.2.4.57), Encapsulated Uncompressed Explicit VR Little Endian
+(1.2.840.10008.1.2.1.98), and any syntax not listed; such a context is
+rejected transfer-syntaxes-not-supported (result 4). A receiver may list its
+own (`--transfer-syntax`, at most 64); Implicit VR Little Endian is always
+added.
+
+###### SOP specific conformance for Storage
+
+The receiver never changes a transfer syntax: the data set is written as
+the caller sent it, after file meta information the library writes.
+
+A data set that does not arrive whole (the association aborted or lost) is
+never kept and gets no answer. A success means the file is safe on the
+server's disk, not yet archived: a file the de-identification cannot clear
+is held in quarantine, never archived as it is, and Storage Commitment
+([4.2.1.4.4](#42144-activity-storage-commitment)) is the way to know an
+instance is archived.
+
+###### C-STORE statuses
+
+| Status | When |
+|---|---|
+| 0000 Success | the file is whole and synced in the incoming area; de-identification and archiving follow |
+| 0117 Invalid SOP Instance | the command's Affected SOP Instance UID is not a valid UID; nothing kept |
+| 0122 SOP Class not supported | a class the receiver negotiates only to send back by C-GET, from a caller admitted to store |
+| 0124 Not authorized | a caller admitted only to query (checked with pynetdicom) |
+| A700 Out of resources | the archive cannot take files now, the file is past the receiver's largest, the listener is stopping, or the file could not be kept; the sender keeps its copy and may try again |
+| C000 Cannot understand | a command that cannot be written as a file, or a transfer syntax the receiver takes only to send back by C-GET |
+
+###### 4.2.1.4.3 Activity: Query/Retrieve
+
+Off until the receiver's Query/Retrieve block turns it on. The block turns
+on C-FIND, C-MOVE and C-GET each on its own, in the Patient Root and Study
+Root models (both when neither is named), for the callers it lists.
+
+###### Levels and keys
+
+Matching is hierarchical (PS3.4 C.4.1.2.2). Relational queries are not
+negotiated.
+
+| Level | Unique key | Keys matched and returned |
+|---|---|---|
+| PATIENT (Patient Root) | Patient ID | Patient ID, Patient's Name, Patient's Sex; returned also: Number of Patient Related Studies, Number of Patient Related Instances |
+| STUDY | Study Instance UID | Study Instance UID, Study Date, Study Time, Accession Number, Study ID, Patient ID, Patient's Name, Patient's Sex, Patient's Age, Study Description, Modalities in Study; returned also: Number of Study Related Series and Instances, Instance Availability |
+| SERIES | Series Instance UID | Series Instance UID, Modality, Series Number, Series Description, and every attribute of the tenant's search tables (`nopacs search attributes`: Protocol Name, Body Part Examined, Manufacturer, Manufacturer's Model Name, Station Name, Sequence Name, Image Type, Scanning Sequence, Operators' Name, Magnetic Field Strength, Slice Thickness, Repetition Time, Echo Time, Flip Angle, Acquisition Date, Acquisition DateTime, and the study's and patient's above); returned also: Number of Series Related Instances, Instance Availability |
+| IMAGE | SOP Instance UID | SOP Instance UID, SOP Class UID, Instance Number, Available Transfer Syntax UID, and the series' keys; returned also: Instance Availability |
+
+Instance Availability is always `ONLINE`. Patient ID is the subject's label
+in the archive, the value a QIDO-RS search answers, not the Patient ID the
+modality sent. A key of a level above the one asked (which some viewers send)
+is answered from that level's values and matched against them; Modality at
+the STUDY level is read as Modalities in Study. A key the archive holds no
+value of is answered with no value, and every match is then sent with status
+FF01 (PS3.4 C.2.2.1.2), as is any sequence key.
+
+###### Matching types (PS3.4 C.2.2.2)
+
+| Type | Supported |
+|---|---|
+| Single value | yes; a person's name without regard to case, a space matching `^` too |
+| List of UIDs (`\`) | yes, for a UID key; several values of another key are matched as any of them |
+| Universal (empty) | yes |
+| Wildcard (`*`, `?`) | yes, anywhere in the value, on text keys; in a unique key above the level asked, refused A900 |
+| Range (date, time, date-time) | yes, both bounds or either; a date or time key matches no row without a value |
+| Empty value (`""`) | yes, an attribute with no value |
+| Sequence matching | no: a sequence key is returned empty and the match marked FF01 |
+| Combined date and time matching | no: Study Date and Study Time are matched apart |
+| Fuzzy semantic matching of names | no |
+
+A date, a time or a number is compared by its value, as a QIDO-RS search
+compares it. Every row the catalog finds is matched again by the library's
+matcher, so what is answered is what the keys say. The identifier's
+Specific Character Set is honored when the keys are read; answers are
+written in UTF-8, with Specific Character Set `ISO_IR 192` when a value
+needs it and none when all are ASCII.
+
+###### C-FIND statuses
+
+| Status | When |
+|---|---|
+| FF00 Pending | a match |
+| FF01 Pending, warning | a match, with an optional key not matched |
+| 0000 Success | every match sent |
+| FE00 Cancel | a C-CANCEL came |
+| A700 Out of resources | more than `qr.max-matches` (10,000 by default) matches, or ten times that many rows read; the caller past `qr.caller-finds-per-minute` (600) or `qr.caller-associations`; too many reads open; the Error Comment asks to narrow the query or try later |
+| A900 Identifier does not match SOP Class | a key of a level below the one asked; a unique key above the level that is a list or a pattern; a value its attribute cannot take (for example Study Date `2024XXXX`) |
+| C000 Unable to process | a relational query (a PATIENT query on Study Root; a SERIES or IMAGE query without its study's unique key); a caller the block does not list ("not permitted"); TLS required; the archive not ready |
+
+Every refusal carries an Error Comment (0000,0902) of at most 64
+characters that says why and never quotes a value of the identifier
+(checked with findscu).
+
+###### C-MOVE and C-GET
+
+A retrieve names what it retrieves by unique keys: each one exact value, the
+key of the level asked a list of UIDs at most, Patient ID one value; a
+wildcard, a range or a universal key is refused A900. A Patient ID in a
+Study Root retrieve is checked against the patient of what the identifier
+names, and a mismatch refused A900.
+
+- **C-MOVE destinations.** Only a DIMSE sender of the tenant that the block
+  lists, found by its called AE title, which must be the Move Destination.
+  Any other title is answered A801. The sub-operations go on a new
+  association made as that sender connects
+  ([4.2.3](#423-c-move-sub-operation-scu-ae)). The archive never sends to an
+  address a caller names.
+- **C-GET.** Sub-operations go back on the caller's association, each
+  instance on the context the caller proposed for exactly its class and
+  stored syntax. A caller that proposes no SCP/SCU Role Selection is sent to
+  all the same, on the storage contexts it proposed.
+- **Bytes as archived.** Each instance's data set is sent as stored, read
+  through checked reads (length and SHA-256), in its stored transfer syntax
+  when the peer accepted a context of it. Otherwise the library decodes or
+  re-encodes it losslessly on the best context the peer accepted for its
+  class (Explicit VR Little Endian first); lossy encoding is never chosen,
+  and the archive's copy never changes. Such an instance is read whole into
+  memory first; one past `qr.transcode-max-bytes` (1 GiB) is not decoded.
+  JPEG 2000 Part 2 and JPEG XL are not decoded.
+
+Each C-MOVE and C-GET is a job of the tenant with its counts, and an entry
+of its audit log naming the caller, the level and the key tags (never their
+values).
+
+###### C-MOVE and C-GET statuses
+
+| Status | When |
+|---|---|
+| FF00 Pending | sub-operations in progress |
+| 0000 Success | every instance sent |
+| B000 Warning | some instances failed; they are listed in Failed SOP Instance UID List (0008,0058) |
+| FE00 Cancel | a C-CANCEL came; the instances not sent are reported remaining |
+| A700 Out of resources | more than `qr.max-matches` instances, or too many reads open |
+| A702 Out of resources, unable to perform sub-operations | no instance could be sent; more than `qr.max-retrieves` (4) retrieves of the receiver at once; the caller past `qr.caller-associations`; a destination disabled |
+| A801 Move destination unknown | a destination the block does not list, or one not marked to receive data archived as received when the block answers such data |
+| A900 Identifier does not match SOP Class | as above |
+| C000 Unable to process | a caller not listed, TLS required, the archive not ready, a metadata file that cannot be read |
+
+###### 4.2.1.4.4 Activity: Storage Commitment
+
+Off until the receiver's commitment block turns it on, for the callers it
+lists (PS3.4 Annex J). An N-ACTION (Action Type ID 1) names 1 to 20,000
+instances.
+
+- **What committed means.** The tenant's catalog holds the instance whole:
+  written to the receiver's storage, read back against its SHA-256, and not
+  since marked damaged; with `--commit-protected`, every replica of its
+  storage holds it too. A duplicate of an instance held counts as held. A
+  file held in quarantine is not held. At a receiver that de-identifies,
+  each UID is found by the same keyed remapping its reception used, and the
+  report names each instance as the requestor did.
+- **Same association.** With `--commit-wait` (up to 60 seconds) the
+  N-ACTION-RSP is held until every instance is decided or the wait passes,
+  then answered 0000, and the N-EVENT-REPORT follows on the same
+  association (checked with pynetdicom: a request of one held and one
+  unknown instance, wait 5 s, answered after 5.0 s, the report on the
+  association listing one success and one Failure Reason 0112H).
+- **New association.** Otherwise, or when the wait passes with instances
+  undecided, the N-ACTION is answered 0000 and the report is sent later on a
+  new association ([4.2.4](#424-commitment-report-scu-ae)). A block with no
+  wait and no sender for the requestor's title refuses the request; with a
+  wait and no sender, what is undecided when the wait passes is reported
+  failed on the association.
+- **Time.** An instance not held when the tenant's `commitment.timeout`
+  (1 hour by default, 1 minute to 7 days) passes is reported failed.
+
+###### N-ACTION statuses
+
+| Status | When |
+|---|---|
+| 0000 Success | the request is kept (or answered on the association) |
+| 0115 Invalid argument value | no references, more than 20,000, a reference or Transaction UID that is not a UID |
+| 0124 Not authorized | a caller the block does not list, or TLS required |
+| 0213 Resource limitation | the archive not ready; the receiver holding 100 requests not ended, or 200,000 instances; the caller past `qr.caller-associations` |
+| 0110 Processing failure | no destination for the requestor's title and no wait; a Transaction UID whose request has not ended |
+
+###### Failure reasons in the report
+
+| Failure Reason | When |
+|---|---|
+| 0112 No such object instance | the catalog holds no instance of the UID |
+| 0110 Processing failure | the catalog holds it but cannot vouch for it (marked damaged, or a replica not in step with `--commit-protected`) |
+
+###### 4.2.1.4.5 Activity: Modality Worklist
+
+Off until the receiver's worklist block turns it on (PS3.4 Annex K). Steps
+are given through the API by a platform, kept sealed, and answered only to
+the callers the block lists, and of those only the steps of the scheduled
+stations each caller's rule names.
+
+| Keys matched | How |
+|---|---|
+| Scheduled Station AE Title, Modality (in the SPS Sequence), Patient ID | single value only (a `*` is a character) |
+| Patient's Name, Scheduled Performing Physician's Name | wildcards, without regard to case; a space asked matches a space or `^` stored (more than six spaces in one name are refused with A900: use a wildcard) |
+| Scheduled Procedure Step Start Date and Time | ranges, combined into one period when both are ranges |
+| SPS ID, Scheduled Station Name, SPS Location, SPS Status, Study Instance UID | as the library matches them |
+| Accession Number, Requested Procedure ID | single value only |
+
+Every other key asked is returned with the step's value, not matched. An
+empty item of the SPS Sequence asks for the whole item. One response is sent
+per step. Answers are written in the tenant's `worklist.charset`
+(`ISO_IR 192` by default, or one single-byte set), in UTF-8 when the set
+cannot hold a value. SPS Status is SCHEDULED, STARTED, COMPLETED or
+DISCONTINUED as the step's MPPS moved it. A query naming a station the
+caller may not see matches nothing.
+
+###### Modality Worklist statuses
+
+| Status | When |
+|---|---|
+| FF00 Pending | a match |
+| 0000 Success | every match sent |
+| A700 Out of resources | more than `worklist.max-matches` (500 by default) matches, more than 20,000 candidate steps read, or the caller past its bounds |
+| A900 Identifier does not match SOP Class | an identifier the worklist model cannot read; a name with more than six spaces |
+| FE00 Cancel | a C-CANCEL-FIND-RQ came: the query ends before every match is sent (PS3.4 K.4.1.3) |
+| C000 Unable to process | a caller not listed, the worklist turned off, TLS required, the archive not ready |
+
+###### 4.2.1.4.6 Activity: Modality Performed Procedure Step
+
+Off until the worklist block turns MPPS on (PS3.4 Annex F). N-CREATE must
+carry Performed Procedure Step Status `IN PROGRESS`, the PPS ID, Performed
+Station AE Title, PPS Start Date and Time, Modality and a Scheduled Step
+Attributes Sequence whose items name the Study Instance UID (at most 16
+studies). An N-CREATE that names no SOP Instance UID is given one. N-SET
+moves it to `COMPLETED` or `DISCONTINUED`, after which it no longer changes.
+Only the receiver that took an MPPS may change it. Nothing of the MPPS is
+kept but its status, modality, discontinuation reason and the study, series
+and instance UIDs mapped to those the receiver archives under. When a
+completed MPPS's instances are all archived (or held in quarantine) the
+archive reports the study complete.
+
+N-GET, N-DELETE, N-EVENT-REPORT and N-ACTION other than a commitment
+request are not served on a receiver.
+
+###### MPPS statuses
+
+Checked with pynetdicom.
+
+| Status | When |
+|---|---|
+| 0000 Success | created or set |
+| 0106 Invalid attribute value | an N-CREATE status other than IN PROGRESS; an N-SET status that is not one of the three; more than 16 studies |
+| 0110 Processing failure, Error ID A710 | an N-SET of an MPPS already COMPLETED or DISCONTINUED |
+| 0111 Duplicate SOP Instance | an N-CREATE of a UID the tenant holds |
+| 0112 No such object instance | an N-SET of a UID the receiver does not hold |
+| 0117 Invalid object instance | a SOP Instance UID that is not a UID |
+| 0120 Missing attribute | a type 1 attribute missing, listed in the Attribute Identifier List |
+| 0124 Not authorized | a caller not listed, the service off, TLS required |
+| 0213 Resource limitation | the archive not ready, or the caller past its bounds |
+#### 4.2.2 Sender AE
+
+##### 4.2.2.1 SOP classes
+
+Storage SCU for the classes of the instances a job sends; Verification SCU.
+
+##### 4.2.2.2 Association policies
+
+| Item | Value |
+|---|---|
+| Maximum PDU length proposed by a sender (C-STORE to a peer) | 16,384 bytes |
+| Associations a sender holds | its `max_associations` (2 by default, 1 to 16), bounded by `sender.tenant-max-associations` (8) and `sender.max-associations` (32) |
+| Asynchronous Operations Window | not proposed |
+| Implementation identifying information | as in [4.2](#42-ae-specifications) |
+
+##### 4.2.2.3 Association initiation policy
+
+**Activity: send a job's instances.** A DIMSE sender sends a job's instances
+by C-STORE, each as stored: its data set after the file meta information, on
+a presentation context with exactly the class and the transfer syntax the
+file names.
+
+| Proposed presentation contexts | Value |
+|---|---|
+| Abstract and transfer syntaxes | one context per SOP class and stored transfer syntax met, at most 128 |
+| Role | SCU |
+| Extended negotiation | none |
+
+Nothing is decoded or re-encoded. An instance whose class and syntax the
+peer did not accept fails alone, listed as not accepted. Each instance's
+bytes are checked against the SHA-256 the catalog holds as they are read; a
+mismatch aborts the association before the last byte, so the peer never
+holds a damaged copy.
+
+| Peer's C-STORE status | What the sender does |
+|---|---|
+| 0000 | counted sent |
+| 0001, Bxxx | counted sent with a warning |
+| A7xx | a temporary failure: the unit is tried again after a wait |
+| any other failure | the instance is listed refused with its status |
+
+**Activity: test a peer.** The sender tests a peer with C-ECHO.
+
+It connects only to an address the installation's `sender.destinations`
+allows, with the sender's connect timeout (30 s by default) for the
+connection, the TLS handshake and the association, and its response timeout
+(5 minutes) for each answer. A sender may send only data de-identified by
+the archive unless an installation admin marks it to receive data archived
+as received. A sender does not ask its peer for Storage Commitment.
+
+##### 4.2.2.4 Association acceptance policy
+
+A Sender AE accepts no association.
+
+#### 4.2.3 C-MOVE sub-operation SCU AE
+
+Sends the instances of a C-MOVE the receiver answers as the tenant's sender
+the move names: its calling AE title, its TLS, its timeouts and rate, and
+only to an address the installation's `sender.destinations` allows. The
+association proposes one presentation context for each SOP class and
+transfer syntax the retrieve holds, as SCU, with no extended negotiation; the
+maximum PDU length it proposes is 131,072 bytes. Bytes are sent as described
+under [C-MOVE and C-GET](#c-move-and-c-get). It accepts no association.
+
+#### 4.2.4 Commitment report SCU AE
+
+Sends a deferred N-EVENT-REPORT of the Storage Commitment Push Model on a new
+association to the tenant's sender whose called AE title is the requestor's
+Calling AE Title, among those the commitment block lists, made as that sender
+connects. The archive opens that association but proposes the SCP role of
+Storage Commitment by SCP/SCU Role Selection (PS3.4 J.3.3). The maximum PDU
+length it proposes is 131,072 bytes. The report is tried again after 10 s,
+30 s, 1, 5, 15 and 30 minutes, then hourly, for a day, then given up. It
+accepts no association.
+
+#### 4.2.5 Node Query/Retrieve SCU AE
+
+A tenant may query another archive, a *node*, and pull studies in from it
+([Pulling](docs/use/pulling.md)). The maximum PDU length it proposes is
+131,072 bytes; the associations a retrieve from a node holds are the node's
+`max_associations` (2 by default, 1 to 16).
+
+- **C-ECHO**, to test it.
+- **C-FIND** in the node's model (Patient Root or Study Root), proposing
+  Explicit VR Little Endian, Implicit VR Little Endian, Deflated Explicit VR
+  Little Endian and Explicit VR Big Endian. A query past its limit of matches
+  is ended by C-CANCEL. A match is at most 1 MiB.
+- **C-MOVE**, Study Root, STUDY level, to the AE title of the tenant's
+  receiver the node is configured with; the node must know that title and
+  address, and the receiver must admit the node's storing title.
+- **C-GET**, Study Root, STUDY level. For the SOP classes the node lists in
+  SOP Classes in Study, one context of each class uncompressed and one per
+  compressed syntax (JPEG Baseline, Extended, Lossless Process 14 and its
+  Selection Value 1, JPEG-LS, JPEG 2000 lossless and lossy, RLE, Deflated);
+  without that list, the library's common image classes in compressed
+  syntaxes and its document classes uncompressed. Each storage class is
+  proposed the SCP role. Each sub-operation is written as a whole Part 10
+  file and handed to the receiver's pipeline; it is answered 0000 when kept
+  and A700 when not.
+
+What a node sends is de-identified by the receiver it lands through, as any
+reception. Connections go through `sender.destinations`, with the node's TLS.
+It accepts no association of its own; what a C-MOVE sends back arrives at the
+receiver.
+
+### 4.3 Network interfaces
+
+#### 4.3.1 Physical network interface
+
+TCP/IP, IPv4 and IPv6, on whatever interface the host provides. A receiver
+listens on every address unless the server is given one to bind.
+
+#### 4.3.2 TLS
+
+A receiver may have TLS (PS3.15 B.9; the server requires TLS 1.2 at least,
+by Go's defaults otherwise, checked with openssl: TLS 1.2 and 1.3
+negotiate). Its certificate chain and key are files in the tenant's TLS
+directory on the server. With a client CA file the receiver asks each caller
+for a certificate and verifies one presented against it; a caller presenting
+none is still admitted by a rule that names no certificate, so a modality
+storing on the same port needs none, while a rule that names a certificate
+admits only the leaf of a verified chain. A certificate the CA did not sign
+fails the handshake. `--qr-require-tls`, `--commit-require-tls` and
+`--wl-require-tls` refuse those services on plain TCP. A plain TCP caller
+on a TLS port fails the handshake. An expired certificate takes the receiver
+down; a changed client CA file restarts it, so a removed CA admits nobody
+more.
+
+A sender connects with TLS 1.2 at least, the peer's certificate verified
+against the sender's CA file and host name, with an optional client
+certificate. A node is reached with the node's TLS.
+
+### 4.4 Configuration
+
+#### 4.4.1 AE title and presentation address mapping
+
+| AE | AE title | Address |
+|---|---|---|
+| Receiver AE | the receiver's `--aet` | the receiver's port, one of the installation's `receiver.ports` for the tenant |
+| Sender AE, C-MOVE sub-operation SCU, Commitment report SCU | the sender's calling AE title; the peer's called AE title | the sender's host and port, which `sender.destinations` must allow |
+| Node Query/Retrieve SCU | the node's calling AE title; the node's called AE title | the node's host and port, which `sender.destinations` must allow |
+
+#### 4.4.2 Parameters
+
+| Parameter | Default | Range or note |
+|---|---|---|
+| `receiver.ports` | none | the ports the installation allots to each tenant's receivers |
+| `--max-file-size` (a receiver's largest file) | 4 GiB | 1 KiB to 256 GiB |
+| `receiver.header-limit` | 64 MiB | a header past it is held |
+| `--sop-class` | the 169 classes of Table 4.2-2 | at most 512 |
+| `--transfer-syntax` | the syntaxes of Table 4.2-3 | at most 64 |
+| `qr.caller-associations` | 8 | 1 to 64 |
+| `qr.caller-finds-per-minute` | 600 | |
+| `qr.max-matches` | 10,000 | |
+| `qr.max-retrieves` | 4 | retrieves of one receiver at once |
+| `qr.transcode-max-bytes` | 1 GiB | |
+| `commitment.timeout` | 1 hour | 1 minute to 7 days |
+| `--commit-wait` | none | up to 60 seconds |
+| `worklist.charset` | `ISO_IR 192` | or one single-byte set |
+| `worklist.max-matches` | 500 | |
+| a sender's `max_associations` | 2 | 1 to 16 |
+| `sender.tenant-max-associations` | 8 | |
+| `sender.max-associations` | 32 | |
+| a node's `max_associations` | 2 | 1 to 16 |
+| `sender.destinations` | none | the addresses senders, sub-operations and nodes may reach |
+| a sender's connect timeout | 30 s | |
+| a sender's response timeout | 5 minutes | |
+
+Every setting is listed with its meaning in [the settings
+reference](docs/reference/settings.md).
+
+### 4.5 DICOMweb services
+
+Each tenant serves QIDO-RS (PS3.18 10.6), WADO-RS (PS3.18 10.4: instances,
+series, studies, metadata, frames and bulk data) and STOW-RS (PS3.18 10.5)
+under `/tenants/<tenant>/dicom-web`, with the API's keys, roles and audit.
+Searches match as C-FIND does; instances and frames are answered as stored,
+never transcoded (406 for another syntax); rendered resources and thumbnails
+are not served. The resources, media types and limits are in
+[DICOMweb](docs/api/dicomweb.md).
+
+## 5 Media interchange
+
+Not supported. No media (DICOMDIR) is written or read as an interchange: the
+server can import a directory of files, which is not Media Storage in the
+sense of PS3.10.
+
+## 6 Support of character sets
+
+Files are stored with the bytes and the Specific Character Set they came
+with; nothing is converted on receipt or on sending. The catalog, the
+search tables and de-identification read text through the library, which
+decodes the character sets of PS3.3 C.12.1.1.2: the default repertoire,
+the single-byte sets (`ISO_IR 100`, `101`, `109`, `110`, `126`, `127`, `138`,
+`144`, `148`, `166`, `13`), their ISO 2022 forms with code extensions
+(including `ISO 2022 IR 87`, `149`, `159` and `58`), `ISO_IR 192` (UTF-8),
+`GB18030` and `GBK`. A C-FIND identifier is read in its own character set;
+C-FIND answers are UTF-8 ([C-FIND](#c-find-statuses)); worklist answers follow
+`worklist.charset`.
+
+## 7 Security
+
+### 7.1 Security profiles
+
+TLS on receivers, senders and nodes, TLS 1.2 at least
+([4.3.2](#432-tls)): mutual TLS on receivers through a client CA file and
+callers named by certificate digest. On the network the API is served over
+TLS, with keys.
+
+### 7.2 Association-level security
+
+As in [who is admitted](#who-is-admitted): closed by default;
+Query/Retrieve, commitment and worklist callers named by address range or
+certificate, never by AE title alone; per-caller bounds; every refusal
+audited and reported as an event.
+
+### 7.3 Application-level security
+
+- **De-identification on receipt (PS3.15 Annex E).** A receiver that
+  de-identifies applies a stored profile version to every file before any
+  byte of it reaches a storage. A profile is built from the bases the
+  server ships, the Basic Application Level Confidentiality Profile
+  (`annex-e/basic:2026d`) and its options (Clean Descriptors, Clean
+  Graphics, Clean Pixel Data, Clean Recognizable Visual Features, Clean
+  Structured Content, Retain Device Identity, Retain Institution Identity,
+  Retain Longitudinal Temporal Information with Full or Modified Dates,
+  Retain Patient Characteristics, Retain Safe Private, Retain UIDs), and a
+  person's own rules. UIDs are remapped by a key of the tenant (`2.25.`
+  UIDs). The result is read again for every name, identifier, date and UID
+  the profile removed; a file in which one is found again, which the
+  profile cannot process, whose pixels may carry burned-in text no rule
+  covers, or whose compressed pixel data holds segments that are not
+  searched, is held in quarantine and never archived as it is. A Deflated
+  file is held at such a receiver, since the check cannot read it.
+  [De-identification](docs/concepts/deidentification.md) and
+  [profiles](docs/use/profiles.md) say more.
+- **As received.** A receiver that archives as received keeps the file as
+  sent; it needs an installation admin's setting on the tenant, and its
+  data is left out of every Query/Retrieve answer and retrieve unless the
+  block says `--qr-allow-identified`.
+- **What is logged.** Logs carry no AE title, address or UID; audit entries
+  and events carry the caller's AE title and address and the key tags of a
+  query, never a value of a file.
+
+## 8 Annexes
+
+### 8.1 IOD contents
+
+#### 8.1.1 Created SOP instances
+
+The archive stores no new kind of object; it keeps what it receives, changed
+only by de-identification. What an archived file contains, at a receiver
+that de-identifies: the data set as the profile left it, with
+Patient Identity Removed (0012,0062) `YES`, De-identification Method
+(0012,0063) naming the profile's bases, the profile version and the versions
+of NoPACs and go-dicom, De-identification Method Code Sequence (0012,0064)
+with the codes of CID 7050 for each base (checked with pydicom on an
+instance retrieved by C-GET), and, when dates are kept or shifted,
+Longitudinal Temporal Information Modified (0028,0303) saying which.
+
+#### 8.1.2 Usage of attributes from received IODs
+
+Patient ID and Patient's Name hold what the profile left (empty under the
+basic profile); the archive's own subject label is answered as Patient ID by
+C-FIND and QIDO-RS. Icon images and pixel data inside sequences are always
+removed.
+
+### 8.2 Data dictionary of private attributes
+
+NoPACs defines no private attribute. The basic profile removes the private
+attributes of a received file unless the Retain Safe Private option or a
+rule keeps them.
+
+### 8.3 Coded terminology and templates
+
+De-identification Method Code Sequence (0012,0064) holds codes of CID 7050
+(PS3.16), one for each base of the profile. No template is created.
+
+### 8.4 Grayscale image consistency
+
+Not applicable: the archive displays no image.
+
+### 8.5 Standard extended, specialized and private SOP classes
+
+None.
+
+### 8.6 Private transfer syntaxes
+
+None.

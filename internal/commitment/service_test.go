@@ -191,3 +191,31 @@ func TestReportRetriedThenGivenUp(t *testing.T) {
 		t.Errorf("the end's audit entry %+v", last)
 	}
 }
+
+// TestDecidedElsewhereIsAProcessingFailure guards the answer to a request
+// that a pass decides while its wait on the association runs out: the
+// N-ACTION gets processing failure (0110H) with an Error Comment, from a
+// *Refusal the library reads the status of, not a plain error.
+func TestDecidedElsewhereIsAProcessingFailure(t *testing.T) {
+	h := newHarness(t)
+	go func() {
+		for i := 0; i < 200; i++ {
+			time.Sleep(5 * time.Millisecond)
+			h.store.mu.Lock()
+			for _, r := range h.store.rows {
+				r.rec.State = tenant.CommitmentReporting
+				h.store.mu.Unlock()
+				return
+			}
+			h.store.mu.Unlock()
+		}
+	}()
+	res, err := h.svc.Handle(context.Background(), request(listed(300*time.Millisecond), "2.25.10"), nil)
+	var rf *commitment.Refusal
+	if res != nil || !errors.As(err, &rf) {
+		t.Fatalf("Handle: %+v, %v; want a *Refusal", res, err)
+	}
+	if rf.DIMSEStatus() != 0x0110 || rf.Comment == "" {
+		t.Errorf("answered status %04X with comment %q, want 0110 with a comment", rf.DIMSEStatus(), rf.Comment)
+	}
+}

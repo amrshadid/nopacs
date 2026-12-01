@@ -113,6 +113,15 @@ type faultyDB struct {
 	// markMust records every received file as one its source required
 	// de-identified (ReceivedFile.MustDeidentify).
 	markMust atomic.Bool
+	// stepFails fails that many next StepReception calls as Unavailable.
+	stepFails atomic.Int64
+}
+
+func (d *faultyDB) StepReception(ctx context.Context, s tenant.ReceptionStep, h tenant.StepHook) (tenant.Reception, error) {
+	if d.stepFails.Add(-1) >= 0 {
+		return tenant.Reception{}, fault.New(fault.Unavailable, "the test database refuses this step")
+	}
+	return d.Pipeline.StepReception(ctx, s, h)
 }
 
 func (d *faultyDB) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFile, at time.Time, fence *tenant.WorkFence) (int, error) {

@@ -413,8 +413,9 @@ func (s jobService) ListJobFailures(ctx context.Context, req *v1.ListJobFailures
 	}
 	c.done(d, st)
 	out := &v1.ListJobFailuresResponse{Failures: make([]*v1.JobFailure, 0, len(items)), NextPageToken: next}
+	w := withholderFor(ctx, d, p)
 	for _, it := range items {
-		out.Failures = append(out.Failures, jobFailureMessage(it))
+		out.Failures = append(out.Failures, w.jobFailure(it))
 	}
 	return out, nil
 }

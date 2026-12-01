@@ -51,7 +51,7 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   `catalog`, `corrections`, `data`, `deid`, `jobs`, `metadata`, `monitor`,
   `nodes`, `profiles`, `quarantine`, `receivers`, `receptions`, `replicas`, `retention`,
   `routes`, `search`, `senders`, `settings`, `storages`, `tenants`,
-  `transfers`, `webhooks`. Each method takes the request message and returns
+  `transfers`, `webhooks`, `worklist`. Each method takes the request message and returns
   the response message; a server-streaming method returns an iterator of
   messages. A test compares these with every `service` in `api/proto`, so a
   service the contract gains cannot be left out.
@@ -73,6 +73,10 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   `nopacs.Error` (`DATA_LOSS`), and writes `manifest-sha256.txt` in the format
   `sha256sum -c` reads. Whole sessions and subjects, resuming and a BagIt bag
   are what `nopacs download` does.
+- `client.make_links(tenant, subject, session, scan, instance_id="", lifetime=, base_url=)`
+  makes download links for one instance, or for every instance of a scan: URLs any
+  HTTP client fetches without a key, for a short time ([links](../../docs/use/links.md)).
+  It returns a list of `nopacs.Link`, each with its URL, length, SHA-256 and end.
 - `nopacs.verify_webhook(secret, headers, body)` checks a webhook delivery's
   [signature](../../docs/use/webhooks.md#verifying-a-delivery) (Standard
   Webhooks: HMAC-SHA256 over `id.timestamp.body` keyed with the secret's base64

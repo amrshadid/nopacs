@@ -144,16 +144,35 @@ func (c completions) ReadEvents(ctx context.Context, after string, types []tenan
 
 // completed appends the event completions reads as the completion of the
 // session free names (completionSessions), or as no completion.
-func (f *fixture) completed(free int64) {
+func (f *fixture) completed(free int64) string {
 	f.t.Helper()
+	before, err := f.st.EventCursor(f.ctx)
+	if err != nil {
+		f.t.Fatal(err)
+	}
 	e, err := tenant.NewEvent(&tenant.StorageSpaceChanged{Storage: "main", State: tenant.StorageNearlyFull, UsedBytes: 1 << 30, FreeBytes: &free}, f.clock.Now())
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	f.seq++
-	if _, err := f.st.AppendEvents(f.ctx, []tenant.EventAppend{{Key: "c" + strconv.Itoa(f.seq), Event: e}}); err != nil {
+	key := "c" + strconv.Itoa(f.seq)
+	if _, err := f.st.AppendEvents(f.ctx, []tenant.EventAppend{{Key: key, Event: e}}); err != nil {
 		f.t.Fatal(err)
 	}
+	page, err := f.st.ReadEvents(f.ctx, before, nil, 100)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	cursor := ""
+	for _, ev := range page.Events {
+		if ev.Type == e.Type() {
+			cursor = ev.Cursor
+		}
+	}
+	if cursor == "" {
+		f.t.Fatal("the completion appended is not in the feed")
+	}
+	return cursor
 }
 
 // fhirConfig returns the fixture's configuration with its feed read as
@@ -233,9 +252,12 @@ func TestFHIRAsReceivedNeedsTheMark(t *testing.T) {
 	f.addFHIRWebhookMarked("marked", tenant.WebhookModeNotify, "", true)
 	st := &studies{asReceived: true}
 	s := f.start(f.fhirConfig(st))
-	f.completed(1)
+	done := f.completed(1)
+	// Both webhooks start at the feed's cursor before the completion, which
+	// is not empty, so each is past it only once its cursor is the
+	// completion's own.
 	f.waitFor(s, "both webhooks past the completion", func() bool {
-		return f.webhook("plain").Cursor != "" && len(f.ep.deliveries()) >= 1 && f.webhook("plain").Cursor == f.webhook("marked").Cursor
+		return f.webhook("plain").Cursor == done && f.webhook("marked").Cursor == done
 	})
 	got := f.ep.deliveries()
 	if len(got) != 1 || got[0].uri != "/fhir/marked" {

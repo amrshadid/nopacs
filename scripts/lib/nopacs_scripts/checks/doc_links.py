@@ -1,6 +1,6 @@
 """Fail on a link in the documentation that does not lead anywhere.
 
-It reads README.md and every Markdown page under docs/, and for each link whose
+It reads README.md, CONFORMANCE.md and every Markdown page under docs/, and for each link whose
 target is a path in the repository checks that the file or directory is there,
 and, when the link names a heading (a "#anchor"), that the target page has a
 heading that makes that anchor. A link to a page that moved, to a heading that
@@ -42,8 +42,11 @@ SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 def pages(root):
     """Returns the paths, relative to root, of the Markdown the check reads."""
     out = []
-    if os.path.isfile(os.path.join(root, "README.md")):
-        out.append("README.md")
+    # The Conformance Statement sits at the root beside the code it describes,
+    # and links into docs/ like the README does.
+    for name in ("README.md", "CONFORMANCE.md"):
+        if os.path.isfile(os.path.join(root, name)):
+            out.append(name)
     for base, dirs, files in os.walk(os.path.join(root, "docs")):
         dirs.sort()
         for name in sorted(files):

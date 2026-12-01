@@ -11,6 +11,13 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
+// maxPDUSize is the largest PDU the sender proposes on every association it
+// opens, for a send job and for the associations Outbound describes. The
+// library's default of 16 KiB cuts a data set into many small PDUs and slows
+// a transfer over a link with latency (PS3.8 9.3.1 negotiates the limit
+// down to what the peer accepts, so proposing more costs nothing).
+const maxPDUSize = 128 << 10
+
 // Outbound returns how an association to the peer of the tenant's DIMSE
 // sender row is made when another service than a send job opens it, such
 // as a C-MOVE a receiver answers by sending to that sender (PS3.4 C.4.2):
@@ -56,7 +63,7 @@ func (s *Supervisor) Outbound(tenantName string, row tenant.Sender) (*network.Ou
 	return &network.OutboundTarget{
 		CalledAE: d.CalledAETitle, CallingAE: d.CallingAETitle, Dial: dial,
 		Network: &network.NetworkConfig{ARTIMTimeout: row.ConnectTimeout, DIMSETimeout: row.ResponseTimeout,
-			NetworkTimeout: row.ConnectTimeout, MaxPDUSize: 128 << 10},
+			NetworkTimeout: row.ConnectTimeout, MaxPDUSize: maxPDUSize},
 	}, nil
 }
 

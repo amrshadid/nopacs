@@ -175,11 +175,13 @@ func (s nodeService) CreateNode(ctx context.Context, req *v1.CreateNodeRequest) 
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	out, err := db.AddNode(ctx, in, c.now(), changeEntry(d, access.Facts{Object: in.Name}), guard)
+	facts := urlDigestFacts(c.auditURLDigest(in.Web.URL))
+	facts.Object = in.Name
+	out, err := db.AddNode(ctx, in, c.now(), changeEntry(d, facts), guard)
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("node", err))
 	}
-	return &v1.CreateNodeResponse{Node: nodeMessage(out), Warnings: nodeWarnings(ctx, p, out)}, nil
+	return &v1.CreateNodeResponse{Node: nodeFor(d, out), Warnings: nodeWarnings(ctx, p, out)}, nil
 }
 
 // GetNode answers one node of a tenant, never its credential.
@@ -205,7 +207,7 @@ func (s nodeService) GetNode(ctx context.Context, req *v1.GetNodeRequest) (*v1.G
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
-	return &v1.GetNodeResponse{Node: nodeMessage(out)}, nil
+	return &v1.GetNodeResponse{Node: nodeFor(d, out)}, nil
 }
 
 // ListNodes answers a page of a tenant's nodes, ordered by name.
@@ -234,7 +236,7 @@ func (s nodeService) ListNodes(ctx context.Context, req *v1.ListNodesRequest) (*
 	c.done(d, st)
 	out := &v1.ListNodesResponse{Nodes: make([]*v1.Node, 0, len(items)), NextPageToken: next}
 	for _, n := range items {
-		out.Nodes = append(out.Nodes, nodeMessage(n))
+		out.Nodes = append(out.Nodes, nodeFor(d, n))
 	}
 	return out, nil
 }
@@ -318,12 +320,12 @@ func (s nodeService) UpdateNode(ctx context.Context, req *v1.UpdateNodeRequest) 
 	}
 	// Each field named, before and after; the credential only as replaced.
 	facts := access.Facts{Object: in.GetName(), Details: changeDetails(req.GetUpdateMask().GetPaths(), nil,
-		changesOf(nodeMessage(stored), nodeMessage(result), in, req.GetUpdateMask().GetPaths()))}
+		changesOf(c.nodeForAudit(stored), c.nodeForAudit(result), in, req.GetUpdateMask().GetPaths()))}
 	out, err := db.SetNode(ctx, change, fields, c.now(), changeEntry(d, facts), guard)
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("node", err))
 	}
-	return &v1.UpdateNodeResponse{Node: nodeMessage(out), Warnings: nodeWarnings(ctx, p, out)}, nil
+	return &v1.UpdateNodeResponse{Node: nodeFor(d, out), Warnings: nodeWarnings(ctx, p, out)}, nil
 }
 
 // DeleteNode removes a node and its sealed credential.
@@ -351,7 +353,7 @@ func (s nodeService) DeleteNode(ctx context.Context, req *v1.DeleteNodeRequest) 
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	return &v1.DeleteNodeResponse{Node: nodeMessage(out)}, nil
+	return &v1.DeleteNodeResponse{Node: nodeFor(d, out)}, nil
 }
 
 // nodeClient returns the client of the tenant's node named name, read from

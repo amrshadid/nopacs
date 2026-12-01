@@ -329,9 +329,12 @@ func norm(r access.Requirement) access.Requirement {
 
 // personsDecision names the methods whose every request is a decision only
 // a person makes, which a masked key is refused
-// (access.Requirement.PersonsDecision). A method not here never is.
+// (access.Requirement.PersonsDecision). A method not here is one only for a
+// request that opens a receiver to any caller or sets or clears its TLS
+// (receiverChangeNeed), which the requests of this table do not.
 var personsDecision = map[string]bool{
-	nopacsv1connect.TenantServiceRemoveTenantProcedure: true,
+	nopacsv1connect.TenantServiceRemoveTenantProcedure:      true,
+	nopacsv1connect.CorrectionServiceAllowArrivalsProcedure: true,
 }
 
 // keepsIdentified says whether a request decides whether or how identified

@@ -15,8 +15,9 @@ import (
 // Defaults of Confirmations, used when a field is zero.
 const (
 	// DefaultConfirmTTL is how long a preview's token may be used: long
-	// enough for a person to read a preview and approve it in the host,
-	// short enough that what was shown is still what is there.
+	// enough for a person to read a preview and answer the host's approval
+	// prompt for the second call, short enough that what was shown is still
+	// what is there.
 	DefaultConfirmTTL = 5 * time.Minute
 	// DefaultMaxPending bounds the tokens issued and not yet used or
 	// expired, so a client that previews without end holds no more memory.
@@ -55,6 +56,12 @@ const (
 // time, and by any other process, which never had the key. The key is never
 // written anywhere, so a restart forgets every token. Its fields are set
 // before first use; the zero value works.
+//
+// A token binds a change to its preview: what is made is what was shown. It
+// is no proof that a person saw the preview, since the token is answered to
+// the assistant inside it and the assistant can make the second call alone;
+// a person approves a change only through the host's own prompt before a
+// tool call, which the tools' hints ask for (ToolAnnotations).
 type Confirmations struct {
 	// TTL is how long a token may be used (DefaultConfirmTTL when zero).
 	TTL time.Duration

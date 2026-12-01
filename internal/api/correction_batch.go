@@ -266,7 +266,7 @@ func (s correctionService) ListDeleteBatchTargets(ctx context.Context, req *v1.L
 	if err != nil {
 		return nil, err
 	}
-	_, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -290,12 +290,13 @@ func (s correctionService) ListDeleteBatchTargets(ctx context.Context, req *v1.L
 		return nil, c.failIn(d, st, err)
 	}
 	out := &v1.ListDeleteBatchTargetsResponse{Targets: []*v1.DeleteBatchTarget{}}
+	w := withholderFor(ctx, d, p)
 	for i, t := range ts {
 		if i == page.Limit {
 			out.NextPageToken = batchPageToken(req.GetJobId(), ts[i-1].Ord)
 			break
 		}
-		out.Targets = append(out.Targets, &v1.DeleteBatchTarget{Position: int64(t.Ord), Target: targetMessage(t.Target), Outcome: batchOutcomes[t.Outcome],
+		out.Targets = append(out.Targets, &v1.DeleteBatchTarget{Position: int64(t.Ord), Target: w.target(t.Target), Outcome: batchOutcomes[t.Outcome],
 			CorrectionId: t.Correction, Instances: t.Instances, Bytes: t.Bytes})
 	}
 	c.done(d, st)

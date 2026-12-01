@@ -157,6 +157,67 @@ func (c *core) checkRuleSetChangeControl(ctx context.Context, p tenant.Pipeline,
 	return c.changeControl(ctx, p, rcv.Name, refs, force, reason)
 }
 
+// messageMaskedNewProfile refuses a masked key a new receiver whose profile
+// version no person has put in force or tried.
+const messageMaskedNewProfile = "a masked key may add a receiver only with the tenant's base profile, a profile version another of its receivers " +
+	"de-identifies with now, or one a person's trial passed (TryReceiverProfile); a person adds a receiver with any other version"
+
+// maskedNewProfile judges the profile version ref that a masked key's new
+// receiver would de-identify with. A new receiver has received nothing, so
+// no trial can be run over its own receptions, and change control
+// (changeControl) never judges an add: without this check a masked key
+// could write a version that keeps dates, institutions and accession
+// numbers and archive with it, untried. It is accepted only when a person
+// already chose what it does to files: it is the tenant's base profile
+// (deid.base-profile, set by a person only); another receiver of the tenant
+// de-identifies with it, as its profile or by an archive rule of the rule
+// set it runs; or a trial over another receiver's receptions passed it (at
+// least one file read and none held; TryReceiverProfile is refused to a
+// masked key, so every trial is a person's). Otherwise the answer is a
+// refusal for the caller.
+func (c *core) maskedNewProfile(ctx context.Context, p tenant.Pipeline, ref tenant.ProfileRef) error {
+	name, version, ok, err := c.values().OnTenant(p).BaseProfile(ctx)
+	if err != nil {
+		return err
+	}
+	if ok && (tenant.ProfileRef{Name: name, Version: version}) == ref {
+		return nil
+	}
+	receivers, err := allReceivers(ctx, p)
+	if err != nil {
+		return err
+	}
+	for _, rcv := range receivers {
+		if rcv.Deidentifies() && rcv.Profile == ref {
+			return nil
+		}
+		if rcv.Routing.Version == 0 {
+			continue
+		}
+		rs, err := p.RuleSet(ctx, rcv.Name, rcv.Routing.Version)
+		if err != nil && fault.KindOf(err) != fault.NotFound {
+			return err
+		}
+		for _, a := range rs.Archive {
+			if a.Profile == ref {
+				return nil
+			}
+		}
+	}
+	if rec, ok := p.(tenant.ProfileTrials); ok {
+		for _, rcv := range receivers {
+			trial, err := rec.ProfileTrial(ctx, rcv.Name, ref)
+			if err != nil && fault.KindOf(err) != fault.NotFound {
+				return err
+			}
+			if err == nil && trial.Files > 0 && trial.Held == 0 {
+				return nil
+			}
+		}
+	}
+	return fault.New(fault.Denied, messageMaskedNewProfile)
+}
+
 // changeControl judges pointing receiver at each profile version of refs: a
 // version is accepted only when it was tried for the receiver
 // (TryReceiverProfile) with at least one file read and none held. Otherwise

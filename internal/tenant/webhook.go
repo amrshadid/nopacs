@@ -407,8 +407,8 @@ type WebhookStore interface {
 
 // The details a store adds to the audit entry of a change of a webhook.
 const (
-	// DetailWebhookURL is a webhook's URL after the change, without its
-	// query (WebhookAuditURL).
+	// DetailWebhookURL is a webhook's URL after the change, its origin only
+	// (WebhookAuditURL).
 	DetailWebhookURL = "url"
 	// DetailWebhookEventTypes is its event types after the change, joined
 	// by commas; empty for every type.

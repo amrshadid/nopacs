@@ -54,7 +54,7 @@ func newRuleList(c *ctx, tenant string) (screen, tea.Cmd) {
 				rule, _ := ref.(*v1.RetentionRule)
 				return push(newRemoveRule(c, tenant, rule.GetName()), nil)
 			}},
-			action{key: "x", help: "dispose", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			action{key: "x", help: "dispose all due under this rule", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				rule, _ := ref.(*v1.RetentionRule)
 				return push(newDisposeReason(c, tenant, rule.GetName()), nil)
 			}})
@@ -174,7 +174,7 @@ func newDueList(c *ctx, tenant, rule string) (screen, tea.Cmd) {
 		"no session is due")
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return duePage(c, l.id, l.gen, token, tenant, rule) }
 	if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
-		l.actions = []action{{key: "x", help: "dispose", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		l.actions = []action{{key: "x", help: "dispose all due under this rule", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			d, _ := ref.(*v1.DueSession)
 			return push(newDisposeReason(c, tenant, d.GetRule()), nil)
 		}}}

@@ -230,7 +230,8 @@ nopacs correction allow lab1 <id> --study 2.25.1234 --reason "consent given agai
 ```
 
 One value at a time, once the delete is purged, so a withdrawal is never
-lifted wider than meant. A file matches a delete while any value it holds
+lifted wider than meant. A person does it: a masked key is refused, whatever
+its role. A file matches a delete while any value it holds
 matches the file, so a whole subject arrives again once each of its values is
 allowed. Files quarantined as `was_deleted` before kept no bytes: the sender
 sends them again.

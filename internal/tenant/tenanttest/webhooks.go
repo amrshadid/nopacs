@@ -138,12 +138,17 @@ func testWebhookCreate(e *eenv) {
 	e.wantKind("WebhookSecrets of a webhook not there", err, fault.NotFound)
 	found := false
 	for _, a := range e.allAudit(master.AuditFilter{}) {
-		if a.Details[tenant.DetailWebhookURL] == "https://hooks.example/platform" {
+		if a.Details[tenant.DetailWebhookURL] == tenant.WebhookAuditURL("https://hooks.example/platform") {
 			found = a.Details[tenant.DetailWebhookEventTypes] == "session_settled,job_step"
 		}
 		for k, v := range a.Details {
 			if bytes.Contains([]byte(v), sealedOf(1)) {
 				e.Errorf("the audit detail %s holds the sealed secret", k)
+			}
+			// A URL's path may carry a platform's token: the sealed log,
+			// kept for good, holds only its digest.
+			if bytes.Contains([]byte(v), []byte("/platform")) {
+				e.Errorf("the audit detail %s holds the webhook URL's path: %q", k, v)
 			}
 		}
 	}

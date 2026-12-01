@@ -10,7 +10,7 @@ sender, a held file (a synthetic file with no Patient ID, sent by dcmtk's
 storescu, which de-identification cannot name a subject for) and a masked key
 that is admin on the tenant. Then, through "nopacs mcp" with that key:
 
-  - a setting changed: the preview shows the value before and after and
+  - a setting changed (and delete.grace refused to the masked key): the preview shows the value before and after and
     changes nothing; the token changes it; the same token again, a token for
     other arguments and a made-up token are refused;
   - a storage tested (a command that reads runs at once; adding one chooses
@@ -148,24 +148,32 @@ def check_session(s, tenant, qid):
         fail("tools/list: %d tools, hints %s" % (len(tools), hints.get("manage_settings")))
     ok("tools/list: 28 tools; manage_settings is not read-only, list_tenants is")
 
-    setting = {"action": "setting set", "args": ["delete.grace", "3d"], "flags": {"tenant": tenant}}
+    setting = {"action": "setting set", "args": ["quarantine.warn-age", "14d"], "flags": {"tenant": tenant}}
     p = s.doc("manage_settings", setting)
     field = p["fields"][0]
-    if field.get("after") != "3d" or "before" not in field or p["commandLine"] != "nopacs setting set --tenant=%s -- delete.grace 3d" % tenant:
+    if field.get("after") != "14d" or "before" not in field or p["commandLine"] != "nopacs setting set --tenant=%s -- quarantine.warn-age 14d" % tenant:
         fail("setting preview: %s" % p)
-    held = s.doc("manage_settings", {"action": "setting get", "args": ["delete.grace"], "flags": {"tenant": tenant}})
-    if held["answer"]["setting"]["value"] == "3d":
+    held = s.doc("manage_settings", {"action": "setting get", "args": ["quarantine.warn-age"], "flags": {"tenant": tenant}})
+    if held["answer"]["setting"]["value"] == "14d":
         fail("the preview changed the setting: %s" % held)
     text, is_err = s.tool("manage_settings", dict(setting, confirm_token=p["confirmToken"]))
-    if is_err or json.loads(text)["answer"]["setting"]["value"] != "3d":
+    if is_err or json.loads(text)["answer"]["setting"]["value"] != "14d":
         fail("setting confirmed: %s" % text)
-    ok("setting set delete.grace: preview %s -> %s changed nothing; confirmed: 3d" % (field["before"], field["after"]))
+    ok("setting set quarantine.warn-age: preview %s -> %s changed nothing; confirmed: 14d" % (field["before"], field["after"]))
+    # A setting that shortens what an undo keeps is a person's: refused to
+    # the masked key the session runs with, whatever the token.
+    grace = {"action": "setting set", "args": ["delete.grace", "3d"], "flags": {"tenant": tenant}}
+    gp = s.doc("manage_settings", grace)
+    text, is_err = s.tool("manage_settings", dict(grace, confirm_token=gp["confirmToken"]))
+    if not is_err or "PERMISSION_DENIED" not in text:
+        fail("delete.grace by a masked key: %s" % text)
+    ok("setting set delete.grace by the masked key: refused")
     text, is_err = s.tool("manage_settings", dict(setting, confirm_token=p["confirmToken"]))
     if not is_err or "already used" not in text:
         fail("a reused token: %s" % text)
     ok("the same token again: " + text)
     token = s.doc("manage_settings", setting)["confirmToken"]
-    text, is_err = s.tool("manage_settings", dict(setting, args=["delete.grace", "4d"], confirm_token=token))
+    text, is_err = s.tool("manage_settings", dict(setting, args=["quarantine.warn-age", "15d"], confirm_token=token))
     if not is_err or "another change" not in text:
         fail("a token for other arguments: %s" % text)
     ok("a token for other arguments: " + text)

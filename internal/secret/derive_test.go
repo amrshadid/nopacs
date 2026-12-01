@@ -40,6 +40,28 @@ var knownDerived = []struct {
 	{2, HoldRecord, "8c10bed8c300b071a2955c64e2c27f4bdb5f7603b4f07d259bfff9caa930a297", ""},
 	{1, DownloadLink, "2ec1d1f183346443a241f839f5eef55ffceb44ee42e5e856ccdec163805bdfe2", ""},
 	{2, DownloadLink, "f83adb754593273539420b7b9765b9d08b8bb4f10076e0f7ba3c1684e052ae5d", ""},
+	{1, AuditURL, "3406dc4bf663761127fa45fa01ec88bbb07223b84de538138bc2980be4c2161c", ""},
+	{2, AuditURL, "e9b3380f45adba7bc48f91004ffe1318871bc913415726c3cd4fc049e815ec4a", ""},
+}
+
+// TestURLMACKnownAnswer guards that URLMAC is HMAC-SHA-256 under the key
+// derived for AuditURL from the version named: each value equals Python's
+// hmac.new(okm, message, hashlib.sha256) with okm computed as above, so an
+// audit entry's digest of a URL's path and query is a keyed one.
+func TestURLMACKnownAnswer(t *testing.T) {
+	keys := mustKeys(t, keyLine(1, 1)+keyLine(2, 2))
+	for v, want := range map[uint32]string{
+		1: "4501f337af5453499dbd2baa5cddaf45b142c1f34ed255f1d5b181e19c354fb9",
+		2: "fe01cc72407a4db20bf2f8c8463bcd34023d832a80af107d1a08d8fd0492d592",
+	} {
+		got, err := keys.URLMAC(v, []byte("/services/T0/B0/token?x=1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hex.EncodeToString(got) != want {
+			t.Errorf("version %d: URLMAC = %x, want %s", v, got, want)
+		}
+	}
 }
 
 // TestLinkMACKnownAnswer guards that LinkMAC is HMAC-SHA-256 under the key
@@ -291,7 +313,7 @@ func TestPurposesNeverShareAKey(t *testing.T) {
 // version is missing), and no key at all.
 func TestDeriveRefuses(t *testing.T) {
 	keys := mustKeys(t, keyLine(1, 1))
-	for _, p := range []Purpose{0, DownloadLink + 1, 255} {
+	for _, p := range []Purpose{0, AuditURL + 1, 255} {
 		if _, err := keys.DeriveVersion(p, 1); fault.KindOf(err) != fault.Internal {
 			t.Errorf("purpose %d: err = %v, want Internal", p, err)
 		}

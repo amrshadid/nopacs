@@ -60,7 +60,7 @@ func testWebhookFHIR(e *eenv) {
 	}
 	created := false
 	for _, a := range e.allAudit(master.AuditFilter{}) {
-		if a.Details[tenant.DetailWebhookURL] == "https://fhir.example/base" && a.Details[tenant.DetailWebhookMode] == "fhir_server" {
+		if a.Details[tenant.DetailWebhookURL] == tenant.WebhookAuditURL("https://fhir.example/base") && a.Details[tenant.DetailWebhookMode] == "fhir_server" {
 			created = a.Details[tenant.DetailWebhookFormat] == "fhir_imagingstudy" && a.Details[tenant.DetailWebhookCredentialSet] == "true"
 		}
 		for k, v := range a.Details {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"io"
+	"net"
 	"sync"
 	"testing"
 	"time"
@@ -275,5 +276,49 @@ func TestDIMSERefusesWhatThePeerDoesNotAccept(t *testing.T) {
 	}
 	if peer.arrivals() != 1 {
 		t.Errorf("the peer received %d data sets, want only the CT one", peer.arrivals())
+	}
+}
+
+// TestDIMSEJobProposesTheLargePDU guards the maximum PDU length a send job
+// proposes (PS3.8 9.3.1): the same 128 KiB the sender's other associations
+// use, not the library's 16 KiB default, which splits every data set into
+// small PDUs. A bare listener reads the A-ASSOCIATE-RQ the job sends.
+func TestDIMSEJobProposesTheLargePDU(t *testing.T) {
+	f := newFixture(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	proposed := make(chan uint32, 8)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+			if pdu, err := network.DecodePDU(c); err == nil {
+				if rq, ok := pdu.(*network.AssociateRQ); ok {
+					select {
+					case proposed <- rq.UserInformation.MaxPDULength:
+					default:
+					}
+				}
+			}
+			_ = c.Close()
+		}
+	}()
+	f.archive("ses-1", scanFiles{"a", [][]byte{corpus(t, "ct2n-6293.dcm")}})
+	f.addDIMSE("peer", ln.Addr().String())
+	f.createJob("peer", "ses-1")
+	f.start(f.config())
+	select {
+	case got := <-proposed:
+		if got != 128<<10 {
+			t.Errorf("the job proposed a maximum PDU length of %d, want %d", got, 128<<10)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("no association request reached the listener")
 	}
 }

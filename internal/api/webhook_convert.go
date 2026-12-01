@@ -8,6 +8,7 @@ import (
 	"time"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -165,7 +166,16 @@ func (c *core) allowWebhook(ctx context.Context, field, raw string) error {
 	return precondition(field + ": the installation's " + settings.WebhookDestinations + " does not list this host")
 }
 
-// webhookMessage returns w as the contract writes it, without a secret.
+// webhookFor returns w as the contract writes it for the caller of d, its
+// URL whole or as its origin only (peerURLFor).
+func webhookFor(d access.Decision, w tenant.Webhook) *v1.Webhook {
+	m := webhookMessage(w)
+	m.Url = peerURLFor(d, w.URL)
+	return m
+}
+
+// webhookMessage returns w as the contract writes it, without a secret and
+// with its whole URL; webhookFor is what a caller is answered.
 func webhookMessage(w tenant.Webhook) *v1.Webhook {
 	m := &v1.Webhook{Name: w.Name, Url: w.URL, History: w.History, Cursor: w.Cursor,
 		State:  v1.WebhookState(word("WEBHOOK_STATE_", string(w.State), v1.WebhookState_value)),

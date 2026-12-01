@@ -29,10 +29,28 @@ research platforms are built on.
   directory, corrections (delete, relabel, replace) with a record, a backup and
   restore, and moving a tenant to another installation;
 - a command line and an interactive program for all of it, and generated
-  clients for Python (`clients/python`) and TypeScript (`clients/typescript`).
+  clients for Python (`clients/python`) and TypeScript (`clients/typescript`);
+- DICOM query and retrieve in both directions: a receiver answers C-FIND,
+  C-MOVE and C-GET for viewers and workstations
+  ([Query/Retrieve](docs/use/query-retrieve.md)), and a tenant queries other
+  archives and pulls studies in ([pulling](docs/use/pulling.md));
+- what scanners and modalities expect of an archive: Storage Commitment
+  ([commitment](docs/use/commitment.md)) and a modality worklist with MPPS
+  ([worklist](docs/use/worklist.md));
+- telling other systems what happened: webhooks, signed, for a tenant or for
+  the whole installation ([webhooks](docs/use/webhooks.md), the feed in
+  [events](docs/reference/events.md)), FHIR ImagingStudy notifications
+  ([FHIR](docs/use/fhir.md)), and a note when a study has settled
+  ([study complete](docs/use/study-complete.md));
+- getting data out: search ([searching](docs/use/searching.md)), export of the
+  rows of a search ([export](docs/use/export.md)), and download links that
+  need no key for a short time ([links](docs/use/links.md));
+- an MCP server, `nopacs mcp`, so an AI assistant can read the archive and
+  help configure it, each change previewed first and bound to its preview, a
+  person approving it through the assistant host's own prompt
+  ([MCP](docs/use/mcp.md)).
 
-Not yet built: DICOM query and retrieve, webhooks and the integrations planned
-with them, and face removal for head MR and CT. Until you have checked a
+Not yet built: face removal for head MR and CT. Until you have checked a
 profile on test data with `nopacs profile try`, send only synthetic or public
 test data.
 
@@ -80,6 +98,7 @@ lists every command.
 | run NoPACs | [Install](docs/start/install.md), [a first archive](docs/start/first-archive.md), [Running NoPACs](docs/operate/running.md), [the command line](docs/use/command-line.md), [settings](docs/operate/settings.md) |
 | build on its API | [The API overview](docs/api/overview.md), [receiving data through the API](docs/api/reception-walkthrough.md), [reading the archive](docs/use/reading.md); the contract is in `api/proto/nopacs/v1` |
 | extend the code | [Architecture](docs/develop/architecture.md), [the guides](docs/README.md#by-reader), [testing](docs/develop/testing.md), [gates and outside checks](docs/develop/gates.md) |
+| connect a modality, a viewer or another archive | [the DICOM Conformance Statement](CONFORMANCE.md): the SOP classes, transfer syntaxes and statuses the server supports |
 
 Each package's own documentation is its `doc.go` (`go doc ./internal/receive`);
 the pages in `docs/` hold what no single package can say.

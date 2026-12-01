@@ -356,7 +356,12 @@ func (p *Pipeline) intakeNow(ctx context.Context, l landed) {
 		p.batch.later(l)
 		return
 	}
-	p.batch.flush(ctx, []batchItem{{l: l, d: d}})
+	// Counted while it is written, so a row the write leaves unwritten waits
+	// on the retry list counted against its reception (batcher.retryItem).
+	it := []batchItem{{l: l, d: d}}
+	p.batch.track(&it[0])
+	p.batch.flush(ctx, it)
+	p.batch.done(it)
 }
 
 // repairWork queues the unit each reception that has not ended needs and

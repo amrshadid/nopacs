@@ -70,15 +70,38 @@ func ParseWebhookURL(raw string) (WebhookEndpoint, error) {
 	return e, nil
 }
 
-// WebhookAuditURL returns a webhook's URL as an audit entry records it: its
-// scheme, host, port and path, without its query, where a platform may have
-// put a token of its own; "" for a URL that does not parse.
-func WebhookAuditURL(raw string) string {
+// WebhookAuditURL returns a webhook's URL as a store's audit entry records
+// it: its origin only (URLOrigin). A platform may put a token of its own in
+// the path (/services/T0/B0/<token>) or the query (?token=), and the sealed
+// audit chain keeps every entry for good, so neither is written; the API
+// records beside it a digest of the rest keyed by the installation key, which
+// tells whether two entries name the same URL without letting a short token
+// be recovered by trying every value.
+func WebhookAuditURL(raw string) string { return URLOrigin(raw) }
+
+// URLOrigin returns a peer's URL (a webhook's, a STOW-RS sender's, a
+// DICOMweb node's) with only its scheme, host and port, as it is answered to
+// a caller who may not read a token in its path or query, and as an audit
+// entry names it; "" for a URL that does not parse.
+func URLOrigin(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return ""
 	}
-	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path, RawPath: u.RawPath}).String()
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+}
+
+// URLRest returns what follows a URL's origin, its path and query as sent
+// (RFC 9110 7.1), and false when there is nothing past the origin (no path
+// but "/", no query) or the URL does not parse: the part a token may be in,
+// which an audit entry records only as a keyed digest.
+func URLRest(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", false
+	}
+	rest := u.RequestURI()
+	return rest, rest != "/" || u.RawQuery != "" || u.ForceQuery
 }
 
 // ValidateWebhookEventTypes returns an Invalid error unless types is a

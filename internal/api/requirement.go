@@ -870,8 +870,12 @@ var rules = map[string]rule{
 	nopacsv1connect.CorrectionServicePurgeCorrectionProcedure: byMessage(func(r *v1.PurgeCorrectionRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: jobObject(r.GetId())}
 	}),
+	// Lifting a delete's hold lets data deleted, often because consent was
+	// withdrawn, arrive again, and an answer to a UID the caller guessed
+	// tells whether the delete holds it: a person's decision, refused to a
+	// masked key before the handler reads anything.
 	nopacsv1connect.CorrectionServiceAllowArrivalsProcedure: byMessage(func(r *v1.AllowArrivalsRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: jobObject(r.GetId()), Details: allowDetails(r)}
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).PersonsDecision(), access.Request{Object: jobObject(r.GetId()), Details: allowDetails(r)}
 	}),
 	nopacsv1connect.CorrectionServiceListScrubFindingsProcedure: byMessage(func(r *v1.ListScrubFindingsRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: findingFilterDetails(r)}

@@ -23,7 +23,8 @@ const mcpInstructions = `Access to a NoPACs research imaging archive through a m
 	`pass it back as "page_token" for the next page. ` +
 	`The manage_ tools run the nopacs command line's configuration commands (settings, receivers, profiles, retention, quarantine, jobs, ...); ` +
 	`read command_help for a command first. A change takes two calls: the first answers a preview with a confirm_token, ` +
-	`which you show the person; only after they approve, the second call with the token makes the change. ` +
+	`which binds the change to that preview; show the preview to the person, and make the second call with the token, ` +
+	`which makes the change, only after they approve. ` +
 	`A refusal names its reason in capitals (NOT_FOUND, PERMISSION_DENIED, INVALID_ARGUMENT, ...).`
 
 // newMCP builds "nopacs mcp".
@@ -45,9 +46,13 @@ retention and holds, quarantine, corrections, jobs, the audit log's check),
 each as this program runs it. A change takes two calls: the first answers a
 preview (the equivalent command line, what the thing holds now and what would
 change, the server's own preview where the command has one) and a confirm
-token; only a second call with that token makes the change, so a person in
-the assistant's host approves each one. A token is single-use, expires after
-5 minutes and is refused for any other arguments. No tool reads or writes a
+token; only a second call with that token makes the change. The token binds
+the change to its preview, so what is made is what was shown; it does not
+make a person approve, since the assistant receives the token with the
+preview. A person approves each change only through the assistant host's own
+tool-approval prompt: set the host to ask before every call of a manage_ tool.
+A token is single-use, expires after 5 minutes and is refused for any other
+arguments. No tool reads or writes a
 file of this computer, sends or downloads data, or makes a key.
 
 It refuses to start unless the key in use is masked (nopacs key create

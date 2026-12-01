@@ -102,9 +102,30 @@ func senderName(field, name string) error {
 	return fieldOf(field, tenant.ValidateSenderName(name))
 }
 
-// message returns s as the contract writes it, with its health now.
-func (s senderService) message(tenantName string, in tenant.Sender) *v1.Sender {
-	return senderMessage(in, s.c.senders.SenderHealth(tenantName, in))
+// message returns s as the contract writes it for the caller of d, with its
+// health now and its URL as that caller may read it (peerURLFor).
+func (s senderService) message(d access.Decision, tenantName string, in tenant.Sender) *v1.Sender {
+	return senderFor(d, in, s.c.senders.SenderHealth(tenantName, in))
+}
+
+// senderFor returns s as the contract writes it for the caller of d: a
+// STOW-RS sender's URL whole, or its origin only (peerURLFor).
+func senderFor(d access.Decision, s tenant.Sender, h SenderHealth) *v1.Sender {
+	m := senderMessage(s, h)
+	if st := m.GetStow(); st != nil {
+		st.Url = peerURLFor(d, s.STOW.URL)
+	}
+	return m
+}
+
+// senderForAudit returns s as a change's audit entry compares it: a STOW-RS
+// sender's URL as its origin and a keyed digest of the rest (auditURL).
+func (c *core) senderForAudit(s tenant.Sender) *v1.Sender {
+	m := senderMessage(s, SenderHealth{})
+	if st := m.GetStow(); st != nil {
+		st.Url = c.auditURL(s.STOW.URL)
+	}
+	return m
 }
 
 // sendersChanged tells the part of the server that sends that a tenant's
@@ -225,12 +246,12 @@ func (s senderService) AddSender(ctx context.Context, req *v1.AddSenderRequest) 
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	out, err := p.AddSender(ctx, in, c.now(), changeEntry(d, access.Facts{}), guard)
+	out, err := p.AddSender(ctx, in, c.now(), changeEntry(d, urlDigestFacts(c.auditURLDigest(in.STOW.URL))), guard)
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("sender", err))
 	}
 	c.sendersChanged(req.GetTenant())
-	return &v1.AddSenderResponse{Sender: s.message(req.GetTenant(), out)}, nil
+	return &v1.AddSenderResponse{Sender: s.message(d, req.GetTenant(), out)}, nil
 }
 
 // GetSender answers one sender of a tenant, with its health now and never
@@ -253,7 +274,7 @@ func (s senderService) GetSender(ctx context.Context, req *v1.GetSenderRequest) 
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
-	return &v1.GetSenderResponse{Sender: s.message(req.GetTenant(), out)}, nil
+	return &v1.GetSenderResponse{Sender: s.message(d, req.GetTenant(), out)}, nil
 }
 
 // ListSenders answers a page of a tenant's senders, ordered by name, each
@@ -279,7 +300,7 @@ func (s senderService) ListSenders(ctx context.Context, req *v1.ListSendersReque
 	c.done(d, st)
 	out := &v1.ListSendersResponse{Senders: make([]*v1.Sender, 0, len(items)), NextPageToken: next}
 	for _, it := range items {
-		out.Senders = append(out.Senders, s.message(req.GetTenant(), it))
+		out.Senders = append(out.Senders, s.message(d, req.GetTenant(), it))
 	}
 	return out, nil
 }
@@ -371,13 +392,13 @@ func (s senderService) SetSender(ctx context.Context, req *v1.SetSenderRequest) 
 	// The write lock above already orders this read and write against any
 	// other change of a sender, so the values before are the ones replaced.
 	facts := access.Facts{Details: changeDetails(req.GetUpdateMask().GetPaths(), nil,
-		changesOf(senderMessage(stored, SenderHealth{}), senderMessage(result, SenderHealth{}), in, paths))}
+		changesOf(c.senderForAudit(stored), c.senderForAudit(result), in, paths))}
 	out, err := p.SetSender(ctx, change, fields, c.now(), changeEntry(d, facts), guard)
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("sender", err))
 	}
 	c.sendersChanged(req.GetTenant())
-	return &v1.SetSenderResponse{Sender: s.message(req.GetTenant(), out)}, nil
+	return &v1.SetSenderResponse{Sender: s.message(d, req.GetTenant(), out)}, nil
 }
 
 // RemoveSender removes a sender's configuration and its sealed credential,
@@ -406,7 +427,7 @@ func (s senderService) RemoveSender(ctx context.Context, req *v1.RemoveSenderReq
 	c.sendersChanged(req.GetTenant())
 	// The sender as it was, without a health: it no longer exists to reach
 	// any peer.
-	m := senderMessage(out, SenderHealth{})
+	m := senderFor(d, out, SenderHealth{})
 	m.Health = nil
 	return &v1.RemoveSenderResponse{Sender: m, JobsCanceled: canceled}, nil
 }

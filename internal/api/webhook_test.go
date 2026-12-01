@@ -116,7 +116,7 @@ func (f *webhookFixture) noWebhookSecretInLogs(t *testing.T, secrets ...string) 
 // never a masked key; each rule of a webhook's fields; the installation's
 // destinations and plain http as preconditions; the secret answered once,
 // sealed for the webhook's row and version 1, never logged; a name taken;
-// the entry with the URL (without its query) and the types.
+// the entry with the URL (its path and query as a digest) and the types.
 func testCreateWebhook(t *testing.T) {
 	f := newWebhookFixture(t)
 	f.downTenant("down")
@@ -144,7 +144,7 @@ func testCreateWebhook(t *testing.T) {
 		{name: "a tenant not ready", as: local, call: createWebhook("down", "platform", "https://hooks.lab.example/"), code: connect.CodeUnavailable, audit: inMasterRerouted("down")},
 		{name: "made", as: f.lab1Admin, call: ok,
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "platform", tenant: "lab1",
-				details: map[string]string{"url": "https://hooks.lab.example/in", "event_types": "session_settled"}},
+				details: map[string]string{"url": tenant.WebhookAuditURL("https://hooks.lab.example/in?token=abc"), "event_types": "session_settled"}},
 			check: func(t *testing.T, o outcome) {
 				r := o.res.(*v1.CreateWebhookResponse)
 				w := r.GetWebhook()
@@ -202,10 +202,20 @@ func testWebhookSettingsTakenAway(t *testing.T, f *webhookFixture) {
 }
 
 // testGetWebhook guards GetWebhook: reader on the tenant and up, a webhook
-// not there, a bad name, and a secret that is never answered.
+// not there, a bad name, and a secret that is never answered; the whole URL
+// is answered only to the tenant's admin whose key is not masked, a reader
+// and a masked admin getting its scheme, host and port, since a platform's
+// token may be in its path or query.
 func testGetWebhook(t *testing.T) {
 	f := newWebhookFixture(t)
 	_, sec := f.added(t, "platform")
+	urlIs := func(want string) func(*testing.T, outcome) {
+		return func(t *testing.T, o outcome) {
+			if got := o.res.(*v1.GetWebhookResponse).GetWebhook().GetUrl(); got != want {
+				t.Errorf("answered the URL %q, want %q", got, want)
+			}
+		}
+	}
 	f.run(t, []tcase{
 		{name: "no key", as: nobody, call: getWebhook("platform"), code: connect.CodeUnauthenticated},
 		{name: "no grant", as: f.noGrant, call: getWebhook("platform"), code: connect.CodePermissionDenied},
@@ -217,11 +227,13 @@ func testGetWebhook(t *testing.T) {
 				if strings.Contains(text, sec) || strings.Contains(text, strings.TrimPrefix(sec, secret.WebhookSecretPrefix)) {
 					t.Error("the secret is in the answer")
 				}
-				if w := o.res.(*v1.GetWebhookResponse).GetWebhook(); w.GetName() != "platform" || w.GetUrl() != "https://hooks.lab.example/in/platform" {
+				if w := o.res.(*v1.GetWebhookResponse).GetWebhook(); w.GetName() != "platform" || w.GetUrl() != "https://hooks.lab.example" {
 					t.Errorf("%v", w)
 				}
 			}},
-		{name: "a masked key reads", as: f.masked, call: getWebhook("platform")},
+		{name: "a masked key reads", as: f.masked, call: getWebhook("platform"), check: urlIs("https://hooks.lab.example")},
+		{name: "the tenant's admin reads", as: f.lab1Admin, call: getWebhook("platform"), check: urlIs("https://hooks.lab.example/in/platform")},
+		{name: "the local operator reads", as: local, call: getWebhook("platform"), check: urlIs("https://hooks.lab.example/in/platform")},
 	})
 }
 
@@ -259,8 +271,9 @@ func testListWebhooks(t *testing.T) {
 
 // testUpdateWebhook guards UpdateWebhook: admin and never a masked key;
 // the mask's rules; the destinations checked for a new URL; the place in
-// the feed kept; the entry with the URL and types before and after, a URL
-// without its query, where a token may be.
+// the feed kept; the entry with the URL and types before and after, a URL's
+// path and query only as their keyed digest, since a token may be in either
+// (TestWebhookURLDigestIsKeyed checks the digest's value).
 func testUpdateWebhook(t *testing.T) {
 	f := newWebhookFixture(t)
 	before, _ := f.added(t, "platform", v1.EventType_EVENT_TYPE_JOB_STEP)
@@ -278,8 +291,9 @@ func testUpdateWebhook(t *testing.T) {
 		{name: "a URL not listed", as: f.lab1Admin, call: update(&v1.Webhook{Name: "platform", Url: "https://elsewhere.example/"}, "url"), code: connect.CodeFailedPrecondition},
 		{name: "no such webhook", as: f.lab1Admin, call: update(&v1.Webhook{Name: "none"}, "event_types"), code: connect.CodeNotFound},
 		{name: "changed", as: f.lab1Admin, call: update(&v1.Webhook{Name: "platform", Url: "https://hooks.lab.example:8443/new"}, "url", "event_types"),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "platform", details: map[string]string{"url": "https://hooks.lab.example:8443/new", "event_types": "",
-				"url_before": before.GetUrl(), "url_after": "https://hooks.lab.example:8443/new", "event_types_before": "EVENT_TYPE_JOB_STEP", "event_types_after": ""}},
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "platform", details: map[string]string{
+				"url": tenant.WebhookAuditURL("https://hooks.lab.example:8443/new"), "event_types": "", "url_before": "*",
+				"url_after": "*", "event_types_before": "EVENT_TYPE_JOB_STEP", "event_types_after": ""}},
 			check: func(t *testing.T, o outcome) {
 				w := o.res.(*v1.UpdateWebhookResponse).GetWebhook()
 				if w.GetUrl() != "https://hooks.lab.example:8443/new" || len(w.GetEventTypes()) != 0 || w.GetCursor() != before.GetCursor() {
@@ -288,11 +302,13 @@ func testUpdateWebhook(t *testing.T) {
 			}},
 		{name: "a URL with a token in its query", as: f.lab1Admin, call: update(&v1.Webhook{Name: "platform", Url: "https://hooks.lab.example:8443/tok?token=tok-in-query-77"}, "url"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "platform", details: map[string]string{
-				"url_before": "https://hooks.lab.example:8443/new", "url_after": "https://hooks.lab.example:8443/tok"}}},
+				"url_before": "*", "url_after": "*"}}},
+		{name: "a URL with a token in its path", as: f.lab1Admin, call: update(&v1.Webhook{Name: "platform", Url: "https://hooks.lab.example/services/T0/B0/tok-in-path-88"}, "url")},
 	})
 	for _, en := range f.tenantLog("lab1") {
-		if strings.Contains(strings.Join(mapValues(en.Details), " "), "tok-in-query-77") {
-			t.Errorf("an entry holds a URL's query: %v", en.Details)
+		text := strings.Join(mapValues(en.Details), " ")
+		if strings.Contains(text, "tok-in-query-77") || strings.Contains(text, "tok-in-path-88") {
+			t.Errorf("an entry holds a URL's query or path: %v", en.Details)
 		}
 	}
 	testWebhookSettingsTakenAway(t, f)

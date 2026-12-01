@@ -9,9 +9,10 @@ assistant, an agent framework) starts as a program and talks to over its
 standard input and output. The assistant can then list tenants, browse the
 catalog, search, read a scan's header, see whether a session has settled,
 follow jobs and take the rows of a search, and answer a person's questions with
-them; and, with a person approving each change, change settings, receivers,
+them; and, previewing each change first, change settings, receivers,
 profiles, retention rules and the like
-([changing things](#changing-things-through-the-assistant)).
+([changing things](#changing-things-through-the-assistant)). A person
+approves each change only if the host asks before each tool call: set it to.
 
 It runs only with a **masked key**: a key that is never answered a value
 outside its de-identified form, and that the server refuses whatever chooses
@@ -122,8 +123,12 @@ a person can find it in the audit log.
 - **Move data or choose where it goes.** There is no send, retrieve, transfer,
   download, link, header edit or batch delete tool, and the server refuses the
   masked key every change that chooses a destination (below).
-- **Change anything without a person's approval.** Every change is a preview
-  first and acts only on a second call with the preview's token.
+- **Change anything other than what its preview showed.** Every change is a
+  preview first and acts only on a second call with the preview's token. The
+  token binds the change to its preview; it does not prove a person saw it,
+  since the assistant gets the token with the preview and can make the second
+  call alone. A person's approval comes from the host's own tool-approval
+  prompt ([preview, then confirm](#preview-then-confirm)).
 - **Flood the assistant.** One answer is at most 256 KiB of text; a longer page
   is cut, says so, and asks for a smaller limit. At most 4 requests run at once
   and 32 wait or run; each has `--timeout` (30 seconds unless set).
@@ -153,7 +158,7 @@ its `action` is the command's own name:
 | `manage_routes` | `route create`, `dry-run`, `explain` |
 | `manage_retention` | `retention rule add`, `set`, `remove`; `retention clock`; `retention dispose`; `hold place`, `release` |
 | `manage_quarantine` | `quarantine release`, `reject` (one file); `reception retry`, `discard` |
-| `manage_corrections` | `correction delete` (one target), `relabel`, `replace`, `undo`, `purge`, `allow` |
+| `manage_corrections` | `correction delete` (one target), `relabel`, `replace`, `undo`, `purge` |
 | `manage_jobs` | `job cancel`, `pause`, `resume`, `retry`, `scrub`, `rebuild`, `import`; `deid check`, `dry-run`; `search backfill` |
 | `verify_audit` | `audit verify` |
 
@@ -177,7 +182,7 @@ A command that only reads (`setting list`, `storage test`, `profile validate`,
 
 1. The first call changes nothing. It answers a **preview**: the exact command
    line the second call runs (its flags first, then `--` and its arguments,
-   as `nopacs setting set --tenant=lab1 -- delete.grace 3d`), what the thing
+   as `nopacs setting set --tenant=lab1 -- quota.warn 80%`), what the thing
    changed holds now (the receiver, the setting, the rule, the held file...)
    and, for each flag given, its value before (where it can be read) and
    after; where the command has a preview of the server's own
@@ -185,9 +190,9 @@ A command that only reads (`setting list`, `storage test`, `profile validate`,
    and a `confirmToken`. For `correction delete` and `recall` the server's
    own token from that preview is kept with the `confirmToken` and the change
    carries it, so the server acts on exactly what was shown or refuses.
-2. The host shows the preview to a person. Only when they approve does the
-   assistant call again with the same arguments and `confirm_token`, which
-   makes the change and answers what the command answers.
+2. The assistant is told to show the preview to the person and to call again,
+   with the same arguments and `confirm_token`, only once they approve. That
+   call makes the change and answers what the command answers.
 
 A token is good for one change, for 5 minutes, and only for exactly the
 arguments it was issued for: a second use, other arguments, a token past its
@@ -201,6 +206,13 @@ is then previewed (the server's preview shown again) and confirmed as any
 other change. The tools' hints tell the host
 which tools change things and which may remove or replace, so a host that asks
 a person before each such call does.
+
+The token binds the change to its preview: what is made is exactly what was
+shown, or nothing. It is not a person's approval. The assistant receives the
+token inside the preview, so nothing in `nopacs mcp` stops it from making the
+second call on its own. A person approves each change only through the
+assistant host's own prompt before a tool call: set the host to ask before
+every call of a `manage_` tool, and do not let it approve them automatically.
 
 ### What a masked key is refused, and why
 
@@ -226,13 +238,24 @@ refuses it:
   --force`), a held file released through a profile the request names
   (`quarantine release --profile`), and the setting
   `receiver.allow-as-received`; a masked key may point a receiver only at a
-  profile version a person's trial passed, or leave it where it is;
+  profile version a person's trial passed, or leave it where it is, and add
+  one only with a version a person already chose; on a receiver that keeps
+  files as received it may not turn it on or change its callers, AE title,
+  storage, listening address, port, keys or import fields; and on any
+  receiver it opens nothing to any caller, sets no naming rule with a plain
+  placeholder, and sets, changes or clears no TLS;
+- **lifting a delete's hold** (`correction allow`): data deleted because
+  consent was withdrawn would arrive again;
 - **power over people's keys**: changing a key that is not masked (its
   grants, rules, expiry, revocation), its own grants, rules and expiry, and
   giving admin to any key; a masked key may change other masked keys and
   revoke itself;
 - **removing a tenant**, a loss only the host's operator can take back;
-- the quota settings, the tenant's base profile and the worklist's retention.
+- the settings of quotas, the tenant's base profile and the worklist's
+  retention, and those of network trust and key lifetimes, destinations and
+  plain transport, the audit's and the events' retention, and the safeguards
+  of retention, profile trials, scrubs and free space
+  ([the full list](../concepts/security.md#keys-for-ai-agents-masked-keys)).
 
 The tools also leave out, whatever the key: making or rotating a key (its
 secret would be answered into the conversation), what only the local operator

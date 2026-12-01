@@ -2,6 +2,7 @@ package receive
 
 import (
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -122,6 +123,25 @@ func BenchmarkLand(b *testing.B) {
 		b.SetBytes(size)
 		e.sendReader(r)
 	}
+}
+
+// BenchmarkBatchCount measures what the batcher's count of each reception's
+// files not yet written adds to every received file: its seq and place
+// taken when it is handed over (track) and given back once its row is
+// written (done), with eight senders at once over four receptions.
+func BenchmarkBatchCount(b *testing.B) {
+	bt := &batcher{open: map[string]map[uint64]struct{}{}, marks: map[string]uint64{}}
+	ids := []string{"r1", "r2", "r3", "r4"}
+	var n atomic.Int64
+	b.SetParallelism(8)
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			i := n.Add(1)
+			it := batchItem{d: decision{received: &tenant.ReceivedFile{ReceptionID: ids[i%4]}}}
+			bt.track(&it)
+			bt.done([]batchItem{it})
+		}
+	})
 }
 
 // BenchmarkDeidentifyAFile measures the stage a receiver that

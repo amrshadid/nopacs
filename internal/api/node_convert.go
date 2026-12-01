@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -201,6 +202,26 @@ func nodeMessage(n tenant.Node) *v1.Node {
 			Authentication: enumOf[v1.StowAuthentication](v1.StowAuthentication_value, "STOW_AUTHENTICATION_", string(n.Web.Authentication)),
 			Username:       n.Web.Username, HeaderName: n.Web.HeaderName, CredentialSet: n.Web.CredentialSet, Tls: senderTLSMessage(n.Web.TLS),
 		}}
+	}
+	return m
+}
+
+// nodeFor returns n as the contract writes it for the caller of d: a
+// DICOMweb node's URL whole, or its origin only (peerURLFor).
+func nodeFor(d access.Decision, n tenant.Node) *v1.Node {
+	m := nodeMessage(n)
+	if w := m.GetDicomweb(); w != nil {
+		w.Url = peerURLFor(d, n.Web.URL)
+	}
+	return m
+}
+
+// nodeForAudit returns n as a change's audit entry compares it: a DICOMweb
+// node's URL as its origin and a keyed digest of the rest (auditURL).
+func (c *core) nodeForAudit(n tenant.Node) *v1.Node {
+	m := nodeMessage(n)
+	if w := m.GetDicomweb(); w != nil {
+		w.Url = c.auditURL(n.Web.URL)
 	}
 	return m
 }

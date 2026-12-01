@@ -60,7 +60,7 @@ func (s correctionService) ListCorrections(ctx context.Context, req *v1.ListCorr
 	if err != nil {
 		return nil, err
 	}
-	_, st, err := c.inTenant(ctx, d, req.GetTenant(), correctionFilterDetails(req))
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), correctionFilterDetails(req))
 	if err != nil {
 		return nil, err
 	}
@@ -82,8 +82,9 @@ func (s correctionService) ListCorrections(ctx context.Context, req *v1.ListCorr
 		if err != nil {
 			return nil, c.failIn(d, st, listError(err, page.Cursor))
 		}
+		w := withholderFor(ctx, d, p)
 		for _, it := range items {
-			out.Corrections = append(out.Corrections, correctionMessage(it, false))
+			out.Corrections = append(out.Corrections, w.correction(it, false))
 		}
 		out.NextPageToken = next
 	}
@@ -98,7 +99,7 @@ func (s correctionService) GetCorrection(ctx context.Context, req *v1.GetCorrect
 	if err != nil {
 		return nil, err
 	}
-	_, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +118,7 @@ func (s correctionService) GetCorrection(ctx context.Context, req *v1.GetCorrect
 		return nil, c.failIn(d, st, correctionError(err))
 	}
 	c.done(d, st)
-	return &v1.GetCorrectionResponse{Correction: correctionMessage(out, true)}, nil
+	return &v1.GetCorrectionResponse{Correction: withholderFor(ctx, d, p).correction(out, true)}, nil
 }
 
 // ListScrubFindings answers a page of what scrubs found in a tenant.
@@ -157,8 +158,9 @@ func (s correctionService) ListScrubFindings(ctx context.Context, req *v1.ListSc
 	}
 	c.done(d, st)
 	out := &v1.ListScrubFindingsResponse{Findings: make([]*v1.ScrubFinding, 0, len(items)), NextPageToken: next}
+	w := withholderFor(ctx, d, p)
 	for _, f := range items {
-		out.Findings = append(out.Findings, findingMessage(f))
+		out.Findings = append(out.Findings, w.finding(f))
 	}
 	return out, nil
 }
@@ -203,10 +205,11 @@ func (s correctionService) ResolveInstances(ctx context.Context, req *v1.Resolve
 	}
 	out := &v1.ResolveInstancesResponse{Instances: make([]*v1.ResolvedInstance, 0, len(answers))}
 	tally := map[v1.InstanceDisposition]int{}
+	w := withholderFor(ctx, d, p)
 	for i, a := range answers {
-		m := resolvedMessage(a)
+		m := w.resolved(a)
 		m.Member.Revision = members[i].GetRevision()
-		if a.Disposition == tenant.ResolvedSuperseded && a.Path.Subject != "" {
+		if m.GetDisposition() == v1.InstanceDisposition_INSTANCE_DISPOSITION_SUPERSEDED && a.Path.Subject != "" {
 			// The checksum of the revision served now, which the store
 			// answers only for the current one.
 			if in, err := p.HeldInstance(ctx, a.Path, a.Ref.UID); err == nil {

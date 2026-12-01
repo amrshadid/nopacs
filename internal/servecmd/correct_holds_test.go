@@ -82,7 +82,15 @@ func TestNoPurgeBeforeTheHoldsFoundOnStorageAreAdopted(t *testing.T) {
 		_, err := r.db.Hold(r.ctx, lost)
 		return err == nil
 	})
-	time.Sleep(300 * time.Millisecond)
+	// The next pass marks the delete held; under load it may come later
+	// than any fixed sleep, so wait for it, failing at once on a purge.
+	r.waitFor("the delete to wait, held, after the hold's adoption", time.Minute, func() bool {
+		c := state()
+		if c.State == record.StatePurged {
+			t.Fatalf("after the hold's adoption the delete was purged")
+		}
+		return c.StateReason == tenant.StateReasonHeld
+	})
 	c := state()
 	t.Logf("after the adoption the delete is %s (%q)", c.State, c.StateReason)
 	if c.State == record.StatePurged || c.StateReason != tenant.StateReasonHeld {

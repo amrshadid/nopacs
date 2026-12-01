@@ -118,7 +118,10 @@ func (s *Service) find(ctx context.Context, p tenant.Pipeline, r FindRequest, st
 	if err != nil {
 		return 0, false, err
 	}
-	q := prepare(r.Query)
+	q, err := prepare(r.Query)
+	if err != nil {
+		return 0, false, err
+	}
 	f := tenant.WorklistPrefilter{Stations: stations}
 	if sps := spsQuery(q); sps != nil {
 		if v, _ := Text(sps, tagStationAETitle); v != "" && !strings.Contains(v, `\`) {
@@ -236,26 +239,71 @@ func spsQuery(q *dataset.Dataset) *dataset.Dataset {
 // prepare returns a copy of a query in the form it is matched and answered
 // in: every key the worklist does not match emptied, so it is returned and
 // not matched (K.2.2.1.1.2); a literal key of "*" alone emptied, as
-// universal matching (C.2.2.2.4) still asks for every value; and each
-// space inside a person's name of a matched key made "?", so "john smith"
-// matches "SMITH^JOHN"'s family^given form only as a wildcard would, and a
-// name asked as typed matches the name as written.
-func prepare(query *dataset.Dataset) *dataset.Dataset {
+// universal matching (C.2.2.2.4) still asks for every value; and a person's
+// name of a matched key asked with spaces made a list of the names a space
+// can stand for (see nameVariants), so "john smith" finds "SMITH^JOHN"'s
+// kind of name written "JOHN^SMITH" as well as one written as typed.
+func prepare(query *dataset.Dataset) (*dataset.Dataset, error) {
 	q := dataset.NewDataset()
 	if query == nil {
-		return q
+		return q, nil
 	}
-	copyKeys(q, query, 0, matchedTop)
+	if err := copyKeys(q, query, 0, matchedTop); err != nil {
+		return nil, err
+	}
 	// The values copied are text as read in the query's own character set:
 	// the copy is UTF-8 and says so.
 	_ = q.Add(dataelem.NewDataElement(tagSpecificCharacterSet, dataelem.CS, "ISO_IR 192"))
-	return q
+	return q, nil
+}
+
+// maxNameSpaces bounds the spaces of one asked name that are expanded: each
+// doubles the names a query lists, so past this a query is refused instead
+// of made to match a very long list.
+const maxNameSpaces = 6
+
+// errNameSpaces refuses a name asked with more spaces than maxNameSpaces.
+var errNameSpaces = &Refusal{Status: 0xA900, Comment: "too many spaces in a name; use a wildcard"}
+
+// nameVariants returns a person's name key as the list of values that
+// match it: every way each space of the name is either a space or the
+// component separator "^", since a name typed as "john smith" is written
+// "JOHN^SMITH" in the data (PS3.5 6.2.1.1) and a wildcard cannot say "a
+// space or a caret". A key with no space is returned as it is. The values
+// are a list (C.2.2.2.8), so a step matches when its name meets any one.
+// A "\" in the key already lists names: each is expanded on its own.
+func nameVariants(v string) (string, error) {
+	if !strings.Contains(v, " ") {
+		return v, nil
+	}
+	var out []string
+	for _, name := range strings.Split(v, `\`) {
+		if strings.Count(name, " ") > maxNameSpaces {
+			return "", errNameSpaces
+		}
+		vs := []string{""}
+		for _, r := range name {
+			if r != ' ' {
+				for i := range vs {
+					vs[i] += string(r)
+				}
+				continue
+			}
+			next := make([]string, 0, 2*len(vs))
+			for _, x := range vs {
+				next = append(next, x+" ", x+"^")
+			}
+			vs = next
+		}
+		out = append(out, vs...)
+	}
+	return strings.Join(out, `\`), nil
 }
 
 // copyKeys copies the keys of src into dst, prepared for parent: a key
 // matched keeps its value, one returned only is emptied, and the SPS
 // Sequence's one item is prepared with the SPS item's keys.
-func copyKeys(dst, src *dataset.Dataset, parent tag.Tag, matched []tag.Tag) {
+func copyKeys(dst, src *dataset.Dataset, parent tag.Tag, matched []tag.Tag) error {
 	for _, e := range src.GetAll() {
 		t, ok := e.Tag()
 		if !ok {
@@ -274,10 +322,14 @@ func copyKeys(dst, src *dataset.Dataset, parent tag.Tag, matched []tag.Tag) {
 						continue
 					}
 					prepared := dataset.NewDataset()
+					var err error
 					if parent == 0 && t == tagSPSSequence {
-						copyKeys(prepared, item, tagSPSSequence, matchedSPS)
+						err = copyKeys(prepared, item, tagSPSSequence, matchedSPS)
 					} else {
-						copyKeys(prepared, item, t, nil)
+						err = copyKeys(prepared, item, t, nil)
+					}
+					if err != nil {
+						return err
 					}
 					_ = out.Append(prepared)
 				}
@@ -292,10 +344,14 @@ func copyKeys(dst, src *dataset.Dataset, parent tag.Tag, matched []tag.Tag) {
 		case literal(parent, t) && v == "*":
 			v = ""
 		case e.GetVR() == dataelem.PN:
-			v = strings.ReplaceAll(v, " ", "?")
+			var err error
+			if v, err = nameVariants(v); err != nil {
+				return err
+			}
 		}
 		_ = dst.Add(dataelem.NewDataElement(t, e.GetVR(), v))
 	}
+	return nil
 }
 
 // keyTags returns the tags of a query's keys, as an audit entry records

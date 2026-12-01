@@ -112,7 +112,7 @@ conformance:
 | Modality (0008,0060), Patient ID (0010,0020) | single value only (Table K.6-1) |
 | Accession Number (0008,0050), Requested Procedure ID (0040,1001) | single value only (IHE RAD TF-2 Table 4.5-3, Note 1) |
 | SPS Start Date (0040,0002) and Time (0040,0003) | single value or range; both ranges are one period, July 5 to 7 with 10:00 to 18:00 meaning July 5 10:00 until July 7 18:00 (Table K.6-1) |
-| Patient's Name (0010,0010), Scheduled Performing Physician's Name (0040,0006) | wildcards, without regard to case; a space also matches the component separator `^` |
+| Patient's Name (0010,0010), Scheduled Performing Physician's Name (0040,0006) | wildcards, without regard to case; a space in the key matches a space or the component separator `^` of the stored name, and nothing else (a name of more than six spaces is refused) |
 | SPS ID, Station Name, SPS Location, SPS Status, Study Instance UID | matched |
 | every other key | returned, not matched (K.2.2.1.1.2) |
 

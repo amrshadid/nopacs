@@ -139,6 +139,62 @@ are refused to it ("a masked key may change only other masked keys and their
 grants, never to admin; a person does the rest"). It never removes a tenant
 ("a masked key may not make this decision; a person does").
 
+A masked key, even an installation admin's, changes none of the settings
+that decide who may reach the server, where data and events may go, or what
+the archive keeps to answer for itself: `access.trusted-proxies`,
+`access.forwarded-header`, `access.allowed-networks`,
+`access.denied-networks`, `access.tenant-networks`, `access.failure-limit`,
+`access.failure-window`, `access.block-time`, `api.cors-origins`,
+`key.max-lifetime`, `download.link-lifetime`, `import.roots`,
+`import.allowed-roots`, `sender.destinations`, `sender.allow-plain-http`,
+`webhook.destinations`, `webhook.allow-plain-http`,
+`storage.directory-roots`, `download.direct`, `audit.retention`,
+`audit.seal-interval`, `delete.grace`, `key.default-lifetime`,
+`receiver.bind-addresses`, `receiver.ports`, `qr.caller-associations`,
+`qr.caller-finds-per-minute`, `storage.s3-endpoints`, `events.retention`,
+`retention.shorten-notice`, `retention.max-per-pass`,
+`retention.max-clock-step`, `deid.change-trial-sessions`, `scrub.interval`,
+`scrub.archive-sample`, `replica.repair` and `storage.reserve`, besides the
+quotas, `deid.base-profile`, `worklist.keep`, `worklist.expire` and
+`receiver.allow-as-received`. With any of them an outside service could lock
+people out, have a host it controls believed as a proxy, let data leave in
+clear text, shorten what the audit, an undo and the event feed keep, or
+weaken what stands between a change and its effect (the notice before a
+retention rule makes data due sooner, the size of a disposal, how much a
+profile's trial reads) or between damage and its discovery. A setting's
+definition over the API says it is refused to a masked key
+(`refused_to_masked`).
+
+On a receiver that keeps files as received, a masked key may not turn it on
+or change its callers, the AE title they call, storage, listening address or
+port, accepted SOP classes and transfer syntaxes, size bounds, STOW-RS keys
+or import fields; it may turn it off or change its namespace. On any
+receiver, added or changed, it opens nothing to any caller (`--any-caller`),
+sets no naming rule with a plain placeholder (`{PatientID}`; a hashed one,
+`{#PatientID}`, is allowed), since labels are never withheld, and sets,
+changes or clears no TLS, since what arrives on a receiver's wire is the
+sender's original. It lets no value a delete holds arrive again
+(`correction allow`). A STOW-RS sender's URL and a DICOMweb node's, like a
+webhook's, are answered whole only to an admin whose key is not masked, and
+audited by origin and keyed digest.
+
+A masked key adds a receiver that de-identifies only with a profile version a
+person already chose: the tenant's base profile, a version another of its
+receivers de-identifies with now (as its profile or by an archive rule of the
+rule set it runs), or one a person's trial passed over another receiver's
+receptions (`nopacs receiver try-profile`). A new receiver has received nothing, so no
+trial can be run over its own receptions; without this rule the key could
+write a version that keeps dates and institutions and archive with it,
+untried.
+
+A list that answers instance ids or storage keys (a job's failures, scrub
+findings, corrections and their holds, a sample of a storage) answers a
+masked key an instance's id only while the catalog holds that instance with
+the profile version that de-identified it, in a scan not marked as holding
+data archived as received; an instance archived as received, deleted or no
+longer found is withheld, since the record outlives it. Asked what became of
+an instance, it answers such an instance, and one deleted, as unknown.
+
 The flag is kept by every rotation and can never be removed (make a new key
 instead), a masked key can make and rotate only masked keys (a plain key's
 successor would hand it a plain secret), and every audit entry it makes carries the
