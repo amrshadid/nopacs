@@ -33,7 +33,7 @@ func TestRestoreBringsReplicaState(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.archive(studyFiles...)
-		if _, err := r.p.AddStorage(ctx, tenant.Storage{Name: "copy", Type: tenant.StorageDirectory,
+		if _, err := r.p.CreateStorage(ctx, tenant.Storage{Name: "copy", Type: tenant.StorageDirectory,
 			Directory: tenant.DirectoryStorage{Root: "spare"}, ReplicaOf: "main"}, r.clock.Now(), r.audit(), nil); err != nil {
 			t.Fatal(err)
 		}

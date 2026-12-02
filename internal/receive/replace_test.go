@@ -79,7 +79,7 @@ func refusal(e *env, q tenant.QuarantinedFile) error {
 // its receivers catch up.
 func (e *env) setDeidentification(profile tenant.ProfileRef) {
 	e.t.Helper()
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse", Profile: profile},
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse", Profile: profile},
 		[]tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
 		e.t.Fatal(err)
 	}

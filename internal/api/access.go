@@ -26,6 +26,12 @@ var _ nopacsv1connect.AccessServiceHandler = accessService{}
 
 // CreateKey makes a key and answers its secret, once.
 func (s accessService) CreateKey(ctx context.Context, req *v1.CreateKeyRequest) (*v1.CreateKeyResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateKey)
+}
+
+// serveCreateKey serves CreateKey once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s accessService) serveCreateKey(ctx context.Context, req *v1.CreateKeyRequest) (*v1.CreateKeyResponse, error) {
 	c := s.c
 	d, err := c.changing(ctx, nopacsv1connect.AccessServiceCreateKeyProcedure)
 	if err != nil {
@@ -39,10 +45,10 @@ func (s accessService) CreateKey(ctx context.Context, req *v1.CreateKeyRequest) 
 	}
 	// A request sent again with its id makes no second key: it is answered
 	// the first, without its secret, which was shown once and is not kept.
-	if d, err = withRequestID(d, "request_id", req.GetRequestId()); err != nil {
+	if d, err = c.withIdempotencyKey(d, req, req.GetIdempotencyKey()); err != nil {
 		return nil, c.failWith(d, nil, facts, err)
 	}
-	if first, err := c.repeatOf(ctx, d, nil); err != nil {
+	if first, err := c.repeatOf(ctx, d, nil, req); err != nil {
 		return nil, c.failWith(d, nil, facts, err)
 	} else if first != "" {
 		k, err := c.master.Key(ctx, first)
@@ -50,8 +56,18 @@ func (s accessService) CreateKey(ctx context.Context, req *v1.CreateKeyRequest) 
 			return nil, c.failWith(d, nil, facts, err)
 		}
 		k.Hash = nil
+		// The grants it holds now, as the first answer listed those it was
+		// made with, so the caller sees the key as it is.
+		held, err := c.access.GrantsOfKeys(ctx, []master.Key{k})
+		if err != nil {
+			return nil, c.failWith(d, nil, facts, err)
+		}
+		m := keyMessage(k)
+		for _, g := range held[k.ID] {
+			m.Grants = append(m.Grants, grantMessage(g))
+		}
 		c.record(d, nil, master.OutcomeDone, "", repeatFacts(first))
-		return &v1.CreateKeyResponse{Key: keyMessage(k)}, nil
+		return &v1.CreateKeyResponse{Key: m}, nil
 	}
 	rules, err := keyRulesOf("", req.GetNetworks(), req.GetClientCertSha256())
 	if err != nil {
@@ -92,15 +108,63 @@ func (s accessService) CreateKey(ctx context.Context, req *v1.CreateKeyRequest) 
 			exp = access.ExpireAfter(min(lifetime, maxLifetime))
 		}
 	}
-	create := c.access.CreateKey
-	if req.GetMasked() {
-		create = c.access.CreateMaskedKey
+	grants, err := newKeyGrants(req.GetGrants())
+	if err != nil {
+		return nil, c.failWith(d, nil, facts, err)
 	}
-	made, err := create(ctx, d, req.GetHolder(), exp, rules)
+	var made access.CreatedKey
+	switch {
+	case len(grants) > 0:
+		made, err = c.access.CreateKeyWithGrants(ctx, d, req.GetHolder(), exp, rules, req.GetMasked(), grants)
+	case req.GetMasked():
+		made, err = c.access.CreateMaskedKey(ctx, d, req.GetHolder(), exp, rules)
+	default:
+		made, err = c.access.CreateKey(ctx, d, req.GetHolder(), exp, rules)
+	}
 	if err != nil {
 		return nil, c.toAPI(d, err)
 	}
-	return &v1.CreateKeyResponse{Key: keyMessage(made.Key), Secret: made.Secret.Key()}, nil
+	m := keyMessage(made.Key)
+	for _, g := range grants {
+		m.Grants = append(m.Grants, grantMessage(access.Grant{KeyID: made.Key.ID, Scope: g.Scope, Role: g.Role}))
+	}
+	return &v1.CreateKeyResponse{Key: m, Secret: made.Secret.Key()}, nil
+}
+
+// newKeyGrants reads the grants a CreateKey request makes its key with:
+// each a scope and a known role, its key_id empty, at most
+// master.MaxKeyGrants and one per scope. The rules that read the master
+// (a tenant that exists, what a masked caller may give) are package
+// access's.
+func newKeyGrants(in []*v1.Grant) ([]access.Grant, error) {
+	if len(in) > master.MaxKeyGrants {
+		return nil, invalid("grants", "holds at most "+strconv.Itoa(master.MaxKeyGrants)+" grants")
+	}
+	out := make([]access.Grant, 0, len(in))
+	seen := map[access.Scope]bool{}
+	for i, g := range in {
+		field := "grants[" + strconv.Itoa(i) + "]"
+		if g.GetKeyId() != "" {
+			return nil, invalid(field+".key_id", "is empty: the grant is for the key made")
+		}
+		scope, err := scopeOf(field+".scope", g.GetScope())
+		if err != nil {
+			return nil, err
+		}
+		role, ok := masterRole(g.GetRole())
+		if !ok {
+			return nil, invalid(field+".role", "is required: reader, writer, operator or admin")
+		}
+		if role == master.RoleWriter && scope.IsInstallation() {
+			return nil, invalid(field+".role", "writer is not a role on the installation")
+		}
+		if seen[scope] {
+			return nil, invalid(field+".scope", "names a scope another grant names: a key holds one grant per scope")
+		}
+		seen[scope] = true
+		out = append(out, access.Grant{Scope: scope, Role: role})
+	}
+	return out, nil
 }
 
 // GetKey answers one key, revoked and expired keys included.
@@ -287,11 +351,11 @@ func (s accessService) ListGrants(ctx context.Context, req *v1.ListGrantsRequest
 	return out, nil
 }
 
-// RemoveGrant takes back a key's grant on a scope; removing one it does not
+// UnsetGrant takes back a key's grant on a scope; removing one it does not
 // hold succeeds.
-func (s accessService) RemoveGrant(ctx context.Context, req *v1.RemoveGrantRequest) (*v1.RemoveGrantResponse, error) {
+func (s accessService) UnsetGrant(ctx context.Context, req *v1.UnsetGrantRequest) (*v1.UnsetGrantResponse, error) {
 	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.AccessServiceRemoveGrantProcedure)
+	d, err := c.changing(ctx, nopacsv1connect.AccessServiceUnsetGrantProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -305,11 +369,11 @@ func (s accessService) RemoveGrant(ctx context.Context, req *v1.RemoveGrantReque
 	if err != nil {
 		return nil, c.failWith(d, nil, facts, err)
 	}
-	previous, err := c.access.RemoveGrant(ctx, d, req.GetKeyId(), scope)
+	previous, err := c.access.UnsetGrant(ctx, d, req.GetKeyId(), scope)
 	if err != nil {
 		return nil, c.toAPI(d, err)
 	}
-	return &v1.RemoveGrantResponse{PreviousRole: roleOf(previous)}, nil
+	return &v1.UnsetGrantResponse{PreviousRole: roleOf(previous)}, nil
 }
 
 // WhoAmI answers the caller: its key with the key's grants, or the local

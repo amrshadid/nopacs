@@ -27,9 +27,9 @@ shortened. Answers are cut to the fields that matter.
 
 | Service | Methods | Role |
 |---|---|---|
-| `StorageService` | `AddStorage`, `SetStorage`, `RemoveStorage`, `TestStorage` | admin on the tenant |
+| `StorageService` | `CreateStorage`, `UpdateStorage`, `DeleteStorage`, `TestStorage` | admin on the tenant |
 | | `GetStorage`, `ListStorages` | reader on the tenant |
-| `ReceiverService` | `AddReceiver`, `SetReceiver`, `RemoveReceiver` | admin on the tenant |
+| `ReceiverService` | `CreateReceiver`, `UpdateReceiver`, `DeleteReceiver` | admin on the tenant |
 | | `GetReceiver`, `ListReceivers` | reader on the tenant |
 | `ReceptionService` | `RetryReception`, `DiscardReception`; `ListReceptions` filtered by Study Instance UID | operator on the tenant |
 | | `ListReceptions`, `GetReception` | reader on the tenant |
@@ -81,7 +81,7 @@ tenants' receivers never contend for a port.
 ### Add a storage and test it
 
 ```
-POST /nopacs.v1.StorageService/AddStorage
+POST /nopacs.v1.StorageService/CreateStorage
 {"tenant": "lab",
  "storage": {"name": "main", "directory": {"root": "fast", "path": "mri"}}}
 ```
@@ -116,7 +116,7 @@ answered again; a read shows only `secretAccessKeySet: true`. Credentials are
 rotated together, both named in the mask:
 
 ```
-POST /nopacs.v1.StorageService/SetStorage
+POST /nopacs.v1.StorageService/UpdateStorage
 {"tenant": "lab",
  "storage": {"name": "cold", "s3": {"accessKeyId": "AKIA...NEW", "secretAccessKey": "..."}},
  "updateMask": "s3.accessKeyId,s3.secretAccessKey"}
@@ -130,7 +130,7 @@ keeps the secret held.
 The scanner calls itself `PRISMA1` and sits on `10.20.0.0/24`:
 
 ```
-POST /nopacs.v1.ReceiverService/AddReceiver
+POST /nopacs.v1.ReceiverService/CreateReceiver
 {"tenant": "lab",
  "receiver": {"name": "scanner1",
               "enabled": true,
@@ -182,7 +182,7 @@ A receiver that names a version of one of the tenant's profiles de-identifies
 every file before any byte of it reaches the storage, and needs no setting:
 
 ```
-POST /nopacs.v1.ReceiverService/AddReceiver
+POST /nopacs.v1.ReceiverService/CreateReceiver
 {"tenant": "lab",
  "receiver": {"name": "scanner2", "enabled": true, "storage": "main",
               "dimse": {"port": 11120, "aeTitle": "NOPACS",
@@ -191,7 +191,7 @@ POST /nopacs.v1.ReceiverService/AddReceiver
 ```
 
 The answer carries `"profile"`; a receiver added without either member of the
-oneof is answered `"asReceived": {}`. `SetReceiver` changes the choice with the
+oneof is answered `"asReceived": {}`. `UpdateReceiver` changes the choice with the
 mask `deidentification`. Refused as `FAILED_PRECONDITION`, each with a message
 that says why: a version the tenant does not have; a version that keeps the UIDs a file is
 placed by (the Retain UIDs option); and a naming rule with an unhashed
@@ -210,7 +210,7 @@ receiver like any other, of type `stow`, and takes requests only from the
 keys it lists; each key must also hold writer or more on the tenant:
 
 ```
-POST /nopacs.v1.ReceiverService/AddReceiver
+POST /nopacs.v1.ReceiverService/CreateReceiver
 {"tenant": "lab",
  "receiver": {"name": "web",
               "enabled": true,
@@ -263,7 +263,7 @@ The scanner pauses for minutes between series, so a reception should wait
 five minutes of quiet before it is complete:
 
 ```
-POST /nopacs.v1.ReceiverService/SetReceiver
+POST /nopacs.v1.ReceiverService/UpdateReceiver
 {"tenant": "lab",
  "receiver": {"name": "scanner1", "quietPeriod": "300s"},
  "updateMask": "quietPeriod"}

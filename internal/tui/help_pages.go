@@ -142,7 +142,7 @@ func pagesGeneral() map[topic]helpPage {
 			cmds: []keyHelp{
 				cmd("nopacs grant list", "the grants"),
 				cmd("nopacs grant set <key-id> --role ROLE --tenant T", "give or change a role (--installation for the whole installation)"),
-				cmd("nopacs grant remove <key-id> --tenant T", "take it away"),
+				cmd("nopacs grant unset <key-id> --tenant T", "take it away"),
 			},
 			more: "docs/concepts/security.md",
 		},

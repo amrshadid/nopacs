@@ -56,7 +56,7 @@ func newRuleList(c *ctx, tenant string) (screen, tea.Cmd) {
 			}},
 			action{key: "x", help: "dispose all due under this rule", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				rule, _ := ref.(*v1.RetentionRule)
-				return push(newDisposeReason(c, tenant, rule.GetName()), nil)
+				return push(newDisposeReason(c, tenant, rule.GetName(), nil), nil)
 			}})
 	}
 	nl, cmd := l.start(c)
@@ -91,7 +91,7 @@ func newRuleForm(c *ctx, tenant string, rule *v1.RetentionRule) screen {
 		}
 		return ""
 	}
-	heading, verb := "Add a retention rule", "add"
+	heading, verb := "Create a retention rule", "add"
 	if rule != nil {
 		heading, verb = "Change rule "+clean(rule.GetName()), "change"
 	}
@@ -148,7 +148,7 @@ func newRuleForm(c *ctx, tenant string, rule *v1.RetentionRule) screen {
 func newRemoveRule(c *ctx, tenant, name string) screen {
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Remove rule " + clean(name),
+		heading: "Delete rule " + clean(name),
 		intro: []string{
 			"The rule is removed at once. What it kept stays kept until the tenant's notice ends, so a removal never makes data due in a moment.",
 			"Corrections and jobs the rule made keep its name.",
@@ -164,7 +164,8 @@ func newRemoveRule(c *ctx, tenant, name string) screen {
 }
 
 // newDueList lists the sessions due now, held ones marked; rule limits it to
-// one rule when given. x disposes of a rule's due sessions.
+// one rule when given. x disposes of the session on the row alone, X of
+// every session due under its rule.
 func newDueList(c *ctx, tenant, rule string) (screen, tea.Cmd) {
 	heading := "Sessions due in " + clean(tenant)
 	if rule != "" {
@@ -174,10 +175,16 @@ func newDueList(c *ctx, tenant, rule string) (screen, tea.Cmd) {
 		"no session is due")
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return duePage(c, l.id, l.gen, token, tenant, rule) }
 	if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
-		l.actions = []action{{key: "x", help: "dispose all due under this rule", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			d, _ := ref.(*v1.DueSession)
-			return push(newDisposeReason(c, tenant, d.GetRule()), nil)
-		}}}
+		l.actions = []action{
+			{key: "x", help: "dispose this session", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+				d, _ := ref.(*v1.DueSession)
+				return push(newDisposeReason(c, tenant, d.GetRule(), d), nil)
+			}},
+			{key: "X", help: "dispose all due under this rule", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+				d, _ := ref.(*v1.DueSession)
+				return push(newDisposeReason(c, tenant, d.GetRule(), nil), nil)
+			}},
+		}
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
@@ -185,23 +192,37 @@ func newDueList(c *ctx, tenant, rule string) (screen, tea.Cmd) {
 
 // newDisposeReason is the first step of a disposal: why. The server's preview
 // needs the reason as the disposal does, and shows what would be deleted.
-func newDisposeReason(c *ctx, tenant, rule string) screen {
+// With session given the disposal takes that session alone, by its labels,
+// and the server refuses it if it is no longer due or a hold covers it.
+func newDisposeReason(c *ctx, tenant, rule string, session *v1.DueSession) screen {
+	heading := "Dispose of what is due under " + clean(rule)
+	intro := []string{
+		"The next screen lists the sessions that would be deleted, the oldest due first and none held, and what that deletes in all.",
+		"Nothing is deleted until you confirm it there. Each delete carries your reason and can be undone in its grace period.",
+	}
+	var chosen []*v1.ChosenSession
+	if session != nil {
+		name := session.GetSubjectLabel() + "/" + session.GetSessionLabel()
+		heading = "Dispose of session " + clean(name) + " under " + clean(rule)
+		intro = []string{
+			"Only this session is disposed of; the rest of the rule's due sessions stay as they are.",
+			"The next screen shows what it deletes. Nothing is deleted until you confirm it there, and the delete can be undone in its grace period.",
+		}
+		chosen = []*v1.ChosenSession{{SubjectLabel: session.GetSubjectLabel(), SessionLabel: session.GetSessionLabel()}}
+	}
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Dispose of what is due under " + clean(rule),
-		intro: []string{
-			"The next screen lists the sessions that would be deleted, the oldest due first and none held, and what that deletes in all.",
-			"Nothing is deleted until you confirm it there. Each delete carries your reason and can be undone in its grace period.",
-		},
-		fields: []formField{{label: "Reason", hint: "why, kept with every delete"}},
-		verb:   "preview",
-		pop:    1,
+		heading: heading,
+		intro:   intro,
+		fields:  []formField{{label: "Reason", hint: "why, kept with every delete"}},
+		verb:    "preview",
+		pop:     1,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		if f.value(0) == "" {
 			return nil, fault.New(fault.Invalid, "say why the sessions are disposed of")
 		}
-		return previewDispose(c, f.id, tenant, rule, f.value(0)), nil
+		return previewDispose(c, f.id, tenant, rule, f.value(0), chosen), nil
 	}
 	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
 		m, ok := msg.(disposePreviewMsg)
@@ -282,7 +303,7 @@ func newDisposeConfirm(c *ctx, tenant string, m disposePreviewMsg) screen {
 		pop:      2,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		return dispose(c, f.id, tenant, m.rule, m.reason, m.res.GetConfirm()), nil
+		return dispose(c, f.id, tenant, m.rule, m.reason, m.res.GetConfirm(), m.chosen), nil
 	}
 	return f
 }

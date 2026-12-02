@@ -66,7 +66,7 @@ func SendRefusal(p InstanceProvenance, allowIdentified bool) (JobFailureCode, bo
 }
 
 // EventSenderAllowIdentified is a sender's AllowIdentified set or cleared,
-// written by AddSender or SetSender with the change.
+// written by CreateSender or UpdateSender with the change.
 const EventSenderAllowIdentified EventType = "sender_allow_identified"
 
 // SenderAllowIdentifiedChanged is a sender's mark set or cleared, the

@@ -19,9 +19,9 @@ import (
 // two scrub findings on main.
 func replicaSetup(f *fakeserver.Server) {
 	addTenants(f, 1)
-	f.AddStorage("t000", &v1.Storage{Name: "main"})
-	f.AddStorage("t000", &v1.Storage{Name: "copy", ReplicaOf: "main"})
-	f.AddStorage("t000", &v1.Storage{Name: "spare"})
+	f.CreateStorage("t000", &v1.Storage{Name: "main"})
+	f.CreateStorage("t000", &v1.Storage{Name: "copy", ReplicaOf: "main"})
+	f.CreateStorage("t000", &v1.Storage{Name: "spare"})
 	f.SetReplicaLag("t000", &v1.ReplicaStatus{Replica: "copy", ScansInStep: 12, ScansPending: 3, ScansDamaged: 1, Lag: durationpb.New(2 * time.Hour)})
 	f.AddScrubFinding("t000", &v1.ScrubFinding{Id: "fnd_1", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_DAMAGED, Storage: "main", SubjectLabel: "sub-1",
 		SessionLabel: "ses-1", ScanLabel: "scan-1", InstanceId: "i-1", ExpectedSize: proto.Int64(10), FindTime: timestamp(-3)})
@@ -336,7 +336,7 @@ func contains(frame, text string) bool { return strings.Contains(frame, text) }
 
 // TestReplicaAttachSetsTheTierAndRecallSettingsAfterTheAttach guards the tier
 // fields of the attach form as "replica attach --tier --recall-days
-// --recall-tier" send them: the attach is made, then one SetStorage names only
+// --recall-tier" send them: the attach is made, then one UpdateStorage names only
 // the settings that were changed; a bound outside 1 to 365 days is refused
 // before anything is sent; a tier the server refuses leaves the attach standing
 // and the form says so with the copy job; a form that changes no setting makes
@@ -344,8 +344,8 @@ func contains(frame, text string) bool { return strings.Contains(frame, text) }
 func TestReplicaAttachSetsTheTierAndRecallSettingsAfterTheAttach(t *testing.T) {
 	setup := func(f *fakeserver.Server) {
 		replicaSetup(f)
-		f.AddStorage("t000", &v1.Storage{Name: "cold", Type: &v1.Storage_S3{S3: &v1.S3Storage{Bucket: "b", Region: "r"}}})
-		f.AddStorage("t000", &v1.Storage{Name: "plain"})
+		f.CreateStorage("t000", &v1.Storage{Name: "cold", Type: &v1.Storage_S3{S3: &v1.S3Storage{Bucket: "b", Region: "r"}}})
+		f.CreateStorage("t000", &v1.Storage{Name: "plain"})
 	}
 	r := newRig(t, 120, 40, setup)
 	openReplicas(r)
@@ -365,12 +365,12 @@ func TestReplicaAttachSetsTheTierAndRecallSettingsAfterTheAttach(t *testing.T) {
 		t.Fatalf("an attach was sent with recall days out of range")
 	}
 
-	// Archive tier, 14 days, bulk: attached, then one SetStorage with the three paths.
+	// Archive tier, 14 days, bulk: attached, then one UpdateStorage with the three paths.
 	r.key("up", "ctrl+u")
 	r.typeText("14")
 	r.key("tab", "right", "right", "enter")
-	if r.calls("AttachReplica") != attaches+1 || r.calls("SetStorage") != 1 {
-		t.Fatalf("the attach and the tier call were not both sent: %d attaches, %d storage sets", r.calls("AttachReplica"), r.calls("SetStorage"))
+	if r.calls("AttachReplica") != attaches+1 || r.calls("UpdateStorage") != 1 {
+		t.Fatalf("the attach and the tier call were not both sent: %d attaches, %d storage sets", r.calls("AttachReplica"), r.calls("UpdateStorage"))
 	}
 	r.expect("Replicas of t000", "storage cold is a replica of main (tier archive); copy job")
 	got, err := r.m.c.client.Storages.GetStorage(t.Context(), &v1.GetStorageRequest{Tenant: "t000", Name: "cold"})
@@ -392,13 +392,13 @@ func TestReplicaAttachSetsTheTierAndRecallSettingsAfterTheAttach(t *testing.T) {
 	r.expect("storage plain is now a replica of main", "but its tier settings were refused", "Attach a replica to t000")
 
 	// Nothing changed: no second call.
-	sets := r.calls("SetStorage")
+	sets := r.calls("UpdateStorage")
 	r.key("esc", "a")
 	r.typeText("copy")
 	r.key("tab")
 	r.typeText("main")
 	r.key("enter", "enter", "enter", "enter")
-	if r.calls("SetStorage") != sets {
+	if r.calls("UpdateStorage") != sets {
 		t.Fatalf("a tier call was made though no setting was changed")
 	}
 }

@@ -31,7 +31,7 @@ func TestRestoreKeepsRetentionAndHolds(t *testing.T) {
 		}
 		s := sessions.Items[0]
 		now := r.clock.Now().UTC().Truncate(time.Microsecond)
-		if _, err := r.p.AddRetentionRule(ctx, tenant.RetentionRule{Name: "trial7", KeepAtLeast: tenant.RetentionPeriod{Years: 10},
+		if _, err := r.p.CreateRetentionRule(ctx, tenant.RetentionRule{Name: "trial7", KeepAtLeast: tenant.RetentionPeriod{Years: 10},
 			Action: tenant.RetentionReview}, tenant.RetentionChange{Now: now, Notice: tenant.DefaultShortenNotice}, r.audit(), nil); err != nil {
 			t.Fatal(err)
 		}

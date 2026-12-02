@@ -2,14 +2,18 @@ package remote
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"io"
+	"math/big"
 	"slices"
 	"strings"
 
 	"github.com/amrshadid/go-dicom/network"
 
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/version"
 )
 
 // maxContexts is the most presentation contexts one association proposes:
@@ -63,7 +67,11 @@ func (c *Client) open(ctx context.Context, ctxs []network.PresentationContextIte
 	cfg := network.SCUConfig{
 		CallingAE: n.DIMSE.CallingAETitle, CalledAE: n.DIMSE.CalledAETitle, DialFunc: c.cfg.Dial, Logger: c.log,
 		Network: network.NetworkConfig{ARTIMTimeout: n.ConnectTimeout, DIMSETimeout: n.ResponseTimeout, NetworkTimeout: n.ConnectTimeout,
-			MaxPDUSize: 128 << 10, MaxDataSetSize: maxAnswerDataSet},
+			MaxPDUSize: 128 << 10, MaxDataSetSize: maxAnswerDataSet,
+			// The archive's own implementation identity (PS3.7 D.3.3.2), so
+			// the node is told which program is speaking rather than the
+			// DICOM library's name.
+			ImplementationClassUID: version.ImplementationClassUID, ImplementationVersionName: version.ImplementationVersionName()},
 	}
 	if set != nil {
 		set(&cfg)
@@ -159,6 +167,29 @@ func (c *Client) cfind(ctx context.Context, r Request, limit int, onMatch func(M
 		return out, dimseError(nil, res.Status)
 	}
 	return out, nil
+}
+
+// FindOneStudy asks a DIMSE node a C-FIND in its information model (PS3.4
+// C.4.1) that matches nothing: the test of a node before it is saved, which
+// shows the node answers queries from this AE title without asking for, or
+// being answered, any value of a patient. On Study Root it asks at the
+// STUDY level for a Study Instance UID made for the test alone (single
+// value matching, C.2.2.2.1); on Patient Root, whose hierarchy a STUDY
+// query without a Patient ID breaks (an SCP that checks it answers C000),
+// at the PATIENT level for a Patient ID made for the test alone, which no
+// patient holds. A match, should a node answer one, is dropped unread. It
+// returns nil when the node answered success, and a NodeError that says why
+// otherwise.
+func (c *Client) FindOneStudy(ctx context.Context) error {
+	var b [16]byte
+	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24).
+	// A UUID-derived UID (PS3.5 B.2): "2.25." and the 128 bits in decimal.
+	r := Request{Level: LevelStudy, Keys: []Key{{Tag: tagStudyInstanceUID, VR: "UI", Value: "2.25." + new(big.Int).SetBytes(b[:]).String()}}}
+	if c.cfg.Node.DIMSE.Model == tenant.NodePatientRoot {
+		r = Request{Level: LevelPatient, Keys: []Key{{Tag: tagPatientID, VR: "LO", Value: "nopacs-try-" + hex.EncodeToString(b[:8])}}}
+	}
+	_, err := c.cfind(ctx, r, 1, func(Match) error { return nil })
+	return err
 }
 
 // StudyClasses asks a DIMSE node, at STUDY level, the SOP classes a study's

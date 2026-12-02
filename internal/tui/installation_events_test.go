@@ -32,9 +32,9 @@ func instSetup(f *fakeserver.Server) {
 	for _, e := range instEvents() {
 		f.QueueInstallationEvent(e)
 	}
-	f.AddAudit(&v1.AuditEntry{Id: "au-other", Time: timestamp(-1), KeyId: "k00000000100", Tenant: "lab1", Method: "/nopacs.v1.SenderService/SetSender",
+	f.AddAudit(&v1.AuditEntry{Id: "au-other", Time: timestamp(-1), KeyId: "k00000000100", Tenant: "lab1", Method: "/nopacs.v1.SenderService/UpdateSender",
 		Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE, Object: "pacs1"})
-	f.AddAudit(&v1.AuditEntry{Id: "au-config", Time: timestamp(-1), KeyId: "k00000000100", Tenant: "lab1", Method: "/nopacs.v1.ReceiverService/SetReceiver",
+	f.AddAudit(&v1.AuditEntry{Id: "au-config", Time: timestamp(-1), KeyId: "k00000000100", Tenant: "lab1", Method: "/nopacs.v1.ReceiverService/UpdateReceiver",
 		Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE, Object: "scanner1"})
 }
 

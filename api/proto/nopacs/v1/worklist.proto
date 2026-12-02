@@ -36,24 +36,33 @@ import "google/protobuf/timestamp.proto";
 // UNAVAILABLE.
 service WorklistService {
   // CreateStep adds a step to the tenant's worklist, scheduled, and answers
-  // it without its values, with its Study Instance UID. A step that names
-  // no Study Instance UID is given one (under 2.25, from a UUID), and one
-  // with no Referenced Study Sequence a reference to it (IHE RAD TF-2 4.5).
-  // A step is answered by every method with its create_time and
-  // remove_time only to an operator whose key is not masked, since either
-  // tells when the patient is seen (WorklistStep).
+  // it without its values, with its Study Instance UID. A step that names no
+  // Study Instance UID is given one (under 2.25, from a UUID), and one with
+  // no Referenced Study Sequence a reference to it (IHE RAD TF-2 4.5). A step
+  // is answered by every method with its create_time and remove_time only to
+  // an operator whose key is not masked, since either tells when the patient
+  // is seen (WorklistStep). An idempotency_key sent again with the same
+  // request by the same caller within 24 hours answers the step the first
+  // request made, as CreateJob's does, so a system that retries a lost answer
+  // makes no second step for one order.
   //
   // Role: writer on the tenant.
   // Audit: one entry in the tenant's log, with the step's id as its object
-  // and its modality in details; never a value of its attributes.
+  // and its modality in details, and the idempotency_key; never a value of its
+  // attributes. A repeat answered with the first step writes its own entry,
+  // naming that step, with repeated in details.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid
   // (attributes that are not DICOM JSON, longer than 32 KiB, or that lack a
   // type 1 key of Table K.6-1: Patient's Name, Patient ID, Requested
   // Procedure ID, and in one SPS item Modality, SPS Start Date and Time and
-  // SPS ID; the attribute named, never its value), not found (a tenant that
-  // does not exist, for a caller who may list every tenant), unavailable
-  // (the tenant's database does not answer, or the tenant is not ready).
+  // SPS ID; the attribute named, never its value; an idempotency_key that
+  // breaks its rule), not found (a tenant that does not exist, for a caller
+  // who may list every tenant; the step a repeated idempotency_key made,
+  // removed since), precondition (also IDEMPOTENCY_KEY_REUSED: the
+  // idempotency_key was given with another request within the last day),
+  // unavailable (the tenant's database does not answer, or the tenant is not
+  // ready).
   rpc CreateStep(CreateStepRequest) returns (CreateStepResponse);
 
   // UpdateStep replaces a step's attributes whole, under CreateStep's
@@ -62,8 +71,15 @@ service WorklistService {
   //
   // Role: writer on the tenant.
   // Audit: one entry in the tenant's log, with the step's id as its object.
-  // Errors: as CreateStep's, and not found (the tenant has no step with
-  // that id), precondition (the step ended).
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid
+  // (attributes that are not DICOM JSON, longer than 32 KiB, or that lack a
+  // type 1 key of Table K.6-1, as CreateStep's; the attribute named, never
+  // its value; an etag that is not one this archive gave), not found (the
+  // tenant has no step with that id; a tenant that does not exist, for a
+  // caller who may list every tenant), precondition (the step ended), aborted
+  // (STALE_ETAG: etag is not the step's), unavailable (the tenant's database
+  // does not answer, or the tenant is not ready).
   rpc UpdateStep(UpdateStepRequest) returns (UpdateStepResponse) {
     option idempotency_level = IDEMPOTENT;
   }
@@ -163,6 +179,12 @@ message WorklistStep {
   // When it was last changed.
   google.protobuf.Timestamp update_time = 6;
 
+  // The etag of the step as stored (AIP-154): it changes with every change
+  // of the step and stays the same while nothing changes it. Give it to
+  // UpdateStep as etag, and the change is made only on the step as it was
+  // read. Output only.
+  string etag = 13;
+
   // When retention removes it. Answered only to an operator whose key is
   // not masked: while a step waits it is removed worklist.expire after its
   // scheduled start, which it would tell. Absent otherwise.
@@ -193,6 +215,17 @@ message CreateStepRequest {
   // The step's attributes as DICOM JSON (PS3.18 F.2), at most 32 KiB.
   // Required.
   string attributes = 2 [debug_redact = true];
+
+  // A key the caller chooses for the request so it may send it again after a
+  // lost answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for
+  // none. The same key from the same key within 24 hours answers the step the
+  // first request made instead of making a second; the key is kept with the
+  // audit entry. Never a value of the order, such as its accession number: it
+  // is kept in the audit log. The same key with another request (one whose
+  // fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+  // reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+  // answered what the first made.
+  string idempotency_key = 3;
 }
 
 // CreateStepResponse is the response of CreateStep.
@@ -215,6 +248,13 @@ message UpdateStepRequest {
   // The step's attributes as DICOM JSON, replacing those it holds.
   // Required.
   string attributes = 3 [debug_redact = true];
+
+  // When set, the step's etag as the caller read it: the change is made only
+  // while the stored step still has it, and is otherwise refused as ABORTED
+  // with the reason STALE_ETAG, so a caller that reads the step, changes a
+  // part of it and writes it back loses no change another made meanwhile.
+  // Empty changes whatever is stored.
+  string etag = 4;
 }
 
 // UpdateStepResponse is the response of UpdateStep.

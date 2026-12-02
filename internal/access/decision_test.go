@@ -43,7 +43,7 @@ func TestStaleDecisionRefused(t *testing.T) {
 
 	demoted := e.key(time.Time{}, on(master.Installation, master.RoleAdmin))
 	d := e.decide(access.APIKey(demoted.full), access.OnInstallation(master.RoleAdmin), "CreateKey")
-	if _, err := e.access.RemoveGrant(e.ctx, e.admin("RemoveGrant"), demoted.id, access.InstallationScope); err != nil {
+	if _, err := e.access.UnsetGrant(e.ctx, e.admin("UnsetGrant"), demoted.id, access.InstallationScope); err != nil {
 		t.Fatal(err)
 	}
 	_, err := e.access.CreateKey(e.ctx, d, "h", access.Expiry{}, master.KeyRules{})
@@ -302,14 +302,14 @@ func TestChangeCarriesItsKey(t *testing.T) {
 	e := newEnv(t)
 	admin := e.key(time.Time{}, on(master.Installation, master.RoleAdmin))
 	want := map[string][]string{
-		"CreateKey":   {"CheckActor", "CreateKey"},
-		"RevokeKey":   {"CheckActor", "Key", "RevokeKey"},
-		"SetGrant":    {"CheckActor", "SetGrant"},
-		"RemoveGrant": {"CheckActor", "RemoveGrant"},
-		"GetKey":      {"CheckActor", "Key"},
-		"ListKeys":    {"CheckActor"},
-		"ListGrants":  {"CheckActor", "GrantsByKey"},
-		"WhoAmI":      {"CheckActor", "GrantsByKey"},
+		"CreateKey":  {"CheckActor", "CreateKey"},
+		"RevokeKey":  {"CheckActor", "Key", "RevokeKey"},
+		"SetGrant":   {"CheckActor", "SetGrant"},
+		"UnsetGrant": {"CheckActor", "UnsetGrant"},
+		"GetKey":     {"CheckActor", "Key"},
+		"ListKeys":   {"CheckActor"},
+		"ListGrants": {"CheckActor", "GrantsByKey"},
+		"WhoAmI":     {"CheckActor", "GrantsByKey"},
 	}
 	for _, confirmed := range []bool{false, true} {
 		for name := range want {

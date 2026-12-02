@@ -326,7 +326,7 @@ func (h catalogHandler) ListScans(_ context.Context, req *v1.ListScansRequest) (
 	return &v1.ListScansResponse{Scans: all[from:to], NextPageToken: next}, nil
 }
 
-// GetScan answers one scan.
+// GetScan answers one scan, named by its labels or by its id.
 func (h catalogHandler) GetScan(_ context.Context, req *v1.GetScanRequest) (*v1.GetScanResponse, error) {
 	if err := h.s.check(req.GetTenant()); err != nil {
 		return nil, err
@@ -334,7 +334,10 @@ func (h catalogHandler) GetScan(_ context.Context, req *v1.GetScanRequest) (*v1.
 	h.s.read.mu.Lock()
 	defer h.s.read.mu.Unlock()
 	for _, x := range h.s.read.scans[req.GetTenant()] {
-		if x.GetSubjectLabel() == req.GetSubjectLabel() && x.GetSessionLabel() == req.GetSessionLabel() && x.GetLabel() == req.GetScanLabel() {
+		byID := req.GetId() != "" && x.GetId() == req.GetId()
+		byLabels := req.GetId() == "" && x.GetSubjectLabel() == req.GetSubjectLabel() && x.GetSessionLabel() == req.GetSessionLabel() &&
+			x.GetLabel() == req.GetScanLabel()
+		if byID || byLabels {
 			return &v1.GetScanResponse{Scan: x}, nil
 		}
 	}

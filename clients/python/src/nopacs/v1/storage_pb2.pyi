@@ -89,13 +89,14 @@ STORAGE_FAULT_WRONG_ANSWER: StorageFault
 STORAGE_FAULT_ADDRESS_NOT_ALLOWED: StorageFault
 
 class Storage(_message.Message):
-    __slots__ = ("name", "directory", "s3", "capacity_bytes", "create_time", "update_time", "replica_of", "tier", "switch_generation")
+    __slots__ = ("name", "directory", "s3", "capacity_bytes", "create_time", "update_time", "etag", "replica_of", "tier", "switch_generation")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DIRECTORY_FIELD_NUMBER: _ClassVar[int]
     S3_FIELD_NUMBER: _ClassVar[int]
     CAPACITY_BYTES_FIELD_NUMBER: _ClassVar[int]
     CREATE_TIME_FIELD_NUMBER: _ClassVar[int]
     UPDATE_TIME_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
     REPLICA_OF_FIELD_NUMBER: _ClassVar[int]
     TIER_FIELD_NUMBER: _ClassVar[int]
     SWITCH_GENERATION_FIELD_NUMBER: _ClassVar[int]
@@ -105,10 +106,11 @@ class Storage(_message.Message):
     capacity_bytes: int
     create_time: _timestamp_pb2.Timestamp
     update_time: _timestamp_pb2.Timestamp
+    etag: str
     replica_of: str
     tier: StorageTier
     switch_generation: int
-    def __init__(self, name: _Optional[str] = ..., directory: _Optional[_Union[DirectoryStorage, _Mapping]] = ..., s3: _Optional[_Union[S3Storage, _Mapping]] = ..., capacity_bytes: _Optional[int] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., replica_of: _Optional[str] = ..., tier: _Optional[_Union[StorageTier, str]] = ..., switch_generation: _Optional[int] = ...) -> None: ...
+    def __init__(self, name: _Optional[str] = ..., directory: _Optional[_Union[DirectoryStorage, _Mapping]] = ..., s3: _Optional[_Union[S3Storage, _Mapping]] = ..., capacity_bytes: _Optional[int] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., replica_of: _Optional[str] = ..., tier: _Optional[_Union[StorageTier, str]] = ..., switch_generation: _Optional[int] = ...) -> None: ...
 
 class ReplicaStatus(_message.Message):
     __slots__ = ("replica", "primary", "tier", "scans_in_step", "scans_pending", "scans_copying", "scans_damaged", "objects_damaged", "lag", "oldest_pending_time", "shares_bucket", "last_fault", "last_fault_time", "backfill_job", "recalls_in_progress")
@@ -192,19 +194,25 @@ class StorageTestResult(_message.Message):
     fault: StorageFault
     def __init__(self, step: _Optional[_Union[StorageTestStep, str]] = ..., outcome: _Optional[_Union[StorageTestOutcome, str]] = ..., duration: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., fault: _Optional[_Union[StorageFault, str]] = ...) -> None: ...
 
-class AddStorageRequest(_message.Message):
-    __slots__ = ("tenant", "storage")
+class CreateStorageRequest(_message.Message):
+    __slots__ = ("tenant", "storage", "validate_only", "idempotency_key")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     STORAGE_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     storage: Storage
-    def __init__(self, tenant: _Optional[str] = ..., storage: _Optional[_Union[Storage, _Mapping]] = ...) -> None: ...
+    validate_only: bool
+    idempotency_key: str
+    def __init__(self, tenant: _Optional[str] = ..., storage: _Optional[_Union[Storage, _Mapping]] = ..., validate_only: _Optional[bool] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
 
-class AddStorageResponse(_message.Message):
-    __slots__ = ("storage",)
+class CreateStorageResponse(_message.Message):
+    __slots__ = ("storage", "test")
     STORAGE_FIELD_NUMBER: _ClassVar[int]
+    TEST_FIELD_NUMBER: _ClassVar[int]
     storage: Storage
-    def __init__(self, storage: _Optional[_Union[Storage, _Mapping]] = ...) -> None: ...
+    test: TestStorageResponse
+    def __init__(self, storage: _Optional[_Union[Storage, _Mapping]] = ..., test: _Optional[_Union[TestStorageResponse, _Mapping]] = ...) -> None: ...
 
 class GetStorageRequest(_message.Message):
     __slots__ = ("tenant", "name")
@@ -238,23 +246,29 @@ class ListStoragesResponse(_message.Message):
     next_page_token: str
     def __init__(self, storages: _Optional[_Iterable[_Union[Storage, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
-class SetStorageRequest(_message.Message):
-    __slots__ = ("tenant", "storage", "update_mask")
+class UpdateStorageRequest(_message.Message):
+    __slots__ = ("tenant", "storage", "update_mask", "validate_only", "etag")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     STORAGE_FIELD_NUMBER: _ClassVar[int]
     UPDATE_MASK_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     storage: Storage
     update_mask: _field_mask_pb2.FieldMask
-    def __init__(self, tenant: _Optional[str] = ..., storage: _Optional[_Union[Storage, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ...) -> None: ...
+    validate_only: bool
+    etag: str
+    def __init__(self, tenant: _Optional[str] = ..., storage: _Optional[_Union[Storage, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ..., validate_only: _Optional[bool] = ..., etag: _Optional[str] = ...) -> None: ...
 
-class SetStorageResponse(_message.Message):
-    __slots__ = ("storage",)
+class UpdateStorageResponse(_message.Message):
+    __slots__ = ("storage", "test")
     STORAGE_FIELD_NUMBER: _ClassVar[int]
+    TEST_FIELD_NUMBER: _ClassVar[int]
     storage: Storage
-    def __init__(self, storage: _Optional[_Union[Storage, _Mapping]] = ...) -> None: ...
+    test: TestStorageResponse
+    def __init__(self, storage: _Optional[_Union[Storage, _Mapping]] = ..., test: _Optional[_Union[TestStorageResponse, _Mapping]] = ...) -> None: ...
 
-class RemoveStorageRequest(_message.Message):
+class DeleteStorageRequest(_message.Message):
     __slots__ = ("tenant", "name")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
@@ -262,7 +276,7 @@ class RemoveStorageRequest(_message.Message):
     name: str
     def __init__(self, tenant: _Optional[str] = ..., name: _Optional[str] = ...) -> None: ...
 
-class RemoveStorageResponse(_message.Message):
+class DeleteStorageResponse(_message.Message):
     __slots__ = ("storage",)
     STORAGE_FIELD_NUMBER: _ClassVar[int]
     storage: Storage

@@ -12,12 +12,20 @@ import (
 // archived unfilled; it is released once a template is added.
 const CausePixelNoTemplate Cause = "no_pixel_template"
 
+// tagStationName is Station Name (0008,1010), which a pixel template may be
+// for (PS3.3 C.7.5.1).
+const tagStationName uint32 = 0x00081010
+
 // TemplateQuery is what an image's header, as received, says that a pixel
 // template is looked up by.
 type TemplateQuery struct {
 	// Manufacturer (0008,0070) and Model (0008,1090) as the file gave them;
 	// the implementation compares them with case folded.
 	Manufacturer, Model string
+	// Station is Station Name (0008,1010) as the file gave it, empty for
+	// none; compared as the manufacturer is. A template of the file's
+	// station is used before one for any station.
+	Station string
 	// Rows and Columns are the image's size.
 	Rows, Columns int
 	// SOPClass is the file's SOP Class UID (0008,0016).
@@ -30,6 +38,31 @@ type PixelTemplates interface {
 	// image, the one of its SOP class before one for any class, and
 	// whether one does.
 	Template(ctx context.Context, q TemplateQuery) (rectangles []*v1.PixelRectangle, found bool, err error)
+}
+
+// TemplateMatch is the template an image's header fit: its key as written
+// and its rectangles, a device's facts and never a patient's.
+type TemplateMatch struct {
+	// Manufacturer and Model are the template's, as written.
+	Manufacturer, Model string
+	// Station is the station it is for, as written, empty for any.
+	Station string
+	// Rows and Columns are the image size it is for.
+	Rows, Columns int
+	// SOPClass is the SOP Class UID it is for, empty for any class.
+	SOPClass string
+	// Rectangles are what it fills.
+	Rectangles []*v1.PixelRectangle
+}
+
+// PixelTemplateMatches is PixelTemplates that also says which template fit,
+// for a trial that answers it (TrialPixels.template); a reception needs only
+// the rectangles.
+type PixelTemplateMatches interface {
+	PixelTemplates
+	// Match returns the template that fits the image, as Template chooses
+	// it, and whether one does.
+	Match(ctx context.Context, q TemplateQuery) (TemplateMatch, bool, error)
 }
 
 // redactByTemplate finds the template of the image by its header as
@@ -45,14 +78,24 @@ func (r *run) redactByTemplate(w *PixelWork, img Image, infoErr error, name stri
 	var rects []*v1.PixelRectangle
 	if r.en.templates != nil {
 		info, _ := r.top.GetPixelDataInfo()
-		var found bool
-		var err error
-		rects, found, err = r.en.templates.Template(r.ctx, TemplateQuery{
+		q := TemplateQuery{
 			Manufacturer: r.facts[v1.ConditionSubject_CONDITION_SUBJECT_MANUFACTURER],
 			Model:        r.facts[v1.ConditionSubject_CONDITION_SUBJECT_MODEL_NAME],
+			Station:      r.station,
 			Rows:         info.Rows, Columns: info.Columns,
 			SOPClass: r.facts[v1.ConditionSubject_CONDITION_SUBJECT_SOP_CLASS_UID],
-		})
+		}
+		var found bool
+		var err error
+		if m, ok := r.en.templates.(PixelTemplateMatches); ok {
+			var match TemplateMatch
+			if match, found, err = m.Match(r.ctx, q); found {
+				w.Template = &match
+				rects = match.Rectangles
+			}
+		} else {
+			rects, found, err = r.en.templates.Template(r.ctx, q)
+		}
 		if err != nil {
 			return err
 		}

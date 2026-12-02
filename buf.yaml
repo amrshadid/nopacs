@@ -27,5 +27,9 @@ breaking:
     # breaks generated code and JSON, such as a renamed field, a moved type or
     # a deleted method. Under it a field is never removed from nopacs.v1,
     # even with its number reserved: it is marked deprecated and stays. A
-    # breaking change is nopacs.v2 beside nopacs.v1.
+    # breaking change is nopacs.v2 beside nopacs.v1. The one exception is
+    # before the first release: a field listed "-" in
+    # api/renamed-methods.txt, whose meaning another field took, is removed
+    # with its number and name reserved, and make proto-breaking holds the
+    # head to both reservations.
     - FILE

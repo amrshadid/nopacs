@@ -185,7 +185,7 @@ func nodeMessage(n tenant.Node) *v1.Node {
 	m := &v1.Node{
 		Name: n.Name, Receiver: n.Receiver, MaxAssociations: int32(n.MaxAssociations), //nolint:gosec // G115: 1 to 16.
 		ConnectTimeout: seconds(n.ConnectTimeout), ResponseTimeout: seconds(n.ResponseTimeout),
-		CreateTime: timestamp(n.Created), UpdateTime: timestamp(n.Updated), AllowIdentified: n.AllowIdentified,
+		CreateTime: timestamp(n.Created), UpdateTime: timestamp(n.Updated), Etag: tenant.ETag(n.Updated), AllowIdentified: n.AllowIdentified,
 	}
 	switch n.Type {
 	case tenant.NodeDIMSE:
@@ -211,7 +211,7 @@ func nodeMessage(n tenant.Node) *v1.Node {
 func nodeFor(d access.Decision, n tenant.Node) *v1.Node {
 	m := nodeMessage(n)
 	if w := m.GetDicomweb(); w != nil {
-		w.Url = peerURLFor(d, n.Web.URL)
+		w.Url, w.UrlWithheld = peerURLFor(d, n.Web.URL)
 	}
 	return m
 }

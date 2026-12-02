@@ -661,7 +661,10 @@ type RecallRequest struct {
 	ValidateOnly bool `protobuf:"varint,7,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	// The confirm token of a preview of the same target, storage and days.
 	// Required unless validate_only; must be empty with it.
-	Confirm       string `protobuf:"bytes,8,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	Confirm string `protobuf:"bytes,8,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	// The stable id of the subject, session or scan recalled, instead of its labels: one or the other,
+	// never both.
+	Id            string `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -748,6 +751,13 @@ func (x *RecallRequest) GetValidateOnly() bool {
 func (x *RecallRequest) GetConfirm() string {
 	if x != nil {
 		return x.Confirm
+	}
+	return ""
+}
+
+func (x *RecallRequest) GetId() string {
+	if x != nil {
+		return x.Id
 	}
 	return ""
 }
@@ -1235,7 +1245,13 @@ type SampledObject struct {
 	// The label of its session.
 	SessionLabel string `protobuf:"bytes,7,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
 	// The label of its scan.
-	ScanLabel     string `protobuf:"bytes,8,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	ScanLabel string `protobuf:"bytes,8,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// Whether key and instance_id were left empty for this caller: a masked
+	// key is never answered a key or id that holds a SOP Instance UID as
+	// received, nor one of an instance the catalog no longer vouches for. So
+	// a client knows the empty fields are withheld, not missing. False for
+	// every other caller.
+	Withheld      bool `protobuf:"varint,9,opt,name=withheld,proto3" json:"withheld,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1324,6 +1340,13 @@ func (x *SampledObject) GetScanLabel() string {
 		return x.ScanLabel
 	}
 	return ""
+}
+
+func (x *SampledObject) GetWithheld() bool {
+	if x != nil {
+		return x.Withheld
+	}
+	return false
 }
 
 // VerifySampleResponse is the sample drawn.
@@ -1422,7 +1445,7 @@ const file_nopacs_v1_replica_proto_rawDesc = "" +
 	"\bfindings\x18\x04 \x03(\tR\bfindings\x12\x10\n" +
 	"\x03all\x18\x05 \x01(\bR\x03all\"2\n" +
 	"\x0eRepairResponse\x12 \n" +
-	"\x03job\x18\x01 \x01(\v2\x0e.nopacs.v1.JobR\x03job\"\xfd\x01\n" +
+	"\x03job\x18\x01 \x01(\v2\x0e.nopacs.v1.JobR\x03job\"\x8d\x02\n" +
 	"\rRecallRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
@@ -1432,7 +1455,8 @@ const file_nopacs_v1_replica_proto_rawDesc = "" +
 	"\astorage\x18\x05 \x01(\tR\astorage\x12\x12\n" +
 	"\x04days\x18\x06 \x01(\x05R\x04days\x12#\n" +
 	"\rvalidate_only\x18\a \x01(\bR\fvalidateOnly\x12\x18\n" +
-	"\aconfirm\x18\b \x01(\tR\aconfirm\"\xa0\x02\n" +
+	"\aconfirm\x18\b \x01(\tR\aconfirm\x12\x0e\n" +
+	"\x02id\x18\t \x01(\tR\x02id\"\xa0\x02\n" +
 	"\x0eRecallResponse\x12\x1a\n" +
 	"\bstorages\x18\x01 \x03(\tR\bstorages\x12\x18\n" +
 	"\aobjects\x18\x02 \x01(\x03R\aobjects\x12\x14\n" +
@@ -1471,7 +1495,7 @@ const file_nopacs_v1_replica_proto_rawDesc = "" +
 	"\astorage\x18\x02 \x01(\tR\astorage\x12\x14\n" +
 	"\x05count\x18\x03 \x01(\x05R\x05count\x12\x17\n" +
 	"\x04seed\x18\x04 \x01(\x03H\x00R\x04seed\x88\x01\x01B\a\n" +
-	"\x05_seed\"\xfe\x01\n" +
+	"\x05_seed\"\x9a\x02\n" +
 	"\rSampledObject\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x1d\n" +
 	"\n" +
@@ -1483,7 +1507,8 @@ const file_nopacs_v1_replica_proto_rawDesc = "" +
 	"\rsubject_label\x18\x06 \x01(\tR\fsubjectLabel\x12#\n" +
 	"\rsession_label\x18\a \x01(\tR\fsessionLabel\x12\x1d\n" +
 	"\n" +
-	"scan_label\x18\b \x01(\tR\tscanLabel\"j\n" +
+	"scan_label\x18\b \x01(\tR\tscanLabel\x12\x1a\n" +
+	"\bwithheld\x18\t \x01(\bR\bwithheld\"j\n" +
 	"\x14VerifySampleResponse\x122\n" +
 	"\aobjects\x18\x01 \x03(\v2\x18.nopacs.v1.SampledObjectR\aobjects\x12\x1e\n" +
 	"\n" +

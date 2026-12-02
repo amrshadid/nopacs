@@ -31,10 +31,10 @@ func qrBlock(destinations ...string) *tenant.QueryRetrieve {
 // allow it; a sender a block lists may neither be removed nor be given the
 // called AE title of another listed sender; removing the block frees it.
 func testQueryRetrieveConfig(e *penv) {
-	e.addStorage("store")
+	e.createStorage("store")
 	for _, s := range []tenant.Sender{qrSender("viewer", "VIEWER"), qrSender("twin", "VIEWER"), qrSender("other", "OTHER"), stowSender("web")} {
-		_, err := e.p.AddSender(e.ctx, s, T0, e.audit(), nil)
-		e.ok("AddSender "+s.Name, err)
+		_, err := e.p.CreateSender(e.ctx, s, T0, e.audit(), nil)
+		e.ok("CreateSender "+s.Name, err)
 	}
 	r := receiverOf("qr", "store", 11120)
 	r.Profile = tenant.ProfileRef{Name: "research", Version: 3}
@@ -45,8 +45,8 @@ func testQueryRetrieveConfig(e *penv) {
 	r.DIMSE.QueryRetrieve.RequireTLS = true
 	r.DIMSE.QueryRetrieve.Callers = append(r.DIMSE.QueryRetrieve.Callers,
 		tenant.CallerRule{CallingAETitle: "WS1", CertificateSHA256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"})
-	got, err := e.p.AddReceiver(e.ctx, r, at(1), e.audit(), nil)
-	e.ok("AddReceiver with a Query/Retrieve block", err)
+	got, err := e.p.CreateReceiver(e.ctx, r, at(1), e.audit(), nil)
+	e.ok("CreateReceiver with a Query/Retrieve block", err)
 	read, err := e.p.Receiver(e.ctx, "qr")
 	e.ok("Receiver", err)
 	if !reflect.DeepEqual(got.DIMSE.QueryRetrieve, r.DIMSE.QueryRetrieve) || !reflect.DeepEqual(read.DIMSE.QueryRetrieve, r.DIMSE.QueryRetrieve) {
@@ -58,7 +58,7 @@ func testQueryRetrieveConfig(e *penv) {
 
 	set := func(what string, q *tenant.QueryRetrieve, want fault.Kind) {
 		e.Helper()
-		_, err := e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "qr", DIMSE: tenant.DIMSEReceiver{QueryRetrieve: q}},
+		_, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "qr", DIMSE: tenant.DIMSEReceiver{QueryRetrieve: q}},
 			[]tenant.ReceiverField{tenant.FieldDIMSEQueryRetrieve}, at(2), e.audit(), nil)
 		if want == 0 {
 			e.ok(what, err)
@@ -70,26 +70,26 @@ func testQueryRetrieveConfig(e *penv) {
 	set("a block naming a stow sender", qrBlock("web"), fault.Precondition)
 	set("a block naming two senders of one called AE title", qrBlock("viewer", "twin"), fault.Precondition)
 
-	_, _, err = e.p.RemoveSender(e.ctx, "viewer", true, at(3), e.audit(), nil)
-	e.wantKind("RemoveSender of a sender a block lists", err, fault.Precondition)
-	_, err = e.p.SetSender(e.ctx, tenant.Sender{Name: "other", DIMSE: tenant.DIMSESender{CalledAETitle: "VIEWER"}},
+	_, _, err = e.p.DeleteSender(e.ctx, "viewer", true, at(3), e.audit(), nil)
+	e.wantKind("DeleteSender of a sender a block lists", err, fault.Precondition)
+	_, err = e.p.UpdateSender(e.ctx, tenant.Sender{Name: "other", DIMSE: tenant.DIMSESender{CalledAETitle: "VIEWER"}},
 		[]tenant.SenderField{tenant.FieldDIMSECalledAETitle}, at(3), e.audit(), nil)
-	e.wantKind("SetSender giving a listed sender the called AE title of another listed one", err, fault.Precondition)
-	_, err = e.p.SetSender(e.ctx, tenant.Sender{Name: "twin", DIMSE: tenant.DIMSESender{CalledAETitle: "TWIN"}},
+	e.wantKind("UpdateSender giving a listed sender the called AE title of another listed one", err, fault.Precondition)
+	_, err = e.p.UpdateSender(e.ctx, tenant.Sender{Name: "twin", DIMSE: tenant.DIMSESender{CalledAETitle: "TWIN"}},
 		[]tenant.SenderField{tenant.FieldDIMSECalledAETitle}, at(3), e.audit(), nil)
-	e.ok("SetSender of a sender no block lists", err)
+	e.ok("UpdateSender of a sender no block lists", err)
 
 	// A receiver that archives as received: the tenant may hold original
 	// values, which a DIMSE caller would read without a key to mask it.
-	e.addReceiver("plain", "store", 11121)
+	e.createReceiver("plain", "store", 11121)
 	set("a block that does not allow what is archived as received", qrBlock("viewer"), fault.Precondition)
 	allowed := qrBlock("viewer")
 	allowed.AllowIdentified = true
 	// Data archived as received goes only to a sender marked to take it.
 	set("a block that allows what is archived as received, to an unmarked sender", allowed, fault.Precondition)
-	_, err = e.p.SetSender(e.ctx, tenant.Sender{Name: "viewer", AllowIdentified: true},
+	_, err = e.p.UpdateSender(e.ctx, tenant.Sender{Name: "viewer", AllowIdentified: true},
 		[]tenant.SenderField{tenant.FieldSenderAllowIdentified}, at(3), e.audit(), nil)
-	e.ok("SetSender marking the sender", err)
+	e.ok("UpdateSender marking the sender", err)
 	set("a block that allows what is archived as received", allowed, 0)
 
 	set("removing the block", nil, 0)
@@ -98,8 +98,8 @@ func testQueryRetrieveConfig(e *penv) {
 	if read.DIMSE.QueryRetrieve != nil {
 		e.Errorf("a removed block reads back as %+v", read.DIMSE.QueryRetrieve)
 	}
-	_, _, err = e.p.RemoveSender(e.ctx, "viewer", true, at(4), e.audit(), nil)
-	e.ok("RemoveSender once no block lists it", err)
+	_, _, err = e.p.DeleteSender(e.ctx, "viewer", true, at(4), e.audit(), nil)
+	e.ok("DeleteSender once no block lists it", err)
 }
 
 // testQRJobs guards the jobs of the retrieves a receiver answers: made

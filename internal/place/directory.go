@@ -197,3 +197,45 @@ func (d Directory) Make() error {
 	}
 	return nil
 }
+
+// Unmake undoes what a test of a storage not saved left at d, which
+// CheckDirectory found absent or empty: first each directory own names
+// inside it (the test's own, such as the store's temporary directory),
+// then the segments Make made, the deepest first; each only while it is an
+// empty directory, through an os.Root on the root. So the directory is as
+// absent or as empty as before, and a later add on the same path is not
+// refused as not empty; one given a file since is kept. A name that is
+// not an empty directory, or a segment that is not, ends it without an
+// error; the segments d found existing are never removed.
+func (d Directory) Unmake(own ...string) error {
+	r, err := os.OpenRoot(d.root)
+	if err != nil {
+		return fault.Wrap(fault.Unavailable, pathless(err), "storage.directory: the server could not open the root's directory")
+	}
+	defer func() { _ = r.Close() }()
+	base := filepath.Join(d.segments...)
+	for _, name := range own {
+		removeEmpty(r, filepath.Join(base, filepath.FromSlash(name)))
+	}
+	for i := len(d.segments) - 1; i >= d.existing; i-- {
+		if !removeEmpty(r, filepath.Join(d.segments[:i+1]...)) {
+			return nil
+		}
+	}
+	return nil
+}
+
+// removeEmpty removes rel under r when it is an empty directory, and
+// reports whether it is gone.
+func removeEmpty(r *os.Root, rel string) bool {
+	info, err := r.Lstat(rel)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	if err != nil || info.Mode()&fs.ModeSymlink != 0 || !info.IsDir() {
+		return false
+	}
+	// A directory that is not empty is refused by the system (ENOTEMPTY or
+	// EEXIST) and kept.
+	return r.Remove(rel) == nil
+}

@@ -43,6 +43,9 @@ func runRetention(t *testing.T, open OpenEvents) {
 		{"HoldRecords", testHoldRecords},
 		{"HoldRecordsFollowTarget", testHoldRecordsFollowTarget},
 		{"HoldRecordsOfAStorageGone", testHoldRecordsOfAStorageGone},
+		{"RetentionRulePreview", testRetentionRulePreview},
+		{"DueBefore", testDueBefore},
+		{"DisposalChosen", testDisposalChosen},
 		{"DisposalPreview", testDisposalPreview},
 		{"DisposalTokenKeepsItsTime", testDisposalTokenKeepsItsTime},
 		{"DisposalDeletes", testDisposalDeletes},
@@ -100,8 +103,8 @@ func rule(name string, keepDays, disposeDays int) tenant.RetentionRule {
 // addRule adds r at ch, failing the test on an error.
 func (e *tenv) addRule(r tenant.RetentionRule, ch tenant.RetentionChange) tenant.RetentionRule {
 	e.Helper()
-	out, err := e.p.AddRetentionRule(e.ctx, r, ch, e.audit(), nil)
-	e.ok("AddRetentionRule", err)
+	out, err := e.p.CreateRetentionRule(e.ctx, r, ch, e.audit(), nil)
+	e.ok("CreateRetentionRule", err)
 	return out
 }
 
@@ -206,8 +209,8 @@ func (e *tenv) archiveScansFrom(subject, storage, receiver string, study int, se
 // to the same values keeps its update time; a removal answers the rule as
 // it was and a second finds none.
 func testRetentionRules(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addStorage("copy")
+	e.createReceiver("recv", "store", 11112)
+	e.createStorage("copy")
 	if _, _, _, err := e.p.AttachReplica(e.ctx, "copy", "store", at(0), e.audit(), nil); err != nil {
 		e.Fatalf("AttachReplica: %v", err)
 	}
@@ -218,7 +221,7 @@ func testRetentionRules(e *tenv) {
 		got.KeepAtLeast != r.KeepAtLeast || got.DisposeAfter != r.DisposeAfter || got.Action != tenant.RetentionReview {
 		e.Fatalf("an added rule is %+v", got)
 	}
-	_, err := e.p.AddRetentionRule(e.ctx, r, change(11), e.audit(), nil)
+	_, err := e.p.CreateRetentionRule(e.ctx, r, change(11), e.audit(), nil)
 	e.wantKind("a rule's name taken", err, fault.Conflict)
 	for _, bad := range []struct {
 		what string
@@ -256,7 +259,7 @@ func testRetentionRules(e *tenv) {
 			return x
 		}(), fault.Precondition},
 	} {
-		_, err := e.p.AddRetentionRule(e.ctx, bad.r, change(12), e.audit(), nil)
+		_, err := e.p.CreateRetentionRule(e.ctx, bad.r, change(12), e.audit(), nil)
 		e.wantKind(bad.what, err, bad.kind)
 	}
 	e.addRule(rule("a-first", 0, 5), change(13))
@@ -266,25 +269,39 @@ func testRetentionRules(e *tenv) {
 	if len(list) != 2 || list[0].Name != "a-first" || list[1].Name != "trial7" {
 		e.Fatalf("the rules listed are %+v", list)
 	}
-	same, err := e.p.SetRetentionRule(e.ctx, r, change(20), e.audit(), nil)
-	e.ok("SetRetentionRule with the same values", err)
+	same, err := e.p.UpdateRetentionRule(e.ctx, r, change(20), e.audit(), nil)
+	e.ok("UpdateRetentionRule with the same values", err)
 	if !same.Updated.Equal(at(10)) {
 		e.Fatalf("a change to the same values moved the update time to %v", same.Updated)
 	}
 	r.Action, r.Selector = tenant.RetentionDelete, tenant.RetentionSelector{Storage: "store"}
-	changed, err := e.p.SetRetentionRule(e.ctx, r, change(30), e.audit(), nil)
-	e.ok("SetRetentionRule", err)
+	changed, err := e.p.UpdateRetentionRule(e.ctx, r, change(30), e.audit(), nil)
+	e.ok("UpdateRetentionRule", err)
 	if !changed.Updated.Equal(at(30)) || changed.Action != tenant.RetentionDelete || changed.Selector.Storage != "store" {
 		e.Fatalf("a changed rule is %+v", changed)
 	}
-	_, err = e.p.SetRetentionRule(e.ctx, rule("nope", 1, 2), change(31), e.audit(), nil)
+	// The etag's update time is held to the rule this transaction reads:
+	// the one read before the change is stale, the stored one goes through,
+	// and a change in the same instant still moves the update time on.
+	stale := r
+	stale.IfUpdated = at(10)
+	stale.DisposeAfter.Days++
+	_, err = e.p.UpdateRetentionRule(e.ctx, stale, change(30), e.audit(), nil)
+	e.wantKind("UpdateRetentionRule with a stale etag", err, fault.Aborted)
+	stale.IfUpdated = at(30)
+	again, err := e.p.UpdateRetentionRule(e.ctx, stale, change(30), e.audit(), nil)
+	e.ok("UpdateRetentionRule with the stored etag, in the same instant", err)
+	if !again.Updated.After(at(30)) {
+		e.Fatalf("a change in the instant of the last one kept the update time %v", again.Updated)
+	}
+	_, err = e.p.UpdateRetentionRule(e.ctx, rule("nope", 1, 2), change(31), e.audit(), nil)
 	e.wantKind("a change of a rule not held", err, fault.NotFound)
-	gone, err := e.p.RemoveRetentionRule(e.ctx, "trial7", change(40), e.audit(), nil)
-	e.ok("RemoveRetentionRule", err)
+	gone, err := e.p.DeleteRetentionRule(e.ctx, "trial7", change(40), e.audit(), nil)
+	e.ok("DeleteRetentionRule", err)
 	if gone.Name != "trial7" || gone.Action != tenant.RetentionDelete {
 		e.Fatalf("a removed rule is answered %+v", gone)
 	}
-	_, err = e.p.RemoveRetentionRule(e.ctx, "trial7", change(41), e.audit(), nil)
+	_, err = e.p.DeleteRetentionRule(e.ctx, "trial7", change(41), e.audit(), nil)
 	e.wantKind("a second removal", err, fault.NotFound)
 	_, err = e.p.RetentionRule(e.ctx, "trial7", at(42))
 	e.wantKind("a removed rule read", err, fault.NotFound)
@@ -297,8 +314,8 @@ func testRetentionRules(e *tenv) {
 // earliest dispose names the rule, the latest keep delays the due time;
 // the start is the session's archive time, never a DICOM date.
 func testRetentionMatching(e *tenv) {
-	e.addReceiver("recv1", "store", 11112)
-	e.addReceiver("recv2", "store", 11113)
+	e.createReceiver("recv1", "store", 11112)
+	e.createReceiver("recv2", "store", 11113)
 	e.archiveScans("recv1", 1, []int{100, 101}, 0, at(0), "ses-1", nil)
 	e.archiveScans("recv1", 2, []int{200}, 100, at(0), "ses-2", nil)
 	e.archiveScans("recv2", 2, []int{201}, 200, at(0), "ses-2", nil)
@@ -341,7 +358,7 @@ func testRetentionMatching(e *tenv) {
 // its notice; a rule lengthened applies at once; a keep removed still
 // keeps until the notice ends.
 func testRetentionClamp(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
 	start := e.sessionTimes(1).Start
 	now := start.AddDate(0, 0, 400)
@@ -357,8 +374,8 @@ func testRetentionClamp(e *tenv) {
 	}
 	// Lengthened: at once.
 	long := tenant.RetentionRule{Name: "r", DisposeAfter: tenant.RetentionPeriod{Years: 10}, Action: tenant.RetentionReview}
-	e.ok("SetRetentionRule", func() error {
-		_, err := e.p.SetRetentionRule(e.ctx, long, changeAt(now.Add(day)), e.audit(), nil)
+	e.ok("UpdateRetentionRule", func() error {
+		_, err := e.p.UpdateRetentionRule(e.ctx, long, changeAt(now.Add(day)), e.audit(), nil)
 		return err
 	}())
 	if got := e.sessionTimes(1); !got.Due.Equal(start.AddDate(10, 0, 0)) {
@@ -366,8 +383,8 @@ func testRetentionClamp(e *tenv) {
 	}
 	// Shortened again: no sooner than the change plus the notice.
 	at2 := now.Add(2 * day)
-	e.ok("SetRetentionRule", func() error {
-		_, err := e.p.SetRetentionRule(e.ctx, rule("r", 0, 1), changeAt(at2), e.audit(), nil)
+	e.ok("UpdateRetentionRule", func() error {
+		_, err := e.p.UpdateRetentionRule(e.ctx, rule("r", 0, 1), changeAt(at2), e.audit(), nil)
 		return err
 	}())
 	if got := e.sessionTimes(1); !got.Due.Equal(at2.Add(notice)) {
@@ -380,8 +397,8 @@ func testRetentionClamp(e *tenv) {
 		e.Fatalf("a keep added at once gives %+v, want kept and due 10 years after the start", got)
 	}
 	at3 := at2.Add(2 * day)
-	if _, err := e.p.RemoveRetentionRule(e.ctx, "k", changeAt(at3), e.audit(), nil); err != nil {
-		e.Fatalf("RemoveRetentionRule: %v", err)
+	if _, err := e.p.DeleteRetentionRule(e.ctx, "k", changeAt(at3), e.audit(), nil); err != nil {
+		e.Fatalf("DeleteRetentionRule: %v", err)
 	}
 	if got := e.sessionTimes(1); !got.KeepUntil.Equal(at3.Add(notice)) || got.Due.Before(at3.Add(notice)) {
 		e.Fatalf("a keep removed leaves %+v, want kept until %v", got, at3.Add(notice))
@@ -394,8 +411,8 @@ func testRetentionClamp(e *tenv) {
 // match again, clamped by the notice; the undo stores the times again; a
 // session hidden by a delete is not listed due.
 func testRetentionFollowsScans(e *tenv) {
-	e.addReceiver("recv1", "store", 11112)
-	e.addReceiver("recv2", "store", 11113)
+	e.createReceiver("recv1", "store", 11112)
+	e.createReceiver("recv2", "store", 11113)
 	e.archiveScans("recv1", 1, []int{100}, 0, at(0), "ses-1", nil)
 	d := rule("d1", 0, 10)
 	d.Selector = tenant.RetentionSelector{Receiver: "recv1"}
@@ -420,7 +437,7 @@ func testRetentionFollowsScans(e *tenv) {
 		e.Fatalf("after the undo the session is %+v, want never due", got)
 	}
 	whole := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}, 500)
-	e.ok("RemoveRetentionRule", func() error { _, err := e.p.RemoveRetentionRule(e.ctx, "d1", change(501), e.audit(), nil); return err }())
+	e.ok("DeleteRetentionRule", func() error { _, err := e.p.DeleteRetentionRule(e.ctx, "d1", change(501), e.audit(), nil); return err }())
 	e.addRule(rule("all", 0, 1), change(502))
 	e.commit(whole.ID, 600, nil)
 	if got := e.due("", start.AddDate(1, 0, 0), true); len(got) != 0 {
@@ -506,7 +523,7 @@ func testRetentionImportStartLatest(e *tenv) {
 // pauses nothing and keeps the latest time trusted, so the next forward
 // step is measured from it.
 func testRetentionClock(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
 	start := e.sessionTimes(1).Start
 	e.addRule(rule("r", 0, 3), changeAt(start))
@@ -578,7 +595,7 @@ func testRetentionClock(e *tenv) {
 // preview counts it; with override_retention and its own reason it is
 // prepared, and the correction keeps the override, its reason and the key.
 func testRetentionKeepsAtLeast(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
 	keep := tenant.RetentionRule{Name: "k", KeepAtLeast: tenant.RetentionPeriod{Years: 10}, Action: tenant.RetentionReview}
 	e.addRule(keep, change(1))
@@ -611,7 +628,7 @@ func testRetentionKeepsAtLeast(e *tenv) {
 // testQuarantineAging guards what a status warns of the quarantine by: the
 // oldest file held and the files and bytes held, which a release moves.
 func testQuarantineAging(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	if a, err := e.p.QuarantineAging(e.ctx); err != nil || !a.Oldest.IsZero() || a.Files != 0 || a.Bytes != 0 {
 		e.Fatalf("an empty quarantine ages %+v (%v)", a, err)
 	}

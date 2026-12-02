@@ -64,10 +64,15 @@ type Storage struct {
 	// Created is when it was added; Updated when it last changed. Set by
 	// the store from the time a change is given.
 	Created, Updated time.Time
+	// IfUpdated, in a change given to ApplyStorage, when not zero, is the
+	// update time its etag named (ETag): the change is made only while the
+	// stored storage still has it. A field of its own, never Updated, so a
+	// caller that changes a storage it read is not held to that read unasked.
+	IfUpdated time.Time
 	// ReplicaOf is the name of the primary this storage is a replica of,
-	// empty for a storage that is not one. AddStorage takes it, under the
+	// empty for a storage that is not one. CreateStorage takes it, under the
 	// rules of an attach (CheckAttach); AttachReplica sets it and
-	// DetachReplica clears it; SetStorage never changes it.
+	// DetachReplica clears it; UpdateStorage never changes it.
 	ReplicaOf string
 	// Tier is whether the storage reads every object at once (TierOnline,
 	// and the empty tier, read as it) or may hold objects it must first
@@ -450,6 +455,9 @@ func ApplyStorage(stored, change Storage, fields []StorageField) (Storage, bool,
 	}
 	if len(fields) > maxStorageFieldCount {
 		return stored, false, invalid("a change of a storage names each field once")
+	}
+	if err := CheckUpdated("storage", change.IfUpdated, stored.Updated); err != nil {
+		return stored, false, err
 	}
 	out := stored
 	out.S3.SealedSecret = nil

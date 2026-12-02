@@ -78,6 +78,10 @@ type Config struct {
 	// Receivers answers a receiver's health. Nil answers every receiver
 	// down, as a server that runs none (notStarted).
 	Receivers Receivers
+	// TLSDir returns a tenant's TLS directory, where its receivers' TLS
+	// files are, for the check of a receiver before it is saved. Nil
+	// answers that check failed: the server cannot read the files.
+	TLSDir func(tenantName string) string
 	// Incoming removes files from the incoming area after a discard or a
 	// rejection is recorded. Nil removes nothing and leaves them to the
 	// reception pipeline (leaveForPipeline).
@@ -259,7 +263,7 @@ func New(cfg Config) (Handlers, error) {
 		installation: cfg.Installation, importGuarded: cfg.ImportGuarded, corrections: cfg.Corrections, replaceSources: cfg.ReplaceSources,
 		handoffs: cfg.Handoffs, cleanups: cfg.StorageCleanups, sealPause: cfg.SealPause,
 		switches: cfg.Switches, storageReports: cfg.StorageReports, holds: cfg.Holds, webhooks: cfg.Webhooks,
-		nodes: cfg.Nodes,
+		nodes: cfg.Nodes, tlsDir: cfg.TLSDir,
 	}
 	if c.webhooks == nil {
 		c.webhooks = noWebhooks{}
@@ -405,6 +409,8 @@ type core struct {
 	keys *secret.Keys
 	// now is the server's clock.
 	now func() time.Time
+	// tlsDir returns a tenant's TLS directory (Config.TLSDir).
+	tlsDir func(tenantName string) string
 	// receivers answers a receiver's health.
 	receivers Receivers
 	// senders answers a sender's health.
@@ -510,6 +516,8 @@ type core struct {
 		// database, so a test can hold a read transaction open or fail
 		// one part way.
 		backupDatabase func(tenantName string, db snapshot.Database) snapshot.Database
+		// directoryProbe, when not zero, stands for directoryProbeTimeout.
+		directoryProbe time.Duration
 		// backupLimit, when not zero, stands for backup.max-duration.
 		backupLimit time.Duration
 		// recheck, when not zero, stands for RecheckInterval in watchKey.
@@ -588,8 +596,11 @@ func (c *core) toAPI(d access.Decision, err error) error {
 // no delay, since waiting brings nothing back unless a recall runs, which a
 // read does not know of. Inside the precondition kind: a delete a hold
 // covers, HELD with the hold's id; a person's delete a retention rule keeps,
-// RETENTION_MINIMUM with the time it keeps it until. An error already
-// marked keeps its mark.
+// RETENTION_MINIMUM with the time it keeps it until; a disposal that names
+// a session not due under its rule now, NOT_DUE, so a client tells it from
+// the other preconditions of a disposal (a paused retention, too many
+// sessions) without reading the message. An error already marked keeps its
+// mark.
 func withReason(err error) error {
 	if _, _, ok := codes.ReasonOf(err); ok {
 		return err
@@ -605,6 +616,8 @@ func withReason(err error) error {
 		return codes.WithReason(err, reasonHeld, map[string]string{"hold": held.Hold}, 0)
 	case kind == fault.Precondition && errors.As(err, &kept):
 		return codes.WithReason(err, reasonRetentionMinimum, map[string]string{"keep_until": kept.KeepUntil.UTC().Format(time.RFC3339)}, 0)
+	case kind == fault.Precondition && errors.Is(err, tenant.ErrNotDue):
+		return codes.WithReason(err, reasonNotDue, nil, 0)
 	}
 	return err
 }
@@ -614,6 +627,7 @@ func withReason(err error) error {
 const (
 	reasonHeld             = fault.ReasonHeld
 	reasonRetentionMinimum = fault.ReasonRetentionMinimum
+	reasonNotDue           = fault.ReasonNotDue
 )
 
 // outcomeOf returns the outcome and the reason an audit entry records for a

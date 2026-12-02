@@ -49,6 +49,20 @@ const (
 	maxUnsignedInt = 1<<31 - 1
 )
 
+// IDSystem returns the system of the identifier that holds a session's
+// stable id in a tenant: "urn:nopacs:<tenant>:session-id". The id is kept
+// by every relabel and move, where the label is not, so a platform follows
+// the study by it, and it is random, never a value of the data.
+func IDSystem(tenantName string) string {
+	return "urn:nopacs:" + tenantName + ":session-id"
+}
+
+// SessionIDCondition returns the search token that names a study by the
+// session's stable id.
+func SessionIDCondition(tenantName, sessionID string) string {
+	return IDSystem(tenantName) + "|" + sessionID
+}
+
 // LabelSystem returns the system of the identifiers of a tenant's labels at
 // a level ("subject" or "session"): "urn:nopacs:<tenant>:<level>", so a
 // label of one tenant is never taken for another tenant's.
@@ -71,12 +85,16 @@ func SessionCondition(tenantName, subjectLabel, sessionLabel string) string {
 
 // Conditions returns the "identifier" values a conditional update of s
 // names, each a parameter of its own, which a FHIR server joins with AND
-// (FHIR 4.0.1 search: a parameter repeated is AND): the tenant's session
-// label always, so two tenants that archive one Study Instance UID never
-// overwrite each other's resource, and the Study Instance UID when s holds
-// it.
+// (FHIR 4.0.1 search: a parameter repeated is AND): the session's stable id
+// in the tenant when s holds it, else the tenant's session label, so two
+// tenants that archive one Study Instance UID never overwrite each other's
+// resource and a relabel or a move updates the resource it made rather
+// than making another; and the Study Instance UID when s holds it.
 func Conditions(s Study) []string {
 	out := []string{SessionCondition(s.Tenant, s.SubjectLabel, s.SessionLabel)}
+	if s.SessionID != "" {
+		out = []string{SessionIDCondition(s.Tenant, s.SessionID)}
+	}
 	if s.UID != "" {
 		out = append([]string{StudyCondition(s.UID)}, out...)
 	}
@@ -90,6 +108,9 @@ type Study struct {
 	Tenant string
 	// SubjectLabel and SessionLabel place it.
 	SubjectLabel, SessionLabel string
+	// SessionID is the session's stable id in the tenant, written as an
+	// identifier of system IDSystem; empty for none.
+	SessionID string
 	// UID is its Study Instance UID as archived; empty when it is left out
 	// (a session archived as received), and the resource is then named by
 	// its session label alone.
@@ -184,7 +205,8 @@ var errNoStudy = errors.New("fhir: a study is written with its tenant and its la
 
 // ImagingStudy returns s as an HL7 FHIR 4.0.1 ImagingStudy in JSON
 // (application/fhir+json): the Study Instance UID as its official
-// identifier when s holds it, the session's label as a secondary one,
+// identifier when s holds it, the session's stable id as its usual one
+// when s holds it, the session's label as a secondary one,
 // status available, the modalities of its series each once, the subject by
 // identifier, started from the study date, the counts, and each series with
 // its instances when listed. withInstances false leaves every series' list
@@ -204,6 +226,9 @@ func ImagingStudy(s Study, withInstances bool) ([]byte, error) {
 	}
 	if s.UID != "" {
 		r.Identifier = append(r.Identifier, identifier{Use: "official", System: StudyIdentifierSystem, Value: "urn:oid:" + s.UID})
+	}
+	if s.SessionID != "" {
+		r.Identifier = append(r.Identifier, identifier{Use: "usual", System: IDSystem(s.Tenant), Value: s.SessionID})
 	}
 	r.Identifier = append(r.Identifier, identifier{Use: "secondary", System: LabelSystem(s.Tenant, "session"), Value: s.SubjectLabel + "/" + s.SessionLabel})
 	seen := map[string]bool{}

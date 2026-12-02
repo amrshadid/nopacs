@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/receiver.proto.
  */
 export const file_nopacs_v1_receiver: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvcmVjZWl2ZXIucHJvdG8SCW5vcGFjcy52MSKABgoIUmVjZWl2ZXISDAoEbmFtZRgBIAEoCRIpCgVkaW1zZRgCIAEoCzIYLm5vcGFjcy52MS5EaW1zZVJlY2VpdmVySAASJwoEc3RvdxgMIAEoCzIXLm5vcGFjcy52MS5TdG93UmVjZWl2ZXJIABItCghpbXBvcnRlchgRIAEoCzIZLm5vcGFjcy52MS5JbXBvcnRSZWNlaXZlckgAEiUKA2pvYhgUIAEoCzIWLm5vcGFjcy52MS5Kb2JSZWNlaXZlckgAEg8KB2VuYWJsZWQYAyABKAgSDwoHc3RvcmFnZRgEIAEoCRIlCgZuYW1pbmcYBSABKAsyFS5ub3BhY3MudjEuTmFtaW5nUnVsZRIRCgluYW1lc3BhY2UYEiABKAkSLwoMcXVpZXRfcGVyaW9kGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjAKDW1heF9vcGVuX3RpbWUYByABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SFgoObWF4X2ZpbGVfYnl0ZXMYCCABKAMSKQoGaGVhbHRoGAkgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVySGVhbHRoEi8KC2NyZWF0ZV90aW1lGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKZm9yd2FyZF90bxgNIAMoCRIsCgthc19yZWNlaXZlZBgOIAEoCzIVLm5vcGFjcy52MS5Bc1JlY2VpdmVkSAESLwoHcHJvZmlsZRgPIAEoCzIcLm5vcGFjcy52MS5Qcm9maWxlVmVyc2lvblJlZkgBEi8KB3JvdXRpbmcYECABKAsyGi5ub3BhY3MudjEuUmVjZWl2ZXJSb3V0aW5nQgIYARIYChBydWxlX3NldF92ZXJzaW9uGBMgASgFQgYKBHR5cGVCEgoQZGVpZGVudGlmaWNhdGlvbiJVCg9SZWNlaXZlclJvdXRpbmcSIAoGcm91dGVzGAEgAygLMhAubm9wYWNzLnYxLlJvdXRlEhwKFHF1YXJhbnRpbmVfdW5tYXRjaGVkGAIgASgIOgIYASK5AQoFUm91dGUSDAoEbmFtZRgBIAEoCRIvCgpjb25kaXRpb25zGAIgAygLMhsubm9wYWNzLnYxLlByb2ZpbGVDb25kaXRpb24SDwoHc3RvcmFnZRgDIAEoCRItCgdwcm9maWxlGAQgASgLMhwubm9wYWNzLnYxLlByb2ZpbGVWZXJzaW9uUmVmEi0KCmZvcndhcmRfdG8YBSABKAsyGS5ub3BhY3MudjEuUm91dGVGb3J3YXJkVG86AhgBIiUKDlJvdXRlRm9yd2FyZFRvEg8KB3NlbmRlcnMYASADKAk6AhgBIgwKCkFzUmVjZWl2ZWQiMgoRUHJvZmlsZVZlcnNpb25SZWYSDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgFIoQDCg1EaW1zZVJlY2VpdmVyEgwKBHBvcnQYASABKAUSFAoMYmluZF9hZGRyZXNzGAIgASgJEhAKCGFlX3RpdGxlGAMgASgJEjQKD2FsbG93ZWRfY2FsbGVycxgEIAEoCzIZLm5vcGFjcy52MS5BbGxvd2VkQ2FsbGVyc0gAEhQKCmFueV9jYWxsZXIYBSABKAhIABIjCgN0bHMYBiABKAsyFi5ub3BhY3MudjEuUmVjZWl2ZXJUbHMSEwoLc29wX2NsYXNzZXMYByADKAkSGQoRdHJhbnNmZXJfc3ludGF4ZXMYCCADKAkSMAoOcXVlcnlfcmV0cmlldmUYCSABKAsyGC5ub3BhY3MudjEuUXVlcnlSZXRyaWV2ZRIwCgpjb21taXRtZW50GAogASgLMhwubm9wYWNzLnYxLlN0b3JhZ2VDb21taXRtZW50Ei0KCHdvcmtsaXN0GAsgASgLMhsubm9wYWNzLnYxLk1vZGFsaXR5V29ya2xpc3RCCQoHY2FsbGVycyJvChBNb2RhbGl0eVdvcmtsaXN0EgwKBGZpbmQYASABKAgSDAoEbXBwcxgCIAEoCBIqCgdjYWxsZXJzGAMgAygLMhkubm9wYWNzLnYxLldvcmtsaXN0Q2FsbGVyEhMKC3JlcXVpcmVfdGxzGAQgASgIIkcKDldvcmtsaXN0Q2FsbGVyEiMKBHJ1bGUYASABKAsyFS5ub3BhY3MudjEuQ2FsbGVyUnVsZRIQCghzdGF0aW9ucxgCIAMoCSKiAQoRU3RvcmFnZUNvbW1pdG1lbnQSJgoHY2FsbGVycxgBIAMoCzIVLm5vcGFjcy52MS5DYWxsZXJSdWxlEhMKC3JlcXVpcmVfdGxzGAIgASgIEhQKDGRlc3RpbmF0aW9ucxgDIAMoCRInCgR3YWl0GAQgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhEKCXByb3RlY3RlZBgFIAEoCCLPAQoNUXVlcnlSZXRyaWV2ZRIMCgRmaW5kGAEgASgIEgwKBG1vdmUYAiABKAgSCwoDZ2V0GAMgASgIEhQKDHBhdGllbnRfcm9vdBgEIAEoCBISCgpzdHVkeV9yb290GAUgASgIEiYKB2NhbGxlcnMYBiADKAsyFS5ub3BhY3MudjEuQ2FsbGVyUnVsZRIUCgxkZXN0aW5hdGlvbnMYByADKAkSGAoQYWxsb3dfaWRlbnRpZmllZBgIIAEoCBITCgtyZXF1aXJlX3RscxgJIAEoCCI6CgxTdG93UmVjZWl2ZXISDwoHa2V5X2lkcxgBIAMoCRIZChFtYXhfcmVxdWVzdF9ieXRlcxgCIAEoAyLlAQoOSW1wb3J0UmVjZWl2ZXISDAoEcm9vdBgBIAEoCRInCgZsYXlvdXQYAiABKA4yFy5ub3BhY3MudjEuSW1wb3J0TGF5b3V0EhQKDHBhdGhfcGF0dGVybhgDIAEoCRISCgp1bml0X2RlcHRoGAQgASgFEhUKCG1hcF9maWxlGAUgASgJQgOAAQESFwoPbWFwX2tleV9jb2x1bW5zGAYgAygJEhgKEG1hcF92YWx1ZV9jb2x1bW4YByABKAkSFQoNbWFwX2tleV9wYXJ0cxgIIAMoCRIRCgltYXBfZ2l2ZXMYCSABKAkiNgoOQWxsb3dlZENhbGxlcnMSJAoFcnVsZXMYASADKAsyFS5ub3BhY3MudjEuQ2FsbGVyUnVsZSJZCgpDYWxsZXJSdWxlEhgKEGNhbGxpbmdfYWVfdGl0bGUYASABKAkSFQoNYWRkcmVzc19yYW5nZRgCIAEoCRIaChJjZXJ0aWZpY2F0ZV9zaGEyNTYYAyABKAkiWQoLUmVjZWl2ZXJUbHMSGAoQY2VydGlmaWNhdGVfZmlsZRgBIAEoCRIYChBwcml2YXRlX2tleV9maWxlGAIgASgJEhYKDmNsaWVudF9jYV9maWxlGAMgASgJImcKCk5hbWluZ1J1bGUSDwoHc3ViamVjdBgBIAEoCRIPCgdzZXNzaW9uGAIgASgJEgwKBHNjYW4YAyABKAkSKQoHcGF0dGVybhgEIAEoCzIYLm5vcGFjcy52MS5OYW1pbmdQYXR0ZXJuIjYKDU5hbWluZ1BhdHRlcm4SEQoJYXR0cmlidXRlGAEgASgJEhIKCmV4cHJlc3Npb24YAiABKAkiqAEKDlJlY2VpdmVySGVhbHRoEicKBXN0YXRlGAEgASgOMhgubm9wYWNzLnYxLlJlY2VpdmVyU3RhdGUSMgoLZG93bl9yZWFzb24YAiABKA4yHS5ub3BhY3MudjEuUmVjZWl2ZXJEb3duUmVhc29uEg4KBmRldGFpbBgDIAEoCRIpCgVzaW5jZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiSwoSQWRkUmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCghyZWNlaXZlchgCIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlciI8ChNBZGRSZWNlaXZlclJlc3BvbnNlEiUKCHJlY2VpdmVyGAEgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyIjIKEkdldFJlY2VpdmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI8ChNHZXRSZWNlaXZlclJlc3BvbnNlEiUKCHJlY2VpdmVyGAEgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyIk0KFExpc3RSZWNlaXZlcnNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJYChVMaXN0UmVjZWl2ZXJzUmVzcG9uc2USJgoJcmVjZWl2ZXJzGAEgAygLMhMubm9wYWNzLnYxLlJlY2VpdmVyEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSLbAQoSU2V0UmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCghyZWNlaXZlchgCIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSOAoUZXhwZWN0ZWRfdXBkYXRlX3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBWZvcmNlGAUgASgIEhQKDGZvcmNlX3JlYXNvbhgGIAEoCSI8ChNTZXRSZWNlaXZlclJlc3BvbnNlEiUKCHJlY2VpdmVyGAEgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyIjUKFVJlbW92ZVJlY2VpdmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI/ChZSZW1vdmVSZWNlaXZlclJlc3BvbnNlEiUKCHJlY2VpdmVyGAEgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyIg0KC0pvYlJlY2VpdmVyImcKGVRyeVJlY2VpdmVyUHJvZmlsZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3Byb2ZpbGUYAyABKAkSFwoPcHJvZmlsZV92ZXJzaW9uGAQgASgFIqcCChpUcnlSZWNlaXZlclByb2ZpbGVSZXNwb25zZRIPCgdwcm9maWxlGAEgASgJEhcKD3Byb2ZpbGVfdmVyc2lvbhgCIAEoBRIpCgV0cmllZBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIc2Vzc2lvbnMYBCABKAMSDQoFZmlsZXMYBSABKAMSDwoHY2hhbmdlZBgGIAEoAxIMCgRoZWxkGAcgASgDEhEKCXVuY2hhbmdlZBgIIAEoAxIPCgdza2lwcGVkGAkgASgDEioKCGVsZW1lbnRzGAogAygLMhgubm9wYWNzLnYxLkNoYW5nZUVsZW1lbnQSJAoFaG9sZHMYCyADKAsyFS5ub3BhY3MudjEuQ2hhbmdlSG9sZCI7Cg1DaGFuZ2VFbGVtZW50EgsKA3RhZxgBIAEoCRIOCgZhY3Rpb24YAiABKAkSDQoFZmlsZXMYAyABKAMiKwoKQ2hhbmdlSG9sZBIOCgZyZWFzb24YASABKAkSDQoFZmlsZXMYAiABKAMqZwoMSW1wb3J0TGF5b3V0Eh0KGUlNUE9SVF9MQVlPVVRfVU5TUEVDSUZJRUQQABIXChNJTVBPUlRfTEFZT1VUX1BMQUlOEAESGQoVSU1QT1JUX0xBWU9VVF9QQVRURVJOEAMiBAgCEAIqlQEKDVJlY2VpdmVyU3RhdGUSHgoaUkVDRUlWRVJfU1RBVEVfVU5TUEVDSUZJRUQQABIbChdSRUNFSVZFUl9TVEFURV9TVEFSVElORxABEhUKEVJFQ0VJVkVSX1NUQVRFX1VQEAISFwoTUkVDRUlWRVJfU1RBVEVfRE9XThADEhcKE1JFQ0VJVkVSX1NUQVRFX0lETEUQBCq9AwoSUmVjZWl2ZXJEb3duUmVhc29uEiQKIFJFQ0VJVkVSX0RPV05fUkVBU09OX1VOU1BFQ0lGSUVEEAASIQodUkVDRUlWRVJfRE9XTl9SRUFTT05fRElTQUJMRUQQARInCiNSRUNFSVZFUl9ET1dOX1JFQVNPTl9BRERSRVNTX0lOX1VTRRACEioKJlJFQ0VJVkVSX0RPV05fUkVBU09OX1BFUk1JU1NJT05fREVOSUVEEAMSLgoqUkVDRUlWRVJfRE9XTl9SRUFTT05fQUREUkVTU19OT1RfQVZBSUxBQkxFEAQSHAoYUkVDRUlWRVJfRE9XTl9SRUFTT05fVExTEAUSJAogUkVDRUlWRVJfRE9XTl9SRUFTT05fTkVBUkxZX0ZVTEwQBhIpCiVSRUNFSVZFUl9ET1dOX1JFQVNPTl9URU5BTlRfTk9UX1JFQURZEAcSIQodUkVDRUlWRVJfRE9XTl9SRUFTT05fU1RPUFBJTkcQCBIeChpSRUNFSVZFUl9ET1dOX1JFQVNPTl9PVEhFUhAJEicKI1JFQ0VJVkVSX0RPV05fUkVBU09OX0lOQ09NSU5HX0xJTUlUEAoynQQKD1JlY2VpdmVyU2VydmljZRJMCgtBZGRSZWNlaXZlchIdLm5vcGFjcy52MS5BZGRSZWNlaXZlclJlcXVlc3QaHi5ub3BhY3MudjEuQWRkUmVjZWl2ZXJSZXNwb25zZRJRCgtHZXRSZWNlaXZlchIdLm5vcGFjcy52MS5HZXRSZWNlaXZlclJlcXVlc3QaHi5ub3BhY3MudjEuR2V0UmVjZWl2ZXJSZXNwb25zZSIDkAIBElcKDUxpc3RSZWNlaXZlcnMSHy5ub3BhY3MudjEuTGlzdFJlY2VpdmVyc1JlcXVlc3QaIC5ub3BhY3MudjEuTGlzdFJlY2VpdmVyc1Jlc3BvbnNlIgOQAgESUQoLU2V0UmVjZWl2ZXISHS5ub3BhY3MudjEuU2V0UmVjZWl2ZXJSZXF1ZXN0Gh4ubm9wYWNzLnYxLlNldFJlY2VpdmVyUmVzcG9uc2UiA5ACAhJaCg5SZW1vdmVSZWNlaXZlchIgLm5vcGFjcy52MS5SZW1vdmVSZWNlaXZlclJlcXVlc3QaIS5ub3BhY3MudjEuUmVtb3ZlUmVjZWl2ZXJSZXNwb25zZSIDkAICEmEKElRyeVJlY2VpdmVyUHJvZmlsZRIkLm5vcGFjcy52MS5UcnlSZWNlaXZlclByb2ZpbGVSZXF1ZXN0GiUubm9wYWNzLnYxLlRyeVJlY2VpdmVyUHJvZmlsZVJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_profile]);
+  fileDesc("Chhub3BhY3MvdjEvcmVjZWl2ZXIucHJvdG8SCW5vcGFjcy52MSKOBgoIUmVjZWl2ZXISDAoEbmFtZRgBIAEoCRIpCgVkaW1zZRgCIAEoCzIYLm5vcGFjcy52MS5EaW1zZVJlY2VpdmVySAASJwoEc3RvdxgMIAEoCzIXLm5vcGFjcy52MS5TdG93UmVjZWl2ZXJIABItCghpbXBvcnRlchgRIAEoCzIZLm5vcGFjcy52MS5JbXBvcnRSZWNlaXZlckgAEiUKA2pvYhgUIAEoCzIWLm5vcGFjcy52MS5Kb2JSZWNlaXZlckgAEg8KB2VuYWJsZWQYAyABKAgSDwoHc3RvcmFnZRgEIAEoCRIlCgZuYW1pbmcYBSABKAsyFS5ub3BhY3MudjEuTmFtaW5nUnVsZRIRCgluYW1lc3BhY2UYEiABKAkSLwoMcXVpZXRfcGVyaW9kGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjAKDW1heF9vcGVuX3RpbWUYByABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SFgoObWF4X2ZpbGVfYnl0ZXMYCCABKAMSKQoGaGVhbHRoGAkgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVySGVhbHRoEi8KC2NyZWF0ZV90aW1lGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEZXRhZxgVIAEoCRISCgpmb3J3YXJkX3RvGA0gAygJEiwKC2FzX3JlY2VpdmVkGA4gASgLMhUubm9wYWNzLnYxLkFzUmVjZWl2ZWRIARIvCgdwcm9maWxlGA8gASgLMhwubm9wYWNzLnYxLlByb2ZpbGVWZXJzaW9uUmVmSAESLwoHcm91dGluZxgQIAEoCzIaLm5vcGFjcy52MS5SZWNlaXZlclJvdXRpbmdCAhgBEhgKEHJ1bGVfc2V0X3ZlcnNpb24YEyABKAVCBgoEdHlwZUISChBkZWlkZW50aWZpY2F0aW9uIlUKD1JlY2VpdmVyUm91dGluZxIgCgZyb3V0ZXMYASADKAsyEC5ub3BhY3MudjEuUm91dGUSHAoUcXVhcmFudGluZV91bm1hdGNoZWQYAiABKAg6AhgBIrkBCgVSb3V0ZRIMCgRuYW1lGAEgASgJEi8KCmNvbmRpdGlvbnMYAiADKAsyGy5ub3BhY3MudjEuUHJvZmlsZUNvbmRpdGlvbhIPCgdzdG9yYWdlGAMgASgJEi0KB3Byb2ZpbGUYBCABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWYSLQoKZm9yd2FyZF90bxgFIAEoCzIZLm5vcGFjcy52MS5Sb3V0ZUZvcndhcmRUbzoCGAEiJQoOUm91dGVGb3J3YXJkVG8SDwoHc2VuZGVycxgBIAMoCToCGAEiDAoKQXNSZWNlaXZlZCIyChFQcm9maWxlVmVyc2lvblJlZhIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAUihAMKDURpbXNlUmVjZWl2ZXISDAoEcG9ydBgBIAEoBRIUCgxiaW5kX2FkZHJlc3MYAiABKAkSEAoIYWVfdGl0bGUYAyABKAkSNAoPYWxsb3dlZF9jYWxsZXJzGAQgASgLMhkubm9wYWNzLnYxLkFsbG93ZWRDYWxsZXJzSAASFAoKYW55X2NhbGxlchgFIAEoCEgAEiMKA3RscxgGIAEoCzIWLm5vcGFjcy52MS5SZWNlaXZlclRscxITCgtzb3BfY2xhc3NlcxgHIAMoCRIZChF0cmFuc2Zlcl9zeW50YXhlcxgIIAMoCRIwCg5xdWVyeV9yZXRyaWV2ZRgJIAEoCzIYLm5vcGFjcy52MS5RdWVyeVJldHJpZXZlEjAKCmNvbW1pdG1lbnQYCiABKAsyHC5ub3BhY3MudjEuU3RvcmFnZUNvbW1pdG1lbnQSLQoId29ya2xpc3QYCyABKAsyGy5ub3BhY3MudjEuTW9kYWxpdHlXb3JrbGlzdEIJCgdjYWxsZXJzIm8KEE1vZGFsaXR5V29ya2xpc3QSDAoEZmluZBgBIAEoCBIMCgRtcHBzGAIgASgIEioKB2NhbGxlcnMYAyADKAsyGS5ub3BhY3MudjEuV29ya2xpc3RDYWxsZXISEwoLcmVxdWlyZV90bHMYBCABKAgiRwoOV29ya2xpc3RDYWxsZXISIwoEcnVsZRgBIAEoCzIVLm5vcGFjcy52MS5DYWxsZXJSdWxlEhAKCHN0YXRpb25zGAIgAygJIqIBChFTdG9yYWdlQ29tbWl0bWVudBImCgdjYWxsZXJzGAEgAygLMhUubm9wYWNzLnYxLkNhbGxlclJ1bGUSEwoLcmVxdWlyZV90bHMYAiABKAgSFAoMZGVzdGluYXRpb25zGAMgAygJEicKBHdhaXQYBCABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SEQoJcHJvdGVjdGVkGAUgASgIIs8BCg1RdWVyeVJldHJpZXZlEgwKBGZpbmQYASABKAgSDAoEbW92ZRgCIAEoCBILCgNnZXQYAyABKAgSFAoMcGF0aWVudF9yb290GAQgASgIEhIKCnN0dWR5X3Jvb3QYBSABKAgSJgoHY2FsbGVycxgGIAMoCzIVLm5vcGFjcy52MS5DYWxsZXJSdWxlEhQKDGRlc3RpbmF0aW9ucxgHIAMoCRIYChBhbGxvd19pZGVudGlmaWVkGAggASgIEhMKC3JlcXVpcmVfdGxzGAkgASgIIjoKDFN0b3dSZWNlaXZlchIPCgdrZXlfaWRzGAEgAygJEhkKEW1heF9yZXF1ZXN0X2J5dGVzGAIgASgDIuUBCg5JbXBvcnRSZWNlaXZlchIMCgRyb290GAEgASgJEicKBmxheW91dBgCIAEoDjIXLm5vcGFjcy52MS5JbXBvcnRMYXlvdXQSFAoMcGF0aF9wYXR0ZXJuGAMgASgJEhIKCnVuaXRfZGVwdGgYBCABKAUSFQoIbWFwX2ZpbGUYBSABKAlCA4ABARIXCg9tYXBfa2V5X2NvbHVtbnMYBiADKAkSGAoQbWFwX3ZhbHVlX2NvbHVtbhgHIAEoCRIVCg1tYXBfa2V5X3BhcnRzGAggAygJEhEKCW1hcF9naXZlcxgJIAEoCSI2Cg5BbGxvd2VkQ2FsbGVycxIkCgVydWxlcxgBIAMoCzIVLm5vcGFjcy52MS5DYWxsZXJSdWxlIlkKCkNhbGxlclJ1bGUSGAoQY2FsbGluZ19hZV90aXRsZRgBIAEoCRIVCg1hZGRyZXNzX3JhbmdlGAIgASgJEhoKEmNlcnRpZmljYXRlX3NoYTI1NhgDIAEoCSJZCgtSZWNlaXZlclRscxIYChBjZXJ0aWZpY2F0ZV9maWxlGAEgASgJEhgKEHByaXZhdGVfa2V5X2ZpbGUYAiABKAkSFgoOY2xpZW50X2NhX2ZpbGUYAyABKAkiZwoKTmFtaW5nUnVsZRIPCgdzdWJqZWN0GAEgASgJEg8KB3Nlc3Npb24YAiABKAkSDAoEc2NhbhgDIAEoCRIpCgdwYXR0ZXJuGAQgASgLMhgubm9wYWNzLnYxLk5hbWluZ1BhdHRlcm4iNgoNTmFtaW5nUGF0dGVybhIRCglhdHRyaWJ1dGUYASABKAkSEgoKZXhwcmVzc2lvbhgCIAEoCSKoAQoOUmVjZWl2ZXJIZWFsdGgSJwoFc3RhdGUYASABKA4yGC5ub3BhY3MudjEuUmVjZWl2ZXJTdGF0ZRIyCgtkb3duX3JlYXNvbhgCIAEoDjIdLm5vcGFjcy52MS5SZWNlaXZlckRvd25SZWFzb24SDgoGZGV0YWlsGAMgASgJEikKBXNpbmNlGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJ+ChVDcmVhdGVSZWNlaXZlclJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiUKCHJlY2VpdmVyGAIgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyEhUKDXZhbGlkYXRlX29ubHkYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJImoKFkNyZWF0ZVJlY2VpdmVyUmVzcG9uc2USJQoIcmVjZWl2ZXIYASABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXISKQoGY2hlY2tzGAIgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVyQ2hlY2tzIn0KDVJlY2VpdmVyQ2hlY2sSKgoEc3RlcBgBIAEoDjIcLm5vcGFjcy52MS5SZWNlaXZlckNoZWNrU3RlcBIwCgdvdXRjb21lGAIgASgOMh8ubm9wYWNzLnYxLlJlY2VpdmVyQ2hlY2tPdXRjb21lEg4KBmRldGFpbBgDIAEoCSJLCg5SZWNlaXZlckNoZWNrcxIOCgZwYXNzZWQYASABKAgSKQoHcmVzdWx0cxgCIAMoCzIYLm5vcGFjcy52MS5SZWNlaXZlckNoZWNrIjIKEkdldFJlY2VpdmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI8ChNHZXRSZWNlaXZlclJlc3BvbnNlEiUKCHJlY2VpdmVyGAEgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyIk0KFExpc3RSZWNlaXZlcnNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJYChVMaXN0UmVjZWl2ZXJzUmVzcG9uc2USJgoJcmVjZWl2ZXJzGAEgAygLMhMubm9wYWNzLnYxLlJlY2VpdmVyEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSLlAQoVVXBkYXRlUmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCghyZWNlaXZlchgCIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSDQoFZm9yY2UYBSABKAgSFAoMZm9yY2VfcmVhc29uGAYgASgJEhUKDXZhbGlkYXRlX29ubHkYByABKAgSDAoEZXRhZxgIIAEoCUoECAQQBVIUZXhwZWN0ZWRfdXBkYXRlX3RpbWUiagoWVXBkYXRlUmVjZWl2ZXJSZXNwb25zZRIlCghyZWNlaXZlchgBIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIpCgZjaGVja3MYAiABKAsyGS5ub3BhY3MudjEuUmVjZWl2ZXJDaGVja3MiNQoVRGVsZXRlUmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIj8KFkRlbGV0ZVJlY2VpdmVyUmVzcG9uc2USJQoIcmVjZWl2ZXIYASABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXIiDQoLSm9iUmVjZWl2ZXIiZwoZVHJ5UmVjZWl2ZXJQcm9maWxlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSDwoHcHJvZmlsZRgDIAEoCRIXCg9wcm9maWxlX3ZlcnNpb24YBCABKAUipwIKGlRyeVJlY2VpdmVyUHJvZmlsZVJlc3BvbnNlEg8KB3Byb2ZpbGUYASABKAkSFwoPcHJvZmlsZV92ZXJzaW9uGAIgASgFEikKBXRyaWVkGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghzZXNzaW9ucxgEIAEoAxINCgVmaWxlcxgFIAEoAxIPCgdjaGFuZ2VkGAYgASgDEgwKBGhlbGQYByABKAMSEQoJdW5jaGFuZ2VkGAggASgDEg8KB3NraXBwZWQYCSABKAMSKgoIZWxlbWVudHMYCiADKAsyGC5ub3BhY3MudjEuQ2hhbmdlRWxlbWVudBIkCgVob2xkcxgLIAMoCzIVLm5vcGFjcy52MS5DaGFuZ2VIb2xkIjsKDUNoYW5nZUVsZW1lbnQSCwoDdGFnGAEgASgJEg4KBmFjdGlvbhgCIAEoCRINCgVmaWxlcxgDIAEoAyIrCgpDaGFuZ2VIb2xkEg4KBnJlYXNvbhgBIAEoCRINCgVmaWxlcxgCIAEoAypnCgxJbXBvcnRMYXlvdXQSHQoZSU1QT1JUX0xBWU9VVF9VTlNQRUNJRklFRBAAEhcKE0lNUE9SVF9MQVlPVVRfUExBSU4QARIZChVJTVBPUlRfTEFZT1VUX1BBVFRFUk4QAyIECAIQAiqVAQoNUmVjZWl2ZXJTdGF0ZRIeChpSRUNFSVZFUl9TVEFURV9VTlNQRUNJRklFRBAAEhsKF1JFQ0VJVkVSX1NUQVRFX1NUQVJUSU5HEAESFQoRUkVDRUlWRVJfU1RBVEVfVVAQAhIXChNSRUNFSVZFUl9TVEFURV9ET1dOEAMSFwoTUkVDRUlWRVJfU1RBVEVfSURMRRAEKr0DChJSZWNlaXZlckRvd25SZWFzb24SJAogUkVDRUlWRVJfRE9XTl9SRUFTT05fVU5TUEVDSUZJRUQQABIhCh1SRUNFSVZFUl9ET1dOX1JFQVNPTl9ESVNBQkxFRBABEicKI1JFQ0VJVkVSX0RPV05fUkVBU09OX0FERFJFU1NfSU5fVVNFEAISKgomUkVDRUlWRVJfRE9XTl9SRUFTT05fUEVSTUlTU0lPTl9ERU5JRUQQAxIuCipSRUNFSVZFUl9ET1dOX1JFQVNPTl9BRERSRVNTX05PVF9BVkFJTEFCTEUQBBIcChhSRUNFSVZFUl9ET1dOX1JFQVNPTl9UTFMQBRIkCiBSRUNFSVZFUl9ET1dOX1JFQVNPTl9ORUFSTFlfRlVMTBAGEikKJVJFQ0VJVkVSX0RPV05fUkVBU09OX1RFTkFOVF9OT1RfUkVBRFkQBxIhCh1SRUNFSVZFUl9ET1dOX1JFQVNPTl9TVE9QUElORxAIEh4KGlJFQ0VJVkVSX0RPV05fUkVBU09OX09USEVSEAkSJwojUkVDRUlWRVJfRE9XTl9SRUFTT05fSU5DT01JTkdfTElNSVQQCiqUAQoRUmVjZWl2ZXJDaGVja1N0ZXASIwofUkVDRUlWRVJfQ0hFQ0tfU1RFUF9VTlNQRUNJRklFRBAAEhwKGFJFQ0VJVkVSX0NIRUNLX1NURVBfUE9SVBABEhsKF1JFQ0VJVkVSX0NIRUNLX1NURVBfVExTEAISHwobUkVDRUlWRVJfQ0hFQ0tfU1RFUF9QUk9GSUxFEAMqqAEKFFJlY2VpdmVyQ2hlY2tPdXRjb21lEiYKIlJFQ0VJVkVSX0NIRUNLX09VVENPTUVfVU5TUEVDSUZJRUQQABIhCh1SRUNFSVZFUl9DSEVDS19PVVRDT01FX1BBU1NFRBABEiEKHVJFQ0VJVkVSX0NIRUNLX09VVENPTUVfRkFJTEVEEAISIgoeUkVDRUlWRVJfQ0hFQ0tfT1VUQ09NRV9TS0lQUEVEEAMyrwQKD1JlY2VpdmVyU2VydmljZRJVCg5DcmVhdGVSZWNlaXZlchIgLm5vcGFjcy52MS5DcmVhdGVSZWNlaXZlclJlcXVlc3QaIS5ub3BhY3MudjEuQ3JlYXRlUmVjZWl2ZXJSZXNwb25zZRJRCgtHZXRSZWNlaXZlchIdLm5vcGFjcy52MS5HZXRSZWNlaXZlclJlcXVlc3QaHi5ub3BhY3MudjEuR2V0UmVjZWl2ZXJSZXNwb25zZSIDkAIBElcKDUxpc3RSZWNlaXZlcnMSHy5ub3BhY3MudjEuTGlzdFJlY2VpdmVyc1JlcXVlc3QaIC5ub3BhY3MudjEuTGlzdFJlY2VpdmVyc1Jlc3BvbnNlIgOQAgESWgoOVXBkYXRlUmVjZWl2ZXISIC5ub3BhY3MudjEuVXBkYXRlUmVjZWl2ZXJSZXF1ZXN0GiEubm9wYWNzLnYxLlVwZGF0ZVJlY2VpdmVyUmVzcG9uc2UiA5ACAhJaCg5EZWxldGVSZWNlaXZlchIgLm5vcGFjcy52MS5EZWxldGVSZWNlaXZlclJlcXVlc3QaIS5ub3BhY3MudjEuRGVsZXRlUmVjZWl2ZXJSZXNwb25zZSIDkAICEmEKElRyeVJlY2VpdmVyUHJvZmlsZRIkLm5vcGFjcy52MS5UcnlSZWNlaXZlclByb2ZpbGVSZXF1ZXN0GiUubm9wYWNzLnYxLlRyeVJlY2VpdmVyUHJvZmlsZVJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_profile]);
 
 /**
  * Receiver is a way for data to arrive at a tenant, and how what arrives is
@@ -34,7 +34,7 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
    * reserves (con, prn, aux, nul, com0 to com9, lpt0 to lpt9): the rule of a
    * tenant's name. A removed receiver's name is not given to another while
    * a reception, a quarantined file or a job names it: an import job, ended
-   * or not, holds the name of its receiver, and AddReceiver of that name is
+   * or not, holds the name of its receiver, and CreateReceiver of that name is
    * a conflict.
    *
    * @generated from field: string name = 1;
@@ -155,7 +155,7 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
    * How long without a file for a study before its reception is complete:
    * complete means quiet, not whole, and the end of an association means
    * nothing. A whole number of seconds from 5 seconds to 1 hour. Absent in
-   * AddReceiver means the default, 60 seconds, which is stored as the
+   * CreateReceiver means the default, 60 seconds, which is stored as the
    * receiver's value.
    *
    * @generated from field: google.protobuf.Duration quiet_period = 6;
@@ -166,7 +166,7 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
    * The longest a reception stays receiving, from its first file, before it
    * is complete even if files keep coming; what comes after belongs to the
    * next arrival. A whole number of seconds from 1 minute to 24 hours, and
-   * not less than quiet_period. Absent in AddReceiver means the default,
+   * not less than quiet_period. Absent in CreateReceiver means the default,
    * 1 hour, which is stored as the receiver's value.
    *
    * @generated from field: google.protobuf.Duration max_open_time = 7;
@@ -176,7 +176,7 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
   /**
    * The largest file it accepts, in bytes, as written to the server: the
    * DICOM file header and the data set. From 1024 to 2^38 (256 GiB). Zero in
-   * AddReceiver means the default, 2^32 (4 GiB), which is stored as the
+   * CreateReceiver means the default, 2^32 (4 GiB), which is stored as the
    * receiver's value. A larger file is not kept: a DIMSE receiver answers
    * its C-STORE with status A700, "Refused: Out of Resources" (PS3.4 B.2.3,
    * Table B.2-1), so the sender keeps its copy, and its record is
@@ -204,11 +204,21 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
 
   /**
    * When its configuration last changed: its create_time until the first
-   * SetReceiver. Answered by the server; ignored in a request.
+   * UpdateReceiver. Answered by the server; ignored in a request.
    *
    * @generated from field: google.protobuf.Timestamp update_time = 11;
    */
   updateTime?: Timestamp | undefined;
+
+  /**
+   * The etag of the receiver as stored (AIP-154): it changes with every
+   * change of the receiver and stays the same while nothing changes it. Give
+   * it to UpdateReceiver as etag, and the change is made only on the
+   * receiver as it was read. Output only.
+   *
+   * @generated from field: string etag = 21;
+   */
+  etag: string;
 
   /**
    * The names of the tenant's senders (SenderService) that each reception
@@ -224,7 +234,7 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
    * disabled holds its jobs, not the reception. Empty, the default, for
    * none. At most 16, each once; a sender the tenant does not have is a
    * precondition failure, and a sender named here cannot be removed
-   * (SenderService.RemoveSender). A change applies to receptions that reach
+   * (SenderService.DeleteSender). A change applies to receptions that reach
    * done from then on. Setting it needs what any change of a receiver
    * needs, admin on the tenant, since it decides where the tenant's data
    * goes.
@@ -235,7 +245,7 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
 
   /**
    * What happens to what the receiver receives before any byte of it
-   * reaches a storage. Exactly one is answered. Absent in AddReceiver means
+   * reaches a storage. Exactly one is answered. Absent in CreateReceiver means
    * as_received, what every receiver did before this choice existed. A
    * change applies to the files of receptions archived from then on; files
    * already archived are never changed. Setting it needs what any change of
@@ -543,7 +553,7 @@ export type DimseReceiver = Message<"nopacs.v1.DimseReceiver"> & {
   /**
    * The TCP port it listens on; it must lie in the ports the installation
    * allotted to the tenant (the tenant's setting receiver.ports), or it is a
-   * precondition failure. Zero in AddReceiver: the server gives the lowest
+   * precondition failure. Zero in CreateReceiver: the server gives the lowest
    * allotted port that no receiver of the tenant holds and that it can bind
    * now, answered in the receiver it returns; none such is a precondition
    * failure. Two receivers of the
@@ -1134,7 +1144,7 @@ export type StowReceiver = Message<"nopacs.v1.StowReceiver"> & {
   /**
    * The largest request body it reads, in bytes, from 1024 to 2^40 (1 TiB);
    * each part is also bounded by the receiver's max_file_bytes. Zero in
-   * AddReceiver means the default, 2^34 (16 GiB), which is stored as the
+   * CreateReceiver means the default, 2^34 (16 GiB), which is stored as the
    * receiver's value.
    *
    * @generated from field: int64 max_request_bytes = 2;
@@ -1618,11 +1628,11 @@ export const ReceiverHealthSchema: GenMessage<ReceiverHealth> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_receiver, 18);
 
 /**
- * AddReceiverRequest is the receiver to add.
+ * CreateReceiverRequest is the receiver to add.
  *
- * @generated from message nopacs.v1.AddReceiverRequest
+ * @generated from message nopacs.v1.CreateReceiverRequest
  */
-export type AddReceiverRequest = Message<"nopacs.v1.AddReceiverRequest"> & {
+export type CreateReceiverRequest = Message<"nopacs.v1.CreateReceiverRequest"> & {
   /**
    * The tenant to add it to, by name. Required.
    *
@@ -1638,36 +1648,133 @@ export type AddReceiverRequest = Message<"nopacs.v1.AddReceiverRequest"> & {
    * @generated from field: nopacs.v1.Receiver receiver = 2;
    */
   receiver?: Receiver | undefined;
+
+  /**
+   * Check the receiver as far as can be without listening, and save
+   * nothing (AIP-163).
+   *
+   * @generated from field: bool validate_only = 3;
+   */
+  validateOnly: boolean;
+
+  /**
+   * A key the caller chooses for the request so it may send it again after a
+   * lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+   * ":" and "-"; empty for none. The same key from the same caller within 24
+   * hours answers the receiver the first request made instead of making it
+   * again; a validate_only request claims nothing. The key is kept with the
+   * audit entry, so it is never a value a patient could be known by. The same
+   * key with another request (one whose fields, the key aside, differ) is
+   * refused as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED;
+   * two requests with the key at once are each answered what the first made.
+   *
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
 };
 
 /**
- * Describes the message nopacs.v1.AddReceiverRequest.
- * Use `create(AddReceiverRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.CreateReceiverRequest.
+ * Use `create(CreateReceiverRequestSchema)` to create a new message.
  */
-export const AddReceiverRequestSchema: GenMessage<AddReceiverRequest> = /*@__PURE__*/
+export const CreateReceiverRequestSchema: GenMessage<CreateReceiverRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_receiver, 19);
 
 /**
- * AddReceiverResponse is the receiver added.
+ * CreateReceiverResponse is the receiver added.
  *
- * @generated from message nopacs.v1.AddReceiverResponse
+ * @generated from message nopacs.v1.CreateReceiverResponse
  */
-export type AddReceiverResponse = Message<"nopacs.v1.AddReceiverResponse"> & {
+export type CreateReceiverResponse = Message<"nopacs.v1.CreateReceiverResponse"> & {
   /**
    * The receiver, as stored, with every default filled in, and its health
-   * now.
+   * now; with validate_only, as it would be stored (the port the server
+   * would choose included), without a health or times.
    *
    * @generated from field: nopacs.v1.Receiver receiver = 1;
    */
   receiver?: Receiver | undefined;
+
+  /**
+   * With validate_only, the checks made without listening; absent
+   * otherwise.
+   *
+   * @generated from field: nopacs.v1.ReceiverChecks checks = 2;
+   */
+  checks?: ReceiverChecks | undefined;
 };
 
 /**
- * Describes the message nopacs.v1.AddReceiverResponse.
- * Use `create(AddReceiverResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.CreateReceiverResponse.
+ * Use `create(CreateReceiverResponseSchema)` to create a new message.
  */
-export const AddReceiverResponseSchema: GenMessage<AddReceiverResponse> = /*@__PURE__*/
+export const CreateReceiverResponseSchema: GenMessage<CreateReceiverResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_receiver, 20);
+
+/**
+ * ReceiverCheck is the outcome of one check of a receiver.
+ *
+ * @generated from message nopacs.v1.ReceiverCheck
+ */
+export type ReceiverCheck = Message<"nopacs.v1.ReceiverCheck"> & {
+  /**
+   * The check.
+   *
+   * @generated from field: nopacs.v1.ReceiverCheckStep step = 1;
+   */
+  step: ReceiverCheckStep;
+
+  /**
+   * How it ended.
+   *
+   * @generated from field: nopacs.v1.ReceiverCheckOutcome outcome = 2;
+   */
+  outcome: ReceiverCheckOutcome;
+
+  /**
+   * The server's fixed words for the outcome, the phrases of
+   * ReceiverHealth.detail for a TLS file; never a path or a file's
+   * content. Empty when there is no more to say.
+   *
+   * @generated from field: string detail = 3;
+   */
+  detail: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ReceiverCheck.
+ * Use `create(ReceiverCheckSchema)` to create a new message.
+ */
+export const ReceiverCheckSchema: GenMessage<ReceiverCheck> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 21);
+
+/**
+ * ReceiverChecks are the checks of a receiver before it is saved.
+ *
+ * @generated from message nopacs.v1.ReceiverChecks
+ */
+export type ReceiverChecks = Message<"nopacs.v1.ReceiverChecks"> & {
+  /**
+   * Whether every check that applies passed.
+   *
+   * @generated from field: bool passed = 1;
+   */
+  passed: boolean;
+
+  /**
+   * One result per check, in order: port, TLS, profile.
+   *
+   * @generated from field: repeated nopacs.v1.ReceiverCheck results = 2;
+   */
+  results: ReceiverCheck[];
+};
+
+/**
+ * Describes the message nopacs.v1.ReceiverChecks.
+ * Use `create(ReceiverChecksSchema)` to create a new message.
+ */
+export const ReceiverChecksSchema: GenMessage<ReceiverChecks> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 22);
 
 /**
  * GetReceiverRequest names a receiver.
@@ -1695,7 +1802,7 @@ export type GetReceiverRequest = Message<"nopacs.v1.GetReceiverRequest"> & {
  * Use `create(GetReceiverRequestSchema)` to create a new message.
  */
 export const GetReceiverRequestSchema: GenMessage<GetReceiverRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 21);
+  messageDesc(file_nopacs_v1_receiver, 23);
 
 /**
  * GetReceiverResponse is the receiver named.
@@ -1716,7 +1823,7 @@ export type GetReceiverResponse = Message<"nopacs.v1.GetReceiverResponse"> & {
  * Use `create(GetReceiverResponseSchema)` to create a new message.
  */
 export const GetReceiverResponseSchema: GenMessage<GetReceiverResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 22);
+  messageDesc(file_nopacs_v1_receiver, 24);
 
 /**
  * ListReceiversRequest asks for a page of a tenant's receivers.
@@ -1754,7 +1861,7 @@ export type ListReceiversRequest = Message<"nopacs.v1.ListReceiversRequest"> & {
  * Use `create(ListReceiversRequestSchema)` to create a new message.
  */
 export const ListReceiversRequestSchema: GenMessage<ListReceiversRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 23);
+  messageDesc(file_nopacs_v1_receiver, 25);
 
 /**
  * ListReceiversResponse is a page of receivers.
@@ -1782,14 +1889,14 @@ export type ListReceiversResponse = Message<"nopacs.v1.ListReceiversResponse"> &
  * Use `create(ListReceiversResponseSchema)` to create a new message.
  */
 export const ListReceiversResponseSchema: GenMessage<ListReceiversResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 24);
+  messageDesc(file_nopacs_v1_receiver, 26);
 
 /**
- * SetReceiverRequest is the change to a receiver.
+ * UpdateReceiverRequest is the change to a receiver.
  *
- * @generated from message nopacs.v1.SetReceiverRequest
+ * @generated from message nopacs.v1.UpdateReceiverRequest
  */
-export type SetReceiverRequest = Message<"nopacs.v1.SetReceiverRequest"> & {
+export type UpdateReceiverRequest = Message<"nopacs.v1.UpdateReceiverRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -1831,18 +1938,6 @@ export type SetReceiverRequest = Message<"nopacs.v1.SetReceiverRequest"> & {
   updateMask?: FieldMask | undefined;
 
   /**
-   * When set, the change is made only while the receiver's update_time is
-   * this one, the update_time of the receiver as the caller read it, and
-   * is otherwise refused as a precondition failure: a caller that reads a
-   * receiver, changes a part of it (one route of its routing) and writes it
-   * back loses no change another made meanwhile. Absent changes whatever is
-   * stored.
-   *
-   * @generated from field: google.protobuf.Timestamp expected_update_time = 4;
-   */
-  expectedUpdateTime?: Timestamp | undefined;
-
-  /**
    * Point the receiver at a profile version that was not tried over its last
    * receptions (TryReceiverProfile), whose trial read no file, or whose trial
    * found files it would hold. A receiver that archives as received is gated
@@ -1863,42 +1958,70 @@ export type SetReceiverRequest = Message<"nopacs.v1.SetReceiverRequest"> & {
    * @generated from field: string force_reason = 6;
    */
   forceReason: string;
+
+  /**
+   * Check the change, and the receiver as it would leave it as far as can
+   * be without listening, and save nothing (AIP-163).
+   *
+   * @generated from field: bool validate_only = 7;
+   */
+  validateOnly: boolean;
+
+  /**
+   * When set, the receiver's etag as the caller read it: the change is made
+   * only while the stored receiver still has it, and is otherwise refused as
+   * ABORTED with the reason STALE_ETAG, so a caller that reads the receiver,
+   * changes a part of it and writes it back loses no change another made
+   * meanwhile. Empty changes whatever is stored.
+   *
+   * @generated from field: string etag = 8;
+   */
+  etag: string;
 };
 
 /**
- * Describes the message nopacs.v1.SetReceiverRequest.
- * Use `create(SetReceiverRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.UpdateReceiverRequest.
+ * Use `create(UpdateReceiverRequestSchema)` to create a new message.
  */
-export const SetReceiverRequestSchema: GenMessage<SetReceiverRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 25);
+export const UpdateReceiverRequestSchema: GenMessage<UpdateReceiverRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 27);
 
 /**
- * SetReceiverResponse is the receiver as changed.
+ * UpdateReceiverResponse is the receiver as changed.
  *
- * @generated from message nopacs.v1.SetReceiverResponse
+ * @generated from message nopacs.v1.UpdateReceiverResponse
  */
-export type SetReceiverResponse = Message<"nopacs.v1.SetReceiverResponse"> & {
+export type UpdateReceiverResponse = Message<"nopacs.v1.UpdateReceiverResponse"> & {
   /**
-   * The receiver, as stored, and its health now.
+   * The receiver, as stored, and its health now; with validate_only, as
+   * the change would leave it, without a health.
    *
    * @generated from field: nopacs.v1.Receiver receiver = 1;
    */
   receiver?: Receiver | undefined;
+
+  /**
+   * With validate_only, the checks made without listening; absent
+   * otherwise.
+   *
+   * @generated from field: nopacs.v1.ReceiverChecks checks = 2;
+   */
+  checks?: ReceiverChecks | undefined;
 };
 
 /**
- * Describes the message nopacs.v1.SetReceiverResponse.
- * Use `create(SetReceiverResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.UpdateReceiverResponse.
+ * Use `create(UpdateReceiverResponseSchema)` to create a new message.
  */
-export const SetReceiverResponseSchema: GenMessage<SetReceiverResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 26);
+export const UpdateReceiverResponseSchema: GenMessage<UpdateReceiverResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 28);
 
 /**
- * RemoveReceiverRequest names the receiver to remove.
+ * DeleteReceiverRequest names the receiver to remove.
  *
- * @generated from message nopacs.v1.RemoveReceiverRequest
+ * @generated from message nopacs.v1.DeleteReceiverRequest
  */
-export type RemoveReceiverRequest = Message<"nopacs.v1.RemoveReceiverRequest"> & {
+export type DeleteReceiverRequest = Message<"nopacs.v1.DeleteReceiverRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -1915,18 +2038,18 @@ export type RemoveReceiverRequest = Message<"nopacs.v1.RemoveReceiverRequest"> &
 };
 
 /**
- * Describes the message nopacs.v1.RemoveReceiverRequest.
- * Use `create(RemoveReceiverRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.DeleteReceiverRequest.
+ * Use `create(DeleteReceiverRequestSchema)` to create a new message.
  */
-export const RemoveReceiverRequestSchema: GenMessage<RemoveReceiverRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 27);
+export const DeleteReceiverRequestSchema: GenMessage<DeleteReceiverRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 29);
 
 /**
- * RemoveReceiverResponse is the configuration that was removed.
+ * DeleteReceiverResponse is the configuration that was removed.
  *
- * @generated from message nopacs.v1.RemoveReceiverResponse
+ * @generated from message nopacs.v1.DeleteReceiverResponse
  */
-export type RemoveReceiverResponse = Message<"nopacs.v1.RemoveReceiverResponse"> & {
+export type DeleteReceiverResponse = Message<"nopacs.v1.DeleteReceiverResponse"> & {
   /**
    * The receiver as it was, stopped.
    *
@@ -1936,11 +2059,11 @@ export type RemoveReceiverResponse = Message<"nopacs.v1.RemoveReceiverResponse">
 };
 
 /**
- * Describes the message nopacs.v1.RemoveReceiverResponse.
- * Use `create(RemoveReceiverResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.DeleteReceiverResponse.
+ * Use `create(DeleteReceiverResponseSchema)` to create a new message.
  */
-export const RemoveReceiverResponseSchema: GenMessage<RemoveReceiverResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 28);
+export const DeleteReceiverResponseSchema: GenMessage<DeleteReceiverResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 30);
 
 /**
  * JobReceiver is the configuration of a receiver of type job: none. The
@@ -1957,7 +2080,7 @@ export type JobReceiver = Message<"nopacs.v1.JobReceiver"> & {
  * Use `create(JobReceiverSchema)` to create a new message.
  */
 export const JobReceiverSchema: GenMessage<JobReceiver> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 29);
+  messageDesc(file_nopacs_v1_receiver, 31);
 
 /**
  * TryReceiverProfileRequest names the receiver and the profile version to try.
@@ -2000,7 +2123,7 @@ export type TryReceiverProfileRequest = Message<"nopacs.v1.TryReceiverProfileReq
  * Use `create(TryReceiverProfileRequestSchema)` to create a new message.
  */
 export const TryReceiverProfileRequestSchema: GenMessage<TryReceiverProfileRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 30);
+  messageDesc(file_nopacs_v1_receiver, 32);
 
 /**
  * TryReceiverProfileResponse is what the trial found.
@@ -2023,7 +2146,7 @@ export type TryReceiverProfileResponse = Message<"nopacs.v1.TryReceiverProfileRe
   profileVersion: number;
 
   /**
-   * When the trial ran; the record SetReceiver reads is this one.
+   * When the trial ran; the record UpdateReceiver reads is this one.
    *
    * @generated from field: google.protobuf.Timestamp tried = 3;
    */
@@ -2094,7 +2217,7 @@ export type TryReceiverProfileResponse = Message<"nopacs.v1.TryReceiverProfileRe
  * Use `create(TryReceiverProfileResponseSchema)` to create a new message.
  */
 export const TryReceiverProfileResponseSchema: GenMessage<TryReceiverProfileResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 31);
+  messageDesc(file_nopacs_v1_receiver, 33);
 
 /**
  * ChangeElement is an element a profile version changes in some of the files
@@ -2132,7 +2255,7 @@ export type ChangeElement = Message<"nopacs.v1.ChangeElement"> & {
  * Use `create(ChangeElementSchema)` to create a new message.
  */
 export const ChangeElementSchema: GenMessage<ChangeElement> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 32);
+  messageDesc(file_nopacs_v1_receiver, 34);
 
 /**
  * ChangeHold is a reason a profile version would hold files.
@@ -2160,7 +2283,7 @@ export type ChangeHold = Message<"nopacs.v1.ChangeHold"> & {
  * Use `create(ChangeHoldSchema)` to create a new message.
  */
 export const ChangeHoldSchema: GenMessage<ChangeHold> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 33);
+  messageDesc(file_nopacs_v1_receiver, 35);
 
 /**
  * ImportLayout is how an import receiver reads a file's path for labels.
@@ -2171,7 +2294,7 @@ export const ChangeHoldSchema: GenMessage<ChangeHold> = /*@__PURE__*/
  */
 export enum ImportLayout {
   /**
-   * Never answered by the server; refused in AddReceiver.
+   * Never answered by the server; refused in CreateReceiver.
    *
    * @generated from enum value: IMPORT_LAYOUT_UNSPECIFIED = 0;
    */
@@ -2356,6 +2479,92 @@ export const ReceiverDownReasonSchema: GenEnum<ReceiverDownReason> = /*@__PURE__
   enumDesc(file_nopacs_v1_receiver, 2);
 
 /**
+ * ReceiverCheckStep is one check of a receiver before it is saved.
+ *
+ * @generated from enum nopacs.v1.ReceiverCheckStep
+ */
+export enum ReceiverCheckStep {
+  /**
+   * Not used.
+   *
+   * @generated from enum value: RECEIVER_CHECK_STEP_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A DIMSE receiver's port, bound for a moment on its address and let go.
+   *
+   * @generated from enum value: RECEIVER_CHECK_STEP_PORT = 1;
+   */
+  PORT = 1,
+
+  /**
+   * A DIMSE receiver's TLS files: read from the tenant's TLS directory,
+   * the certificate parsed, matched with its key and within its validity
+   * now, the client CA parsed.
+   *
+   * @generated from enum value: RECEIVER_CHECK_STEP_TLS = 2;
+   */
+  TLS = 2,
+
+  /**
+   * The profile version the receiver de-identifies with, loaded and able
+   * to de-identify a receiver's files.
+   *
+   * @generated from enum value: RECEIVER_CHECK_STEP_PROFILE = 3;
+   */
+  PROFILE = 3,
+}
+
+/**
+ * Describes the enum nopacs.v1.ReceiverCheckStep.
+ */
+export const ReceiverCheckStepSchema: GenEnum<ReceiverCheckStep> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_receiver, 3);
+
+/**
+ * ReceiverCheckOutcome is how one check of a receiver ended.
+ *
+ * @generated from enum nopacs.v1.ReceiverCheckOutcome
+ */
+export enum ReceiverCheckOutcome {
+  /**
+   * Not used.
+   *
+   * @generated from enum value: RECEIVER_CHECK_OUTCOME_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The check passed.
+   *
+   * @generated from enum value: RECEIVER_CHECK_OUTCOME_PASSED = 1;
+   */
+  PASSED = 1,
+
+  /**
+   * The check failed; the detail says why.
+   *
+   * @generated from enum value: RECEIVER_CHECK_OUTCOME_FAILED = 2;
+   */
+  FAILED = 2,
+
+  /**
+   * The check does not apply: the receiver's type, no TLS, a receiver
+   * that archives as received, or a port the change does not move.
+   *
+   * @generated from enum value: RECEIVER_CHECK_OUTCOME_SKIPPED = 3;
+   */
+  SKIPPED = 3,
+}
+
+/**
+ * Describes the enum nopacs.v1.ReceiverCheckOutcome.
+ */
+export const ReceiverCheckOutcomeSchema: GenEnum<ReceiverCheckOutcome> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_receiver, 4);
+
+/**
  * ReceiverService adds, reads, changes and removes a tenant's receivers. A
  * receiver is a way for data to arrive at a tenant: it admits the senders
  * its configuration lists, writes each file it receives to the server's
@@ -2475,7 +2684,7 @@ export const ReceiverDownReasonSchema: GenEnum<ReceiverDownReason> = /*@__PURE__
  */
 export const ReceiverService: GenService<{
   /**
-   * AddReceiver adds a receiver to a tenant. It starts listening when it is
+   * CreateReceiver adds a receiver to a tenant. It starts listening when it is
    * enabled; its health says whether it could. A receiver that forwards
    * (forward_to) is refused to a masked key (Key.masked): where what
    * arrives is sent on is a person's choice. Its routing rules are kept by
@@ -2487,31 +2696,46 @@ export const ReceiverService: GenService<{
    * import receiver, its root's name and its layout, never a path.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant; also a
-   * receiver that forwards, from a masked key), invalid
-   * (also, for an import receiver, a naming template that uses a part
-   * neither its naming pattern nor its layout or map gives, or a part both
-   * would fill; a pattern, a map file or a map configuration that breaks
-   * its rule), not found (a tenant that does
-   * not exist, for a caller who may list every
-   * tenant), conflict (the tenant has a receiver with that name, or a
-   * removed receiver of that name is still named by receptions,
-   * quarantined files or jobs), precondition (a storage the tenant does not have; a
-   * sender in forward_to the tenant does not have; a profile version that
-   * cannot de-identify a receiver's files; a port outside the
-   * tenant's allotted ports; a bind address the installation does not list;
-   * another receiver of the tenant on the same port and an overlapping
-   * address; a root import.roots does not name, or one import.allowed-roots
-   * does not allot to the tenant; a map key part the layout does not give,
-   * or a map_gives part the layout already gives),
-   * unavailable (the tenant's database
-   * does not answer, or the tenant is not ready).
+   * receiver that forwards, from a masked key), invalid (also, for an import
+   * receiver, a naming template that uses a part neither its naming pattern
+   * nor its layout or map gives, or a part both would fill; a pattern, a map
+   * file or a map configuration that breaks its rule), not found (a tenant
+   * that does not exist, for a caller who may list every tenant), conflict
+   * (the tenant has a receiver with that name, or a removed receiver of that
+   * name is still named by receptions, quarantined files or jobs),
+   * precondition (a storage the tenant does not have; a sender in forward_to
+   * the tenant does not have; a profile version that cannot de-identify a
+   * receiver's files; a port outside the tenant's allotted ports; a bind
+   * address the installation does not list; another receiver of the tenant on
+   * the same port and an overlapping address; a root import.roots does not
+   * name, or one import.allowed-roots does not allot to the tenant; a map key
+   * part the layout does not give, or a map_gives part the layout already
+   * gives), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
+   * was given with another request within the last day), unavailable (the
+   * tenant's database does not answer, or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.ReceiverService.AddReceiver
+   * With validate_only (AIP-163) it makes every check the add makes, the
+   * same errors for the same faults (a masked key's refusals among them),
+   * and the name too (conflict when the tenant has a receiver of that
+   * name), then checks what can be checked without listening, each
+   * answered in checks: a DIMSE receiver's port bound for a moment on its
+   * address and let go (not when the request left the port to the server,
+   * which chose one it could bind); its TLS files read from the tenant's
+   * TLS directory, the certificate parsed, matched with its key and within
+   * its validity, and the client CA parsed; its profile version loaded
+   * for a receiver's files. Nothing is saved, nothing listens and no event
+   * is written. A check that fails is a result, not an error. Allowed to
+   * whoever the add itself is allowed to.
+   * Audit, with validate_only: one entry in the tenant's log, with the
+   * receiver's details as the add records them, and validate_only "true"
+   * and whether every check passed.
+   *
+   * @generated from rpc nopacs.v1.ReceiverService.CreateReceiver
    */
-  addReceiver: {
+  createReceiver: {
     methodKind: "unary";
-    input: typeof AddReceiverRequestSchema;
-    output: typeof AddReceiverResponseSchema;
+    input: typeof CreateReceiverRequestSchema;
+    output: typeof CreateReceiverResponseSchema;
   },
   /**
    * GetReceiver answers one receiver of a tenant, with its health now.
@@ -2552,7 +2776,7 @@ export const ReceiverService: GenService<{
     output: typeof ListReceiversResponseSchema;
   },
   /**
-   * SetReceiver changes some fields of a receiver: those its update_mask
+   * UpdateReceiver changes some fields of a receiver: those its update_mask
    * names, and no other. The change and its audit entry are written
    * together or not at all. A change of anything in the receiver's type
    * (for a DIMSE receiver: port, bind address, AE title, TLS, callers, SOP
@@ -2564,7 +2788,7 @@ export const ReceiverService: GenService<{
    * file) cannot change while one of its jobs is queued or running, since
    * the job's cursor and counts are read by them (precondition). A change
    * that makes the receiver forward (forward_to set to name a sender) is
-   * refused to a masked key (Key.masked), as AddReceiver; one that stops
+   * refused to a masked key (Key.masked), as CreateReceiver; one that stops
    * forwarding is not. A change of the receiver to as_received while the
    * rule set it runs has an archive rule naming a profile version is a
    * precondition failure.
@@ -2577,23 +2801,33 @@ export const ReceiverService: GenService<{
    * change that forwards, from a masked key), invalid
    * (also an empty mask, a path that names no field, a read-only field or a
    * type's whole message, a path into another type's configuration, and
-   * every rule AddReceiver checks on a field), not found (the tenant has no
+   * every rule CreateReceiver checks on a field), not found (the tenant has no
    * receiver with that name; a tenant that does not exist, for a caller who
-   * may list every tenant), precondition (every precondition AddReceiver
-   * checks; expected_update_time is not the receiver's update_time, as a
-   * stale expected version is everywhere in this API; a field of an import
-   * receiver while one of its jobs is queued or running), unavailable (the tenant's database does not answer, or the
-   * tenant is not ready).
+   * may list every tenant), precondition (every precondition CreateReceiver
+   * checks; a field of an import receiver while one of its jobs is queued
+   * or running), aborted (STALE_ETAG: etag is not the receiver's),
+   * unavailable (the tenant's database does not answer, or the tenant is
+   * not ready).
    *
-   * @generated from rpc nopacs.v1.ReceiverService.SetReceiver
+   * With validate_only (AIP-163) it makes every check the change makes,
+   * then the checks CreateReceiver's validate_only makes, on the receiver as
+   * the change would leave it, each answered in checks; the port is bound
+   * only when the change gives the receiver another port number (a new bind
+   * address on the same port is not tried), since the receiver itself may
+   * hold the port it has. Nothing is saved and nothing restarts. Allowed and refused as the change itself.
+   * Audit, with validate_only: one entry in the tenant's log, with the
+   * mask's paths, validate_only "true" and whether every check passed in
+   * details.
+   *
+   * @generated from rpc nopacs.v1.ReceiverService.UpdateReceiver
    */
-  setReceiver: {
+  updateReceiver: {
     methodKind: "unary";
-    input: typeof SetReceiverRequestSchema;
-    output: typeof SetReceiverResponseSchema;
+    input: typeof UpdateReceiverRequestSchema;
+    output: typeof UpdateReceiverResponseSchema;
   },
   /**
-   * RemoveReceiver stops a receiver and removes its configuration. The
+   * DeleteReceiver stops a receiver and removes its configuration. The
    * stores in flight are finished, within a bound, before it stops. Its
    * receptions stay, and those in progress go on to their end: files
    * already received are archived as if the receiver were still there. Its
@@ -2615,12 +2849,12 @@ export const ReceiverService: GenService<{
    * import receiver one of whose jobs is queued or running), unavailable (the
    * tenant's database does not answer, or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.ReceiverService.RemoveReceiver
+   * @generated from rpc nopacs.v1.ReceiverService.DeleteReceiver
    */
-  removeReceiver: {
+  deleteReceiver: {
     methodKind: "unary";
-    input: typeof RemoveReceiverRequestSchema;
-    output: typeof RemoveReceiverResponseSchema;
+    input: typeof DeleteReceiverRequestSchema;
+    output: typeof DeleteReceiverResponseSchema;
   },
   /**
    * TryReceiverProfile tries a profile version over what a receiver last
@@ -2631,7 +2865,7 @@ export const ReceiverService: GenService<{
    * version would change, leave and hold, names each element it changes
    * with its action and how many files, and why files would be held; it
    * holds no value of any file. The result is recorded for the receiver and
-   * version, and SetReceiver then points the receiver at the version only
+   * version, and UpdateReceiver then points the receiver at the version only
    * when it was tried and held no file, or with force and a reason. A
    * receiver that received nothing is tried over no file, and the trial
    * says so.

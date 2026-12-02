@@ -358,6 +358,9 @@ func (k Sending) insertCorrection(ctx context.Context, tx SendingTx, p tenant.Co
 		p.IdentityMove); err != nil {
 		return err
 	}
+	if err := recordTargetIDs(ctx, tx, p); err != nil {
+		return err
+	}
 	for _, s := range r.scans {
 		np := newPath(s.path)
 		if _, err := tx.Exec(ctx, `INSERT INTO correction_scans (correction_id, series_uid, study_uid, storage, subject_label,
@@ -368,6 +371,64 @@ func (k Sending) insertCorrection(ctx context.Context, tx SendingTx, p tenant.Co
 		}
 	}
 	return nil
+}
+
+// recordTargetIDs records on the correction p prepares the stable ids of its
+// target and the rows above it, and of a move's destination, read from the
+// catalog it was just checked against: its events name the rows by them
+// whatever the labels are when each is written, its purge included, after
+// the rows it hid are gone. A request that named its target or destination
+// by an id (CorrectionPrepare.TargetID, ToID) is refused, writing nothing,
+// unless the row at the labels holds it now: the correction then acts only
+// on the row the id named, however the labels moved since it was read.
+func recordTargetIDs(ctx context.Context, tx SendingTx, p tenant.CorrectionPrepare) error {
+	var ids tenant.CatalogIDs
+	t := p.Target
+	fs := label.Fold(t.Subject)
+	switch {
+	case t.Scan != "":
+		if _, err := tx.QueryRow(ctx, `SELECT subject_ref, session_ref, ref FROM scans WHERE subject_folded = ? AND session_folded = ? AND folded = ?
+			AND subject_label = ? AND session_label = ? AND label = ?`, []any{fs, label.Fold(t.Session), label.Fold(t.Scan), t.Subject, t.Session,
+			t.Scan}, &ids.Subject, &ids.Session, &ids.Scan); err != nil {
+			return err
+		}
+	case t.Session != "":
+		if _, err := tx.QueryRow(ctx, `SELECT subject_ref, ref FROM sessions WHERE subject_folded = ? AND folded = ? AND subject_label = ?
+			AND label = ?`, []any{fs, label.Fold(t.Session), t.Subject, t.Session}, &ids.Subject, &ids.Session); err != nil {
+			return err
+		}
+	case t.Subject != "":
+		if _, err := tx.QueryRow(ctx, `SELECT ref FROM subjects WHERE folded = ? AND label = ?`, []any{fs, t.Subject}, &ids.Subject); err != nil {
+			return err
+		}
+	}
+	to := ""
+	if p.Kind == corr.KindMove && p.ToLabel != "" {
+		if _, err := tx.QueryRow(ctx, `SELECT ref FROM subjects WHERE folded = ? AND label = ?`, []any{label.Fold(p.ToLabel), p.ToLabel},
+			&to); err != nil {
+			return err
+		}
+	}
+	if p.TargetID != "" && deepest(ids) != p.TargetID {
+		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "the row at the target's labels no longer holds the id the request named")
+	}
+	if p.ToID != "" && to != p.ToID {
+		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "the subject at the destination's label no longer holds the id the request named")
+	}
+	_, err := tx.Exec(ctx, `UPDATE corrections SET target_subject_ref = ?, target_session_ref = ?, target_scan_ref = ?, to_ref = ? WHERE id = ?`,
+		ids.Subject, ids.Session, ids.Scan, to, p.ID)
+	return err
+}
+
+// deepest returns the id of the deepest level ids names.
+func deepest(ids tenant.CatalogIDs) string {
+	switch {
+	case ids.Scan != "":
+		return ids.Scan
+	case ids.Session != "":
+		return ids.Session
+	}
+	return ids.Subject
 }
 
 // superseded counts the objects a relabel, move, replace or edit keeps

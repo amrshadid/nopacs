@@ -33,12 +33,12 @@ const (
 // The columns each catalog row is read with, in this order: its key (id,
 // created and the texts its orders sort by), then what the reads answer.
 const (
-	SubjectColumns = `id, created, folded, label, session_count, instance_count, bytes, updated`
+	SubjectColumns = `id, created, folded, label, session_count, instance_count, bytes, updated, ref`
 	SessionColumns = `id, created, subject_folded, folded, study_date, subject_label, label, study_uid, scan_count,
-		instance_count, bytes, storage, receiver, updated, as_received`
+		instance_count, bytes, storage, receiver, updated, as_received, ref, subject_ref`
 	ScanColumns = `id, created, subject_folded, session_folded, folded, description_folded, subject_label, session_label, label,
 		series_uid, modality, series_description, series_number, instances, bytes, storage, manifest_sha256, receiver, updated,
-		as_received`
+		as_received, ref, session_ref, subject_ref`
 	// scanSidecarColumn is the digest of a scan's metadata file that holds
 	// with its manifest digest (scan_sidecars), read beside ScanColumns by
 	// the read of one scan only: scan_sidecars' key, one lookup.
@@ -434,6 +434,34 @@ func (c CatalogSQL) ScanByLabels(p label.Path) CatalogRead {
 	b.where("session_label = %s", p.Session)
 	b.where("label = %s", p.Scan)
 	return b.one(ScanColumns+", "+scanSidecarColumn, "scans")
+}
+
+// The reads of one row by its stable id: the unique index on ref of its
+// table, one probe.
+func (c CatalogSQL) subjectByRef(ref string) CatalogRead {
+	b := &builder{c: c}
+	b.where("ref = %s", ref)
+	return b.one(SubjectColumns, "subjects")
+}
+
+func (c CatalogSQL) sessionByRef(ref string) CatalogRead {
+	b := &builder{c: c}
+	b.where("ref = %s", ref)
+	return b.one(SessionColumns, "sessions")
+}
+
+func (c CatalogSQL) scanByRef(ref string) CatalogRead {
+	b := &builder{c: c}
+	b.where("ref = %s", ref)
+	return b.one(ScanColumns, "scans")
+}
+
+// mergedRef returns the read of the merge that absorbed an id: merged_refs'
+// key.
+func (c CatalogSQL) mergedRef(ref string) CatalogRead {
+	b := &builder{c: c}
+	b.where("ref = %s", ref)
+	return b.one("into_ref, correction_id", "merged_refs")
 }
 
 // SessionsByID returns the read of the sessions of these ids, each a

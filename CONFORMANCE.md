@@ -4,8 +4,8 @@
 |---|---|
 | Product name | NoPACs: the server `nopacs-server` |
 | Product version | unreleased: the development line before the first release; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
-| Date of this statement | 2026-12-01 |
-| Document version | 1.0 |
+| Date of this statement | 2026-12-02 |
+| Document version | 1.1 |
 
 [Documentation index](docs/README.md) · [Query/Retrieve](docs/use/query-retrieve.md) · [Storage commitment](docs/use/commitment.md) · [Worklist and MPPS](docs/use/worklist.md) · [Pulling from other archives](docs/use/pulling.md) · [Sending data on](docs/use/sending.md) · [DICOMweb](docs/api/dicomweb.md)
 
@@ -73,6 +73,7 @@ DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
 | Document version | Date | Product version | Description |
 |---|---|---|---|
 | 1.0 | 2026-12-01 | unreleased (development line) | First statement: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server |
+| 1.1 | 2026-12-02 | unreleased (development line) | JPEG Lossless Process 14 (1.2.840.10008.1.2.4.57) accepted; a 16 MiB bound on the data set of every request other than a store; a request on a context not accepted for its SOP class refused 0122 before its data set is read; an N-CREATE with no data set answered; the asynchronous operations window described as performed; NoPACs' own implementation class UID and version name; the storage commitment N-ACTION answered at once and its report sent later on the same association |
 
 A test of the repository (`internal/receive/dimse/conformance_test.go`) reads
 the tables of Storage SOP classes, of transfer syntaxes and of DIMSE statuses
@@ -107,8 +108,8 @@ the connection with the product at the other end does.
 - Storage Commitment Pull Model (retired), and Storage Commitment as SCU:
   the archive does not ask its peers to commit what it sends.
 - Transcoding by a sender; transcoding by DICOMweb.
-- JPEG Lossless Process 14 (1.2.840.10008.1.2.4.57) and Encapsulated
-  Uncompressed Explicit VR Little Endian in a receiver's default set.
+- Encapsulated Uncompressed Explicit VR Little Endian in a receiver's
+  default set.
 - Decoding JPEG 2000 Part 2 and JPEG XL for a C-GET or C-MOVE peer that does
   not take the stored syntax.
 - PPS Exception Management; General Purpose Worklist; Instance Availability
@@ -121,26 +122,24 @@ the connection with the product at the other end does.
 
 These are known, and stated plainly:
 
-- **Memory of a non-store request.** A C-FIND, C-MOVE, C-GET, N-ACTION,
-  N-CREATE or N-SET request is held in memory whole while it arrives, bounded
-  only by twice the receiver's largest file (8 GiB by default): an admitted
-  caller can make the server hold that much, which can stop every tenant.
-  A separate bound in the DICOM library is planned.
-- **An N-CREATE without a data set gets no answer.** The association waits
-  until the caller's own timeout ends it.
-- **The asynchronous operations window** a caller proposes is returned as
-  proposed, while one association's operations are performed one at a time.
-- **The implementation identity is the library's**: a peer sees go-dicom's
-  Implementation Class UID and Version Name, not NoPACs'.
-- **Storage Commitment.** A same-association wait holds the N-ACTION-RSP up
-  to 60 seconds, so a requestor with a shorter DIMSE timeout gives up first.
-  A report on the request's own association is recorded as reported once
-  handed to the library; a failure to write it then is not seen. The SOP
-  Class of a reference is not checked against the class stored (0119H is
-  never reported). An item of the Referenced SOP Sequence that is not a data
-  set is dropped by the library, neither committed nor listed failed. A
-  crash between keeping a request and its N-ACTION-RSP leaves it pending,
-  and a retry of the same Transaction UID is refused until it ends. A listed
+- **A request other than a store past 16 MiB** (a C-FIND, C-MOVE or C-GET
+  identifier, an N-ACTION, N-CREATE or N-SET attribute list) aborts the
+  association with no status first: the caller is still sending and would
+  not read one.
+- **An N-CREATE that announces a data set and sends none** (Command Data Set
+  Type other than 0101H, with no data set after it, as pynetdicom does when
+  given an empty data set) gets no answer: the receiver cannot tell a data
+  set that never comes from one that is late, and the association waits
+  until a timeout ends it. One sent with no data set (0101H) is answered.
+- **Storage Commitment.** A report on the request's own association is
+  written as ended after the requestor answers it; if that write keeps
+  failing for two minutes the request is let go, and a report may then also
+  go on a new association, a second report of the same result. While the
+  association waits for a report, requests the requestor sends on it are
+  served after the report or the wait. The SOP Class of a reference is not
+  checked against the class stored (0119H is never reported). A crash
+  between keeping a request and its N-ACTION-RSP leaves it pending, and a
+  retry of the same Transaction UID is refused until it ends. A listed
   caller may give another listed sender's AE title and have the report go
   there.
 - **Query/Retrieve.** Instances after a C-CANCEL, or after the requestor is
@@ -298,8 +297,11 @@ Every AE shares these:
 
 | Item | Value |
 |---|---|
-| Implementation Class UID | 1.2.826.0.1.3680043.10.511 (the go-dicom library's) |
-| Implementation Version Name | the library's, `GO-DICOM-1.11.0` in this build |
+| Implementation Class UID | 2.25.244434108095642205602113645982811265327 (NoPACs' own, a UUID-derived UID, PS3.5 B.2; it does not change between releases) |
+| Implementation Version Name | `NOPACS_` and the release as major.minor.patch (`NOPACS_1.0.0`), at most 16 characters; `NOPACS-DEV` for a build that records no release |
+
+Both are sent in every A-ASSOCIATE-RQ and A-ASSOCIATE-AC, as acceptor and as
+requestor (checked with dcmtk's `echoscu -d`).
 
 #### 4.2.1 Receiver AE
 
@@ -335,19 +337,30 @@ data set past twice the receiver's largest file (`--max-file-size`, 4 GiB by
 default, 1 KiB to 256 GiB) aborts the association; one somewhat past the
 largest file is answered A700, so the sender keeps it.
 
+Every other request (a C-FIND, C-MOVE or C-GET identifier; an N-ACTION,
+N-CREATE or N-SET attribute list) is read whole before it is served, and is
+bounded at 16 MiB (16,777,216 bytes), or twice the largest file when that is
+less: the association is aborted once that many bytes of its data set have
+arrived, before more is read (checked with a C-FIND of a 256 MiB identifier:
+aborted, the server's memory grown by under 40 MiB). The largest request
+the archive takes, a storage commitment request of 20,000 references, is
+under 3 MiB.
+
 A Query/Retrieve operation whose peer stops taking answers or instances is
 ended after 60 seconds without progress (ten minutes while an instance decoded
 for it is being sent from memory).
 
 ###### 4.2.1.2.3 Asynchronous nature
 
-As acceptor, the Asynchronous Operations Window a caller proposes is returned
-as proposed, but the operations of one association are performed one at a
-time, in order.
+As acceptor, the proposed window is accepted; requests are performed one at
+a time, in order of arrival. A caller that sends several requests without
+waiting gets a response to each, in order. What the receiver invokes on the
+caller (C-GET sub-operations, a commitment report on the same association)
+goes one at a time.
 
 ###### 4.2.1.2.4 Implementation identifying information
 
-As in [4.2](#42-ae-specifications): the go-dicom library's.
+As in [4.2](#42-ae-specifications): NoPACs' own.
 
 ##### 4.2.1.3 Association initiation policy
 
@@ -408,6 +421,13 @@ commitment, worklist or MPPS operation.
 
 When several transfer syntaxes of one context are acceptable, the library
 takes the first the caller proposed.
+
+A request sent on an accepted context whose abstract syntax is not the
+request's SOP class (a C-FIND on a context accepted for Verification, say)
+is answered 0122 SOP Class not supported before its data set is read; the
+data set is then read past without being kept, within the bound of
+[4.2.1.2.2](#42122-number-of-associations), and the association goes on. A
+P-DATA on a context that was never accepted aborts the association.
 
 ###### 4.2.1.4.1 Activity: Verification
 
@@ -617,6 +637,7 @@ State):
 | Explicit VR Big Endian (retired) | 1.2.840.10008.1.2.2 |
 | JPEG Baseline (Process 1) | 1.2.840.10008.1.2.4.50 |
 | JPEG Extended (Process 2 and 4) | 1.2.840.10008.1.2.4.51 |
+| JPEG Lossless, Non-Hierarchical (Process 14) | 1.2.840.10008.1.2.4.57 |
 | JPEG Lossless, First-Order Prediction (Process 14, Selection Value 1) | 1.2.840.10008.1.2.4.70 |
 | JPEG-LS Lossless | 1.2.840.10008.1.2.4.80 |
 | JPEG-LS Near-Lossless | 1.2.840.10008.1.2.4.81 |
@@ -655,8 +676,7 @@ State):
 | SMPTE ST 2110-20 Uncompressed Interlaced Active Video | 1.2.840.10008.1.2.7.2 |
 | SMPTE ST 2110-30 PCM Digital Audio | 1.2.840.10008.1.2.7.3 |
 
-Not accepted by default: **JPEG Lossless, Non-Hierarchical (Process 14)**
-(1.2.840.10008.1.2.4.57), Encapsulated Uncompressed Explicit VR Little Endian
+Not accepted by default: Encapsulated Uncompressed Explicit VR Little Endian
 (1.2.840.10008.1.2.1.98), and any syntax not listed; such a context is
 rejected transfer-syntaxes-not-supported (result 4). A receiver may list its
 own (`--transfer-syntax`, at most 64); Implicit VR Little Endian is always
@@ -806,18 +826,24 @@ instances.
   file held in quarantine is not held. At a receiver that de-identifies,
   each UID is found by the same keyed remapping its reception used, and the
   report names each instance as the requestor did.
-- **Same association.** With `--commit-wait` (up to 60 seconds) the
-  N-ACTION-RSP is held until every instance is decided or the wait passes,
-  then answered 0000, and the N-EVENT-REPORT follows on the same
-  association (checked with pynetdicom: a request of one held and one
-  unknown instance, wait 5 s, answered after 5.0 s, the report on the
-  association listing one success and one Failure Reason 0112H).
-- **New association.** Otherwise, or when the wait passes with instances
-  undecided, the N-ACTION is answered 0000 and the report is sent later on a
-  new association ([4.2.4](#424-commitment-report-scu-ae)). A block with no
-  wait and no sender for the requestor's title refuses the request; with a
-  wait and no sender, what is undecided when the wait passes is reported
-  failed on the association.
+- **Same association.** The N-ACTION is answered 0000 at once. With
+  `--commit-wait` (up to 60 seconds) the association is then held open, and
+  the N-EVENT-REPORT follows on it as soon as every instance is decided, or
+  when the wait passes (PS3.4 J.3.3; checked with pynetdicom on a receiver
+  with a 30 s wait: a request of one held and one unknown instance answered
+  0000 after 0.01 s, the report on the same association 30.0 s later listing
+  one success and one Failure Reason 0112H). The association stays open up
+  to the wait and 10 seconds more; requests the requestor sends meanwhile
+  are served after the report. A report the requestor refuses there is
+  tried again on a new association.
+- **New association.** Otherwise, when the wait passes with instances
+  undecided, or when the requestor ends the association before the report,
+  the report is sent later on a new association
+  ([4.2.4](#424-commitment-report-scu-ae)). A block with no wait and no
+  sender for the requestor's title refuses the request; with a wait and no
+  sender, what is undecided when the wait passes is reported failed on the
+  association, and a report that association can no longer carry is given
+  up.
 - **Time.** An instance not held when the tenant's `commitment.timeout`
   (1 hour by default, 1 minute to 7 days) passes is reported failed.
 
@@ -825,11 +851,11 @@ instances.
 
 | Status | When |
 |---|---|
-| 0000 Success | the request is kept (or answered on the association) |
+| 0000 Success | the request is kept; its report follows, on the association or a new one |
 | 0115 Invalid argument value | no references, more than 20,000, a reference or Transaction UID that is not a UID |
 | 0124 Not authorized | a caller the block does not list, or TLS required |
 | 0213 Resource limitation | the archive not ready; the receiver holding 100 requests not ended, or 200,000 instances; the caller past `qr.caller-associations` |
-| 0110 Processing failure | no destination for the requestor's title and no wait; a Transaction UID whose request has not ended |
+| 0110 Processing failure | no destination for the requestor's title and no wait; a Transaction UID whose request has not ended; a request the library cannot read, such as an item of the Referenced SOP Sequence that is not a data set |
 
 ###### Failure reasons in the report
 
@@ -878,7 +904,10 @@ Off until the worklist block turns MPPS on (PS3.4 Annex F). N-CREATE must
 carry Performed Procedure Step Status `IN PROGRESS`, the PPS ID, Performed
 Station AE Title, PPS Start Date and Time, Modality and a Scheduled Step
 Attributes Sequence whose items name the Study Instance UID (at most 16
-studies). An N-CREATE that names no SOP Instance UID is given one. N-SET
+studies). An N-CREATE that names no SOP Instance UID is given one. An
+N-CREATE with no data set (Command Data Set Type 0101H, PS3.7 10.1.5) is
+answered 0120 Missing attribute, naming Performed Procedure Step Status
+(checked with pynetdicom, given `None` as the data set). N-SET
 moves it to `COMPLETED` or `DISCONTINUED`, after which it no longer changes.
 Only the receiver that took an MPPS may change it. Nothing of the MPPS is
 kept but its status, modality, discontinuation reason and the study, series
@@ -914,7 +943,7 @@ Storage SCU for the classes of the instances a job sends; Verification SCU.
 
 | Item | Value |
 |---|---|
-| Maximum PDU length proposed by a sender (C-STORE to a peer) | 16,384 bytes |
+| Maximum PDU length proposed by a sender (C-STORE to a peer) | 131,072 bytes |
 | Associations a sender holds | its `max_associations` (2 by default, 1 to 16), bounded by `sender.tenant-max-associations` (8) and `sender.max-associations` (32) |
 | Asynchronous Operations Window | not proposed |
 | Implementation identifying information | as in [4.2](#42-ae-specifications) |
@@ -975,9 +1004,10 @@ association to the tenant's sender whose called AE title is the requestor's
 Calling AE Title, among those the commitment block lists, made as that sender
 connects. The archive opens that association but proposes the SCP role of
 Storage Commitment by SCP/SCU Role Selection (PS3.4 J.3.3). The maximum PDU
-length it proposes is 131,072 bytes. The report is tried again after 10 s,
-30 s, 1, 5, 15 and 30 minutes, then hourly, for a day, then given up. It
-accepts no association.
+length it proposes is 131,072 bytes. A report the requestor answers with a
+failure status is not delivered. The report is tried again after 10 s, 30 s,
+1, 5, 15 and 30 minutes, then hourly, for a day, then given up. It accepts
+no association.
 
 #### 4.2.5 Node Query/Retrieve SCU AE
 

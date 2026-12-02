@@ -19,8 +19,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/trial"
 )
 
-// receiverMask is what SetReceiver's update_mask may name (receiver.proto,
-// SetReceiverRequest.update_mask).
+// receiverMask is what UpdateReceiver's update_mask may name (receiver.proto,
+// UpdateReceiverRequest.update_mask).
 var receiverMask = maskRules{
 	fields: append([]string{
 		string(tenant.FieldEnabled), string(tenant.FieldStorage), string(tenant.FieldNaming), string(tenant.FieldNamespace),
@@ -161,7 +161,7 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 	return r, quiet, open, nil
 }
 
-// receiverFromRequest returns the receiver an AddReceiver request gives,
+// receiverFromRequest returns the receiver an CreateReceiver request gives,
 // with the contract's defaults filled in for what it leaves out, checked by
 // every rule that does not depend on what exists.
 func receiverFromRequest(field string, m *v1.Receiver) (tenant.Receiver, error) {
@@ -202,9 +202,9 @@ func receiverFromRequest(field string, m *v1.Receiver) (tenant.Receiver, error) 
 	return r, nil
 }
 
-// receiverChange returns the values a SetReceiver request gives, refusing a
+// receiverChange returns the values a UpdateReceiver request gives, refusing a
 // duration or size its mask names with no value: such a field is not reset
-// to its default (receiver.proto, SetReceiverRequest.update_mask).
+// to its default (receiver.proto, UpdateReceiverRequest.update_mask).
 func receiverChange(m *v1.Receiver, fields []tenant.ReceiverField) (tenant.Receiver, error) {
 	r, quiet, open, err := receiverValues("receiver", m)
 	if err != nil {
@@ -325,7 +325,7 @@ func receiverMessage(r tenant.Receiver, h Health) *v1.Receiver {
 	m := &v1.Receiver{
 		Name: r.Name, Enabled: r.Enabled, Storage: r.Storage,
 		QuietPeriod: seconds(r.QuietPeriod), MaxOpenTime: seconds(r.MaxOpenTime), MaxFileBytes: r.MaxFileBytes,
-		Health: healthMessage(h), CreateTime: timestamp(r.Created), UpdateTime: timestamp(r.Updated),
+		Health: healthMessage(h), CreateTime: timestamp(r.Created), UpdateTime: timestamp(r.Updated), Etag: tenant.ETag(r.Updated),
 		ForwardTo: r.ForwardTo, Namespace: r.Namespace,
 	}
 	if r.Naming != nil {
@@ -397,7 +397,7 @@ func seconds(d time.Duration) *durationpb.Duration {
 }
 
 // receiverDetails returns the audit details of a receiver: its type, port,
-// AE title and storage, as AddReceiver's entry records them; a stow
+// AE title and storage, as CreateReceiver's entry records them; a stow
 // receiver's port is 0 and its AE title empty, having neither.
 func receiverDetails(r tenant.Receiver, withStorage bool) map[string]string {
 	d := map[string]string{detailType: string(r.Type), detailPort: strconv.Itoa(r.DIMSE.Port), detailAETitle: r.DIMSE.AETitle}
@@ -411,7 +411,7 @@ func receiverDetails(r tenant.Receiver, withStorage bool) map[string]string {
 	return d
 }
 
-// requestReceiverDetails returns AddReceiver's audit details as the request
+// requestReceiverDetails returns CreateReceiver's audit details as the request
 // gives them, before it is checked.
 func requestReceiverDetails(m *v1.Receiver) map[string]string {
 	typ := "none"

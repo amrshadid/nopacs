@@ -71,8 +71,8 @@ func storageArgs(s tenant.Storage, created, updated time.Time) []any {
 		s.ReplicaOf, string(s.Tier), s.S3.RecallDays, string(s.S3.RecallSpeed), boolInt(s.EncryptedAtRestDeclared)}
 }
 
-// AddStorage implements tenant.Pipeline.
-func (t *Tenant) AddStorage(ctx context.Context, s tenant.Storage, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
+// CreateStorage implements tenant.Pipeline.
+func (t *Tenant) CreateStorage(ctx context.Context, s tenant.Storage, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
 	s, err := s.Normalize()
 	if err != nil {
 		return tenant.Storage{}, err
@@ -165,8 +165,8 @@ func (t *Tenant) ListStorages(ctx context.Context, page master.Page) ([]tenant.S
 	return out, sqlkit.EncodeCursor(listStorages, t.binding(), last.Name), nil
 }
 
-// SetStorage implements tenant.Pipeline.
-func (t *Tenant) SetStorage(ctx context.Context, s tenant.Storage, fields []tenant.StorageField, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
+// UpdateStorage implements tenant.Pipeline.
+func (t *Tenant) UpdateStorage(ctx context.Context, s tenant.Storage, fields []tenant.StorageField, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
 	if err := tenant.ValidateName("storage", s.Name); err != nil {
 		return tenant.Storage{}, err
 	}
@@ -204,7 +204,7 @@ func (t *Tenant) SetStorage(ctx context.Context, s tenant.Storage, fields []tena
 		}
 		// The secret is written only when the change names it
 		// (coalesce keeps the stored one otherwise).
-		args := storageArgs(next, stored.Created, now)
+		args := storageArgs(next, stored.Created, tenant.NextUpdated(stored.Updated, now))
 		_, err = tx.ExecContext(ctx, `UPDATE storages SET dir_root = ?, dir_path = ?, s3_endpoint = ?, s3_region = ?,
 			s3_bucket = ?, s3_prefix = ?, s3_path_style = ?, s3_access_key_id = ?, s3_secret = coalesce(?, s3_secret),
 			s3_keep_versions = ?, capacity_bytes = ?, updated = ?, tier = ?, s3_recall_days = ?, s3_recall_tier = ?,
@@ -230,7 +230,7 @@ func (t *Tenant) SetStorage(ctx context.Context, s tenant.Storage, fields []tena
 // session names it, or a reception that has not ended names it (its files
 // may be on their way to it). A reception that has not ended and is not yet identified names no
 // storage; the receiver it arrived at does, and a storage a receiver names
-// is refused by RemoveStorage before this.
+// is refused by DeleteStorage before this.
 func storageInUse(ctx context.Context, tx *sql.Tx, name string) (string, error) {
 	// The storage's row first, so a commit or an identify that names it is
 	// ordered with this change (lockStorage), then what holds it.
@@ -252,8 +252,8 @@ func storageInUse(ctx context.Context, tx *sql.Tx, name string) (string, error) 
 	return "", nil
 }
 
-// RemoveStorage implements tenant.Pipeline.
-func (t *Tenant) RemoveStorage(ctx context.Context, name string, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
+// DeleteStorage implements tenant.Pipeline.
+func (t *Tenant) DeleteStorage(ctx context.Context, name string, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
 	if err := tenant.ValidateName("storage", name); err != nil {
 		return tenant.Storage{}, err
 	}
@@ -385,8 +385,8 @@ func checkReceiver(ctx context.Context, tx *sql.Tx, r tenant.Receiver) error {
 	return nil
 }
 
-// AddReceiver implements tenant.Pipeline.
-func (t *Tenant) AddReceiver(ctx context.Context, r tenant.Receiver, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Receiver, error) {
+// CreateReceiver implements tenant.Pipeline.
+func (t *Tenant) CreateReceiver(ctx context.Context, r tenant.Receiver, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Receiver, error) {
 	if err := r.Validate(); err != nil {
 		return tenant.Receiver{}, err
 	}
@@ -477,8 +477,8 @@ func (t *Tenant) ListReceivers(ctx context.Context, page master.Page) ([]tenant.
 	return out, sqlkit.EncodeCursor(listReceivers, t.binding(), last.Name), nil
 }
 
-// SetReceiver implements tenant.Pipeline.
-func (t *Tenant) SetReceiver(ctx context.Context, r tenant.Receiver, fields []tenant.ReceiverField, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Receiver, error) {
+// UpdateReceiver implements tenant.Pipeline.
+func (t *Tenant) UpdateReceiver(ctx context.Context, r tenant.Receiver, fields []tenant.ReceiverField, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Receiver, error) {
 	if err := tenant.ValidateName("receiver", r.Name); err != nil {
 		return tenant.Receiver{}, err
 	}
@@ -508,7 +508,7 @@ func (t *Tenant) SetReceiver(ctx context.Context, r tenant.Receiver, fields []te
 				return tenant.NamespaceFixed(r.Name)
 			}
 		}
-		next.Updated = now
+		next.Updated = tenant.NextUpdated(stored.Updated, now)
 		if err := checkReceiver(ctx, tx, next); err != nil {
 			return err
 		}
@@ -523,7 +523,7 @@ func (t *Tenant) SetReceiver(ctx context.Context, r tenant.Receiver, fields []te
 			return err
 		}
 		if stored.DIMSE.Commitment != nil && next.DIMSE.Commitment == nil {
-			// The block's open requests end with it (RemoveReceiver).
+			// The block's open requests end with it (DeleteReceiver).
 			if err := sqlkit.EndOpenCommitments(ctx, sendingTx{tx: tx}, sendingDialect, r.Name, sqlkit.PhraseCommitmentsEnded, now); err != nil {
 				return err
 			}
@@ -539,8 +539,8 @@ func (t *Tenant) SetReceiver(ctx context.Context, r tenant.Receiver, fields []te
 	return out, nil
 }
 
-// RemoveReceiver implements tenant.Pipeline.
-func (t *Tenant) RemoveReceiver(ctx context.Context, name string, audit master.AuditEntry, guard tenant.Guard) (tenant.Receiver, error) {
+// DeleteReceiver implements tenant.Pipeline.
+func (t *Tenant) DeleteReceiver(ctx context.Context, name string, audit master.AuditEntry, guard tenant.Guard) (tenant.Receiver, error) {
 	if err := tenant.ValidateName("receiver", name); err != nil {
 		return tenant.Receiver{}, err
 	}

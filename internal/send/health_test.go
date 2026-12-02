@@ -178,7 +178,7 @@ func TestStowCredentialRefusedHoldsBack(t *testing.T) {
 		t.Errorf("given back %d times with an attempt and %d without, want at most %d and at least 1", failed, released, DownAfter-1)
 	}
 	row.STOW.SealedCredential = []byte("token-right")
-	if _, err := f.p.SetSender(f.ctx, row, []tenant.SenderField{tenant.FieldSTOWCredential}, f.clock.Now(), f.audit(), nil); err != nil {
+	if _, err := f.p.UpdateSender(f.ctx, row, []tenant.SenderField{tenant.FieldSTOWCredential}, f.clock.Now(), f.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	f.clock.add(2 * time.Hour)

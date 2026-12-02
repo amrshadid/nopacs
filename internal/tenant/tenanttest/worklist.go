@@ -22,20 +22,20 @@ func wlStep(id, modality string, seconds, removeAt int, stations ...string) tena
 // testWorklistConfig guards a DIMSE receiver's worklist block in the
 // store: kept whole with each caller's stations and read back, and removed.
 func testWorklistConfig(e *penv) {
-	e.addStorage("store")
+	e.createStorage("store")
 	r := receiverOf("wl", "store", 11131)
 	r.DIMSE.Worklist = &tenant.Worklist{Find: true, MPPS: true, Callers: []tenant.WorklistCaller{
 		{Rule: tenant.CallerRule{CallingAETitle: "CT1", AddressRange: "10.40.0.0/24"}},
 		{Rule: tenant.CallerRule{AddressRange: "10.41.0.0/24"}, Stations: []string{"MR1", "MR2"}},
 	}}
-	got, err := e.p.AddReceiver(e.ctx, r, at(1), e.audit(), nil)
-	e.ok("AddReceiver with a worklist block", err)
+	got, err := e.p.CreateReceiver(e.ctx, r, at(1), e.audit(), nil)
+	e.ok("CreateReceiver with a worklist block", err)
 	read, err := e.p.Receiver(e.ctx, "wl")
 	e.ok("Receiver", err)
 	if !reflect.DeepEqual(got.DIMSE.Worklist, r.DIMSE.Worklist) || !reflect.DeepEqual(read.DIMSE.Worklist, r.DIMSE.Worklist) {
 		e.Errorf("the block kept as %+v and read back as %+v, want %+v", got.DIMSE.Worklist, read.DIMSE.Worklist, r.DIMSE.Worklist)
 	}
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "wl"}, []tenant.ReceiverField{tenant.FieldDIMSEWorklist}, at(2), e.audit(), nil)
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "wl"}, []tenant.ReceiverField{tenant.FieldDIMSEWorklist}, at(2), e.audit(), nil)
 	e.ok("removing the block", err)
 	if read, _ = e.p.Receiver(e.ctx, "wl"); read.DIMSE.Worklist != nil {
 		e.Errorf("the block read back as %+v after its removal", read.DIMSE.Worklist)
@@ -162,7 +162,7 @@ func testWorklistSteps(e *penv) {
 
 	// The receptions settled are read in the order they ended, from a
 	// cursor; one still receiving is not read.
-	e.addReceiver("wl", "store", 11133)
+	e.createReceiver("wl", "store", 11133)
 	e.stepTo(e.openReception("wl", 51, at(5)), reception.Done, "store")
 	e.stepTo(e.openReception("wl", 52, at(6)), reception.Done, "store")
 	e.openReception("wl", 53, at(7))

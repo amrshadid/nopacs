@@ -158,9 +158,9 @@ func lockedChanges() []lockedChange {
 					return err == nil && got.State == master.StateFailed
 				}
 		}},
-		{"RemoveTenant", func(r *lockRig) (func(master.AuditEntry, master.Actor) error, func() bool) {
+		{"DeleteTenant", func(r *lockRig) (func(master.AuditEntry, master.Actor) error, func() bool) {
 			t := r.tenant()
-			return func(a master.AuditEntry, by master.Actor) error { return r.m.RemoveTenant(r.ctx, t.ID, a, by) },
+			return func(a master.AuditEntry, by master.Actor) error { return r.m.DeleteTenant(r.ctx, t.ID, a, by) },
 				func() bool { _, err := r.m.Tenant(r.ctx, t.ID); return err != nil }
 		}},
 		{"CreateKey", func(r *lockRig) (func(master.AuditEntry, master.Actor) error, func() bool) {
@@ -188,10 +188,10 @@ func lockedChanges() []lockedChange {
 					return err == nil && got.Installation != ""
 				}
 		}},
-		{"RemoveGrant", func(r *lockRig) (func(master.AuditEntry, master.Actor) error, func() bool) {
+		{"UnsetGrant", func(r *lockRig) (func(master.AuditEntry, master.Actor) error, func() bool) {
 			k := r.key(master.Grant{Scope: master.Installation, Role: master.RoleReader})
 			return func(a master.AuditEntry, by master.Actor) error {
-					_, err := r.m.RemoveGrant(r.ctx, k.ID, master.Installation, a, by)
+					_, err := r.m.UnsetGrant(r.ctx, k.ID, master.Installation, a, by)
 					return err
 				}, func() bool {
 					got, err := r.m.RolesFor(r.ctx, k.ID, "")
@@ -240,7 +240,7 @@ func TestKeyLapseWhileChangeWaitsForItsLock(t *testing.T) {
 		}},
 		{"expired", fault.Unauthenticated, master.RefusedExpired, nil},
 		{"whose grant was removed", fault.Denied, master.RefusedNoRole, func(k master.Key) error {
-			_, err := r.m.RemoveGrant(r.ctx, k.ID, master.Installation, r.audit(), master.LocalOperator())
+			_, err := r.m.UnsetGrant(r.ctx, k.ID, master.Installation, r.audit(), master.LocalOperator())
 			return err
 		}},
 		{"whose grant was lowered", fault.Denied, master.RefusedNoRole, func(k master.Key) error {
@@ -290,7 +290,7 @@ func TestKeyLapseWhileChangeWaitsForItsLock(t *testing.T) {
 }
 
 // TestTenantRoleLapseWhileChangeWaitsForItsLock guards the lock a change's
-// check takes on the tenant its actor's role is on: RemoveTenant removes
+// check takes on the tenant its actor's role is on: DeleteTenant removes
 // that tenant's grants without locking their key, so it is the tenant's row
 // that orders it with the change. A removal queued on the tenant's row
 // before the change commits while the change waits, and the change, whose
@@ -298,7 +298,7 @@ func TestKeyLapseWhileChangeWaitsForItsLock(t *testing.T) {
 func TestTenantRoleLapseWhileChangeWaitsForItsLock(t *testing.T) {
 	r := newLockRig(t)
 	for _, c := range lockedChanges() {
-		if c.name == "SetTenantState" || c.name == "RemoveTenant" {
+		if c.name == "SetTenantState" || c.name == "DeleteTenant" {
 			continue // They change the tenant itself; TestTenantChangedTwiceByItsKeysAtOnce covers them.
 		}
 		what := c.name + " by a key whose tenant is removed while the change waits"
@@ -308,14 +308,14 @@ func TestTenantRoleLapseWhileChangeWaitsForItsLock(t *testing.T) {
 		by := master.ActingKey(k.ID, master.TenantScope(ten.ID), master.RoleAdmin, r.clock)
 		pid, release := r.hold(`SELECT 1 FROM tenants WHERE id = $1 FOR UPDATE`, ten.ID)
 		removed := make(chan error, 1)
-		go func() { removed <- r.m.RemoveTenant(r.ctx, ten.ID, r.audit(), master.LocalOperator()) }()
+		go func() { removed <- r.m.DeleteTenant(r.ctx, ten.ID, r.audit(), master.LocalOperator()) }()
 		r.waitBlocked(pid, 1)
 		audit := r.audit()
 		changed := make(chan error, 1)
 		go func() { changed <- do(audit, by) }()
 		r.waitBlocked(pid, 2)
 		release()
-		r.ok(what+": RemoveTenant", <-removed)
+		r.ok(what+": DeleteTenant", <-removed)
 		err := <-changed
 		if rf, ok := master.RefusalOf(err); !ok || rf.Reason != master.RefusedNoRole || fault.KindOf(err) != fault.Denied {
 			t.Errorf("%s: %v, want a refusal for %q", what, err, master.RefusedNoRole)
@@ -336,7 +336,7 @@ func TestTenantRoleLapseWhileChangeWaitsForItsLock(t *testing.T) {
 // that no longer exists).
 func TestTenantChangedTwiceByItsKeysAtOnce(t *testing.T) {
 	r := newLockRig(t)
-	for _, change := range []string{"RemoveTenant", "SetTenantState"} {
+	for _, change := range []string{"DeleteTenant", "SetTenantState"} {
 		for round := range 20 {
 			ten := r.tenant()
 			var bys []master.Actor
@@ -353,8 +353,8 @@ func TestTenantChangedTwiceByItsKeysAtOnce(t *testing.T) {
 				go func() {
 					defer wg.Done()
 					<-start
-					if change == "RemoveTenant" {
-						errs[i] = r.m.RemoveTenant(r.ctx, ten.ID, audits[i], bys[i])
+					if change == "DeleteTenant" {
+						errs[i] = r.m.DeleteTenant(r.ctx, ten.ID, audits[i], bys[i])
 					} else {
 						errs[i] = r.m.SetTenantState(r.ctx, ten.ID, master.StateFailed, "a test", audits[i], bys[i])
 					}

@@ -29,7 +29,7 @@ import (
 // holds).
 func TestAnExportWhoseSummaryMayHaveGoneOutIsGivenBackPastIt(t *testing.T) {
 	f := newPlaceFixture(t)
-	if o := call(f.as(local).storages.AddStorage, &v1.AddStorageRequest{Tenant: "lab1", Storage: dirStorage("main", "fast", "main")}); o.err != nil {
+	if o := call(f.as(local).storages.CreateStorage, &v1.CreateStorageRequest{Tenant: "lab1", Storage: dirStorage("main", "fast", "main")}); o.err != nil {
 		t.Fatal(o.err)
 	}
 	f.handoffs.mu.Lock()

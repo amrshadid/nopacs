@@ -54,14 +54,18 @@ what the fetched file must hash to. Needs the reader role on the tenant.`,
   nopacs link lab1 sub-3f9a/ses-81c2/scan-07d4 --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			ref, err := splitRef(args[1], 3, 3, "a scan: use <subject>/<session>/<scan>")
-			if err != nil {
-				return err
+			id, ref := refID(args[1], "scan"), []string{"", "", ""}
+			var err error
+			if id == "" {
+				if ref, err = splitRef(args[1], 3, 3, "a scan: use <subject>/<session>/<scan>, or its id"); err != nil {
+					return err
+				}
 			}
 			if cmd.Flags().Changed("instance") && instance == "" {
 				return fault.New(fault.Invalid, "--instance names an instance's id; it cannot be empty")
 			}
-			req := &v1.MakeLinksRequest{Tenant: args[0], SubjectLabel: ref[0], SessionLabel: ref[1], ScanLabel: ref[2], InstanceId: instance, PageSize: 1000}
+			req := &v1.MakeLinksRequest{Tenant: args[0], SubjectLabel: ref[0], SessionLabel: ref[1], ScanLabel: ref[2], InstanceId: instance, PageSize: 1000,
+				Id: id}
 			if lifetime != "" {
 				if req.Lifetime, err = parseDuration("lifetime", lifetime); err != nil {
 					return err

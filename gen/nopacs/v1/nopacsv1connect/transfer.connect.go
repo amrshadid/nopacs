@@ -81,18 +81,19 @@ type TransferServiceClient interface {
 	// job's id in details (none for validate_only), the target tenant, move,
 	// validate_only and the reason.
 	// Errors: unauthenticated, permission denied (no grant on the source; also
-	// a tenant that does not exist, for a caller who may not list every
-	// tenant; no writer grant on the target, which is never told apart from a
-	// target that does not exist; a masked key), invalid (a label that does
-	// not pass the label rule, a session named without its subject, a scan, a
-	// target tenant that is the source, a missing or too long reason), not
-	// found (the subject or session is not held by the source; for a caller who
-	// may list every tenant, a tenant that does not exist), precondition (the
-	// target has no enabled receiver of type job, or none by that name, or
-	// several and none is named; a transfer of the subject has not ended; a
-	// rebuild is running; either tenant is moved or fenced, with the reason
-	// TENANT_MOVED or TENANT_FENCED), unavailable (a database does not
-	// answer, or the tenant is not ready).
+	// a tenant that does not exist, for a caller who may not list every tenant;
+	// no writer grant on the target, which is never told apart from a target
+	// that does not exist; a masked key), invalid (a label that does not pass
+	// the label rule, a session named without its subject, a scan, a target
+	// tenant that is the source, a missing or too long reason), not found (the
+	// subject or session is not held by the source; for a caller who may list
+	// every tenant, a tenant that does not exist), precondition (the target has
+	// no enabled receiver of type job, or none by that name, or several and
+	// none is named; a transfer of the subject has not ended; a rebuild is
+	// running; either tenant is moved or fenced, with the reason TENANT_MOVED
+	// or TENANT_FENCED), precondition (also IDEMPOTENCY_KEY_REUSED: the
+	// idempotency_key was given with another request within the last day),
+	// unavailable (a database does not answer, or the tenant is not ready).
 	CreateTransfer(context.Context, *v1.CreateTransferRequest) (*v1.CreateTransferResponse, error)
 	// GetTransfer answers one transfer of the tenant: its job, where it goes,
 	// its step and how many items are in each state.
@@ -144,18 +145,19 @@ type TransferServiceHandler interface {
 	// job's id in details (none for validate_only), the target tenant, move,
 	// validate_only and the reason.
 	// Errors: unauthenticated, permission denied (no grant on the source; also
-	// a tenant that does not exist, for a caller who may not list every
-	// tenant; no writer grant on the target, which is never told apart from a
-	// target that does not exist; a masked key), invalid (a label that does
-	// not pass the label rule, a session named without its subject, a scan, a
-	// target tenant that is the source, a missing or too long reason), not
-	// found (the subject or session is not held by the source; for a caller who
-	// may list every tenant, a tenant that does not exist), precondition (the
-	// target has no enabled receiver of type job, or none by that name, or
-	// several and none is named; a transfer of the subject has not ended; a
-	// rebuild is running; either tenant is moved or fenced, with the reason
-	// TENANT_MOVED or TENANT_FENCED), unavailable (a database does not
-	// answer, or the tenant is not ready).
+	// a tenant that does not exist, for a caller who may not list every tenant;
+	// no writer grant on the target, which is never told apart from a target
+	// that does not exist; a masked key), invalid (a label that does not pass
+	// the label rule, a session named without its subject, a scan, a target
+	// tenant that is the source, a missing or too long reason), not found (the
+	// subject or session is not held by the source; for a caller who may list
+	// every tenant, a tenant that does not exist), precondition (the target has
+	// no enabled receiver of type job, or none by that name, or several and
+	// none is named; a transfer of the subject has not ended; a rebuild is
+	// running; either tenant is moved or fenced, with the reason TENANT_MOVED
+	// or TENANT_FENCED), precondition (also IDEMPOTENCY_KEY_REUSED: the
+	// idempotency_key was given with another request within the last day),
+	// unavailable (a database does not answer, or the tenant is not ready).
 	CreateTransfer(context.Context, *v1.CreateTransferRequest) (*v1.CreateTransferResponse, error)
 	// GetTransfer answers one transfer of the tenant: its job, where it goes,
 	// its step and how many items are in each state.

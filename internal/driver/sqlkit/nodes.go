@@ -294,7 +294,7 @@ func (k Sending) SetNode(ctx context.Context, n tenant.Node, fields []tenant.Nod
 		if err != nil {
 			return err
 		}
-		next.Updated = now
+		next.Updated = tenant.NextUpdated(stored.Updated, now)
 		if err := k.checkNodeReceiver(ctx, tx, next); err != nil {
 			return err
 		}

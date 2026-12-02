@@ -21,13 +21,13 @@ func commitStartOf(receiver, id, key string, uids ...string) tenant.CommitmentSt
 func (e *penv) addCommitReceiver(name string, port int) {
 	e.Helper()
 	if _, err := e.p.Storage(e.ctx, "store"); fault.KindOf(err) == fault.NotFound {
-		e.addStorage("store")
+		e.createStorage("store")
 	}
 	r := receiverOf(name, "store", port)
 	r.Enabled = true
 	r.DIMSE.Commitment = &tenant.Commitment{Wait: 5 * time.Second}
-	_, err := e.p.AddReceiver(e.ctx, r, T0, e.audit(), nil)
-	e.ok("AddReceiver "+name, err)
+	_, err := e.p.CreateReceiver(e.ctx, r, T0, e.audit(), nil)
+	e.ok("CreateReceiver "+name, err)
 }
 
 // wantEnded fails unless the commitment id ended undelivered.
@@ -52,8 +52,8 @@ func testCommitmentsEndWithTheirReceiver(e *penv) {
 	e.addCommitReceiver("gone", 11130)
 	_, err := e.p.StartCommitment(e.ctx, commitStartOf("gone", "o1", "a", uidOf(3, 1)), e.audit())
 	e.ok("StartCommitment", err)
-	_, err = e.p.RemoveReceiver(e.ctx, "gone", e.audit(), nil)
-	e.ok("RemoveReceiver with a pending commitment", err)
+	_, err = e.p.DeleteReceiver(e.ctx, "gone", e.audit(), nil)
+	e.ok("DeleteReceiver with a pending commitment", err)
 	e.wantEnded("a commitment of a removed receiver", "o1")
 	e.addCommitReceiver("gone", 11130)
 	if got, err := e.p.DueCommitmentReports(e.ctx, "gone", at(1000), 10); err != nil || len(got) != 0 {
@@ -63,8 +63,8 @@ func testCommitmentsEndWithTheirReceiver(e *penv) {
 	e.addCommitReceiver("block", 11131)
 	_, err = e.p.StartCommitment(e.ctx, commitStartOf("block", "o2", "b", uidOf(3, 2)), e.audit())
 	e.ok("StartCommitment", err)
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "block"}, []tenant.ReceiverField{tenant.FieldDIMSECommitment}, at(5), e.audit(), nil)
-	e.ok("SetReceiver removing the block", err)
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "block"}, []tenant.ReceiverField{tenant.FieldDIMSECommitment}, at(5), e.audit(), nil)
+	e.ok("UpdateReceiver removing the block", err)
 	e.wantEnded("a commitment of a block removed", "o2")
 	_, err = e.p.StartCommitment(e.ctx, commitStartOf("block", "o3", "b", uidOf(3, 2)), e.audit())
 	e.ok("StartCommitment of the Transaction UID of a commitment ended with its block", err)
@@ -75,8 +75,8 @@ func testCommitmentsEndWithTheirReceiver(e *penv) {
 		_, err = e.p.StartCommitment(e.ctx, s, e.audit())
 		e.ok("StartCommitment", err)
 	}
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "off", Enabled: false}, []tenant.ReceiverField{tenant.FieldEnabled}, at(5), e.audit(), nil)
-	e.ok("SetReceiver disabling", err)
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "off", Enabled: false}, []tenant.ReceiverField{tenant.FieldEnabled}, at(5), e.audit(), nil)
+	e.ok("UpdateReceiver disabling", err)
 	n, err := e.p.SweepCommitments(e.ctx, at(70).Add(23*time.Hour))
 	e.ok("SweepCommitments within a day of the deadline", err)
 	// o3 belongs to "block", whose block is gone.

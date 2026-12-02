@@ -199,7 +199,7 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 	setting("receiver.ports", `{"tenant":"lab1"}`, fmt.Sprintf("%d,%d", w.deidPort, w.rawPort))
 	setting("receiver.allow-as-received", `{"tenant":"lab1"}`, "true")
 	for _, name := range []string{"main", "raw", "spare"} {
-		s.post("/nopacs.v1.StorageService/AddStorage", fmt.Sprintf(`{"tenant":"lab1","storage":{"name":%q,"directory":{"root":"fast","path":%q}}}`, name, name))
+		s.post("/nopacs.v1.StorageService/CreateStorage", fmt.Sprintf(`{"tenant":"lab1","storage":{"name":%q,"directory":{"root":"fast","path":%q}}}`, name, name))
 	}
 	s.post("/nopacs.v1.ProfileService/CreateProfileVersion", `{"tenant":"lab1","name":"research","document":`+w.profile+`}`)
 
@@ -207,12 +207,12 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 	w.victim = s.makeKey("victim", true, false, "")
 	w.plainVictim = s.makeKey("plain-victim", false, false, "")
 	dimse := func(name string, port int, storage, how string) {
-		s.post("/nopacs.v1.ReceiverService/AddReceiver", fmt.Sprintf(`{"tenant":"lab1","receiver":{"name":%q,"enabled":true,"storage":%q,"quietPeriod":"5s",%s,`+
+		s.post("/nopacs.v1.ReceiverService/CreateReceiver", fmt.Sprintf(`{"tenant":"lab1","receiver":{"name":%q,"enabled":true,"storage":%q,"quietPeriod":"5s",%s,`+
 			`"dimse":{"port":%d,"aeTitle":"ARCHIVE","allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]}}}}`, name, storage, how, port))
 	}
 	dimse("scan-deid", w.deidPort, "main", `"profile":{"name":"research","version":1}`)
 	dimse("scan-raw", w.rawPort, "raw", `"asReceived":{}`)
-	s.post("/nopacs.v1.ReceiverService/AddReceiver", fmt.Sprintf(`{"tenant":"lab1","receiver":{"name":"web-deid","enabled":true,"storage":"main","quietPeriod":"5s",`+
+	s.post("/nopacs.v1.ReceiverService/CreateReceiver", fmt.Sprintf(`{"tenant":"lab1","receiver":{"name":"web-deid","enabled":true,"storage":"main","quietPeriod":"5s",`+
 		`"profile":{"name":"research","version":1},"stow":{"keyIds":[%q]}}}`, w.scanner.id))
 	s.waitFor("the receivers to be up", 30*time.Second, func() bool {
 		return strings.Count(string(s.post("/nopacs.v1.ReceiverService/ListReceivers", `{"tenant":"lab1"}`)), `"RECEIVER_STATE_UP"`) == 3
@@ -282,7 +282,7 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 	}
 	s.postInto("/nopacs.v1.JobService/CreateJob", `{"tenant":"lab1","scrub":{"storage":"main"}}`, &job)
 	w.jobID = job.Job.ID
-	s.post("/nopacs.v1.SenderService/AddSender", `{"tenant":"lab1","sender":{"name":"pacs","enabled":true,"dimse":{"host":"127.0.0.1","port":1,"calledAeTitle":"PACS","callingAeTitle":"NOPACS"}}}`)
+	s.post("/nopacs.v1.SenderService/CreateSender", `{"tenant":"lab1","sender":{"name":"pacs","enabled":true,"dimse":{"host":"127.0.0.1","port":1,"calledAeTitle":"PACS","callingAeTitle":"NOPACS"}}}`)
 	s.post("/nopacs.v1.RetentionService/PlaceHold", fmt.Sprintf(`{"tenant":"lab1","target":{"subjectLabel":%q},"reason":"a hold for the test"}`, w.deid.subject))
 	var holds struct {
 		Holds []struct{ ID string } `json:"holds"`

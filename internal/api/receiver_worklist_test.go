@@ -19,7 +19,7 @@ import (
 // and after.
 func TestReceiverWorklistBlock(t *testing.T) {
 	f := newSenderFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add storage", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	block := &v1.ModalityWorklist{Find: true, Mpps: true, Callers: []*v1.WorklistCaller{
 		{Rule: &v1.CallerRule{CallingAeTitle: "CT1", AddressRange: "10.40.0.0/24"}},
 		{Rule: &v1.CallerRule{AddressRange: "10.41.0.0/24"}, Stations: []string{"MR1", "MR2"}},
@@ -32,26 +32,26 @@ func TestReceiverWorklistBlock(t *testing.T) {
 		"a caller by AE title alone": {Find: true, Callers: []*v1.WorklistCaller{{Rule: &v1.CallerRule{CallingAeTitle: "CT1"}}}},
 		"a caller seeing no station": {Find: true, Callers: []*v1.WorklistCaller{{Rule: &v1.CallerRule{AddressRange: "10.41.0.0/24"}}}},
 	} {
-		if o := addReceiver("lab1", with(w))(f.as(local)); connect.CodeOf(o.err) != connect.CodeInvalidArgument {
+		if o := createReceiver("lab1", with(w))(f.as(local)); connect.CodeOf(o.err) != connect.CodeInvalidArgument {
 			t.Errorf("%s: %v", what, o.err)
 		}
 	}
-	got := mustCall[*v1.AddReceiverResponse](t, "add with a block", addReceiver("lab1", with(block))(f.as(local)))
+	got := mustCall[*v1.CreateReceiverResponse](t, "add with a block", createReceiver("lab1", with(block))(f.as(local)))
 	if !proto.Equal(got.GetReceiver().GetDimse().GetWorklist(), block) {
 		t.Errorf("the block answered %v, want %v", got.GetReceiver().GetDimse().GetWorklist(), block)
 	}
 	set := func(as caller, w *v1.ModalityWorklist) outcome {
-		return call(f.as(as).receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1",
+		return call(f.as(as).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1",
 			Receiver: &v1.Receiver{Name: "scanner1", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Worklist: w}}}, UpdateMask: mask("dimse.worklist")})
 	}
 	changed := &v1.ModalityWorklist{Find: true, Callers: []*v1.WorklistCaller{{Rule: &v1.CallerRule{AddressRange: "10.42.0.0/24"}, Stations: []string{"*"}}}}
 	o := set(local, changed)
-	if o.err != nil || !proto.Equal(o.res.(*v1.SetReceiverResponse).GetReceiver().GetDimse().GetWorklist(), changed) {
+	if o.err != nil || !proto.Equal(o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetDimse().GetWorklist(), changed) {
 		t.Fatalf("a change of the block: %v", o.err)
 	}
 	found := false
 	for _, e := range f.tenantLog("lab1") {
-		if e.Method == "/nopacs.v1.ReceiverService/SetReceiver" && e.Outcome == master.OutcomeDone {
+		if e.Method == "/nopacs.v1.ReceiverService/UpdateReceiver" && e.Outcome == master.OutcomeDone {
 			before, after := e.Details["worklist_callers_before"], e.Details["worklist_callers_after"]
 			found = before == "CT1@10.40.0.0/24|@10.41.0.0/24=MR1,MR2" && after == "@10.42.0.0/24=*" && !strings.Contains(e.Details["fields"], "worklist")
 		}
@@ -59,7 +59,7 @@ func TestReceiverWorklistBlock(t *testing.T) {
 	if !found {
 		t.Error("the change's entry does not name the block's callers before and after")
 	}
-	if o := set(local, nil); o.err != nil || o.res.(*v1.SetReceiverResponse).GetReceiver().GetDimse().GetWorklist() != nil {
+	if o := set(local, nil); o.err != nil || o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetDimse().GetWorklist() != nil {
 		t.Errorf("a removal of the block: %v", o.err)
 	}
 }
@@ -71,17 +71,17 @@ func TestReceiverWorklistBlock(t *testing.T) {
 // not masked does both.
 func TestWorklistBlockIsAPersonsChoice(t *testing.T) {
 	f := newSenderFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add storage", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	both, _ := f.key(onInstallation(master.RoleAdmin), f.onTenant("lab1", master.RoleAdmin))
 	masked, _ := f.maskedKey(onInstallation(master.RoleAdmin), f.onTenant("lab1", master.RoleAdmin))
 	block := &v1.ModalityWorklist{Find: true, Callers: []*v1.WorklistCaller{{Rule: &v1.CallerRule{CallingAeTitle: "CT1", AddressRange: "10.40.0.0/24"}}}}
 	with := receiverWith(func(r *v1.Receiver) { r.GetDimse().Worklist = block })
-	if o := addReceiver("lab1", with)(f.as(masked)); connect.CodeOf(o.err) != connect.CodePermissionDenied {
+	if o := createReceiver("lab1", with)(f.as(masked)); connect.CodeOf(o.err) != connect.CodePermissionDenied {
 		t.Errorf("a masked key adds a block: %v", o.err)
 	}
-	mustCall[*v1.AddReceiverResponse](t, "an unmasked admin adds the block", addReceiver("lab1", with)(f.as(both)))
+	mustCall[*v1.CreateReceiverResponse](t, "an unmasked admin adds the block", createReceiver("lab1", with)(f.as(both)))
 	set := func(as caller) outcome {
-		return call(f.as(as).receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1",
+		return call(f.as(as).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1",
 			Receiver: &v1.Receiver{Name: "scanner1", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Worklist: block}}}, UpdateMask: mask("dimse.worklist")})
 	}
 	if o := set(masked); connect.CodeOf(o.err) != connect.CodePermissionDenied {

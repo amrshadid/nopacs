@@ -45,9 +45,9 @@ func runScrubbing(t *testing.T, open OpenEvents) {
 // and the empty storage "cold".
 func (e *senv) scrubSetup() {
 	e.Helper()
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	e.archive("recv", 1, 2, 3, 0, at(-3600), "ses-1")
-	e.addStorage("cold")
+	e.createStorage("cold")
 }
 
 // createScrub makes a scrub job of the storage (empty for every one) at the
@@ -597,7 +597,7 @@ func testScrubFindingsList(e *senv) {
 // scan; and a lookup of marks past its bound.
 func testScrubFindingsRefused(e *senv) {
 	e.scrubSetup()
-	e.addSender("orthanc")
+	e.createSender("orthanc")
 	e.createJob("send", "orthanc", tenant.JobTarget{SubjectLabel: "sub-01"}, at(50))
 	sw := e.claim("orthanc", "sender", at(60))
 	e.createScrub("s1", "store", at(100))

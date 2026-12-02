@@ -57,15 +57,15 @@ const (
 	MaxPageLimit = 1000
 )
 
-// The keys AuditEntry.Details gets from SetGrant and RemoveGrant: the role a
+// The keys AuditEntry.Details gets from SetGrant and UnsetGrant: the role a
 // grant had before the change and the role it has after, "none" for no grant,
 // so the audit log shows what a change of role replaced.
 const (
 	// DetailOldRole is the detail that holds the role a grant had before
-	// SetGrant or RemoveGrant, or NoRole.
+	// SetGrant or UnsetGrant, or NoRole.
 	DetailOldRole = "old_role"
 	// DetailNewRole is the detail that holds the role a grant has after
-	// SetGrant or RemoveGrant, or NoRole.
+	// SetGrant or UnsetGrant, or NoRole.
 	DetailNewRole = "new_role"
 	// NoRole is the value of DetailOldRole and DetailNewRole when there is
 	// no grant on that side of the change.
@@ -517,6 +517,37 @@ func (g Grant) Validate() error {
 	}
 	if !g.Role.Valid() {
 		return invalid("a role is reader, writer, operator or admin")
+	}
+	return nil
+}
+
+// MaxKeyGrants bounds the grants a key is made with in one step
+// (Store.CreateKeyWithGrants): one per scope, and a person gives a new key
+// a few roles, never one per tenant of a large installation at once.
+const MaxKeyGrants = 64
+
+// ValidateKeyGrants returns an Invalid error unless grants are what the key
+// k may be made with: 1 to MaxKeyGrants, each valid and for k, at most one
+// per scope, and writer never on the installation (a role it does not
+// have there).
+func ValidateKeyGrants(k Key, grants []Grant) error {
+	if len(grants) == 0 || len(grants) > MaxKeyGrants {
+		return invalid("a key is made with 1 to " + strconv.Itoa(MaxKeyGrants) + " grants")
+	}
+	seen := make(map[string]bool, len(grants))
+	for _, g := range grants {
+		if err := g.Validate(); err != nil {
+			return err
+		}
+		switch {
+		case g.KeyID != k.ID:
+			return invalid("a grant a key is made with is for that key")
+		case seen[g.Scope.TenantID]:
+			return invalid("a key holds at most one grant per scope")
+		case g.Role == RoleWriter && g.Scope.IsInstallation():
+			return invalid("writer is not a role on the installation")
+		}
+		seen[g.Scope.TenantID] = true
 	}
 	return nil
 }

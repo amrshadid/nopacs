@@ -37,6 +37,13 @@ nopacs worklist show lab1 01JD...        # operator only, never a masked key
   by it.
 - At most 32 KiB of DICOM JSON a step. HL7 v2 orders are not read by the
   archive: a platform turns them into steps.
+- A system that retries makes no second step for one order: give the
+  create an `idempotency_key` of your own (`--idempotency-key` on the command
+  line; 1 to 64 of `A-Z a-z 0-9 . _ : -`). The same key from the same caller
+  within 24 hours answers the step the first create made, with its Study
+  Instance UID, whatever the rest of the request says. The key is kept in the audit log,
+  so make it your own counter, never a value of the order such as its
+  accession number.
 
 A step is the order's values as its ordering system holds them, never
 de-identified, since the modality writes them into the images. So:
@@ -71,7 +78,7 @@ de-identified, since the modality writes them into the images. So:
 The receiver's *worklist block* turns the services on and lists who may ask:
 
 ```sh
-nopacs receiver set lab1 scanner --wl-find --wl-mpps \
+nopacs receiver update lab1 scanner --wl-find --wl-mpps \
     --wl-caller CT1@10.30.0.0/24 \
     --wl-caller @10.30.1.0/24=MR1,MR2 \
     --wl-caller RIS@10.30.9.4/32=*

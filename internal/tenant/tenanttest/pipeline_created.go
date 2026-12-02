@@ -19,7 +19,7 @@ import (
 // move up; a rebuild of the catalog from the storage derives the same
 // times from the rows beneath, which the catalog in use must equal.
 func testCreatedIsEarliestHeld(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	late := uidOf(2, 5)
 	r, f := e.identifiedWith("a", 1, func(r tenant.Reception) []tenant.ReceivedFile {
 		return []tenant.ReceivedFile{file(r, 1, 1), variant(file(r, 1, 2), 2, late), variant(file(r, 1, 3), 3, late)}

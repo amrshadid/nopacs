@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"google.golang.org/protobuf/proto"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
@@ -190,6 +192,16 @@ func (s dataService) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 	if err != nil {
 		return err
 	}
+	if req.GetId() != "" {
+		levels := anyLevel
+		if req.GetInstanceId() != "" {
+			levels = scanLevel
+		}
+		req = proto.CloneOf(req)
+		if err := fillLabels(ctx, p, "id", &req.Id, &req.SubjectLabel, &req.SessionLabel, &req.ScanLabel, levels...); err != nil {
+			return c.failIn(d, st, err)
+		}
+	}
 	q, err := readQueryOf(req)
 	if err != nil {
 		return c.failIn(d, st, err)
@@ -325,6 +337,7 @@ func (r *fileReader) scan(ctx context.Context, sc tenant.CatalogScan) error {
 	if err := r.send(&v1.ReadFilesResponse{Part: &v1.ReadFilesResponse_Scan{Scan: &v1.ScanMarker{
 		SubjectLabel: sc.SubjectLabel, SessionLabel: sc.SessionLabel, ScanLabel: sc.Label,
 		ManifestSha256: sc.ManifestSHA256.String(), InstanceCount: sc.Instances,
+		ScanId: sc.ID, SessionId: sc.SessionID, SubjectId: sc.SubjectID,
 	}}}); err != nil {
 		return err
 	}

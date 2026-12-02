@@ -198,6 +198,11 @@ type CorrectionServiceClient interface {
 	// validate_only, answers what it would delete and the confirm token a
 	// delete must carry.
 	//
+	// It deletes archived data, not a configured resource: it is not one of
+	// a resource's Create, Get, List, Update and Delete, and is named for
+	// what it does to the data, as Relabel, Replace, Edit, Move and Merge,
+	// the other corrections of data, are.
+	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the new correction's id as
 	// its object (none for validate_only), and the target's path of labels
@@ -541,12 +546,14 @@ type CorrectionServiceClient interface {
 	// where the purge works. A correction whose arrivals are already all
 	// allowed is answered as it stands.
 	//
-	// Role: admin on the tenant.
+	// Role: admin on the tenant, never a masked key: whether data a delete
+	// took may arrive again is a person's choice.
 	// Audit: one entry in the tenant's log, with the correction's id as its
 	// object and the reason and the value's kind in details; never the value,
 	// which may be a UID.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant), invalid
+	// does not exist, for a caller who may not list every tenant; also a
+	// masked key), invalid
 	// (also a missing or too long reason; no value, or one whose kind is
 	// unspecified or whose value is not a label or a UID), not found (the
 	// tenant has no correction with that id; a tenant that does not exist,
@@ -606,6 +613,11 @@ type CorrectionServiceHandler interface {
 	// validate_only, answers what it would delete and the confirm token a
 	// delete must carry.
 	//
+	// It deletes archived data, not a configured resource: it is not one of
+	// a resource's Create, Get, List, Update and Delete, and is named for
+	// what it does to the data, as Relabel, Replace, Edit, Move and Merge,
+	// the other corrections of data, are.
+	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the new correction's id as
 	// its object (none for validate_only), and the target's path of labels
@@ -949,12 +961,14 @@ type CorrectionServiceHandler interface {
 	// where the purge works. A correction whose arrivals are already all
 	// allowed is answered as it stands.
 	//
-	// Role: admin on the tenant.
+	// Role: admin on the tenant, never a masked key: whether data a delete
+	// took may arrive again is a person's choice.
 	// Audit: one entry in the tenant's log, with the correction's id as its
 	// object and the reason and the value's kind in details; never the value,
 	// which may be a UID.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant), invalid
+	// does not exist, for a caller who may not list every tenant; also a
+	// masked key), invalid
 	// (also a missing or too long reason; no value, or one whose kind is
 	// unspecified or whose value is not a label or a UID), not found (the
 	// tenant has no correction with that id; a tenant that does not exist,

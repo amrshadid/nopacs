@@ -144,7 +144,7 @@ func TestSelectedRowIsACard(t *testing.T) {
 func TestStorageListCardShowsTheSpaceBar(t *testing.T) {
 	r := newRig(t, 120, 40, func(f *fakeserver.Server) {
 		addTenants(f, 1)
-		f.AddStorage("t000", &v1.Storage{Name: "main"})
+		f.CreateStorage("t000", &v1.Storage{Name: "main"})
 		f.SetStorageStatus("t000", "main", func(s *v1.StorageStatus) {
 			free := int64(3 << 30)
 			s.UsedBytes, s.FreeBytes = 1<<30, &free

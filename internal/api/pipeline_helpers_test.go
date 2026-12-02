@@ -108,19 +108,19 @@ func (p *testParts) removals() (discarded, rejected []string) {
 	return slices.Clone(p.discarded), slices.Clone(p.rejected)
 }
 
-// AddStorage keeps the sealed secret of an S3 storage it adds, so
+// CreateStorage keeps the sealed secret of an S3 storage it adds, so
 // StorageSecret can hand it back.
-func (s pgStore) AddStorage(ctx context.Context, st tenant.Storage, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
-	out, err := s.Pipeline.AddStorage(ctx, st, now, audit, guard)
+func (s pgStore) CreateStorage(ctx context.Context, st tenant.Storage, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
+	out, err := s.Pipeline.CreateStorage(ctx, st, now, audit, guard)
 	if err == nil && len(st.S3.SealedSecret) > 0 {
 		s.f.secrets.Store(s.name+"/"+st.Name, slices.Clone(st.S3.SealedSecret))
 	}
 	return out, err
 }
 
-// SetStorage keeps a new sealed secret, as AddStorage does.
-func (s pgStore) SetStorage(ctx context.Context, st tenant.Storage, fields []tenant.StorageField, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
-	out, err := s.Pipeline.SetStorage(ctx, st, fields, now, audit, guard)
+// UpdateStorage keeps a new sealed secret, as CreateStorage does.
+func (s pgStore) UpdateStorage(ctx context.Context, st tenant.Storage, fields []tenant.StorageField, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
+	out, err := s.Pipeline.UpdateStorage(ctx, st, fields, now, audit, guard)
 	if err == nil && slices.Contains(fields, tenant.FieldS3SecretKey) {
 		s.f.secrets.Store(s.name+"/"+st.Name, slices.Clone(st.S3.SealedSecret))
 	}
@@ -203,10 +203,10 @@ func s3Storage(name, endpoint, secret string) *v1.Storage {
 	}}}
 }
 
-// addStorage is a call of AddStorage.
-func addStorage(tenantName string, s *v1.Storage) func(clients) outcome {
+// createStorage is a call of CreateStorage.
+func createStorage(tenantName string, s *v1.Storage) func(clients) outcome {
 	return func(c clients) outcome {
-		return call(c.storages.AddStorage, &v1.AddStorageRequest{Tenant: tenantName, Storage: s})
+		return call(c.storages.CreateStorage, &v1.CreateStorageRequest{Tenant: tenantName, Storage: s})
 	}
 }
 
@@ -225,10 +225,10 @@ func dimseReceiver(name, storage string, port int32) *v1.Receiver {
 	}
 }
 
-// addReceiver is a call of AddReceiver.
-func addReceiver(tenantName string, r *v1.Receiver) func(clients) outcome {
+// createReceiver is a call of CreateReceiver.
+func createReceiver(tenantName string, r *v1.Receiver) func(clients) outcome {
 	return func(c clients) outcome {
-		return call(c.receivers.AddReceiver, &v1.AddReceiverRequest{Tenant: tenantName, Receiver: r})
+		return call(c.receivers.CreateReceiver, &v1.CreateReceiverRequest{Tenant: tenantName, Receiver: r})
 	}
 }
 
@@ -245,8 +245,8 @@ func mustCall[T any](t *testing.T, what string, o outcome) T {
 // receiver "scanner1" on it.
 func (f *placeFixture) receiving(t *testing.T) {
 	t.Helper()
-	mustCall[*v1.AddStorageResponse](t, "add main", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
-	mustCall[*v1.AddReceiverResponse](t, "add scanner1", addReceiver("lab1", dimseReceiver("scanner1", "main", 11112))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add scanner1", createReceiver("lab1", dimseReceiver("scanner1", "main", 11112))(f.as(local)))
 }
 
 // failedReception makes a reception of study at receiver in lab1 that

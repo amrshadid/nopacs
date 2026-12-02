@@ -23,6 +23,10 @@ type RelabelRequest struct {
 	// Target is the subject, session or scan; ToLabel its new label.
 	Target  tenant.CorrectionTarget
 	ToLabel string
+	// TargetID is the stable id the request named the target by, empty for
+	// labels: the store refuses the correction unless the row at the labels
+	// holds it (tenant.CorrectionPrepare.TargetID).
+	TargetID string
 	// Reason is why; KeyID the key that asked.
 	Reason, KeyID string
 	// Audit is the request's entry; Guard the check of who asks.
@@ -49,7 +53,7 @@ func (e *Engine) Relabel(ctx context.Context, r RelabelRequest) (tenant.Correcti
 		return tenant.Correction{}, err
 	}
 	c, made, err := e.cfg.Store.PrepareCorrection(ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindRelabel, Target: r.Target,
-		ToLabel: r.ToLabel, Reason: r.Reason, KeyID: r.KeyID, Now: now}, r.Audit, r.Guard)
+		ToLabel: r.ToLabel, Reason: r.Reason, KeyID: r.KeyID, TargetID: r.TargetID, Now: now}, r.Audit, r.Guard)
 	if err != nil || !made {
 		return c, err
 	}
@@ -292,7 +296,11 @@ func (e *Engine) copyScan(ctx context.Context, c tenant.Correction, st blob.Stor
 	if err := e.checkStill(ctx, c.ID, progress()); err != nil {
 		return fail(err)
 	}
-	if snap.Metadata, snap.MetadataSize, meta, err = copyMetadata(ctx, st, s.Path, s.NewPath); err != nil {
+	into, err := e.movedInto(ctx, c)
+	if err != nil {
+		return fail(err)
+	}
+	if snap.Metadata, snap.MetadataSize, meta, err = copyMetadata(ctx, st, s.Path, s.NewPath, into); err != nil {
 		return fail(err)
 	}
 	if err := e.reached(c, "relabel-metadata"); err != nil {
@@ -361,11 +369,26 @@ func copyObject(ctx context.Context, st blob.Store, from, to string, size int64,
 	return nil
 }
 
+// movedInto returns the id of the subject a move files its sessions under,
+// as the move recorded it when it was prepared (Correction.ToID), which the
+// moved scans' metadata names as their subject's from then on (a session
+// and a scan keep their own ids); "" for a relabel, which changes no id. The
+// publish refuses a destination that no longer holds it, so the metadata
+// never names a subject the catalog does not file the sessions under.
+func (e *Engine) movedInto(_ context.Context, c tenant.Correction) (string, error) {
+	if c.Kind != record.KindMove {
+		return "", nil
+	}
+	return c.ToID, nil
+}
+
 // copyMetadata writes the scan's metadata under the new labels, each
 // line's key the object's under them, and answers the SHA-256 and size of
 // the metadata it read and the SHA-256 of the one it wrote. A scan with no
 // metadata has none to copy, and answers no digest of a file written.
-func copyMetadata(ctx context.Context, st blob.Store, from, to label.Path) (tenant.SHA256, int64, tenant.SHA256, error) {
+// into, when not empty, is the id of the subject a move files the scan
+// under, which its header then names.
+func copyMetadata(ctx context.Context, st blob.Store, from, to label.Path, into string) (tenant.SHA256, int64, tenant.SHA256, error) {
 	var sum, none tenant.SHA256
 	sk, _ := layout.MetadataKey(from)
 	rc, err := st.Read(ctx, sk, 0, -1)
@@ -391,7 +414,13 @@ func copyMetadata(ctx context.Context, st blob.Store, from, to label.Path) (tena
 		}
 		if w == nil {
 			if hd := rd.Scan(); hd != nil {
-				w = sidecar.NewWriterV3(&buf, *hd)
+				h := *hd
+				if into != "" && h.IDs != nil {
+					ids := *h.IDs
+					ids.Subject = into
+					h.IDs = &ids
+				}
+				w = sidecar.NewWriterV3(&buf, h)
 			} else {
 				w = sidecar.NewWriter(&buf)
 			}

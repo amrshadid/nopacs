@@ -54,7 +54,7 @@ type Routing interface {
 	// CreateRuleSet stores rs (rs.Validate) as its receiver's next version,
 	// Created now and CreatedBy the audit entry's key, with the entry; and,
 	// when activate, points the receiver at it in the same transaction
-	// under every rule AddReceiver applies to what a receiver names (its
+	// under every rule CreateReceiver applies to what a receiver names (its
 	// storages are the tenant's and archive targets, its senders the
 	// tenant's, a profile only on a receiver that de-identifies). It
 	// answers the version stored. A receiver the tenant does not have is

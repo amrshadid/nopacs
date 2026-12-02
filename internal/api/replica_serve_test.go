@@ -112,7 +112,7 @@ func coldFixture(t *testing.T) *replicaFixture {
 	cold := tenant.Storage{Name: "cold", Type: tenant.StorageS3, Tier: tenant.TierArchive, ReplicaOf: "main", S3: tenant.S3Storage{
 		Endpoint: "https://s3.example.org", Region: "us-east-1", Bucket: "lab-cold", Prefix: "cold/", PathStyle: true,
 		AccessKeyID: "AKIDEXAMPLE", SealedSecret: []byte("sealed-secret-bytes"), RecallDays: 3, RecallSpeed: tenant.RecallBulk}}
-	if _, err := r.a.p.AddStorage(ctx, cold, time.Now(), entry, nil); err != nil {
+	if _, err := r.a.p.CreateStorage(ctx, cold, time.Now(), entry, nil); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()

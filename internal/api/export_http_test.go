@@ -221,7 +221,8 @@ func TestExportAnswersWhatSearchFinds(t *testing.T) {
 
 	// The fields asked, in the order asked, hold the catalog's values.
 	header, rows := csvRows(t, s.export(t, reader, "fields=SeriesNumber,Modality,session.date,subject.label"))
-	if want := []string{"subject", "session", "scan", "series_uid", "instances", "bytes", "created", "updated", "SeriesNumber", "Modality", "session.date", "subject.label"}; !slices.Equal(header, want) {
+	if want := []string{"subject", "session", "scan", "subject_id", "session_id", "scan_id", "series_uid", "instances", "bytes", "created", "updated",
+		"SeriesNumber", "Modality", "session.date", "subject.label"}; !slices.Equal(header, want) {
 		t.Errorf("the header is %v, want %v", header, want)
 	}
 	byKey := map[string]*v1.Scan{}
@@ -241,8 +242,12 @@ func TestExportAnswersWhatSearchFinds(t *testing.T) {
 		if sc.SeriesNumber != nil {
 			sn = strconv.Itoa(int(sc.GetSeriesNumber()))
 		}
-		if r[8] != sn || r[9] != sc.GetModality() || r[10] != bySession[r[0]+"/"+r[1]].GetStudyDate() || r[11] != r[0] || r[4] != strconv.FormatInt(sc.GetInstanceCount(), 10) ||
-			r[5] != strconv.FormatInt(sc.GetSizeBytes(), 10) || r[3] != sc.GetSeriesInstanceUid() {
+		// The ids are the catalog's own, beside the labels.
+		if r[3] != sc.GetSubjectId() || r[4] != sc.GetSessionId() || r[5] != sc.GetId() || sc.GetId() == "" {
+			t.Errorf("the row of %s names the ids %v; the catalog holds %v", scanKey(sc), r[3:6], sc)
+		}
+		if r[11] != sn || r[12] != sc.GetModality() || r[13] != bySession[r[0]+"/"+r[1]].GetStudyDate() || r[14] != r[0] || r[7] != strconv.FormatInt(sc.GetInstanceCount(), 10) ||
+			r[8] != strconv.FormatInt(sc.GetSizeBytes(), 10) || r[6] != sc.GetSeriesInstanceUid() {
 			t.Errorf("the row of %s is %v; the catalog holds %v", scanKey(sc), r, sc)
 		}
 	}
@@ -250,7 +255,8 @@ func TestExportAnswersWhatSearchFinds(t *testing.T) {
 	// With no field named, a scan's row holds every indexed attribute of the
 	// scan and above.
 	header, _ = csvRows(t, s.export(t, reader, ""))
-	want := []string{"subject", "session", "scan", "series_uid", "instances", "bytes", "created", "updated", "session.date", "session.receiver", "calling_ae", "called_ae"}
+	want := []string{"subject", "session", "scan", "subject_id", "session_id", "scan_id", "series_uid", "instances", "bytes", "created", "updated",
+		"session.date", "session.receiver", "calling_ae", "called_ae"}
 	for _, a := range search.Attributes() {
 		want = append(want, a.Keyword)
 	}

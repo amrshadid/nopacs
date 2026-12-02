@@ -19,7 +19,7 @@ import (
 const quarantineColumns = `id, reason, details, state, receiver, reception_id, calling_ae, called_ae, remote_addr, size,
 	sha256, kept_sha256, sop_class_uid, sop_instance_uid, study_uid, series_uid, transfer_syntax_uid, incoming,
 	content_kept, at, decided_at, release_mode, release_reception, release_receiver, reject_reason, released_from, release_reason,
-	deidentified`
+	deidentified, cause, device_manufacturer, device_model, device_station`
 
 // quarantineReadColumns are the columns a record is read with: those it
 // is written with, the storage and profile version its release named,
@@ -30,17 +30,21 @@ const quarantineReadColumns = quarantineColumns + `, release_storage, release_pr
 // scanQuarantined reads one row of quarantineReadColumns.
 func scanQuarantined(row scanner) (tenant.QuarantinedFile, error) {
 	var q tenant.QuarantinedFile
-	var reason, details, state, mode, releaseProfile string
+	// cause is the "cause" detail again, written for the filter; the
+	// details are what a record answers.
+	var reason, details, state, mode, releaseProfile, cause string
 	var sum, kept []byte
 	var at time.Time
 	var decided *time.Time
 	if err := row.Scan(&q.ID, &reason, &details, &state, &q.Receiver, &q.ReceptionID, &q.Caller.CallingAETitle,
 		&q.Caller.CalledAETitle, &q.Caller.Address, &q.Size, &sum, &kept, &q.SOPClassUID, &q.SOPInstanceUID, &q.StudyUID,
 		&q.SeriesUID, &q.TransferSyntaxUID, &q.Incoming, &q.ContentKept, &at, &decided, &mode, &q.ReleaseReception,
-		&q.ReleaseReceiver, &q.RejectReason, &q.ReleasedFrom, &q.ReleaseReason, &q.Deidentified, &q.ReleaseStorage, &releaseProfile,
+		&q.ReleaseReceiver, &q.RejectReason, &q.ReleasedFrom, &q.ReleaseReason, &q.Deidentified, &cause,
+		&q.Device.Manufacturer, &q.Device.Model, &q.Device.Station, &q.ReleaseStorage, &releaseProfile,
 		&q.ImportJob, &q.ImportPath); err != nil {
 		return q, err
 	}
+	_ = cause
 	q.Reason, q.State, q.ReleaseMode = tenant.QuarantineReason(reason), tenant.QuarantineState(state), tenant.ReleaseMode(mode)
 	q.SHA256, q.KeptSHA256 = sqlkit.ToSHA256(sum), sqlkit.ToSHA256(kept)
 	q.Quarantined, q.Decided = at.UTC(), fromNullMicros(decided)
@@ -79,13 +83,13 @@ func addTotals(ctx context.Context, tx pgx.Tx, files, bytes int64) error {
 const insertQuarantineSQL = `INSERT INTO quarantine (` + quarantineColumns + `)
 	SELECT id, reason, details, 'held', receiver, reception_id, calling_ae, called_ae, remote_addr, size, sha256, kept_sha256,
 		sop_class_uid, sop_instance_uid, study_uid, series_uid, transfer_syntax_uid, incoming, content_kept, at, NULL,
-		'', '', '', '', released_from, '', deidentified
+		'', '', '', '', released_from, '', deidentified, cause, device_manufacturer, device_model, device_station
 	FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::bigint[],
 		$10::bytea[], $11::bytea[], $12::text[], $13::text[], $14::text[], $15::text[], $16::text[], $17::text[], $18::boolean[],
-		$19::timestamptz[], $20::text[], $21::boolean[])
+		$19::timestamptz[], $20::text[], $21::boolean[], $22::text[], $23::text[], $24::text[], $25::text[])
 		AS u(id, reason, details, receiver, reception_id, calling_ae, called_ae, remote_addr, size, sha256, kept_sha256,
 		sop_class_uid, sop_instance_uid, study_uid, series_uid, transfer_syntax_uid, incoming, content_kept, at, released_from,
-		deidentified)
+		deidentified, cause, device_manufacturer, device_model, device_station)
 	ON CONFLICT (id) DO NOTHING RETURNING id`
 
 // HoldFiles implements tenant.Pipeline. It locks the receptions its records
@@ -133,6 +137,7 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 	text := func() []string { return make([]string, 0, n) }
 	ids, reasons, details, receivers, rids, calling, called, addrs := text(), text(), text(), text(), text(), text(), text(), text()
 	classes, uids, studies, series, syntaxes, incoming, from := text(), text(), text(), text(), text(), text(), text()
+	causes, makers, models, stations := text(), text(), text(), text()
 	sizes := make([]int64, 0, n)
 	sums, kept := make([][]byte, 0, n), make([][]byte, 0, n)
 	contentKept, deidentified := make([]bool, 0, n), make([]bool, 0, n)
@@ -156,6 +161,8 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 		series, syntaxes, incoming = append(series, q.SeriesUID), append(syntaxes, q.TransferSyntaxUID), append(incoming, q.Incoming)
 		contentKept, ats, from = append(contentKept, q.ContentKept), append(ats, micros(q.Quarantined)), append(from, q.ReleasedFrom)
 		deidentified = append(deidentified, q.Deidentified)
+		causes, makers = append(causes, q.Cause()), append(makers, q.Device.Manufacturer)
+		models, stations = append(models, q.Device.Model), append(stations, q.Device.Station)
 	}
 	var inserted int
 	err := t.pipe(ctx, "the quarantined files cannot be recorded", func(tx pgx.Tx) error {
@@ -182,7 +189,7 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 			}
 		}
 		rows, err := tx.Query(ctx, insertQuarantineSQL, ids, reasons, details, receivers, rids, calling, called, addrs, sizes,
-			sums, kept, classes, uids, studies, series, syntaxes, incoming, contentKept, ats, from, deidentified)
+			sums, kept, classes, uids, studies, series, syntaxes, incoming, contentKept, ats, from, deidentified, causes, makers, models, stations)
 		written, err := collect(rows, err, func(row scanner) (string, error) {
 			var id string
 			err := row.Scan(&id)
@@ -323,8 +330,10 @@ func (t *Tenant) ListQuarantined(ctx context.Context, filter tenant.QuarantineFi
 	if err := filter.Validate(); err != nil {
 		return nil, "", err
 	}
+	filter = filter.Folded()
 	binding := t.binding(string(filter.State), string(filter.Reason), filter.Receiver, filter.ReceptionID, filter.StudyUID,
-		filter.SOPInstanceUID, sqlkit.MicrosText(filter.Since), sqlkit.MicrosText(filter.Until))
+		filter.SOPInstanceUID, sqlkit.MicrosText(filter.Since), sqlkit.MicrosText(filter.Until), filter.Cause,
+		filter.Device.Manufacturer, filter.Device.Model, filter.Device.Station)
 	after, err := sqlkit.PageAfterTime(page, listQuarantine, binding)
 	if err != nil {
 		return nil, "", err
@@ -380,6 +389,8 @@ func quarantineQuery(filter tenant.QuarantineFilter, after *sqlkit.TimePosition,
 	for _, eq := range []struct{ column, value string }{
 		{"state", string(filter.State)}, {"reason", string(filter.Reason)}, {"receiver", filter.Receiver},
 		{"reception_id", filter.ReceptionID}, {"study_uid", filter.StudyUID}, {"sop_instance_uid", filter.SOPInstanceUID},
+		{"cause", filter.Cause}, {"device_manufacturer", filter.Device.Manufacturer}, {"device_model", filter.Device.Model},
+		{"device_station", filter.Device.Station},
 	} {
 		if eq.value != "" {
 			where = append(where, eq.column+" = "+arg(eq.value))

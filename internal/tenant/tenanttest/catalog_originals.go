@@ -20,8 +20,8 @@ import (
 // pages; a cursor of one treatment is refused by the other; and the same
 // lists with OriginalsAll are as they were.
 func testCatalogOriginals(e *penv) {
-	e.addStorage("store")
-	e.addReceiver("recv-a", "store", 11112)
+	e.createStorage("store")
+	e.createReceiver("recv-a", "store", 11112)
 	v, _ := e.create(newVersion("research", "one"), 1)
 	deid := v.Ref()
 	for _, s := range []studySpec{
@@ -120,8 +120,8 @@ func testCatalogOriginals(e *penv) {
 // scan that holds a de-identified instance and one as received (made by a
 // second reception into it) and the session of each.
 func testCatalogOriginalsOmitted(e *penv) {
-	e.addStorage("store")
-	e.addReceiver("recv-a", "store", 11112)
+	e.createStorage("store")
+	e.createReceiver("recv-a", "store", 11112)
 	v, _ := e.create(newVersion("research", "one"), 1)
 	deid := v.Ref()
 	for _, s := range []studySpec{

@@ -121,8 +121,8 @@ key can hold for the installation too. `audit.seq` is the entry's place in the l
 chain; it is null until a pass seals the entry, and a unique index keeps each place once.
 `audit_checkpoints` holds the signed checkpoints of that chain, kept after retention removes
 the entries they cover (`pruned`), and `audit_anchors` holds the latest checkpoint of
-another log this one keeps. `request_repeats` holds the request ids callers gave their
-creates (`request_id`), claimed in the change's transaction with its entry and let go
+another log this one keeps. `request_repeats` holds the idempotency keys callers gave their
+creates (in its column `request_id`), claimed in the change's transaction with its entry and let go
 after a day; a tenant database has the same table. The audit index `audit_by_request`
 finds one request's entries.
 
@@ -363,6 +363,7 @@ total of the files held and their bytes.
 erDiagram
     subjects {
         int id PK
+        text ref UK "stable id"
         text label
         text folded UK "unique"
         int session_count
@@ -373,6 +374,8 @@ erDiagram
         int id PK
         text study_uid UK
         int subject_id "names subjects.id"
+        text ref UK "stable id"
+        text subject_ref "the subject's"
         text label
         text folded
         text storage
@@ -385,6 +388,9 @@ erDiagram
         int id PK
         int session_id "names sessions.id"
         text series_uid UK
+        text ref UK "stable id"
+        text session_ref "the session's"
+        text subject_ref "the subject's"
         text label
         text folded
         int instances
@@ -452,6 +458,14 @@ such an instance sets it, and every write that removes, replaces or changes the 
 instance, and a rebuild, works it out again from the rows beneath, in the same transaction.
 The catalog's lists for a key that may not learn original values filter and mark by this column
 and read no instance. A delete moves these rows to [the hidden tables](#rows-a-delete-hides).
+
+`ref` is a row's stable id (`sub_`, `ses_` or `scn_` and 16 random characters), unique in the
+tenant (`subjects_by_ref`, `sessions_by_ref`, `scans_by_ref`), given when the row is first made
+and never changed by a relabel, a move or an edit; the integer `id` stays the database's own
+key. A session keeps its subject's `ref` and a scan its session's and subject's, as they keep
+their parents' labels, so a list reads one table; a move or a merge changes those copies in its
+publishing transaction. A commit whose ids are not those of the rows it meets is refused, so
+each scan's metadata file names the ids its rows have, and a rebuild reads them back from it.
 
 ### Work and events
 
@@ -1298,6 +1312,11 @@ erDiagram
         text new_label
         text old_subject
     }
+    merged_refs {
+        text ref PK "the absorbed subject's"
+        text into_ref "the survivor's"
+        text correction_id
+    }
     purge_totals {
         int instances
         int bytes
@@ -1316,6 +1335,7 @@ erDiagram
     corrections ||..o{ correction_edits : "correction_id"
     corrections ||..o{ correction_edit_scans : "correction_id"
     corrections ||..o| relabels : "correction_id"
+    corrections ||..o| merged_refs : "correction_id"
 ```
 
 A correction is an edit, a relabel, a move or a delete, and it goes forward from `prepared` to
@@ -1323,6 +1343,9 @@ A correction is an edit, a relabel, a move or a delete, and it goes forward from
 that a committed correction has a purge time and one not committed does not, that a correction
 is ended exactly when it is purged, undone or abandoned, that it came from retention exactly
 when it names a retention rule, and that an override of retention carries its reason.
+`merged_refs` keeps, for the tenant's life, the stable id of each subject a merge absorbed and
+the id of the subject it went into, so a lookup by the absorbed id answers where the data went
+(an undo removes the row and gives the subject its id back).
 `instance_revisions` keeps every revision of an instance so an edit can be undone until its
 purge; `correction_objects` lists the stored objects a correction replaced and when each may be
 purged. `purge_totals` is a single-row total and `correction_clock` is the last time the

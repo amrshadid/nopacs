@@ -148,8 +148,8 @@ var catalogStudies = []studySpec{
 // catalogTenant adds the receivers and storage and archives catalogStudies.
 func (e *penv) catalogTenant() {
 	e.Helper()
-	e.addReceiver("recv-a", "store", 11112)
-	e.addReceiver("recv-b", "store", 11113)
+	e.createReceiver("recv-a", "store", 11112)
+	e.createReceiver("recv-b", "store", 11113)
 	for _, s := range catalogStudies {
 		e.archiveStudy(s)
 	}

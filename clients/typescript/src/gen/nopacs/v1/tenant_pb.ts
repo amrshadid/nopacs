@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/tenant.proto.
  */
 export const file_nopacs_v1_tenant: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvdGVuYW50LnByb3RvEglub3BhY3MudjEiiwIKBlRlbmFudBIMCgRuYW1lGAEgASgJEi4KDWRhdGFiYXNlX3R5cGUYAiABKA4yFy5ub3BhY3MudjEuRGF0YWJhc2VUeXBlEiUKBXN0YXRlGAMgASgOMhYubm9wYWNzLnYxLlRlbmFudFN0YXRlEhQKDHN0YXRlX3JlYXNvbhgEIAEoCRIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKc3RhdGVfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJQoFcXVvdGEYByABKAsyFi5ub3BhY3MudjEuVGVuYW50UXVvdGEi0QEKC1RlbmFudFF1b3RhEhIKCnVzZWRfYnl0ZXMYASABKAMSFgoOdXNlZF9pbnN0YW5jZXMYAiABKAMSEwoLYnl0ZXNfYm91bmQYAyABKAMSFwoPaW5zdGFuY2VzX2JvdW5kGAQgASgDEhQKDHdhcm5fcGVyY2VudBgFIAEoBRIkCgVzdGF0ZRgGIAEoDjIVLm5vcGFjcy52MS5RdW90YVN0YXRlEhMKC3B1cmdlX2J5dGVzGAcgASgDEhcKD3B1cmdlX2luc3RhbmNlcxgIIAEoAyJyChNDcmVhdGVUZW5hbnRSZXF1ZXN0EgwKBG5hbWUYASABKAkSLgoNZGF0YWJhc2VfdHlwZRgCIAEoDjIXLm5vcGFjcy52MS5EYXRhYmFzZVR5cGUSHQoQZGF0YWJhc2VfYWRkcmVzcxgDIAEoCUIDgAEBIjkKFENyZWF0ZVRlbmFudFJlc3BvbnNlEiEKBnRlbmFudBgBIAEoCzIRLm5vcGFjcy52MS5UZW5hbnQiIAoQR2V0VGVuYW50UmVxdWVzdBIMCgRuYW1lGAEgASgJIjYKEUdldFRlbmFudFJlc3BvbnNlEiEKBnRlbmFudBgBIAEoCzIRLm5vcGFjcy52MS5UZW5hbnQiOwoSTGlzdFRlbmFudHNSZXF1ZXN0EhEKCXBhZ2Vfc2l6ZRgBIAEoBRISCgpwYWdlX3Rva2VuGAIgASgJIlIKE0xpc3RUZW5hbnRzUmVzcG9uc2USIgoHdGVuYW50cxgBIAMoCzIRLm5vcGFjcy52MS5UZW5hbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIjkKE1JlbW92ZVRlbmFudFJlcXVlc3QSDAoEbmFtZRgBIAEoCRIUCgxjb25maXJtX25hbWUYAiABKAkiXQoUUmVtb3ZlVGVuYW50UmVzcG9uc2USLgoNZGF0YWJhc2VfdHlwZRgBIAEoDjIXLm5vcGFjcy52MS5EYXRhYmFzZVR5cGUSFQoNZGF0YV9sb2NhdGlvbhgCIAEoCSIkChRSZWNsYWltVGVuYW50UmVxdWVzdBIMCgRuYW1lGAEgASgJIjoKFVJlY2xhaW1UZW5hbnRSZXNwb25zZRIhCgZ0ZW5hbnQYASABKAsyES5ub3BhY3MudjEuVGVuYW50KuMBCgtUZW5hbnRTdGF0ZRIcChhURU5BTlRfU1RBVEVfVU5TUEVDSUZJRUQQABIWChJURU5BTlRfU1RBVEVfUkVBRFkQARIcChhURU5BTlRfU1RBVEVfVU5SRUFDSEFCTEUQAhIaChZURU5BTlRfU1RBVEVfVVBHUkFESU5HEAMSFwoTVEVOQU5UX1NUQVRFX0ZBSUxFRBAEEhoKFlRFTkFOVF9TVEFURV9SRVNUT1JJTkcQBRIWChJURU5BTlRfU1RBVEVfTU9WRUQQBhIXChNURU5BTlRfU1RBVEVfRkVOQ0VEEAcqYwoMRGF0YWJhc2VUeXBlEh0KGURBVEFCQVNFX1RZUEVfVU5TUEVDSUZJRUQQABIYChREQVRBQkFTRV9UWVBFX1NRTElURRABEhoKFkRBVEFCQVNFX1RZUEVfUE9TVEdSRVMQAipxCgpRdW90YVN0YXRlEhsKF1FVT1RBX1NUQVRFX1VOU1BFQ0lGSUVEEAASFQoRUVVPVEFfU1RBVEVfVU5ERVIQARIWChJRVU9UQV9TVEFURV9XQVJORUQQAhIXChNRVU9UQV9TVEFURV9SRUFDSEVEEAMyrwMKDVRlbmFudFNlcnZpY2USTwoMQ3JlYXRlVGVuYW50Eh4ubm9wYWNzLnYxLkNyZWF0ZVRlbmFudFJlcXVlc3QaHy5ub3BhY3MudjEuQ3JlYXRlVGVuYW50UmVzcG9uc2USSwoJR2V0VGVuYW50Ehsubm9wYWNzLnYxLkdldFRlbmFudFJlcXVlc3QaHC5ub3BhY3MudjEuR2V0VGVuYW50UmVzcG9uc2UiA5ACARJRCgtMaXN0VGVuYW50cxIdLm5vcGFjcy52MS5MaXN0VGVuYW50c1JlcXVlc3QaHi5ub3BhY3MudjEuTGlzdFRlbmFudHNSZXNwb25zZSIDkAIBElQKDFJlbW92ZVRlbmFudBIeLm5vcGFjcy52MS5SZW1vdmVUZW5hbnRSZXF1ZXN0Gh8ubm9wYWNzLnYxLlJlbW92ZVRlbmFudFJlc3BvbnNlIgOQAgISVwoNUmVjbGFpbVRlbmFudBIfLm5vcGFjcy52MS5SZWNsYWltVGVuYW50UmVxdWVzdBogLm5vcGFjcy52MS5SZWNsYWltVGVuYW50UmVzcG9uc2UiA5ACAmIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChZub3BhY3MvdjEvdGVuYW50LnByb3RvEglub3BhY3MudjEiiwIKBlRlbmFudBIMCgRuYW1lGAEgASgJEi4KDWRhdGFiYXNlX3R5cGUYAiABKA4yFy5ub3BhY3MudjEuRGF0YWJhc2VUeXBlEiUKBXN0YXRlGAMgASgOMhYubm9wYWNzLnYxLlRlbmFudFN0YXRlEhQKDHN0YXRlX3JlYXNvbhgEIAEoCRIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKc3RhdGVfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJQoFcXVvdGEYByABKAsyFi5ub3BhY3MudjEuVGVuYW50UXVvdGEi0QEKC1RlbmFudFF1b3RhEhIKCnVzZWRfYnl0ZXMYASABKAMSFgoOdXNlZF9pbnN0YW5jZXMYAiABKAMSEwoLYnl0ZXNfYm91bmQYAyABKAMSFwoPaW5zdGFuY2VzX2JvdW5kGAQgASgDEhQKDHdhcm5fcGVyY2VudBgFIAEoBRIkCgVzdGF0ZRgGIAEoDjIVLm5vcGFjcy52MS5RdW90YVN0YXRlEhMKC3B1cmdlX2J5dGVzGAcgASgDEhcKD3B1cmdlX2luc3RhbmNlcxgIIAEoAyKLAQoTQ3JlYXRlVGVuYW50UmVxdWVzdBIMCgRuYW1lGAEgASgJEi4KDWRhdGFiYXNlX3R5cGUYAiABKA4yFy5ub3BhY3MudjEuRGF0YWJhc2VUeXBlEh0KEGRhdGFiYXNlX2FkZHJlc3MYAyABKAlCA4ABARIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiOQoUQ3JlYXRlVGVuYW50UmVzcG9uc2USIQoGdGVuYW50GAEgASgLMhEubm9wYWNzLnYxLlRlbmFudCIgChBHZXRUZW5hbnRSZXF1ZXN0EgwKBG5hbWUYASABKAkiNgoRR2V0VGVuYW50UmVzcG9uc2USIQoGdGVuYW50GAEgASgLMhEubm9wYWNzLnYxLlRlbmFudCI7ChJMaXN0VGVuYW50c1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkiUgoTTGlzdFRlbmFudHNSZXNwb25zZRIiCgd0ZW5hbnRzGAEgAygLMhEubm9wYWNzLnYxLlRlbmFudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiOQoTRGVsZXRlVGVuYW50UmVxdWVzdBIMCgRuYW1lGAEgASgJEhQKDGNvbmZpcm1fbmFtZRgCIAEoCSJdChREZWxldGVUZW5hbnRSZXNwb25zZRIuCg1kYXRhYmFzZV90eXBlGAEgASgOMhcubm9wYWNzLnYxLkRhdGFiYXNlVHlwZRIVCg1kYXRhX2xvY2F0aW9uGAIgASgJIiQKFFJlY2xhaW1UZW5hbnRSZXF1ZXN0EgwKBG5hbWUYASABKAkiOgoVUmVjbGFpbVRlbmFudFJlc3BvbnNlEiEKBnRlbmFudBgBIAEoCzIRLm5vcGFjcy52MS5UZW5hbnQq4wEKC1RlbmFudFN0YXRlEhwKGFRFTkFOVF9TVEFURV9VTlNQRUNJRklFRBAAEhYKElRFTkFOVF9TVEFURV9SRUFEWRABEhwKGFRFTkFOVF9TVEFURV9VTlJFQUNIQUJMRRACEhoKFlRFTkFOVF9TVEFURV9VUEdSQURJTkcQAxIXChNURU5BTlRfU1RBVEVfRkFJTEVEEAQSGgoWVEVOQU5UX1NUQVRFX1JFU1RPUklORxAFEhYKElRFTkFOVF9TVEFURV9NT1ZFRBAGEhcKE1RFTkFOVF9TVEFURV9GRU5DRUQQBypjCgxEYXRhYmFzZVR5cGUSHQoZREFUQUJBU0VfVFlQRV9VTlNQRUNJRklFRBAAEhgKFERBVEFCQVNFX1RZUEVfU1FMSVRFEAESGgoWREFUQUJBU0VfVFlQRV9QT1NUR1JFUxACKnEKClF1b3RhU3RhdGUSGwoXUVVPVEFfU1RBVEVfVU5TUEVDSUZJRUQQABIVChFRVU9UQV9TVEFURV9VTkRFUhABEhYKElFVT1RBX1NUQVRFX1dBUk5FRBACEhcKE1FVT1RBX1NUQVRFX1JFQUNIRUQQAzKvAwoNVGVuYW50U2VydmljZRJPCgxDcmVhdGVUZW5hbnQSHi5ub3BhY3MudjEuQ3JlYXRlVGVuYW50UmVxdWVzdBofLm5vcGFjcy52MS5DcmVhdGVUZW5hbnRSZXNwb25zZRJLCglHZXRUZW5hbnQSGy5ub3BhY3MudjEuR2V0VGVuYW50UmVxdWVzdBocLm5vcGFjcy52MS5HZXRUZW5hbnRSZXNwb25zZSIDkAIBElEKC0xpc3RUZW5hbnRzEh0ubm9wYWNzLnYxLkxpc3RUZW5hbnRzUmVxdWVzdBoeLm5vcGFjcy52MS5MaXN0VGVuYW50c1Jlc3BvbnNlIgOQAgESVAoMRGVsZXRlVGVuYW50Eh4ubm9wYWNzLnYxLkRlbGV0ZVRlbmFudFJlcXVlc3QaHy5ub3BhY3MudjEuRGVsZXRlVGVuYW50UmVzcG9uc2UiA5ACAhJXCg1SZWNsYWltVGVuYW50Eh8ubm9wYWNzLnYxLlJlY2xhaW1UZW5hbnRSZXF1ZXN0GiAubm9wYWNzLnYxLlJlY2xhaW1UZW5hbnRSZXNwb25zZSIDkAICYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * Tenant is an independent archive of the installation. It never carries its
@@ -208,6 +208,21 @@ export type CreateTenantRequest = Message<"nopacs.v1.CreateTenantRequest"> & {
    * @generated from field: string database_address = 3;
    */
   databaseAddress: string;
+
+  /**
+   * A key the caller chooses for the request so it may send it again after a
+   * lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+   * ":" and "-"; empty for none. The same key from the same caller within 24
+   * hours answers the tenant the first request made instead of making it
+   * again. The key is kept with the audit entry, so it is never a value a
+   * patient could be known by. The same key with another request (one whose
+   * fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+   * reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+   * answered what the first made.
+   *
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
 };
 
 /**
@@ -339,11 +354,11 @@ export const ListTenantsResponseSchema: GenMessage<ListTenantsResponse> = /*@__P
   messageDesc(file_nopacs_v1_tenant, 7);
 
 /**
- * RemoveTenantRequest names the tenant to remove, twice.
+ * DeleteTenantRequest names the tenant to remove, twice.
  *
- * @generated from message nopacs.v1.RemoveTenantRequest
+ * @generated from message nopacs.v1.DeleteTenantRequest
  */
-export type RemoveTenantRequest = Message<"nopacs.v1.RemoveTenantRequest"> & {
+export type DeleteTenantRequest = Message<"nopacs.v1.DeleteTenantRequest"> & {
   /**
    * The tenant's name. Required.
    *
@@ -361,19 +376,19 @@ export type RemoveTenantRequest = Message<"nopacs.v1.RemoveTenantRequest"> & {
 };
 
 /**
- * Describes the message nopacs.v1.RemoveTenantRequest.
- * Use `create(RemoveTenantRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.DeleteTenantRequest.
+ * Use `create(DeleteTenantRequestSchema)` to create a new message.
  */
-export const RemoveTenantRequestSchema: GenMessage<RemoveTenantRequest> = /*@__PURE__*/
+export const DeleteTenantRequestSchema: GenMessage<DeleteTenantRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_tenant, 8);
 
 /**
- * RemoveTenantResponse says where the removed tenant's data was left, so a
+ * DeleteTenantResponse says where the removed tenant's data was left, so a
  * person can keep it, move it or delete it by hand.
  *
- * @generated from message nopacs.v1.RemoveTenantResponse
+ * @generated from message nopacs.v1.DeleteTenantResponse
  */
-export type RemoveTenantResponse = Message<"nopacs.v1.RemoveTenantResponse"> & {
+export type DeleteTenantResponse = Message<"nopacs.v1.DeleteTenantResponse"> & {
   /**
    * The kind of database the data is in.
    *
@@ -391,10 +406,10 @@ export type RemoveTenantResponse = Message<"nopacs.v1.RemoveTenantResponse"> & {
 };
 
 /**
- * Describes the message nopacs.v1.RemoveTenantResponse.
- * Use `create(RemoveTenantResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.DeleteTenantResponse.
+ * Use `create(DeleteTenantResponseSchema)` to create a new message.
  */
-export const RemoveTenantResponseSchema: GenMessage<RemoveTenantResponse> = /*@__PURE__*/
+export const DeleteTenantResponseSchema: GenMessage<DeleteTenantResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_tenant, 9);
 
 /**
@@ -652,8 +667,10 @@ export const TenantService: GenService<{
    * Audit: one entry in the installation's log, with the tenant's name and
    * its database type in details; never its database address.
    * Errors: unauthenticated, permission denied, invalid, conflict (a tenant
-   * with that name exists), unavailable (the master database or the tenant's
-   * database does not answer).
+   * with that name exists), precondition (also IDEMPOTENCY_KEY_REUSED: the
+   * idempotency_key was given with another request within the last day),
+   * unavailable (the master database or the tenant's database does not
+   * answer).
    *
    * @generated from rpc nopacs.v1.TenantService.CreateTenant
    */
@@ -703,7 +720,7 @@ export const TenantService: GenService<{
     output: typeof ListTenantsResponseSchema;
   },
   /**
-   * RemoveTenant unregisters a tenant. It touches nothing in the tenant's
+   * DeleteTenant unregisters a tenant. It touches nothing in the tenant's
    * database: the SQLite file or the Postgres tables stay where they are,
    * and the answer says where. It works whatever the tenant's state, also
    * when its database is gone. The tenant's name is sent twice, and the
@@ -719,12 +736,12 @@ export const TenantService: GenService<{
    * has that name: a caller who passes the role check may list every tenant,
    * so it is told), unavailable (the master database does not answer).
    *
-   * @generated from rpc nopacs.v1.TenantService.RemoveTenant
+   * @generated from rpc nopacs.v1.TenantService.DeleteTenant
    */
-  removeTenant: {
+  deleteTenant: {
     methodKind: "unary";
-    input: typeof RemoveTenantRequestSchema;
-    output: typeof RemoveTenantResponseSchema;
+    input: typeof DeleteTenantRequestSchema;
+    output: typeof DeleteTenantResponseSchema;
   },
   /**
    * ReclaimTenant undoes a hand-off whose import never happened

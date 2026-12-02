@@ -59,10 +59,10 @@ class TenantServiceStub:
                 request_serializer=nopacs_dot_v1_dot_tenant__pb2.ListTenantsRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_tenant__pb2.ListTenantsResponse.FromString,
                 _registered_method=True)
-        self.RemoveTenant = channel.unary_unary(
-                '/nopacs.v1.TenantService/RemoveTenant',
-                request_serializer=nopacs_dot_v1_dot_tenant__pb2.RemoveTenantRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_tenant__pb2.RemoveTenantResponse.FromString,
+        self.DeleteTenant = channel.unary_unary(
+                '/nopacs.v1.TenantService/DeleteTenant',
+                request_serializer=nopacs_dot_v1_dot_tenant__pb2.DeleteTenantRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_tenant__pb2.DeleteTenantResponse.FromString,
                 _registered_method=True)
         self.ReclaimTenant = channel.unary_unary(
                 '/nopacs.v1.TenantService/ReclaimTenant',
@@ -95,8 +95,10 @@ class TenantServiceServicer:
         Audit: one entry in the installation's log, with the tenant's name and
         its database type in details; never its database address.
         Errors: unauthenticated, permission denied, invalid, conflict (a tenant
-        with that name exists), unavailable (the master database or the tenant's
-        database does not answer).
+        with that name exists), precondition (also IDEMPOTENCY_KEY_REUSED: the
+        idempotency_key was given with another request within the last day),
+        unavailable (the master database or the tenant's database does not
+        answer).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -136,8 +138,8 @@ class TenantServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def RemoveTenant(self, request, context):
-        """RemoveTenant unregisters a tenant. It touches nothing in the tenant's
+    def DeleteTenant(self, request, context):
+        """DeleteTenant unregisters a tenant. It touches nothing in the tenant's
         database: the SQLite file or the Postgres tables stay where they are,
         and the answer says where. It works whatever the tenant's state, also
         when its database is gone. The tenant's name is sent twice, and the
@@ -201,10 +203,10 @@ def add_TenantServiceServicer_to_server(servicer, server):
                     request_deserializer=nopacs_dot_v1_dot_tenant__pb2.ListTenantsRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_tenant__pb2.ListTenantsResponse.SerializeToString,
             ),
-            'RemoveTenant': grpc.unary_unary_rpc_method_handler(
-                    servicer.RemoveTenant,
-                    request_deserializer=nopacs_dot_v1_dot_tenant__pb2.RemoveTenantRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_tenant__pb2.RemoveTenantResponse.SerializeToString,
+            'DeleteTenant': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteTenant,
+                    request_deserializer=nopacs_dot_v1_dot_tenant__pb2.DeleteTenantRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_tenant__pb2.DeleteTenantResponse.SerializeToString,
             ),
             'ReclaimTenant': grpc.unary_unary_rpc_method_handler(
                     servicer.ReclaimTenant,
@@ -314,7 +316,7 @@ class TenantService:
             _registered_method=True)
 
     @staticmethod
-    def RemoveTenant(request,
+    def DeleteTenant(request,
             target,
             options=(),
             channel_credentials=None,
@@ -327,9 +329,9 @@ class TenantService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.TenantService/RemoveTenant',
-            nopacs_dot_v1_dot_tenant__pb2.RemoveTenantRequest.SerializeToString,
-            nopacs_dot_v1_dot_tenant__pb2.RemoveTenantResponse.FromString,
+            '/nopacs.v1.TenantService/DeleteTenant',
+            nopacs_dot_v1_dot_tenant__pb2.DeleteTenantRequest.SerializeToString,
+            nopacs_dot_v1_dot_tenant__pb2.DeleteTenantResponse.FromString,
             options,
             channel_credentials,
             insecure,

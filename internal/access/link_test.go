@@ -134,7 +134,7 @@ func TestLinkRefusals(t *testing.T) {
 	}
 
 	// The grant removed: the link fetches nothing.
-	if _, err := e.master.RemoveGrant(e.ctx, k.id, master.TenantScope(e.lab.ID), e.setupEntry(), master.LocalOperator()); err != nil {
+	if _, err := e.master.UnsetGrant(e.ctx, k.id, master.TenantScope(e.lab.ID), e.setupEntry(), master.LocalOperator()); err != nil {
 		t.Fatal(err)
 	}
 	_, err = e.fetch(tok, "lab", linkTarget.Path)

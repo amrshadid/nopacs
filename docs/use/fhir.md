@@ -69,7 +69,7 @@ To a FHIR server, a conditional update
 ([FHIR 4.0.1 RESTful API](https://hl7.org/fhir/r4/http.html#cond-update)):
 
 ```http
-PUT /fhir/ImagingStudy?identifier=urn%3Adicom%3Auid%7Curn%3Aoid%3A2.25.2486...&identifier=urn%3Anopacs%3Alab1%3Asession%7Csub-oujj...%2Fses-gnkd... HTTP/1.1
+PUT /fhir/ImagingStudy?identifier=urn%3Adicom%3Auid%7Curn%3Aoid%3A2.25.2486...&identifier=urn%3Anopacs%3Alab1%3Asession-id%7Cses_t3n2ga37btqrofyp HTTP/1.1
 Content-Type: application/fhir+json
 Accept: application/fhir+json
 Prefer: return=minimal
@@ -79,10 +79,15 @@ webhook-id: evt_...
 
 The server creates the resource the first time (`201`) and updates it after
 (`200`). The condition names both identifiers, which the server joins with
-AND: the Study Instance UID and the tenant's session label, so two tenants
-that archive one Study Instance UID on the same server never overwrite each
-other's resource (a session whose UID is left out, below, is named by its
-label alone). An answer of `4xx` (a refused token, a resource the server will
+AND: the Study Instance UID and the session's [stable id](../concepts/archive.md#stable-ids)
+in the tenant, so two tenants that archive one Study Instance UID on the same
+server never overwrite each other's resource, and a relabel or a move of the
+session updates the resource it made rather than making another (a session
+whose UID is left out, below, is named by its id alone). Resources made by a
+development build before stable ids hold no session-id identifier, so the
+first update of each after an upgrade matches none and the server makes a
+second resource: remove the older one, found by its `urn:nopacs:<tenant>:session`
+identifier, or start from an empty FHIR server. An answer of `4xx` (a refused token, a resource the server will
 not take, `412` for a condition that matches more than one resource) is a
 failure as for every webhook: tried again on the schedule, about three days,
 then the webhook is paused and waits for a person, its delivery log holding
@@ -93,6 +98,7 @@ body:
 ```json
 {"resourceType":"ImagingStudy",
  "identifier":[{"use":"official","system":"urn:dicom:uid","value":"urn:oid:2.25.2486..."},
+               {"use":"usual","system":"urn:nopacs:lab1:session-id","value":"ses_t3n2ga37btqrofyp"},
                {"use":"secondary","system":"urn:nopacs:lab1:session","value":"sub-oujj.../ses-gnkd..."}],
  "status":"available",
  "modality":[{"system":"http://dicom.nema.org/resources/ontology/DCM","code":"CT"}],
@@ -110,8 +116,10 @@ body:
   the study date, modality, series description and numbers are what the
   tenant archives: in a tenant that de-identifies, the de-identified UIDs and
   the shifted or removed date, never what the modality sent. The labels are
-  the archive's subject and session labels, in systems named after the
-  tenant, so one tenant's labels are never taken for another's. `started` is
+  the archive's subject and session labels, and the session's stable id
+  (`urn:nopacs:<tenant>:session-id`, random, never a value of the data), in
+  systems named after the tenant, so one tenant's labels are never taken for
+  another's. `started` is
   the study date when it is a date that exists; a series of no modality is
   written `OT` (Other), since FHIR requires one.
 - **Values archived as received stay unless the installation says.** A

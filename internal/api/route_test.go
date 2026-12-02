@@ -39,10 +39,10 @@ func keepRule(keyword string) *v1.ProfileRule {
 func TestRuleSetsOverTheAPI(t *testing.T) {
 	f := newPlaceFixture(t)
 	for _, s := range []string{"main", "lab-a"} {
-		mustCall[*v1.AddStorageResponse](t, "add "+s, addStorage("lab1", dirStorage(s, "fast", s))(f.as(local)))
+		mustCall[*v1.CreateStorageResponse](t, "add "+s, createStorage("lab1", dirStorage(s, "fast", s))(f.as(local)))
 	}
 	p := f.pipelineOf("lab1")
-	if _, err := p.AddSender(ctx, tenant.Sender{Name: "pacs", Type: tenant.SenderDIMSE, Enabled: true,
+	if _, err := p.CreateSender(ctx, tenant.Sender{Name: "pacs", Type: tenant.SenderDIMSE, Enabled: true,
 		DIMSE: tenant.DIMSESender{Host: "pacs.example", Port: 4242, CalledAETitle: "PACS", CallingAETitle: "NOPACS"}},
 		f.now(), f.setupEntry(), nil); err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestRuleSetsOverTheAPI(t *testing.T) {
 	storeVersion(t, f.env, "tight", tight)
 	r := dimseReceiver("deid", "main", 11120)
 	r.Deidentification = &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: "research", Version: 1}}
-	mustCall[*v1.AddReceiverResponse](t, "add deid", addReceiver("lab1", r)(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add deid", createReceiver("lab1", r)(f.as(local)))
 	good := &v1.RuleSet{QuarantineUnmatched: true, Comment: "split by site",
 		ArchiveRules: []*v1.ArchiveRule{{Name: "lab-a", Storage: "lab-a", When: `calling_ae == "LAB-A" and Modality in ("CT", "MR")`,
 			Profile: &v1.ProfileVersionRef{Name: "research", Version: 1}}, {Name: "rest", Storage: "main"}},
@@ -138,7 +138,7 @@ func TestRuleSetsOverTheAPI(t *testing.T) {
 			}
 		}},
 		{name: "a receiver whose archive rule names a profile changed to as received", as: f.lab1Admin, call: func(c clients) outcome {
-			return call(c.receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "deid",
+			return call(c.receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "deid",
 				Deidentification: &v1.Receiver_AsReceived{AsReceived: &v1.AsReceived{}}}, UpdateMask: mask("deidentification")})
 		}, code: connect.CodeFailedPrecondition, msg: "names a profile version"},
 		{name: "an admin runs none", as: f.lab1Admin, call: func(c clients) outcome {
@@ -152,7 +152,7 @@ func TestRuleSetsOverTheAPI(t *testing.T) {
 			return call(c.routes.GetRuleSet, &v1.GetRuleSetRequest{Tenant: "lab1", Receiver: "deid"})
 		}, code: connect.CodeNotFound},
 		{name: "routing named in a receiver's mask", as: f.lab1Admin, call: func(c clients) outcome {
-			return call(c.receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "deid"}, UpdateMask: mask("routing")})
+			return call(c.receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "deid"}, UpdateMask: mask("routing")})
 		}, code: connect.CodeInvalidArgument},
 	})
 }
@@ -164,7 +164,7 @@ func TestRuleSetsOverTheAPI(t *testing.T) {
 func TestReleaseNamesStorage(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.receiving(t)
-	mustCall[*v1.AddStorageResponse](t, "add lab-a", addStorage("lab1", dirStorage("lab-a", "fast", "lab-a"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add lab-a", createStorage("lab1", dirStorage("lab-a", "fast", "lab-a"))(f.as(local)))
 	id := f.heldFile(t, "scanner1", false)
 	release := func(storage string) func(clients) outcome {
 		return func(c clients) outcome {
@@ -201,13 +201,13 @@ func TestDeprecatedRoutingFieldIsRefused(t *testing.T) {
 	add := dimseReceiver("other", "main", 11120)
 	add.Routing = routing //nolint:staticcheck // as above.
 	f.run(t, []tcase{
-		{name: "add with routing", as: f.lab1Admin, call: addReceiver("lab1", add), code: connect.CodeInvalidArgument, msg: "RouteService"},
+		{name: "add with routing", as: f.lab1Admin, call: createReceiver("lab1", add), code: connect.CodeInvalidArgument, msg: "RouteService"},
 		{name: "set with routing and a mask naming it", as: f.lab1Admin, call: func(c clients) outcome {
-			return call(c.receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "scanner1", Routing: routing}, //nolint:staticcheck // as above.
+			return call(c.receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "scanner1", Routing: routing}, //nolint:staticcheck // as above.
 				UpdateMask: mask("routing")})
 		}, code: connect.CodeInvalidArgument, msg: "nopacs route"},
 		{name: "set with routing set and another field named", as: f.lab1Admin, call: func(c clients) outcome {
-			return call(c.receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "scanner1", Routing: routing, Enabled: true}, //nolint:staticcheck // as above.
+			return call(c.receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "scanner1", Routing: routing, Enabled: true}, //nolint:staticcheck // as above.
 				UpdateMask: mask("enabled")})
 		}, code: connect.CodeInvalidArgument, msg: "RouteService"},
 	})

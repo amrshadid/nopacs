@@ -214,10 +214,10 @@ func TestAReceiverRefusesAssociationsWhileItsStorageSwitches(t *testing.T) {
 	port := loopbackPort(t)
 	scanner := tenant.Receiver{Name: "scanner", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main", QuietPeriod: 5 * time.Second,
 		MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30, DIMSE: tenant.DIMSEReceiver{Port: port, AETitle: "SWITCHED", AnyCaller: true}}
-	if _, err := r.db.AddReceiver(r.ctx, scanner, time.Now(), r.audit(), nil); err != nil {
+	if _, err := r.db.CreateReceiver(r.ctx, scanner, time.Now(), r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.db.RemoveReceiver(r.ctx, "dimse", r.audit(), nil); err != nil {
+	if _, err := r.db.DeleteReceiver(r.ctx, "dimse", r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	sup, err := supervise.New(supervise.Config{Tenants: oneTenantStore{st: r.db}, Installation: noSettings{},

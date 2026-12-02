@@ -18,12 +18,12 @@ import (
 // once whatever runs the step again; each sends exactly what that
 // reception archived; a reception that fails makes none.
 func testForward(e *senv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addSender("orthanc")
-	e.addSender("pacs")
-	_, err := e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "recv", ForwardTo: []string{"orthanc", "pacs"}},
+	e.createReceiver("recv", "store", 11112)
+	e.createSender("orthanc")
+	e.createSender("pacs")
+	_, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "recv", ForwardTo: []string{"orthanc", "pacs"}},
 		[]tenant.ReceiverField{tenant.FieldForwardTo}, T0, e.audit(), nil)
-	e.ok("SetReceiver forward_to", err)
+	e.ok("UpdateReceiver forward_to", err)
 	first := e.archive("recv", 1, 1, 3, 0, at(0), "ses-1")
 	start := e.now()
 	r := e.finish(first)
@@ -77,11 +77,11 @@ func testForward(e *senv) {
 // having archived nothing (every file a duplicate of one held) makes no
 // forward job, which would send nothing.
 func testForwardNothingArchived(e *senv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addSender("orthanc")
-	_, err := e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "recv", ForwardTo: []string{"orthanc"}},
+	e.createReceiver("recv", "store", 11112)
+	e.createSender("orthanc")
+	_, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "recv", ForwardTo: []string{"orthanc"}},
 		[]tenant.ReceiverField{tenant.FieldForwardTo}, T0, e.audit(), nil)
-	e.ok("SetReceiver forward_to", err)
+	e.ok("UpdateReceiver forward_to", err)
 	first := e.finish(e.archive("recv", 1, 1, 2, 0, at(0), "ses-1"))
 	r, _, err := e.p.OpenReception(e.ctx, "recv", uidOf(1, 1), e.id("rc"), at(600))
 	e.ok("OpenReception", err)
@@ -120,11 +120,11 @@ func testForwardNothingArchived(e *senv) {
 // starts while it is open (on a database with several writers it waits on
 // the sender's row; with one writer, on the writer).
 func testSenderRemovedWhileForwarding(e *senv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addSender("orthanc")
-	_, err := e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "recv", ForwardTo: []string{"orthanc"}},
+	e.createReceiver("recv", "store", 11112)
+	e.createSender("orthanc")
+	_, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "recv", ForwardTo: []string{"orthanc"}},
 		[]tenant.ReceiverField{tenant.FieldForwardTo}, T0, e.audit(), nil)
-	e.ok("SetReceiver forward_to", err)
+	e.ok("UpdateReceiver forward_to", err)
 	a := e.archive("recv", 1, 1, 2, 0, at(0), "ses-1")
 	r, err := e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: a.r.ID, From: reception.Archived, Event: reception.Verify,
 		At: a.r.StepTime.Add(time.Minute)}, nil)
@@ -147,12 +147,12 @@ func testSenderRemovedWhileForwarding(e *senv) {
 	removed := make(chan removal, 1)
 	go func() {
 		<-inHook
-		if _, err := e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "recv"}, []tenant.ReceiverField{tenant.FieldForwardTo},
+		if _, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "recv"}, []tenant.ReceiverField{tenant.FieldForwardTo},
 			at(9000), e.audit(), nil); err != nil {
 			removed <- removal{err: err}
 			return
 		}
-		_, n, err := e.p.RemoveSender(e.ctx, "orthanc", true, at(9000), e.audit(), nil)
+		_, n, err := e.p.DeleteSender(e.ctx, "orthanc", true, at(9000), e.audit(), nil)
 		removed <- removal{canceled: n, err: err}
 	}()
 	go func() {
@@ -164,7 +164,7 @@ func testSenderRemovedWhileForwarding(e *senv) {
 		At: r.StepTime.Add(time.Minute)}, hook)
 	e.ok("StepReception finish", err)
 	got := <-removed
-	e.ok("SetReceiver and RemoveSender", got.err)
+	e.ok("UpdateReceiver and DeleteSender", got.err)
 	j, err := e.p.Job(e.ctx, tenant.ForwardJobID(done.ID, "orthanc"))
 	e.ok("Job of the forward", err)
 	if got.canceled != 1 || j.State != tenant.JobCanceled || j.Reason != tenant.JobReasonSenderRemoved {

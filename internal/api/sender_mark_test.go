@@ -58,17 +58,17 @@ func TestSenderMark(t *testing.T) {
 	masked, _ := f.maskedKey(onInstallation(master.RoleAdmin), f.onTenant("lab1", master.RoleAdmin))
 	notAdmin := &wantAudit{outcome: master.OutcomeRefused, tenant: "lab1", reason: "only an admin on the installation"}
 	f.run(t, []tcase{
-		{name: "a tenant's admin sets it", as: f.lab1Admin, call: setSender(marked("pacs"), "allow_identified"),
+		{name: "a tenant's admin sets it", as: f.lab1Admin, call: updateSender(marked("pacs"), "allow_identified"),
 			code: connect.CodePermissionDenied, msg: "allow_identified", audit: notAdmin},
-		{name: "a tenant's admin clears it", as: f.lab1Admin, call: setSender(dimseTo("pacs", "", 0), "allow_identified"),
+		{name: "a tenant's admin clears it", as: f.lab1Admin, call: updateSender(dimseTo("pacs", "", 0), "allow_identified"),
 			code: connect.CodePermissionDenied, msg: "allow_identified", audit: notAdmin},
-		{name: "a tenant's admin adds a sender marked", as: f.lab1Admin, call: addSender("lab1", marked("other")),
+		{name: "a tenant's admin adds a sender marked", as: f.lab1Admin, call: createSender("lab1", marked("other")),
 			code: connect.CodePermissionDenied, msg: "allow_identified", audit: notAdmin},
-		{name: "a masked key with admin on both sets it", as: masked, call: setSender(marked("pacs"), "allow_identified"),
+		{name: "a masked key with admin on both sets it", as: masked, call: updateSender(marked("pacs"), "allow_identified"),
 			code: connect.CodePermissionDenied, audit: maskedRefusal()},
-		{name: "a masked key with admin on both clears it", as: masked, call: setSender(dimseTo("pacs", "", 0), "allow_identified"),
+		{name: "a masked key with admin on both clears it", as: masked, call: updateSender(dimseTo("pacs", "", 0), "allow_identified"),
 			code: connect.CodePermissionDenied, audit: maskedRefusal()},
-		{name: "a masked key with admin on both adds a sender marked", as: masked, call: addSender("lab1", marked("other")),
+		{name: "a masked key with admin on both adds a sender marked", as: masked, call: createSender("lab1", marked("other")),
 			code: connect.CodePermissionDenied, audit: maskedRefusal()},
 	})
 	if got := markEvents(t, f); len(got) != 0 {
@@ -81,9 +81,9 @@ func TestSenderMark(t *testing.T) {
 		return func(t *testing.T, o outcome) {
 			var s *v1.Sender
 			switch r := o.res.(type) {
-			case *v1.SetSenderResponse:
+			case *v1.UpdateSenderResponse:
 				s = r.GetSender()
-			case *v1.AddSenderResponse:
+			case *v1.CreateSenderResponse:
 				s = r.GetSender()
 			}
 			if s.GetAllowIdentified() != want {
@@ -95,13 +95,13 @@ func TestSenderMark(t *testing.T) {
 		return &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "pacs", details: map[string]string{tenant.DetailAllowIdentified: mark}}
 	}
 	f.run(t, []tcase{
-		{name: "admin on both sets it", as: both, call: setSender(marked("pacs"), "allow_identified"), audit: done("true"), check: answers(true)},
-		{name: "a tenant's admin changes another field", as: f.lab1Admin, call: setSender(&v1.Sender{Name: "pacs", MaxAssociations: 3,
+		{name: "admin on both sets it", as: both, call: updateSender(marked("pacs"), "allow_identified"), audit: done("true"), check: answers(true)},
+		{name: "a tenant's admin changes another field", as: f.lab1Admin, call: updateSender(&v1.Sender{Name: "pacs", MaxAssociations: 3,
 			Type: dimseTo("x", "pacs.lab.example", 104).Type}, "max_associations"), check: answers(true)},
-		{name: "a tenant's admin points the marked sender elsewhere", as: f.lab1Admin, call: setSender(dimseTo("pacs", "pacs.lab.example", 11112), "dimse.port"),
+		{name: "a tenant's admin points the marked sender elsewhere", as: f.lab1Admin, call: updateSender(dimseTo("pacs", "pacs.lab.example", 11112), "dimse.port"),
 			code: connect.CodePermissionDenied, msg: "marked allow_identified", audit: &wantAudit{outcome: master.OutcomeRefused, tenant: "lab1", reason: "changes where it sends"}},
-		{name: "the local operator clears it", as: local, call: setSender(dimseTo("pacs", "", 0), "allow_identified"), audit: done("false"), check: answers(false)},
-		{name: "admin on both adds a sender marked", as: both, call: addSender("lab1", marked("other")),
+		{name: "the local operator clears it", as: local, call: updateSender(dimseTo("pacs", "", 0), "allow_identified"), audit: done("false"), check: answers(false)},
+		{name: "admin on both adds a sender marked", as: both, call: createSender("lab1", marked("other")),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "other", details: map[string]string{tenant.DetailAllowIdentified: "true"}},
 			check: answers(true)},
 	})
@@ -127,16 +127,16 @@ func TestMarkedSenderStaysWhereTheInstallationPutIt(t *testing.T) {
 	masked, _ := f.maskedKey(onInstallation(master.RoleAdmin), f.onTenant("lab1", master.RoleAdmin))
 	refused := &wantAudit{outcome: master.OutcomeRefused, tenant: "lab1", reason: "changes where it sends"}
 	f.run(t, []tcase{
-		{name: "a tenant's admin changes the host", as: f.lab1Admin, call: setSender(dimseTo("open", "10.20.0.7", 104), "dimse.host"),
+		{name: "a tenant's admin changes the host", as: f.lab1Admin, call: updateSender(dimseTo("open", "10.20.0.7", 104), "dimse.host"),
 			code: connect.CodePermissionDenied, msg: "marked allow_identified", audit: refused},
-		{name: "a tenant's admin changes the port", as: f.lab1Admin, call: setSender(dimseTo("open", "pacs.lab.example", 11112), "dimse.port"),
+		{name: "a tenant's admin changes the port", as: f.lab1Admin, call: updateSender(dimseTo("open", "pacs.lab.example", 11112), "dimse.port"),
 			code: connect.CodePermissionDenied, msg: "marked allow_identified", audit: refused},
-		{name: "a tenant's admin changes the called AE title", as: f.lab1Admin, call: setSender(dimseTo("open", "pacs.lab.example", 104), "dimse.called_ae_title"),
+		{name: "a tenant's admin changes the called AE title", as: f.lab1Admin, call: updateSender(dimseTo("open", "pacs.lab.example", 104), "dimse.called_ae_title"),
 			code: connect.CodePermissionDenied, msg: "marked allow_identified", audit: refused},
-		{name: "a tenant's admin changes the URL", as: f.lab1Admin, call: setSender(stowTo("web", "https://orthanc.lab.example:8443/dicom-web",
+		{name: "a tenant's admin changes the URL", as: f.lab1Admin, call: updateSender(stowTo("web", "https://orthanc.lab.example:8443/dicom-web",
 			v1.StowAuthentication_STOW_AUTHENTICATION_NONE, "", ""), "stow.url"),
 			code: connect.CodePermissionDenied, msg: "marked allow_identified", audit: refused},
-		{name: "a masked key with admin on both changes the host", as: masked, call: setSender(dimseTo("open", "10.20.0.7", 104), "dimse.host"),
+		{name: "a masked key with admin on both changes the host", as: masked, call: updateSender(dimseTo("open", "10.20.0.7", 104), "dimse.host"),
 			code: connect.CodePermissionDenied, audit: maskedRefusal()},
 	})
 	if got := mustCall[*v1.GetSenderResponse](t, "get", getSender("open")(f.as(local))).GetSender(); got.GetDimse().GetHost() != "pacs.lab.example" ||
@@ -145,17 +145,17 @@ func TestMarkedSenderStaysWhereTheInstallationPutIt(t *testing.T) {
 	}
 	host := func(want string) func(*testing.T, outcome) {
 		return func(t *testing.T, o outcome) {
-			if got := o.res.(*v1.SetSenderResponse).GetSender().GetDimse().GetHost(); got != want {
+			if got := o.res.(*v1.UpdateSenderResponse).GetSender().GetDimse().GetHost(); got != want {
 				t.Errorf("the sender's host is %q, want %q", got, want)
 			}
 		}
 	}
 	f.run(t, []tcase{
-		{name: "admin on both changes the marked sender's host", as: both, call: setSender(dimseTo("open", "10.20.0.7", 104), "dimse.host"),
+		{name: "admin on both changes the marked sender's host", as: both, call: updateSender(dimseTo("open", "10.20.0.7", 104), "dimse.host"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "open"}, check: host("10.20.0.7")},
-		{name: "a tenant's admin changes an unmarked sender's host", as: f.lab1Admin, call: setSender(dimseTo("plain", "10.20.0.8", 104), "dimse.host"),
+		{name: "a tenant's admin changes an unmarked sender's host", as: f.lab1Admin, call: updateSender(dimseTo("plain", "10.20.0.8", 104), "dimse.host"),
 			check: host("10.20.0.8")},
-		{name: "a tenant's admin changes the marked sender's rate", as: f.lab1Admin, call: setSender(&v1.Sender{Name: "open", MaxAssociations: 4,
+		{name: "a tenant's admin changes the marked sender's rate", as: f.lab1Admin, call: updateSender(&v1.Sender{Name: "open", MaxAssociations: 4,
 			Type: dimseTo("x", "10.20.0.7", 104).Type}, "max_associations")},
 	})
 }
@@ -177,7 +177,7 @@ func TestMarkedSenderKeepsItsAccount(t *testing.T) {
 		"other-project", "a-long-enough-secret-123")
 	refused := &wantAudit{outcome: master.OutcomeRefused, tenant: "lab1", reason: "changes where it sends"}
 	f.run(t, []tcase{
-		{name: "a tenant's admin changes the account", as: f.lab1Admin, call: setSender(account, "stow.authentication", "stow.username", "stow.credential"),
+		{name: "a tenant's admin changes the account", as: f.lab1Admin, call: updateSender(account, "stow.authentication", "stow.username", "stow.credential"),
 			code: connect.CodePermissionDenied, msg: "account", audit: refused},
 	})
 	got := mustCall[*v1.GetSenderResponse](t, "get", getSender("web")(f.as(local))).GetSender()
@@ -189,15 +189,15 @@ func TestMarkedSenderKeepsItsAccount(t *testing.T) {
 		t.Fatal("a refused change stored a credential")
 	}
 	f.run(t, []tcase{
-		{name: "admin on both changes the account", as: both, call: setSender(account, "stow.authentication", "stow.username", "stow.credential"),
+		{name: "admin on both changes the account", as: both, call: updateSender(account, "stow.authentication", "stow.username", "stow.credential"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "web"},
 			check: func(t *testing.T, o outcome) {
-				s := o.res.(*v1.SetSenderResponse).GetSender()
+				s := o.res.(*v1.UpdateSenderResponse).GetSender()
 				if s.GetStow().GetUsername() != "other-project" || !s.GetStow().GetCredentialSet() || !s.GetAllowIdentified() {
 					t.Errorf("the changed sender: %v", s)
 				}
 			}},
-		{name: "a tenant's admin changes the credential alone", as: f.lab1Admin, call: setSender(stowTo("web", "https://orthanc.lab.example/dicom-web",
+		{name: "a tenant's admin changes the credential alone", as: f.lab1Admin, call: updateSender(stowTo("web", "https://orthanc.lab.example/dicom-web",
 			v1.StowAuthentication_STOW_AUTHENTICATION_BASIC, "other-project", "another-long-secret-456"), "stow.credential"),
 			code: connect.CodePermissionDenied, msg: "account", audit: refused},
 	})

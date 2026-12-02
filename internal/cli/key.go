@@ -71,12 +71,53 @@ func (a *app) lastUse(k *v1.Key) string {
 }
 
 // newKeyCreate builds "key create".
+// newKeyGrants reads the grants of "key create": each --role with the
+// --tenant at the same place ("" for the installation), or, with no
+// --tenant, each on the selected context's tenant.
+func (a *app) newKeyGrants(cmd *cobra.Command, roles, tenants []string) ([]*v1.Grant, error) {
+	if len(roles) == 0 {
+		if len(tenants) > 0 {
+			return nil, fault.New(fault.Invalid, "--tenant names where a --role is given: give --role too")
+		}
+		return nil, nil
+	}
+	if len(tenants) == 0 {
+		ctxTenant, err := a.defaultTenant(cmd, "")
+		if err != nil {
+			return nil, err
+		}
+		if ctxTenant == "" {
+			return nil, fault.New(fault.Invalid, "--role needs --tenant (\"\" for the installation): no context with a tenant is selected")
+		}
+		for range roles {
+			tenants = append(tenants, ctxTenant)
+		}
+	}
+	if len(tenants) != len(roles) {
+		return nil, fault.New(fault.Invalid, fmt.Sprintf("%d --role and %d --tenant: give one --tenant per --role, or none for the context's tenant", len(roles), len(tenants)))
+	}
+	out := make([]*v1.Grant, len(roles))
+	for i, r := range roles {
+		role, err := parseRole(r)
+		if err != nil {
+			return nil, err
+		}
+		scope := &v1.Scope{Kind: &v1.Scope_Installation{Installation: &v1.Installation{}}}
+		if tenants[i] != "" {
+			scope = &v1.Scope{Kind: &v1.Scope_Tenant{Tenant: tenants[i]}}
+		}
+		out[i] = &v1.Grant{Scope: scope, Role: role}
+	}
+	return out, nil
+}
+
 func (a *app) newKeyCreate() *cobra.Command {
-	var holder, expires, requestID string
+	var holder, expires, idempotencyKey string
+	var roles, tenants []string
 	var noExpiry, masked bool
 	var rules ruleFlags
 	cmd := &cobra.Command{
-		Use:   "create --holder TEXT [--masked] [--expires 90d | --no-expiry] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [--request-id ID]",
+		Use:   "create --holder TEXT [--role ROLE [--tenant NAME]]... [--masked] [--expires 90d | --no-expiry] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [--idempotency-key KEY]",
 		Short: "Make a key and show it once",
 		Long: `Make a key for a person or a system and show it once.
 
@@ -101,17 +142,29 @@ values, trials of held files, received UIDs, value codes, data archived as
 received), whatever its role, and never lets it choose where archived data
 goes (send jobs, replicas, storages, senders, forwarding receivers). The flag
 is kept by every rotation and can never be removed; make a new key instead.
-A masked key can make and rotate only masked keys.`,
-		Example: `  nopacs key create --holder "nightly export"
+A masked key can make and rotate only masked keys.
+
+--role gives the key a role as it is made, in the same step: the key and its
+grants are written together, so a key is never left without the roles it was
+made for, and a grant the server refuses makes no key at all. Repeat --role
+for more grants; each goes with the --tenant of the same place in the list
+(--tenant "" is the installation). Without --tenant every role is on the
+selected context's tenant.`,
+		Example: `  nopacs key create --holder "nightly export" --role reader --tenant lab1
+  nopacs key create --holder ops --role operator --tenant "" --role admin --tenant lab1
+  nopacs key create --holder "nightly export"
   nopacs key create --holder "review agent" --masked --expires 7d
   nopacs key create --holder ci --expires 30d
   nopacs key create --holder service-x --no-expiry
   nopacs key create --holder scanner-bridge --network 10.20.0.0/16 --client-cert bridge.pem`,
 		Args: exactArgs(0),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, _ []string) error {
-			req := &v1.CreateKeyRequest{Holder: holder, Masked: masked, RequestId: requestID}
+			req := &v1.CreateKeyRequest{Holder: holder, Masked: masked, IdempotencyKey: idempotencyKey}
 			nets, cert, err := rules.read(a)
 			if err != nil {
+				return err
+			}
+			if req.Grants, err = a.newKeyGrants(cmd, roles, tenants); err != nil {
 				return err
 			}
 			req.Networks, req.ClientCertSha256 = nets, cert
@@ -140,10 +193,10 @@ A masked key can make and rotate only masked keys.`,
 				return messageOut(a, res, nil)
 			}
 			if res.GetSecret() == "" {
-				// A request id used before: the key was made by the first run,
+				// An idempotency key used before: the key was made by the first run,
 				// whose answer alone carried its secret.
-				return fault.New(fault.Conflict, "--request-id "+output.Clean(requestID)+" made the key "+output.Clean(res.GetKey().GetId())+
-					" before; its secret was shown then and is not kept: revoke that key and make a new one with a new id")
+				return fault.New(fault.Conflict, "--idempotency-key "+output.Clean(idempotencyKey)+" made the key "+output.Clean(res.GetKey().GetId())+
+					" before; its secret was shown then and is not kept: revoke that key and make a new one with a new key")
 			}
 			// The key, alone on its line, on standard output: the only place
 			// a secret is ever printed.
@@ -160,10 +213,12 @@ A masked key can make and rotate only masked keys.`,
 		}),
 	}
 	cmd.Flags().StringVar(&holder, "holder", "", "who holds the key: a person or a system, at most 256 bytes (required)")
+	cmd.Flags().StringArrayVar(&roles, "role", nil, "a role the key is made with: reader, writer, operator or admin; repeat for more grants")
+	cmd.Flags().StringArrayVar(&tenants, "tenant", nil, "the tenant of the --role at the same place, \"\" for the installation (default: the selected context's tenant for every role)")
 	cmd.Flags().StringVar(&expires, "expires", "", "how long the key works: a number and s, m, h, d or w, such as 90d (default: the installation's setting key.default-lifetime, 90 days unless set)")
 	cmd.Flags().BoolVar(&noExpiry, "no-expiry", false, "make a key that never expires (admin on the installation only)")
 	cmd.Flags().BoolVar(&masked, "masked", false, "make a masked key, for an AI agent or another outside service: never answered an original value; cannot be removed later")
-	addRequestIDFlag(cmd, &requestID)
+	addIdempotencyKeyFlagWithAlias(cmd, &idempotencyKey)
 	rules.add(cmd)
 	_ = cmd.MarkFlagRequired("holder")
 	cmd.MarkFlagsMutuallyExclusive("expires", "no-expiry")

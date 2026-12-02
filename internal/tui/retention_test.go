@@ -14,7 +14,7 @@ import (
 // retentionSetup is a tenant with a storage, and two sessions due, one held.
 func retentionSetup(f *fakeserver.Server) {
 	addTenants(f, 1)
-	f.AddStorage("t000", &v1.Storage{Name: "main"})
+	f.CreateStorage("t000", &v1.Storage{Name: "main"})
 	f.AddDueSession("t000", &v1.DueSession{SubjectLabel: "sub-1", SessionLabel: "ses-1", Rule: "seven-years", Action: v1.RetentionAction_RETENTION_ACTION_DELETE,
 		DueTime: timestamppb.New(fixedNow.AddDate(0, -1, 0)), Instances: 120, Bytes: 50 << 20})
 	f.AddDueSession("t000", &v1.DueSession{SubjectLabel: "sub-2", SessionLabel: "ses-1", Rule: "seven-years", Action: v1.RetentionAction_RETENTION_ACTION_DELETE,
@@ -24,7 +24,7 @@ func retentionSetup(f *fakeserver.Server) {
 // addSevenYears adds the rule the retention tests work on, through the form.
 func addSevenYears(r *rig) {
 	r.key("a")
-	r.expect("Add a retention rule")
+	r.expect("Create a retention rule")
 	r.typeText("seven-years")
 	r.key("tab", "tab", "tab", "tab")
 	r.typeText("7y")
@@ -54,30 +54,30 @@ func TestRetentionRulesAddChangeRemove(t *testing.T) {
 		r.expect("retention rule seven-years changed", "12y")
 		r.refuse("10y")
 		// A period that is not one is refused before anything is sent.
-		before := r.calls("SetRetentionRule")
+		before := r.calls("UpdateRetentionRule")
 		r.key("e", "tab", "tab", "tab", "tab", "ctrl+u")
 		r.typeText("seven")
 		r.key("tab", "enter", "enter")
 		r.expect("Keep at least is not a period")
-		if r.calls("SetRetentionRule") != before {
+		if r.calls("UpdateRetentionRule") != before {
 			t.Fatalf("a change with a bad period was sent")
 		}
 		r.key("esc")
 
 		// Removal needs the name.
 		r.key("d")
-		r.expect("Remove rule seven-years", "stays kept until the tenant's notice")
-		removes := r.calls("RemoveRetentionRule")
+		r.expect("Delete rule seven-years", "stays kept until the tenant's notice")
+		removes := r.calls("DeleteRetentionRule")
 		r.key("enter")
 		r.expect("not done: type seven-years exactly")
 		r.typeText("seven-year")
 		r.key("enter")
-		if r.calls("RemoveRetentionRule") != removes {
+		if r.calls("DeleteRetentionRule") != removes {
 			t.Fatalf("a removal was sent with the name half typed")
 		}
 		r.typeText("s")
 		r.key("enter")
-		if r.calls("RemoveRetentionRule") != removes+1 {
+		if r.calls("DeleteRetentionRule") != removes+1 {
 			t.Fatalf("the removal was not sent")
 		}
 		r.expect("retention rule seven-years removed")
@@ -137,6 +137,45 @@ func TestDisposeShowsItsPreviewAndNeedsTheRuleNameTyped(t *testing.T) {
 			t.Errorf("the dispose job: %v", dj)
 		}
 	})
+}
+
+// TestDueRowDisposesOnlyItsSession guards the due list's two disposals: x
+// on a row disposes of that session alone (its preview lists it and no
+// other, and the confirmation sends the session with the token), while X
+// still offers the rule's whole due set; the state screen says when the
+// daily pass runs next.
+func TestDueRowDisposesOnlyItsSession(t *testing.T) {
+	r := newRig(t, 120, 30, func(f *fakeserver.Server) {
+		retentionSetup(f)
+		f.AddDueSession("t000", &v1.DueSession{SubjectLabel: "sub-3", SessionLabel: "ses-1", Rule: "seven-years", Action: v1.RetentionAction_RETENTION_ACTION_DELETE,
+			DueTime: timestamppb.New(fixedNow.AddDate(0, -1, 0)), Instances: 7, Bytes: 2048})
+		f.SetRetentionStatus("t000", &v1.RetentionStatus{Rules: 1, LastPassTime: timestamppb.New(fixedNow.Add(-time.Hour)),
+			NextPassTime: timestamppb.New(fixedNow.Add(23 * time.Hour))})
+	})
+	r.key("enter", "enter", "i")
+	addSevenYears(r)
+	r.key("u")
+	r.expect("Sessions due in t000 under seven-years", "sub-3/ses-1")
+	r.key("down", "down", "X")
+	r.expect("Dispose of what is due under seven-years")
+	r.key("esc")
+	r.key("x")
+	r.expect("Dispose of session sub-3/ses-1 under seven-years", "Only this session is disposed of")
+	r.typeText("consent withdrawn")
+	r.key("enter")
+	r.expectRow("Sessions", "1 listed")
+	r.expectWhole("sub-3/ses-1", "dp.seven-years.1.chosen")
+	r.refuse("sub-1/ses-1")
+	r.key("c")
+	r.typeText("seven-years")
+	r.key("enter")
+	r.expect("disposal queued as job job_1")
+	if dj := r.fake.Job("t000", "job_1").GetDispose(); dj.GetSessions() != 1 || dj.GetReason() != "consent withdrawn" {
+		t.Errorf("the dispose job of one session: %v", dj)
+	}
+	r.key("esc", "t")
+	r.expect("Retention of t000")
+	r.expectRow("Next pass", "2026-11-18 14:00")
 }
 
 // TestDueListAndRetentionClock guards the due sessions, held ones marked, and

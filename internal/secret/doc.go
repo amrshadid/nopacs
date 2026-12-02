@@ -78,9 +78,11 @@
 // the HMAC key of the correction records on the storages (Keys.RecordMAC),
 // "nopacs/owner-record/v1" for that of the owner records (Keys.OwnerMAC),
 // "nopacs/hold-record/v1" for that of the hold records (Keys.HoldMAC),
-// "nopacs/download-link/v1" for that of a download link (Keys.LinkMAC), and
+// "nopacs/download-link/v1" for that of a download link (Keys.LinkMAC),
 // "nopacs/audit-url/v1" for the digest an audit entry records of a peer
-// URL's path and query (Keys.URLMAC).
+// URL's path and query (Keys.URLMAC), and "nopacs/request-fingerprint/v1"
+// for the fingerprint a claim of an idempotency key keeps of its request
+// (Keys.FingerprintMAC).
 // Purposes are a closed set of
 // constants, so no caller can choose a label, and a key derived for one
 // purpose is refused by the code of another. A derived key, and the Ed25519

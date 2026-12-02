@@ -228,6 +228,12 @@ func retrieveSelection(ctx context.Context, client *remote.Client, req *v1.Retri
 // Retrieve makes a retrieve job of whole studies of a node, the originals
 // it asks for sealed with the installation key for the job's row.
 func (s nodeService) Retrieve(ctx context.Context, req *v1.RetrieveRequest) (*v1.RetrieveResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveRetrieve)
+}
+
+// serveRetrieve serves Retrieve once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest) (*v1.RetrieveResponse, error) {
 	c := s.c
 	d, err := c.changing(ctx, nopacsv1connect.NodeServiceRetrieveProcedure)
 	if err != nil {
@@ -245,10 +251,10 @@ func (s nodeService) Retrieve(ctx context.Context, req *v1.RetrieveRequest) (*v1
 	}
 	// A request sent again with its id is answered the job the first made,
 	// without asking the node again.
-	if d, err = withRequestID(d, "request_id", req.GetRequestId()); err != nil {
+	if d, err = c.withIdempotencyKey(d, req, req.GetIdempotencyKey()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	if first, err := c.repeatOf(ctx, d, st); err != nil {
+	if first, err := c.repeatOf(ctx, d, st, req); err != nil {
 		return nil, c.failIn(d, st, err)
 	} else if first != "" {
 		out, err := lookupJob(ctx, p, first)

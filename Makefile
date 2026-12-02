@@ -862,7 +862,13 @@ proto-lint: $(BUF)
 
 # A base with no proto files has no contract to break; the check says so and
 # passes rather than comparing against nothing. The base is read with git
-# archive, so the check works the same in a clone, a worktree and CI.
+# archive, so the check works the same in a clone, a worktree and CI. Each
+# line of api/renamed-methods.txt is applied to the base before it is
+# compared: a method is renamed only in the body of the service the line
+# names, so a method of the same name in another service is still checked;
+# a field listed "-" becomes, in the base, a reservation of its number and of
+# its name, so the head must keep both, and the number is never given to
+# another field.
 proto-breaking: $(BUF)
 	@set -e; base="$(PROTO_BASE)"; \
 	git rev-parse --verify --quiet "$$base^{commit}" > /dev/null || { echo "proto-breaking: $$base is not a known revision; fetch it first" >&2; exit 1; }; \
@@ -883,6 +889,22 @@ proto-breaking: $(BUF)
 			mkdir -p "$$(dirname "$$to")"; mv "$$from" "$$to"; \
 			OLD="$$old" NEW="$$new" OLDPATH="$$(echo "$$old" | tr . /)" NEWPATH="$$(echo "$$new" | tr . /)" \
 				perl -pi -e 's/\b\Q$$ENV{OLD}\E\b/$$ENV{NEW}/g; s{"\Q$$ENV{OLDPATH}\E/}{"$$ENV{NEWPATH}/}g' $$(find "$(PROTO_TMP)/base/api/proto" -name '*.proto'); \
+		done; \
+	fi; \
+	if [ -f api/renamed-methods.txt ]; then \
+		grep -v '^#' api/renamed-methods.txt | while read -r old new; do \
+			[ -n "$$old" ] || continue; \
+			OLD="$$old" NEW="$$new" perl -0777 -pi -e ' \
+				my ($$o, $$n) = ($$ENV{OLD}, $$ENV{NEW}); my @p = split /\./, $$o; my $$last = $$p[-1]; \
+				my $$to = (split /\./, $$n)[-1]; \
+				if ($$last =~ /^[a-z]/) { \
+					my $$m = $$p[-2]; \
+					if ($$n eq "-") { $$hit += s/(^message \Q$$m\E \{\n(?:(?!^\}).)*?)^([ \t]+)(?:repeated |optional )?[\w.]+ \Q$$last\E = (\d+)[^;]*;[^\n]*\n/$$1$$2reserved $$3;\n$$2reserved "$$last";\n/ms; } \
+					else { $$hit += s/(^message \Q$$m\E \{\n(?:(?!^\}).)*?^[ \t]+(?:repeated |optional )?[\w.]+ )\Q$$last\E( = \d+)/$$1$$to$$2/ms; } \
+				} elsif ($$p[-2] =~ /Service$$/) { my $$svc = $$p[-2]; $$hit += s/(^service \Q$$svc\E \{\n(?:(?!^\}).)*?)\brpc \Q$$last\E\(/$$1rpc $$to(/ms; } \
+				else { $$hit += s/\b\Q$$last\E\b/$$to/g; } \
+				END { print "proto-breaking: reading the base'"'"'s $$ENV{OLD} as ", ($$ENV{NEW} eq "-" ? "a reservation of its number and name" : $$ENV{NEW}), " (api/renamed-methods.txt)\n" if $$hit; }' \
+				$$(find "$(PROTO_TMP)/base/api/proto" -name '*.proto'); \
 		done; \
 	fi; \
 	status=0; $(BUF) breaking --against $(PROTO_TMP)/base || status=$$?; \

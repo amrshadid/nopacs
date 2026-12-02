@@ -1478,7 +1478,10 @@ type GetSessionIngestRequest struct {
 	// The subject's label. Required.
 	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
 	// The session's label. Required.
-	SessionLabel  string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// The stable id of the session, instead of its labels: one or the other,
+	// never both.
+	Id            string `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1530,6 +1533,13 @@ func (x *GetSessionIngestRequest) GetSubjectLabel() string {
 func (x *GetSessionIngestRequest) GetSessionLabel() string {
 	if x != nil {
 		return x.SessionLabel
+	}
+	return ""
+}
+
+func (x *GetSessionIngestRequest) GetId() string {
+	if x != nil {
+		return x.Id
 	}
 	return ""
 }
@@ -1944,11 +1954,12 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\afailure\x18\t \x01(\tR\afailure\x12\x19\n" +
 	"\bretry_of\x18\n" +
 	" \x01(\tR\aretryOf\x122\n" +
-	"\asummary\x18\v \x01(\v2\x18.nopacs.v1.IngestSummaryR\asummary\"{\n" +
+	"\asummary\x18\v \x01(\v2\x18.nopacs.v1.IngestSummaryR\asummary\"\x8b\x01\n" +
 	"\x17GetSessionIngestRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\"\x9a\x01\n" +
+	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x0e\n" +
+	"\x02id\x18\x04 \x01(\tR\x02id\"\x9a\x01\n" +
 	"\x18GetSessionIngestResponse\x125\n" +
 	"\barrivals\x18\x01 \x03(\v2\x19.nopacs.v1.SessionArrivalR\barrivals\x12-\n" +
 	"\x12arrivals_truncated\x18\x02 \x01(\bR\x11arrivalsTruncated\x12\x18\n" +

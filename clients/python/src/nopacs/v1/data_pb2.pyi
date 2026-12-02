@@ -11,7 +11,7 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 DESCRIPTOR: _descriptor.FileDescriptor
 
 class MakeLinksRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label", "scan_label", "instance_id", "lifetime", "page_size", "page_token")
+    __slots__ = ("tenant", "subject_label", "session_label", "scan_label", "instance_id", "lifetime", "page_size", "page_token", "id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
     SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
@@ -20,6 +20,7 @@ class MakeLinksRequest(_message.Message):
     LIFETIME_FIELD_NUMBER: _ClassVar[int]
     PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
     PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     subject_label: str
     session_label: str
@@ -28,7 +29,8 @@ class MakeLinksRequest(_message.Message):
     lifetime: _duration_pb2.Duration
     page_size: int
     page_token: str
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., lifetime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ...) -> None: ...
+    id: str
+    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., lifetime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
 
 class DownloadLink(_message.Message):
     __slots__ = ("instance_id", "url", "length", "sha256", "direct")
@@ -55,18 +57,24 @@ class MakeLinksResponse(_message.Message):
     def __init__(self, links: _Optional[_Iterable[_Union[DownloadLink, _Mapping]]] = ..., expire_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
 class ScanMarker(_message.Message):
-    __slots__ = ("subject_label", "session_label", "scan_label", "manifest_sha256", "instance_count")
+    __slots__ = ("subject_label", "session_label", "scan_label", "manifest_sha256", "instance_count", "scan_id", "session_id", "subject_id")
     SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
     SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
     SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
     MANIFEST_SHA256_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_COUNT_FIELD_NUMBER: _ClassVar[int]
+    SCAN_ID_FIELD_NUMBER: _ClassVar[int]
+    SESSION_ID_FIELD_NUMBER: _ClassVar[int]
+    SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
     subject_label: str
     session_label: str
     scan_label: str
     manifest_sha256: str
     instance_count: int
-    def __init__(self, subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., instance_count: _Optional[int] = ...) -> None: ...
+    scan_id: str
+    session_id: str
+    subject_id: str
+    def __init__(self, subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., instance_count: _Optional[int] = ..., scan_id: _Optional[str] = ..., session_id: _Optional[str] = ..., subject_id: _Optional[str] = ...) -> None: ...
 
 class ArchivedFile(_message.Message):
     __slots__ = ("instance_id", "sop_instance_uid", "subject_label", "session_label", "scan_label", "key", "offset", "length", "sha256", "revision")
@@ -111,7 +119,7 @@ class ReadPosition(_message.Message):
     def __init__(self, session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ...) -> None: ...
 
 class ReadFilesRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label", "scan_label", "instance_id", "start_after", "announce_only")
+    __slots__ = ("tenant", "subject_label", "session_label", "scan_label", "instance_id", "start_after", "announce_only", "id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
     SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
@@ -119,6 +127,7 @@ class ReadFilesRequest(_message.Message):
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
     START_AFTER_FIELD_NUMBER: _ClassVar[int]
     ANNOUNCE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     subject_label: str
     session_label: str
@@ -126,7 +135,8 @@ class ReadFilesRequest(_message.Message):
     instance_id: str
     start_after: ReadPosition
     announce_only: bool
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., start_after: _Optional[_Union[ReadPosition, _Mapping]] = ..., announce_only: _Optional[bool] = ...) -> None: ...
+    id: str
+    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., start_after: _Optional[_Union[ReadPosition, _Mapping]] = ..., announce_only: _Optional[bool] = ..., id: _Optional[str] = ...) -> None: ...
 
 class ReadFilesResponse(_message.Message):
     __slots__ = ("file", "chunk", "scan")

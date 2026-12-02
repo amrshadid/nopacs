@@ -124,10 +124,10 @@ func (a *app) jobDetails(j *v1.Job) []output.Pair {
 
 // newJobCreate builds "job create".
 func (a *app) newJobCreate() *cobra.Command {
-	var sender, requestID, file, search, level string
+	var sender, idempotencyKey, file, search, level string
 	var wait bool
 	cmd := &cobra.Command{
-		Use:   "create <tenant> --sender NAME (<subject>[/<session>[/<scan>]] | --file LIST | --from-search CONDITION [--level LEVEL]) [--wait] [--request-id ID]",
+		Use:   "create <tenant> --sender NAME (<subject>[/<session>[/<scan>]] | --file LIST | --from-search CONDITION [--level LEVEL]) [--wait] [--idempotency-key KEY]",
 		Short: "Send a subject, a session or a scan, or many of them, to a sender",
 		Long: `Make a send job and queue its work. Name what to send by labels: a subject, a
 session of it (<subject>/<session>) or a scan of that
@@ -160,13 +160,17 @@ batch.`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if file != "" || search != "" || level != "" || len(args) == 1 {
-				return a.createSendBatch(ctx, cmd, args, sender, requestID, file, search, level, wait)
+				return a.createSendBatch(ctx, cmd, args, sender, idempotencyKey, file, search, level, wait)
 			}
-			parts, err := splitRef(args[1], 1, 3, "<subject>, <subject>/<session> or <subject>/<session>/<scan>")
-			if err != nil {
-				return err
+			parts := []string{""}
+			var id string
+			if id = refID(args[1], "subject", "session", "scan"); id == "" {
+				var err error
+				if parts, err = splitRef(args[1], 1, 3, "<subject>, <subject>/<session> or <subject>/<session>/<scan>, or an id"); err != nil {
+					return err
+				}
 			}
-			job := &v1.SendJob{Sender: sender, SubjectLabel: parts[0]}
+			job := &v1.SendJob{Sender: sender, SubjectLabel: parts[0], Id: id}
 			if len(parts) > 1 {
 				job.SessionLabel = parts[1]
 			}
@@ -187,7 +191,7 @@ batch.`,
 				}
 			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateJobResponse, error) {
-				return c.Jobs.CreateJob(ctx, &v1.CreateJobRequest{Tenant: args[0], Kind: &v1.CreateJobRequest_Send{Send: job}, RequestId: requestID})
+				return c.Jobs.CreateJob(ctx, &v1.CreateJobRequest{Tenant: args[0], Kind: &v1.CreateJobRequest_Send{Send: job}, IdempotencyKey: idempotencyKey})
 			})
 			if err != nil {
 				return err
@@ -203,17 +207,9 @@ batch.`,
 	cmd.Flags().StringVar(&file, "file", "", "send many targets: a file of them, one <subject>[/<session>[/<scan>]] per line; - reads standard input")
 	cmd.Flags().StringVar(&search, "from-search", "", `send many targets: the rows a search condition matches, as "search" takes it`)
 	cmd.Flags().StringVar(&level, "level", "", "with --from-search, the level whose rows are the targets: subject, session or scan (the default)")
-	addRequestIDFlag(cmd, &requestID)
+	addIdempotencyKeyFlagWithAlias(cmd, &idempotencyKey)
 	_ = cmd.MarkFlagRequired("sender")
 	return cmd
-}
-
-// addRequestIDFlag adds --request-id to a command that makes something: an
-// id of the caller's own, so the command run again with it after a lost
-// answer is answered what the first run made, within a day, instead of
-// making it twice.
-func addRequestIDFlag(cmd *cobra.Command, to *string) {
-	cmd.Flags().StringVar(to, "request-id", "", "an id of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made")
 }
 
 // newJobGet builds "job show", which "job get" also names, as every other

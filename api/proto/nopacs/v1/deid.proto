@@ -216,7 +216,7 @@ service DeidService {
   // not ready).
   rpc RefreshCoverage(RefreshCoverageRequest) returns (RefreshCoverageResponse);
 
-  // AddPixelTemplates stores pixel templates in the tenant: for a device
+  // CreatePixelTemplates stores pixel templates in the tenant: for a device
   // (manufacturer and model, compared with case folded) and an image size
   // (rows and columns, exactly) and, optionally, a SOP class, the rectangles
   // of the image that burned-in text is drawn in. A pixel rule of a profile
@@ -230,12 +230,13 @@ service DeidService {
   // All or nothing: every template is stored in one transaction, or none.
   // Refused, storing nothing: a template whose manufacturer or model is
   // empty after its padding, is longer than 256 bytes or not UTF-8 without
-  // control characters; rows or columns not 1 to 65535; a SOP class that is
-  // not a UID; no rectangle or more than 64; a rectangle with a negative
-  // position, a side not 1 to 65535, or reaching past the image's size,
-  // measured from the edge it names; two templates of one device, size and
-  // SOP class in the request, or one the tenant already holds (precondition:
-  // remove it first), each named by its position from 1. A tenant holds at
+  // control characters (a station likewise, when given); rows or columns
+  // not 1 to 65535; a SOP class that is not a UID; no rectangle or more than
+  // 64; a rectangle with a negative position, a side not 1 to 65535, or
+  // reaching past the image's size, measured from the edge it names; two
+  // templates of one device, size, SOP class and station in the request,
+  // or one the tenant already holds (precondition: UpdatePixelTemplate
+  // changes it), each named by its position from 1. A tenant holds at
   // most 10000 templates, and a request carries 1 to 1000.
   //
   // A masked key (Key.masked) is refused, whatever its role: a template is
@@ -244,23 +245,49 @@ service DeidService {
   //
   // Role: admin on the tenant.
   // Audit: one entry in the tenant's log, with the number of templates in
-  // its details, written with the templates; an entry of a request refused
+  // its details and, for a request with an idempotency key, as its object,
+  // written with the templates; an entry of a request refused
   // after its tenant was found is written before the answer.
   // Errors: unauthenticated, permission denied (no grant, a masked key; also
   // a tenant that does not exist, for a caller who may not list every
   // tenant), invalid, not found (a tenant that does not exist, for a caller
   // who may list every tenant), precondition (a template held already; the
-  // bound of 10000 passed), unavailable (the tenant's database does not
-  // answer, the tenant is not ready, or the audit entry cannot be written).
-  rpc AddPixelTemplates(AddPixelTemplatesRequest) returns (AddPixelTemplatesResponse) {
+  // bound of 10000 passed), precondition (also IDEMPOTENCY_KEY_REUSED: the
+  // idempotency_key was given with another request within the last day),
+  // unavailable (the tenant's database does not answer, the tenant is not
+  // ready, or the audit entry cannot be written).
+  rpc CreatePixelTemplates(CreatePixelTemplatesRequest) returns (CreatePixelTemplatesResponse) {
     option idempotency_level = IDEMPOTENT;
   }
 
-  // RemovePixelTemplate removes the template of one device, size and SOP
+  // UpdatePixelTemplate replaces a template the tenant holds with the one
+  // given, of the same device, size, SOP class and station (its key), in
+  // one step: an image of the device is matched by the template before the
+  // change or after it, never by none, so no image at risk is held while
+  // the change is made, as it would be between a removal and an add. The
+  // template is checked as CreatePixelTemplates checks one; its manufacturer,
+  // model and station are kept as written in the request.
+  //
+  // A masked key is refused, as for CreatePixelTemplates.
+  //
+  // Role: admin on the tenant.
+  // Audit: one entry in the tenant's log, with the template's key as its
+  // object, written with the change.
+  // Errors: unauthenticated, permission denied (no grant, a masked key;
+  // also a tenant that does not exist, for a caller who may not list every
+  // tenant), invalid (a template CreatePixelTemplates would refuse), not found
+  // (the tenant has no template of that key; also a tenant that does not
+  // exist, for a caller who may list every tenant), aborted (STALE_ETAG:
+  // etag is not the template's), unavailable.
+  rpc UpdatePixelTemplate(UpdatePixelTemplateRequest) returns (UpdatePixelTemplateResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
+  // DeletePixelTemplate removes the template of one device, size and SOP
   // class. Images that matched it are held (cause "no_pixel_template") when
   // they are at risk of burned-in text, from the next file on.
   //
-  // A masked key is refused, as for AddPixelTemplates.
+  // A masked key is refused, as for CreatePixelTemplates.
   //
   // Role: admin on the tenant.
   // Audit: one entry in the tenant's log, with the template's key as its
@@ -270,13 +297,20 @@ service DeidService {
   // columns not 1 to 65535, a SOP class that is not a UID), not found (the
   // tenant has no such template; also a tenant that does not exist, for a
   // caller who may list every tenant), unavailable.
-  rpc RemovePixelTemplate(RemovePixelTemplateRequest) returns (RemovePixelTemplateResponse) {
+  rpc DeletePixelTemplate(DeletePixelTemplateRequest) returns (DeletePixelTemplateResponse) {
     option idempotency_level = IDEMPOTENT;
   }
 
   // ListPixelTemplates answers a page of the tenant's pixel templates, in
-  // order of manufacturer, model, rows, columns and SOP class, each as it was
-  // written.
+  // order of manufacturer, model, rows, columns, SOP class and station, each as it was
+  // written; and, on every page, where templates are in force: each profile
+  // version a receiver of the tenant de-identifies with, or a route of the
+  // rule set it runs names, that has a pixel rule filling by template
+  // (redact_by_template), with the receivers whose files it decides; and
+  // the tenant's base profile (deid.base-profile) when it has such a rule,
+  // with every receiver that de-identifies, since a reception stacks the
+  // base's pixel rules under the receiver's. A version no receiver runs is
+  // not listed: no file meets its templates.
   //
   // Role: operator on the tenant.
   // Audit: one entry in the tenant's log.
@@ -312,26 +346,76 @@ message PixelTemplate {
   // What is filled, in every frame: 1 to 64 rectangles, each inside the
   // image's size.
   repeated PixelRectangle rectangles = 6;
+
+  // Station Name (0008,1010) of the one station the template is for,
+  // compared as the manufacturer is; empty for any station of the device.
+  // A template of the image's station is used before one for any station,
+  // and then one of its SOP class before one for any class: (station,
+  // class), (station, any class), (any station, class), (any, any). A
+  // template's key is unique, so no two tie. An image with no Station Name
+  // meets only templates for any station. At most 256 bytes.
+  string station = 7;
+
+  // The etag of the template as stored (AIP-154): it changes with every
+  // change of the template and stays the same while nothing changes it. Give
+  // it to UpdatePixelTemplate as etag, and the change is made only on the
+  // template as it was read. Output only.
+  string etag = 8;
 }
 
-// AddPixelTemplatesRequest is the templates to store.
-message AddPixelTemplatesRequest {
+// UpdatePixelTemplateRequest is the template to put in place of the one
+// of its key.
+message UpdatePixelTemplateRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The template: its manufacturer, model, rows, columns, SOP class and
+  // station name the template replaced. Required.
+  PixelTemplate template = 2;
+
+  // When set, the template's etag as the caller read it: the change is made
+  // only while the stored template still has it, and is otherwise refused as
+  // ABORTED with the reason STALE_ETAG, so a caller that reads the template,
+  // changes a part of it and writes it back loses no change another made
+  // meanwhile. Empty changes whatever is stored.
+  string etag = 3;
+}
+
+// UpdatePixelTemplateResponse is empty: the template is replaced.
+message UpdatePixelTemplateResponse {
+  // The template's etag as it is stored now, to name in its next change.
+  string etag = 1;
+}
+
+// CreatePixelTemplatesRequest is the templates to store.
+message CreatePixelTemplatesRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
   // The templates: 1 to 1000.
   repeated PixelTemplate templates = 2;
+
+  // A key the caller chooses for the request so it may send it again after a
+  // lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+  // ":" and "-"; empty for none. The same key from the same caller within 24
+  // hours answers the templates the first request made instead of making it
+  // again. The key is kept with the audit entry, so it is never a value a
+  // patient could be known by. The same key with another request (one whose
+  // fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+  // reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+  // answered what the first made.
+  string idempotency_key = 3;
 }
 
-// AddPixelTemplatesResponse says what was stored.
-message AddPixelTemplatesResponse {
+// CreatePixelTemplatesResponse says what was stored.
+message CreatePixelTemplatesResponse {
   // How many templates were stored.
   int32 added = 1;
 }
 
-// RemovePixelTemplateRequest names the template to remove by its match
+// DeletePixelTemplateRequest names the template to remove by its match
 // keys.
-message RemovePixelTemplateRequest {
+message DeletePixelTemplateRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
@@ -349,10 +433,14 @@ message RemovePixelTemplateRequest {
 
   // The template's SOP class, or empty for the template of any class.
   string sop_class = 6;
+
+  // The template's station, compared as the manufacturer is, or empty for
+  // the template of any station.
+  string station = 7;
 }
 
-// RemovePixelTemplateResponse is empty: the template is gone.
-message RemovePixelTemplateResponse {}
+// DeletePixelTemplateResponse is empty: the template is gone.
+message DeletePixelTemplateResponse {}
 
 // ListPixelTemplatesRequest asks for a page of a tenant's pixel templates.
 message ListPixelTemplatesRequest {
@@ -376,6 +464,24 @@ message ListPixelTemplatesResponse {
 
   // The page_token that asks for the next page. Empty on the last page.
   string next_page_token = 2;
+
+  // The profile versions in force that fill by template, in order of
+  // profile name and version; the same on every page. Empty when no
+  // receiver runs one, and then no template is in use.
+  repeated PixelTemplateUse used_by = 3;
+}
+
+// PixelTemplateUse is one profile version in force that fills images by
+// the tenant's pixel templates.
+message PixelTemplateUse {
+  // The profile version.
+  ProfileVersionName profile = 1;
+
+  // The receivers whose files it decides, by name, in order: those that
+  // de-identify with it, those whose running rule set has a route naming
+  // it, and, for the tenant's base profile, every receiver that
+  // de-identifies.
+  repeated string receivers = 2;
 }
 
 // GetCoverageRequest asks for a page of the coverage report.

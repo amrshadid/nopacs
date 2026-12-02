@@ -32,7 +32,7 @@ WEBHOOK_MODE_NOTIFY: WebhookMode
 WEBHOOK_MODE_FHIR_SERVER: WebhookMode
 
 class Webhook(_message.Message):
-    __slots__ = ("name", "url", "event_types", "state", "reason", "history", "cursor", "attempt", "next_attempt_time", "last_attempt_time", "last_code", "last_phrase", "consecutive_failures", "secret_versions", "create_time", "update_time", "format", "mode", "credential", "credential_set", "allow_identified")
+    __slots__ = ("name", "url", "event_types", "state", "reason", "history", "cursor", "attempt", "next_attempt_time", "last_attempt_time", "last_code", "last_phrase", "consecutive_failures", "secret_versions", "create_time", "update_time", "etag", "format", "mode", "credential", "credential_set", "allow_identified", "url_withheld")
     NAME_FIELD_NUMBER: _ClassVar[int]
     URL_FIELD_NUMBER: _ClassVar[int]
     EVENT_TYPES_FIELD_NUMBER: _ClassVar[int]
@@ -49,11 +49,13 @@ class Webhook(_message.Message):
     SECRET_VERSIONS_FIELD_NUMBER: _ClassVar[int]
     CREATE_TIME_FIELD_NUMBER: _ClassVar[int]
     UPDATE_TIME_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
     FORMAT_FIELD_NUMBER: _ClassVar[int]
     MODE_FIELD_NUMBER: _ClassVar[int]
     CREDENTIAL_FIELD_NUMBER: _ClassVar[int]
     CREDENTIAL_SET_FIELD_NUMBER: _ClassVar[int]
     ALLOW_IDENTIFIED_FIELD_NUMBER: _ClassVar[int]
+    URL_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     name: str
     url: str
     event_types: _containers.RepeatedScalarFieldContainer[_monitor_pb2.EventType]
@@ -70,12 +72,14 @@ class Webhook(_message.Message):
     secret_versions: _containers.RepeatedCompositeFieldContainer[WebhookSecretVersion]
     create_time: _timestamp_pb2.Timestamp
     update_time: _timestamp_pb2.Timestamp
+    etag: str
     format: WebhookFormat
     mode: WebhookMode
     credential: str
     credential_set: bool
     allow_identified: bool
-    def __init__(self, name: _Optional[str] = ..., url: _Optional[str] = ..., event_types: _Optional[_Iterable[_Union[_monitor_pb2.EventType, str]]] = ..., state: _Optional[_Union[_monitor_pb2.WebhookState, str]] = ..., reason: _Optional[_Union[_monitor_pb2.WebhookReason, str]] = ..., history: _Optional[str] = ..., cursor: _Optional[str] = ..., attempt: _Optional[int] = ..., next_attempt_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_attempt_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_code: _Optional[int] = ..., last_phrase: _Optional[str] = ..., consecutive_failures: _Optional[int] = ..., secret_versions: _Optional[_Iterable[_Union[WebhookSecretVersion, _Mapping]]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., format: _Optional[_Union[WebhookFormat, str]] = ..., mode: _Optional[_Union[WebhookMode, str]] = ..., credential: _Optional[str] = ..., credential_set: _Optional[bool] = ..., allow_identified: _Optional[bool] = ...) -> None: ...
+    url_withheld: bool
+    def __init__(self, name: _Optional[str] = ..., url: _Optional[str] = ..., event_types: _Optional[_Iterable[_Union[_monitor_pb2.EventType, str]]] = ..., state: _Optional[_Union[_monitor_pb2.WebhookState, str]] = ..., reason: _Optional[_Union[_monitor_pb2.WebhookReason, str]] = ..., history: _Optional[str] = ..., cursor: _Optional[str] = ..., attempt: _Optional[int] = ..., next_attempt_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_attempt_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_code: _Optional[int] = ..., last_phrase: _Optional[str] = ..., consecutive_failures: _Optional[int] = ..., secret_versions: _Optional[_Iterable[_Union[WebhookSecretVersion, _Mapping]]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., format: _Optional[_Union[WebhookFormat, str]] = ..., mode: _Optional[_Union[WebhookMode, str]] = ..., credential: _Optional[str] = ..., credential_set: _Optional[bool] = ..., allow_identified: _Optional[bool] = ..., url_withheld: _Optional[bool] = ...) -> None: ...
 
 class WebhookSecretVersion(_message.Message):
     __slots__ = ("version", "not_after_time")
@@ -86,7 +90,7 @@ class WebhookSecretVersion(_message.Message):
     def __init__(self, version: _Optional[int] = ..., not_after_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class CreateWebhookRequest(_message.Message):
-    __slots__ = ("tenant", "name", "url", "event_types", "format", "mode", "credential", "allow_identified")
+    __slots__ = ("tenant", "name", "url", "event_types", "format", "mode", "credential", "allow_identified", "validate_only", "idempotency_key")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     URL_FIELD_NUMBER: _ClassVar[int]
@@ -95,6 +99,8 @@ class CreateWebhookRequest(_message.Message):
     MODE_FIELD_NUMBER: _ClassVar[int]
     CREDENTIAL_FIELD_NUMBER: _ClassVar[int]
     ALLOW_IDENTIFIED_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     name: str
     url: str
@@ -103,15 +109,19 @@ class CreateWebhookRequest(_message.Message):
     mode: WebhookMode
     credential: str
     allow_identified: bool
-    def __init__(self, tenant: _Optional[str] = ..., name: _Optional[str] = ..., url: _Optional[str] = ..., event_types: _Optional[_Iterable[_Union[_monitor_pb2.EventType, str]]] = ..., format: _Optional[_Union[WebhookFormat, str]] = ..., mode: _Optional[_Union[WebhookMode, str]] = ..., credential: _Optional[str] = ..., allow_identified: _Optional[bool] = ...) -> None: ...
+    validate_only: bool
+    idempotency_key: str
+    def __init__(self, tenant: _Optional[str] = ..., name: _Optional[str] = ..., url: _Optional[str] = ..., event_types: _Optional[_Iterable[_Union[_monitor_pb2.EventType, str]]] = ..., format: _Optional[_Union[WebhookFormat, str]] = ..., mode: _Optional[_Union[WebhookMode, str]] = ..., credential: _Optional[str] = ..., allow_identified: _Optional[bool] = ..., validate_only: _Optional[bool] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
 
 class CreateWebhookResponse(_message.Message):
-    __slots__ = ("webhook", "secret")
+    __slots__ = ("webhook", "secret", "test")
     WEBHOOK_FIELD_NUMBER: _ClassVar[int]
     SECRET_FIELD_NUMBER: _ClassVar[int]
+    TEST_FIELD_NUMBER: _ClassVar[int]
     webhook: Webhook
     secret: str
-    def __init__(self, webhook: _Optional[_Union[Webhook, _Mapping]] = ..., secret: _Optional[str] = ...) -> None: ...
+    test: TestWebhookResponse
+    def __init__(self, webhook: _Optional[_Union[Webhook, _Mapping]] = ..., secret: _Optional[str] = ..., test: _Optional[_Union[TestWebhookResponse, _Mapping]] = ...) -> None: ...
 
 class GetWebhookRequest(_message.Message):
     __slots__ = ("tenant", "name")
@@ -146,20 +156,26 @@ class ListWebhooksResponse(_message.Message):
     def __init__(self, webhooks: _Optional[_Iterable[_Union[Webhook, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
 class UpdateWebhookRequest(_message.Message):
-    __slots__ = ("tenant", "webhook", "update_mask")
+    __slots__ = ("tenant", "webhook", "update_mask", "validate_only", "etag")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     WEBHOOK_FIELD_NUMBER: _ClassVar[int]
     UPDATE_MASK_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     webhook: Webhook
     update_mask: _field_mask_pb2.FieldMask
-    def __init__(self, tenant: _Optional[str] = ..., webhook: _Optional[_Union[Webhook, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ...) -> None: ...
+    validate_only: bool
+    etag: str
+    def __init__(self, tenant: _Optional[str] = ..., webhook: _Optional[_Union[Webhook, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ..., validate_only: _Optional[bool] = ..., etag: _Optional[str] = ...) -> None: ...
 
 class UpdateWebhookResponse(_message.Message):
-    __slots__ = ("webhook",)
+    __slots__ = ("webhook", "test")
     WEBHOOK_FIELD_NUMBER: _ClassVar[int]
+    TEST_FIELD_NUMBER: _ClassVar[int]
     webhook: Webhook
-    def __init__(self, webhook: _Optional[_Union[Webhook, _Mapping]] = ...) -> None: ...
+    test: TestWebhookResponse
+    def __init__(self, webhook: _Optional[_Union[Webhook, _Mapping]] = ..., test: _Optional[_Union[TestWebhookResponse, _Mapping]] = ...) -> None: ...
 
 class DeleteWebhookRequest(_message.Message):
     __slots__ = ("tenant", "name")

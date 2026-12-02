@@ -21,7 +21,7 @@
 //
 // A Decision is for one request. The operations of this package that act
 // for a caller (CreateKey, GetKey, ListKeys, RevokeKey, SetGrant,
-// ListGrants, RemoveGrant, WhoAmI) take that Decision, not a credential, so
+// ListGrants, UnsetGrant, WhoAmI) take that Decision, not a credential, so
 // a request is checked once. Each refuses the zero Decision as Denied, and
 // each but WhoAmI refuses as Denied, reading nothing, a Decision whose
 // principal the check did not find admin on the installation, so one made

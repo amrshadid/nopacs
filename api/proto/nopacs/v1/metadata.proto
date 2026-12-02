@@ -195,6 +195,10 @@ message GetScanMetadataRequest {
   // Opaque; at most 1 KiB; refused as invalid with a tenant or a scan other
   // than those it was made with.
   string page_token = 6;
+
+  // The stable id of the scan, instead of its labels: one or the other,
+  // never both.
+  string id = 7;
 }
 
 // GetScanMetadataResponse is a page of a scan's headers.
@@ -231,6 +235,10 @@ message GetInstanceMetadataRequest {
 
   // The instance's id, as ArchivedFile.instance_id. Required.
   string instance_id = 5;
+
+  // The stable id of the scan that holds the instance, instead of its labels: one or the other,
+  // never both.
+  string id = 6;
 }
 
 // GetInstanceMetadataResponse is the header of the instance named.

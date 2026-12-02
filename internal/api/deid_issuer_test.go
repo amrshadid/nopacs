@@ -34,7 +34,7 @@ func TestCodeTakesTheIssuer(t *testing.T) {
 	f.receiving(t)
 	ns := dimseReceiver("scanner2", "main", 11120)
 	ns.Namespace = "site-b"
-	added := mustCall[*v1.AddReceiverResponse](t, "add scanner2", addReceiver("lab1", ns)(f.as(local)))
+	added := mustCall[*v1.CreateReceiverResponse](t, "add scanner2", createReceiver("lab1", ns)(f.as(local)))
 	if added.GetReceiver().GetNamespace() != "site-b" {
 		t.Fatalf("scanner2 was added with namespace %q", added.GetReceiver().GetNamespace())
 	}
@@ -91,12 +91,12 @@ func TestCodeTakesTheIssuer(t *testing.T) {
 			call: importCodes("subjects", &v1.LookupEntry{Value: "\x00x", Code: "A2"})},
 		{name: "a NUL in the Patient ID", as: f.lab1Admin, call: codeWith("\x00x", nil, ""), code: connect.CodeInvalidArgument, msg: "value"},
 	})
-	set := mustCall[*v1.SetReceiverResponse](t, "set scanner2's namespace", call(f.as(local).receivers.SetReceiver, &v1.SetReceiverRequest{
+	set := mustCall[*v1.UpdateReceiverResponse](t, "set scanner2's namespace", call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{
 		Tenant: "lab1", Receiver: &v1.Receiver{Name: "scanner2"}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"namespace"}}}))
 	if set.GetReceiver().GetNamespace() != "" {
 		t.Errorf("scanner2's namespace after returning to the default: %q", set.GetReceiver().GetNamespace())
 	}
-	if o := addReceiver("lab1", func() *v1.Receiver { r := dimseReceiver("scanner3", "main", 11121); r.Namespace = "Bad NS"; return r }())(f.as(local)); o.code() != connect.CodeInvalidArgument {
+	if o := createReceiver("lab1", func() *v1.Receiver { r := dimseReceiver("scanner3", "main", 11121); r.Namespace = "Bad NS"; return r }())(f.as(local)); o.code() != connect.CodeInvalidArgument {
 		t.Errorf("a receiver with a malformed namespace: %v", o.err)
 	}
 }

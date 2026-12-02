@@ -218,6 +218,13 @@ message Subject {
   // When a file was last archived into it. Equal to archive_time until a
   // later reception adds to it.
   google.protobuf.Timestamp update_time = 6;
+
+  // Its stable id: "sub_" and 16 characters of a-z and 2-7, given when it
+  // was first cataloged and kept by every relabel, move and edit, so a
+  // platform keeps it as its reference where a label may change. Random,
+  // never a value of the data. A merge keeps the surviving subject's id; the
+  // merged one's then answers not found with the reason MERGED.
+  string id = 7;
 }
 
 // Session is one study of a subject, as the catalog holds it.
@@ -271,6 +278,13 @@ message Session {
   // sender's originals and are in no de-identified form. An empty value
   // with this false means the files held none.
   bool values_withheld = 13;
+
+  // Its stable id: "ses_" and 16 characters of a-z and 2-7, kept by every
+  // relabel, move and edit (Subject.id says more).
+  string id = 14;
+
+  // The stable id of its subject; a move to another subject changes it.
+  string subject_id = 15;
 }
 
 // Scan is one series of a session, as the catalog holds it.
@@ -334,6 +348,16 @@ message Scan {
   // de-identified form. An empty value with this false means the files
   // held none.
   bool values_withheld = 15;
+
+  // Its stable id: "scn_" and 16 characters of a-z and 2-7, kept by every
+  // relabel, move and edit (Subject.id says more).
+  string id = 16;
+
+  // The stable id of its session.
+  string session_id = 17;
+
+  // The stable id of its subject; a move of its session changes it.
+  string subject_id = 18;
 }
 
 // ListSubjectsRequest asks for a page of a tenant's subjects. The
@@ -394,8 +418,13 @@ message GetSubjectRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
-  // The subject's label. Required.
+  // The subject's label. Required unless id is given.
   string subject_label = 2;
+
+  // The subject's stable id, instead of its label: one or the other, never
+  // both. A merged subject's id answers not found with the reason MERGED
+  // and the id of the subject it was merged into.
+  string id = 3;
 }
 
 // GetSubjectResponse is the subject named.
@@ -425,6 +454,10 @@ message ListSessionsRequest {
   // Only the sessions of the subject with this label. Empty for every
   // subject.
   string subject_label = 2;
+
+  // Only the sessions of the subject with this stable id, instead of
+  // subject_label: one or the other, never both. Empty for none.
+  string subject_id = 13;
 
   // Only the sessions whose folded label starts with the folded form of
   // this. Empty for every label; when given, a label or the start of one,
@@ -494,11 +527,15 @@ message GetSessionRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
-  // The label of the session's subject. Required.
+  // The label of the session's subject. Required unless id is given.
   string subject_label = 2;
 
-  // The session's label. Required.
+  // The session's label. Required unless id is given.
   string session_label = 3;
+
+  // The session's stable id, instead of its labels: one or the other,
+  // never both.
+  string id = 4;
 }
 
 // GetSessionResponse is the session named.
@@ -532,6 +569,15 @@ message ListScansRequest {
   // Only the scans of the session with this label, in the subject named by
   // subject_label, which it needs. Empty for every session.
   string session_label = 3;
+
+  // Only the scans of the subject with this stable id, instead of
+  // subject_label. Empty for none. Never with a label or session_id.
+  string subject_id = 13;
+
+  // Only the scans of the session with this stable id, instead of
+  // subject_label and session_label. Empty for none. Never with a label or
+  // subject_id.
+  string session_id = 14;
 
   // Only the scans whose folded label starts with the folded form of this.
   // Empty for every label; when given, a label or the start of one, under
@@ -596,14 +642,18 @@ message GetScanRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
-  // The label of the scan's subject. Required.
+  // The label of the scan's subject. Required unless id is given.
   string subject_label = 2;
 
-  // The label of the scan's session. Required.
+  // The label of the scan's session. Required unless id is given.
   string session_label = 3;
 
-  // The scan's label. Required.
+  // The scan's label. Required unless id is given.
   string scan_label = 4;
+
+  // The scan's stable id, instead of its labels: one or the other, never
+  // both.
+  string id = 5;
 }
 
 // GetScanResponse is the scan named.

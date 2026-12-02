@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
@@ -28,6 +29,12 @@ var _ nopacsv1connect.TenantServiceHandler = tenantService{}
 
 // CreateTenant registers a tenant and makes its tables in its database.
 func (s tenantService) CreateTenant(ctx context.Context, req *v1.CreateTenantRequest) (*v1.CreateTenantResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateTenant)
+}
+
+// serveCreateTenant serves CreateTenant once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s tenantService) serveCreateTenant(ctx context.Context, req *v1.CreateTenantRequest) (*v1.CreateTenantResponse, error) {
 	c := s.c
 	d, err := c.changing(ctx, nopacsv1connect.TenantServiceCreateTenantProcedure)
 	if err != nil {
@@ -43,6 +50,20 @@ func (s tenantService) CreateTenant(ctx context.Context, req *v1.CreateTenantReq
 	}
 	if err := tenantName("name", name); err != nil {
 		return nil, c.failWith(d, nil, facts, err)
+	}
+	// A request sent again with its idempotency key is answered the tenant
+	// the first made, in its state now, so a retry after a lost answer is
+	// not refused as a name taken.
+	var first string
+	if d, first, err = c.keyedCreate(ctx, d, nil, req, req.GetIdempotencyKey(), false); err != nil {
+		return nil, c.failWith(d, nil, facts, err)
+	} else if first != "" {
+		t, err := c.master.TenantByName(ctx, strings.TrimPrefix(first, "tenant/"))
+		if err != nil {
+			return nil, c.failWith(d, nil, facts, err)
+		}
+		c.record(d, nil, master.OutcomeDone, "", repeatFacts(first))
+		return &v1.CreateTenantResponse{Tenant: c.tenantView(t)}, nil
 	}
 	var drv string
 	switch req.GetDatabaseType() {
@@ -223,11 +244,11 @@ func (c *core) grantedTenants(ctx context.Context, keyID string, page master.Pag
 	return rows, next, nil
 }
 
-// RemoveTenant unregisters a tenant and says where its data was left. The
+// DeleteTenant unregisters a tenant and says where its data was left. The
 // tenant's name is sent twice; the two must be equal.
-func (s tenantService) RemoveTenant(ctx context.Context, req *v1.RemoveTenantRequest) (*v1.RemoveTenantResponse, error) {
+func (s tenantService) DeleteTenant(ctx context.Context, req *v1.DeleteTenantRequest) (*v1.DeleteTenantResponse, error) {
 	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.TenantServiceRemoveTenantProcedure)
+	d, err := c.changing(ctx, nopacsv1connect.TenantServiceDeleteTenantProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -250,7 +271,7 @@ func (s tenantService) RemoveTenant(ctx context.Context, req *v1.RemoveTenantReq
 		// and it is recorded here.
 		return nil, c.failWith(d, nil, facts, err)
 	}
-	return &v1.RemoveTenantResponse{DatabaseType: databaseType(removed.Driver), DataLocation: removed.Location}, nil
+	return &v1.DeleteTenantResponse{DatabaseType: databaseType(removed.Driver), DataLocation: removed.Location}, nil
 }
 
 // tenantView returns t as the contract writes it, with the state, reason and

@@ -216,9 +216,9 @@ func (c *counting) SetGrant(ctx context.Context, g master.Grant, e master.AuditE
 	return out, err
 }
 
-func (c *counting) RemoveGrant(ctx context.Context, keyID string, s master.Scope, e master.AuditEntry, by master.Actor) (master.Role, error) {
-	c.note("RemoveGrant")
-	out, err := c.Store.RemoveGrant(ctx, keyID, s, e, by)
+func (c *counting) UnsetGrant(ctx context.Context, keyID string, s master.Scope, e master.AuditEntry, by master.Actor) (master.Role, error) {
+	c.note("UnsetGrant")
+	out, err := c.Store.UnsetGrant(ctx, keyID, s, e, by)
 	c.written(e, err)
 	return out, err
 }

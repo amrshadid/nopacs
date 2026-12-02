@@ -298,7 +298,7 @@ func TestSwitchResealsS3Secrets(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.p.AddStorage(f.ctx, tenant.Storage{Name: name, Type: tenant.StorageS3, Tier: tenant.TierOnline, ReplicaOf: replicaOf,
+			if _, err := f.p.CreateStorage(f.ctx, tenant.Storage{Name: name, Type: tenant.StorageS3, Tier: tenant.TierOnline, ReplicaOf: replicaOf,
 				S3: tenant.S3Storage{Endpoint: "https://s3.example.org", Region: "us-east-1", Bucket: "lab-archive", Prefix: prefix,
 					PathStyle: true, AccessKeyID: "AKIDEXAMPLE", SealedSecret: sealed}}, time.Now(), f.audit(), nil); err != nil {
 				t.Fatal(err)

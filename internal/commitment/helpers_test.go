@@ -39,10 +39,13 @@ type fakeStore struct {
 	// reads of CommitmentReady; mark is the catalog's mark.
 	exhausted bool
 	endFails  bool
-	endDelay  time.Duration
-	decides   int
-	readies   int
-	mark      string
+	// endRefuses makes EndCommitment fail with an error that is not
+	// the database being unavailable.
+	endRefuses bool
+	endDelay   time.Duration
+	decides    int
+	readies    int
+	mark       string
 }
 
 // fakeRow is one commitment with its instances.
@@ -188,9 +191,12 @@ func (f *fakeStore) EndCommitment(_ context.Context, e tenant.CommitmentEnd, aud
 		return tenant.CommitmentRecord{}, err
 	}
 	f.mu.Lock()
-	delay, fails := f.endDelay, f.endFails
+	delay, fails, refuses := f.endDelay, f.endFails, f.endRefuses
 	f.mu.Unlock()
 	time.Sleep(delay)
+	if refuses {
+		return tenant.CommitmentRecord{}, fault.New(fault.Conflict, "the tenant refuses writes")
+	}
 	if fails {
 		return tenant.CommitmentRecord{}, fault.New(fault.Unavailable, "the database does not answer")
 	}

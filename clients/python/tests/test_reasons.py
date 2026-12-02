@@ -24,5 +24,5 @@ def test_the_client_names_every_reason_the_server_has():
 def test_the_reference_documents_the_same_reasons():
     """The generated reference lists the reasons too, so a reader finds the same words."""
     text = (REPO / "docs" / "reference" / "errors.md").read_text()
-    documented = set(re.findall(r"^\| `([A-Z_]+)` \| (?:precondition|not found|unavailable|out of range) \|", text, re.MULTILINE))
+    documented = set(re.findall(r"^\| `([A-Z_]+)` \| (?:precondition|not found|unavailable|out of range|aborted) \|", text, re.MULTILINE))
     assert documented == server_reasons()

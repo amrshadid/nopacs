@@ -60,7 +60,7 @@ business, so a person holds one key and is let into each tenant by that tenant's
 tenant's admin (an admin grant on that tenant, not on the installation) may:
 
 - **set, change and remove grants on its own tenant**, at `reader`, `writer` or `operator`
-  (`nopacs grant set <key-id> --role operator --tenant lab1`, `nopacs grant remove
+  (`nopacs grant set <key-id> --role operator --tenant lab1`, `nopacs grant unset
   <key-id> --tenant lab1`);
 - **list the grants on its tenant** (`nopacs grant list --tenant lab1`) and **the keys that
   hold one** (`nopacs key list --tenant lab1`), with each key's id and holder only.
@@ -129,7 +129,7 @@ much of the archive goes at once is a person's choice too.
 
 Nor does a masked key, even an admin's, decide whether identified data enters
 the archive: a receiver that keeps files as received or has no profile, a
-profile change forced past its trial (`receiver set --force`, `route create
+profile change forced past its trial (`receiver update --force`, `route create
 --activate --force`), a held file released through a profile the request names
 and the setting `receiver.allow-as-received` are refused to it ("a masked key
 may not decide whether or how identified data enters the archive; a person

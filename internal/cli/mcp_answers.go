@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -18,6 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/mcp"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // mcpCall runs one API call for a tool, its error worded for the assistant.
@@ -95,6 +97,24 @@ func mcpLabel(args mcp.Args, name string) (string, error) {
 	}
 	if err := label.Check(s); err != nil {
 		return "", mcpInvalid("%q is not a label: %s", name, err.Error())
+	}
+	return s, nil
+}
+
+// mcpID reads an argument that names a row by its stable id (as every row
+// a tool answers carries it: id, subject_id, session_id), of one of levels;
+// "" when it is not given.
+func mcpID(args mcp.Args, name string, levels ...string) (string, error) {
+	s, err := args.String(name, mcpMaxText)
+	if err != nil {
+		return "", mcpInvalid("%s", err.Error())
+	}
+	if s == "" {
+		return "", nil
+	}
+	if level, ok := tenant.CatalogIDLevel(s); !ok || !slices.Contains(levels, level) {
+		return "", mcpInvalid("%q is not a %s's id: an id is %s_ and 16 of a-z and 2-7, as the rows answer it", name, levels[0],
+			map[string]string{"subject": "sub", "session": "ses", "scan": "scn"}[levels[0]])
 	}
 	return s, nil
 }
@@ -258,6 +278,10 @@ func (t *mcpTools) listSessions(ctx context.Context, args mcp.Args) (string, err
 	if err != nil {
 		return "", err
 	}
+	subjectID, err := mcpID(args, "subject_id", "subject")
+	if err != nil {
+		return "", err
+	}
 	var modality, from, to string
 	for name, dst := range map[string]*string{"modality": &modality, "date_from": &from, "date_to": &to} {
 		if *dst, err = mcpText(args, name); err != nil {
@@ -276,7 +300,7 @@ func (t *mcpTools) listSessions(ctx context.Context, args mcp.Args) (string, err
 		order = v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE
 	}
 	res, err := mcpCall(ctx, t, "list sessions", func(ctx context.Context) (*v1.ListSessionsResponse, error) {
-		return t.c.Catalog.ListSessions(ctx, &v1.ListSessionsRequest{Tenant: tenant, SubjectLabel: subject, LabelPrefix: prefix,
+		return t.c.Catalog.ListSessions(ctx, &v1.ListSessionsRequest{Tenant: tenant, SubjectLabel: subject, SubjectId: subjectID, LabelPrefix: prefix,
 			StudyDateStart: from, StudyDateEnd: to, Modality: modality, Order: order, PageSize: size, PageToken: token})
 	})
 	if err != nil {
@@ -306,6 +330,14 @@ func (t *mcpTools) listScans(ctx context.Context, args mcp.Args) (string, error)
 	if session != "" && subject == "" {
 		return "", mcpInvalid(`"session" needs "subject": a session's label is unique only within its subject`)
 	}
+	subjectID, err := mcpID(args, "subject_id", "subject")
+	if err != nil {
+		return "", err
+	}
+	sessionID, err := mcpID(args, "session_id", "session")
+	if err != nil {
+		return "", err
+	}
 	description, err := mcpText(args, "description_prefix")
 	if err != nil {
 		return "", err
@@ -315,7 +347,7 @@ func (t *mcpTools) listScans(ctx context.Context, args mcp.Args) (string, error)
 		return "", err
 	}
 	res, err := mcpCall(ctx, t, "list scans", func(ctx context.Context) (*v1.ListScansResponse, error) {
-		return t.c.Catalog.ListScans(ctx, &v1.ListScansRequest{Tenant: tenant, SubjectLabel: subject, SessionLabel: session,
+		return t.c.Catalog.ListScans(ctx, &v1.ListScansRequest{Tenant: tenant, SubjectLabel: subject, SessionLabel: session, SubjectId: subjectID, SessionId: sessionID,
 			Modality: modality, SeriesDescriptionPrefix: description, PageSize: size, PageToken: token})
 	})
 	if err != nil {
@@ -342,8 +374,12 @@ func (t *mcpTools) sessionCompletion(ctx context.Context, args mcp.Args) (string
 	if err != nil {
 		return "", err
 	}
+	id, err := mcpID(args, "id", "session")
+	if err != nil {
+		return "", err
+	}
 	res, err := mcpCall(ctx, t, "session ingest", func(ctx context.Context) (*v1.GetSessionIngestResponse, error) {
-		return t.c.Receptions.GetSessionIngest(ctx, &v1.GetSessionIngestRequest{Tenant: tenant, SubjectLabel: subject, SessionLabel: session})
+		return t.c.Receptions.GetSessionIngest(ctx, &v1.GetSessionIngestRequest{Tenant: tenant, SubjectLabel: subject, SessionLabel: session, Id: id})
 	})
 	if err != nil {
 		return "", err

@@ -16,8 +16,8 @@ import (
 // due again at once when a reception of its study settles, completing on
 // the next pass rather than after its delay.
 func testMPPSStuckDoNotStarve(e *penv) {
-	e.addReceiver("wl", "store", 11134)
-	e.addReceiver("wl2", "store", 11135)
+	e.createReceiver("wl", "store", 11134)
+	e.createReceiver("wl2", "store", 11135)
 	receiver := "wl"
 	complete := func(uid string, study int, instance string, ended int) {
 		e.Helper()
@@ -76,7 +76,7 @@ func mppsCreate(id, uid string, study string, instances ...tenant.MPPSInstance) 
 // arrivals says what it said; a discontinued one writes its reason and the
 // "incorrect worklist entry" mark; retention removes what is due.
 func testMPPS(e *penv) {
-	e.addReceiver("wl", "store", 11132)
+	e.createReceiver("wl", "store", 11132)
 	study := uidOf(1, 41)
 	audit := e.audit()
 	m, err := e.p.CreateMPPS(e.ctx, mppsCreate("m1", uidOf(4, 1), study, tenant.MPPSInstance{SeriesUID: seriesOf(41, 0), SOPInstanceUID: instanceOf(41, 0, 0)}), audit)
@@ -164,8 +164,12 @@ func testMPPS(e *penv) {
 					e.Errorf("mpps_discontinued %+v", p)
 				}
 			case *tenant.SessionCompleted:
-				want := tenant.SessionCompleted{Receiver: "wl", MPPS: "m1", SubjectLabel: "S41", SessionLabel: "S41_CT1", Expected: 3, Archived: 2,
-					Quarantined: []tenant.QuarantineCount{{Code: tenant.QuarantineNotDICOM, Files: 1}}}
+				// The event names the session by its ids beside its labels,
+				// those the catalog gives it.
+				se, err := e.p.CatalogSession(e.ctx, "S41", "S41_CT1")
+				e.ok("CatalogSession", err)
+				want := tenant.SessionCompleted{Receiver: "wl", MPPS: "m1", SubjectLabel: "S41", SessionLabel: "S41_CT1", SubjectID: se.SubjectID,
+					SessionID: se.ID, Expected: 3, Archived: 2, Quarantined: []tenant.QuarantineCount{{Code: tenant.QuarantineNotDICOM, Files: 1}}}
 				if !reflect.DeepEqual(*p, want) {
 					e.Errorf("session_completed %+v, want %+v", *p, want)
 				}

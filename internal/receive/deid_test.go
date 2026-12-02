@@ -174,11 +174,12 @@ func TestDeidentifyingReceiverArchivesNoOriginal(t *testing.T) {
 // to each, give byte-identical objects under the same keys, whatever the
 // order the files arrive in and the time of each tenant's clock. A sidecar
 // holds, besides the instances' lines (sorted by SOP Instance UID, so
-// independent of arrival order), three things that name the run: the
+// independent of arrival order), four things that name the run: the
 // reception that archived each line, an id made at random for each tenant,
-// and the times the catalog read from its clock (each line's held_at, the
-// scan's created and updated), which are the commit's own time. Sidecars are
-// compared with those left out; the second tenant's clock is an hour and a
+// the stable ids of the scan, its session and its subject (random, made
+// in each tenant), and the times the catalog read from its clock (each
+// line's held_at, the scan's created and updated), which are the commit's
+// own time. Sidecars are compared with those left out; the second tenant's clock is an hour and a
 // half later, and its files arrive in reverse order, so the times differ for
 // certain and a sidecar that kept the arrival order would too.
 func TestDeidentificationIsDeterministic(t *testing.T) {
@@ -233,7 +234,8 @@ func firstDifference(a, b []byte) string {
 }
 
 // withoutReceptions returns a sidecar written again with the reception id
-// and the clock's times of each line and of the scan left out.
+// and the clock's times of each line and of the scan, and the scan's stable
+// ids, left out.
 func withoutReceptions(t *testing.T, b []byte) []byte {
 	t.Helper()
 	rd := sidecar.NewReader(bytes.NewReader(b))
@@ -249,7 +251,7 @@ func withoutReceptions(t *testing.T, b []byte) []byte {
 		}
 		if w == nil {
 			h := *rd.Scan()
-			h.Created, h.Updated = t0, t0
+			h.Created, h.Updated, h.IDs = t0, t0, nil
 			w = sidecar.NewWriterV3(&out, h)
 		}
 		in.Reception, in.HeldAt = "r", t0
@@ -361,7 +363,7 @@ func TestReceiverChangedToAsReceivedHoldsWhatCameBefore(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{}})
 	e.send(studyFiles[0])
 	e.waitFor("the file to be recorded", time.Second, func() bool { return e.p.stats.Recorded.Load() == 1 })
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDeidentification},
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDeidentification},
 		t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

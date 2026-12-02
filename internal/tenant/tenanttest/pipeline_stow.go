@@ -26,17 +26,17 @@ func stowReceiverOf(name, storage string, keys ...string) tenant.Receiver {
 // kept; a field of the other type refused in a change; and a stow receiver
 // with a DIMSE field refused as invalid.
 func testSTOWReceivers(e *penv) {
-	e.addStorage("store")
-	e.addReceiver("dimse", "store", 11112)
+	e.createStorage("store")
+	e.createReceiver("dimse", "store", 11112)
 	r := stowReceiverOf("web", "store", "key-a", "key-b")
 	r.Enabled = true
 	r.MaxFileBytes = 1 << 20
-	got, err := e.p.AddReceiver(e.ctx, r, at(1), e.audit(), nil)
-	e.ok("AddReceiver stow", err)
+	got, err := e.p.CreateReceiver(e.ctx, r, at(1), e.audit(), nil)
+	e.ok("CreateReceiver stow", err)
 	want := r
 	want.Created, want.Updated = at(1), at(1)
 	if !reflect.DeepEqual(got, want) {
-		e.Errorf("AddReceiver answered\n%+v\nwant\n%+v", got, want)
+		e.Errorf("CreateReceiver answered\n%+v\nwant\n%+v", got, want)
 	}
 	read, err := e.p.Receiver(e.ctx, "web")
 	e.ok("Receiver", err)
@@ -44,43 +44,43 @@ func testSTOWReceivers(e *penv) {
 		e.Errorf("Receiver read back\n%+v\nwant\n%+v", read, want)
 	}
 
-	_, err = e.p.AddReceiver(e.ctx, stowReceiverOf("web2", "store", "key-c", "key-b"), at(2), e.audit(), nil)
-	e.wantPrecondition("AddReceiver stow listing a key another stow receiver lists", err)
-	_, err = e.p.AddReceiver(e.ctx, stowReceiverOf("web3", "store", "key-c"), at(2), e.audit(), nil)
-	e.ok("AddReceiver stow with keys of its own", err)
-	_, err = e.p.AddReceiver(e.ctx, stowReceiverOf("closed", "store"), at(2), e.audit(), nil)
-	e.ok("AddReceiver stow listing no key", err)
+	_, err = e.p.CreateReceiver(e.ctx, stowReceiverOf("web2", "store", "key-c", "key-b"), at(2), e.audit(), nil)
+	e.wantPrecondition("CreateReceiver stow listing a key another stow receiver lists", err)
+	_, err = e.p.CreateReceiver(e.ctx, stowReceiverOf("web3", "store", "key-c"), at(2), e.audit(), nil)
+	e.ok("CreateReceiver stow with keys of its own", err)
+	_, err = e.p.CreateReceiver(e.ctx, stowReceiverOf("closed", "store"), at(2), e.audit(), nil)
+	e.ok("CreateReceiver stow listing no key", err)
 
 	change := tenant.Receiver{Name: "web", STOW: tenant.STOWReceiver{Keys: []string{"key-c"}}}
-	_, err = e.p.SetReceiver(e.ctx, change, []tenant.ReceiverField{tenant.FieldSTOWKeys}, at(3), e.audit(), nil)
-	e.wantPrecondition("SetReceiver stow to a key another stow receiver lists", err)
+	_, err = e.p.UpdateReceiver(e.ctx, change, []tenant.ReceiverField{tenant.FieldSTOWKeys}, at(3), e.audit(), nil)
+	e.wantPrecondition("UpdateReceiver stow to a key another stow receiver lists", err)
 	change = tenant.Receiver{Name: "web", STOW: tenant.STOWReceiver{Keys: []string{"key-d"}, MaxRequestBytes: 1 << 30}}
-	set, err := e.p.SetReceiver(e.ctx, change, []tenant.ReceiverField{tenant.FieldSTOWKeys, tenant.FieldSTOWMaxRequest}, at(3), e.audit(), nil)
-	e.ok("SetReceiver stow keys and largest request", err)
+	set, err := e.p.UpdateReceiver(e.ctx, change, []tenant.ReceiverField{tenant.FieldSTOWKeys, tenant.FieldSTOWMaxRequest}, at(3), e.audit(), nil)
+	e.ok("UpdateReceiver stow keys and largest request", err)
 	if !reflect.DeepEqual(set.STOW, tenant.STOWReceiver{Keys: []string{"key-d"}, MaxRequestBytes: 1 << 30}) || set.Type != tenant.ReceiverSTOW {
-		e.Errorf("SetReceiver kept %+v", set.STOW)
+		e.Errorf("UpdateReceiver kept %+v", set.STOW)
 	}
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "web", DIMSE: tenant.DIMSEReceiver{Port: 104}},
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "web", DIMSE: tenant.DIMSEReceiver{Port: 104}},
 		[]tenant.ReceiverField{tenant.FieldDIMSEPort}, at(4), e.audit(), nil)
-	e.wantKind("SetReceiver stow naming a DIMSE field", err, fault.Invalid)
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse", STOW: tenant.STOWReceiver{Keys: []string{"key-e"}}},
+	e.wantKind("UpdateReceiver stow naming a DIMSE field", err, fault.Invalid)
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse", STOW: tenant.STOWReceiver{Keys: []string{"key-e"}}},
 		[]tenant.ReceiverField{tenant.FieldSTOWKeys}, at(4), e.audit(), nil)
-	e.wantKind("SetReceiver dimse naming a stow field", err, fault.Invalid)
+	e.wantKind("UpdateReceiver dimse naming a stow field", err, fault.Invalid)
 
 	bad := stowReceiverOf("bad", "store", "key-f")
 	bad.DIMSE.Port = 104
-	_, err = e.p.AddReceiver(e.ctx, bad, at(5), e.audit(), nil)
-	e.wantKind("AddReceiver stow with a port", err, fault.Invalid)
+	_, err = e.p.CreateReceiver(e.ctx, bad, at(5), e.audit(), nil)
+	e.wantKind("CreateReceiver stow with a port", err, fault.Invalid)
 	bad = stowReceiverOf("bad", "store", "key f")
-	_, err = e.p.AddReceiver(e.ctx, bad, at(5), e.audit(), nil)
-	e.wantKind("AddReceiver stow with a key id that is not one", err, fault.Invalid)
+	_, err = e.p.CreateReceiver(e.ctx, bad, at(5), e.audit(), nil)
+	e.wantKind("CreateReceiver stow with a key id that is not one", err, fault.Invalid)
 	bad = stowReceiverOf("bad", "store", "key-g", "key-g")
-	_, err = e.p.AddReceiver(e.ctx, bad, at(5), e.audit(), nil)
-	e.wantKind("AddReceiver stow listing a key twice", err, fault.Invalid)
+	_, err = e.p.CreateReceiver(e.ctx, bad, at(5), e.audit(), nil)
+	e.wantKind("CreateReceiver stow listing a key twice", err, fault.Invalid)
 	bad = stowReceiverOf("bad", "store", "key-h")
 	bad.STOW.MaxRequestBytes = 0
-	_, err = e.p.AddReceiver(e.ctx, bad, at(5), e.audit(), nil)
-	e.wantKind("AddReceiver stow with no largest request", err, fault.Invalid)
+	_, err = e.p.CreateReceiver(e.ctx, bad, at(5), e.audit(), nil)
+	e.wantKind("CreateReceiver stow with no largest request", err, fault.Invalid)
 }
 
 // testReceiverDeidentification guards a receiver's choice of
@@ -90,15 +90,15 @@ func testSTOWReceivers(e *penv) {
 // of the choice alone sets it and changes nothing else, and a choice that
 // is not a version is refused as invalid.
 func testReceiverDeidentification(e *penv) {
-	e.addStorage("store")
-	plain := e.addReceiver("plain", "store", 11112)
+	e.createStorage("store")
+	plain := e.createReceiver("plain", "store", 11112)
 	if !plain.Profile.IsZero() || plain.Deidentifies() {
 		e.Errorf("a receiver added without a profile reads back with %v", plain.Profile)
 	}
 	r := receiverOf("deid", "store", 11113)
 	r.Profile = tenant.ProfileRef{Name: "research", Version: 3}
-	got, err := e.p.AddReceiver(e.ctx, r, at(1), e.audit(), nil)
-	e.ok("AddReceiver with a profile", err)
+	got, err := e.p.CreateReceiver(e.ctx, r, at(1), e.audit(), nil)
+	e.ok("CreateReceiver with a profile", err)
 	read, err := e.p.Receiver(e.ctx, "deid")
 	e.ok("Receiver", err)
 	if got.Profile != r.Profile || read.Profile != r.Profile {
@@ -108,26 +108,26 @@ func testReceiverDeidentification(e *penv) {
 	want := read
 	want.Profile = tenant.ProfileRef{}
 	want.Updated = at(2)
-	set, err := e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "deid"}, []tenant.ReceiverField{tenant.FieldDeidentification}, at(2), e.audit(), nil)
-	e.ok("SetReceiver as received", err)
+	set, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "deid"}, []tenant.ReceiverField{tenant.FieldDeidentification}, at(2), e.audit(), nil)
+	e.ok("UpdateReceiver as received", err)
 	if !reflect.DeepEqual(set, want) {
-		e.Errorf("SetReceiver as received answered\n%+v\nwant\n%+v", set, want)
+		e.Errorf("UpdateReceiver as received answered\n%+v\nwant\n%+v", set, want)
 	}
-	set, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "plain", Profile: tenant.ProfileRef{Name: "strict", Version: 1}},
+	set, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "plain", Profile: tenant.ProfileRef{Name: "strict", Version: 1}},
 		[]tenant.ReceiverField{tenant.FieldDeidentification}, at(3), e.audit(), nil)
-	e.ok("SetReceiver to a profile", err)
+	e.ok("UpdateReceiver to a profile", err)
 	if set.Profile != (tenant.ProfileRef{Name: "strict", Version: 1}) || set.DIMSE.Port != 11112 {
-		e.Errorf("SetReceiver to a profile kept %v on port %d", set.Profile, set.DIMSE.Port)
+		e.Errorf("UpdateReceiver to a profile kept %v on port %d", set.Profile, set.DIMSE.Port)
 	}
 
 	plainRule := naming.Spec{Subject: "sub-{PatientID}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{#SeriesInstanceUID}"}
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "plain", Naming: &plainRule}, []tenant.ReceiverField{tenant.FieldNaming}, at(3), e.audit(), nil)
-	e.wantKind("SetReceiver of a receiver that de-identifies to a naming rule with an unhashed placeholder", err, fault.Precondition)
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "deid", Naming: &plainRule}, []tenant.ReceiverField{tenant.FieldNaming}, at(3), e.audit(), nil)
-	e.ok("SetReceiver of a receiver that archives as received to a naming rule with an unhashed placeholder", err)
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "deid", Profile: tenant.ProfileRef{Name: "strict", Version: 1}},
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "plain", Naming: &plainRule}, []tenant.ReceiverField{tenant.FieldNaming}, at(3), e.audit(), nil)
+	e.wantKind("UpdateReceiver of a receiver that de-identifies to a naming rule with an unhashed placeholder", err, fault.Precondition)
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "deid", Naming: &plainRule}, []tenant.ReceiverField{tenant.FieldNaming}, at(3), e.audit(), nil)
+	e.ok("UpdateReceiver of a receiver that archives as received to a naming rule with an unhashed placeholder", err)
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "deid", Profile: tenant.ProfileRef{Name: "strict", Version: 1}},
 		[]tenant.ReceiverField{tenant.FieldDeidentification}, at(3), e.audit(), nil)
-	e.wantKind("SetReceiver to de-identify a receiver whose naming rule has an unhashed placeholder", err, fault.Precondition)
+	e.wantKind("UpdateReceiver to de-identify a receiver whose naming rule has an unhashed placeholder", err, fault.Precondition)
 
 	for what, ref := range map[string]tenant.ProfileRef{
 		"version 0":     {Name: "research"},
@@ -137,8 +137,8 @@ func testReceiverDeidentification(e *penv) {
 	} {
 		bad := receiverOf("bad", "store", 11114)
 		bad.Profile = ref
-		_, err := e.p.AddReceiver(e.ctx, bad, at(4), e.audit(), nil)
-		e.wantKind("AddReceiver with a profile of "+what, err, fault.Invalid)
+		_, err := e.p.CreateReceiver(e.ctx, bad, at(4), e.audit(), nil)
+		e.wantKind("CreateReceiver with a profile of "+what, err, fault.Invalid)
 	}
 }
 
@@ -152,12 +152,12 @@ func testReceiverDeidentification(e *penv) {
 // received (a precondition failure, the record still held) and joins with
 // its flag through one that de-identifies.
 func testDeidentifiedRows(e *penv) {
-	e.addStorage("store")
-	e.addReceiver("plain", "store", 11112)
+	e.createStorage("store")
+	e.createReceiver("plain", "store", 11112)
 	deid := receiverOf("deid", "store", 11113)
 	deid.Profile = tenant.ProfileRef{Name: "research", Version: 1}
-	_, err := e.p.AddReceiver(e.ctx, deid, at(1), e.audit(), nil)
-	e.ok("AddReceiver de-identifying", err)
+	_, err := e.p.CreateReceiver(e.ctx, deid, at(1), e.audit(), nil)
+	e.ok("CreateReceiver de-identifying", err)
 
 	r := e.openReception("plain", 1, at(1))
 	f := file(r, 1, 1)

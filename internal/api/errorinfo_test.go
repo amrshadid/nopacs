@@ -21,7 +21,7 @@ import (
 // reason of its code for a refusal with no case of its own, and for a case
 // of the table of reasons that case with its metadata. The cases whose
 // setup needs archived data are asserted with their metadata where that
-// data is made: RELABELED (relabeled_test.go), HELD and RETENTION_MINIMUM
+// data is made: RELABELED (relabeled_test.go), MERGED (catalog_ids_test.go), HELD and RETENTION_MINIMUM
 // (retention_test.go), STORAGE_SWITCHING (replica_test.go), NOT_ONLINE
 // (data_unit_test.go), TENANT_MOVED (handoff_test.go), EVENT_HISTORY_CHANGED
 // (monitor_history_test.go), DATA_LOSS (data_test.go); every call of those

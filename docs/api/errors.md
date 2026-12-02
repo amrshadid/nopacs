@@ -31,11 +31,15 @@ in [error kinds and codes](../reference/errors.md#reasons).
 | `NOT_ONLINE` | `UNAVAILABLE` (503) | the storage holds the object in a cold tier it cannot read at once, and no copy in step on another storage is online | `recall_state`: `none`, `requested`, `in_progress` or `failed` | 60 seconds while a recall is requested or in progress; none otherwise |
 | `HELD` | `FAILED_PRECONDITION` (400) | a delete of data a [hold](../use/retention.md#holds) covers | `hold`: the hold's id | none |
 | `RETENTION_MINIMUM` | `FAILED_PRECONDITION` (400) | a person's delete of data a [retention rule](../use/retention.md#keep-at-least-and-lifting-it) keeps at least until a time to come | `keep_until`: that time, RFC 3339, UTC | none |
+| `NOT_DUE` | `FAILED_PRECONDITION` (400) | a [disposal](../use/retention.md#disposal) that chooses a session not due under its rule now; the message names it | none | none |
 | `TENANT_RESTORING` | `UNAVAILABLE` (503) | the tenant is being reconciled after a restore | none | none |
 | `TENANT_MOVED` | `FAILED_PRECONDITION` (400) | a change to a tenant that was handed to another installation, now read only | none | none |
 | `TENANT_FENCED` | `FAILED_PRECONDITION` (400) | the tenant's storages name another installation or a later generation; it serves no data | none | none |
 | `RELABELED` | `NOT_FOUND` (404) | a label a relabel moved, asked by an operator or more | `correction`, `to_label` | none |
+| `MERGED` | `NOT_FOUND` (404) | the [stable id](../concepts/archive.md#stable-ids) of a subject a merge absorbed, asked by anyone who may read the tenant | `into_id`: the id of the subject that holds the data now; `correction`: the merge | none |
 | `CURSOR_EXPIRED`, `EVENT_HISTORY_CHANGED` | `OUT_OF_RANGE` (400) | an event cursor that can no longer be answered; start over from a status | none | none |
+| `IDEMPOTENCY_KEY_REUSED` | `FAILED_PRECONDITION` (400) | a create's `idempotency_key` was given by the same caller to the same method with another request within the last day ([idempotency keys](overview.md#idempotency-keys)); send the request with a key of its own | none | none |
+| `STALE_ETAG` | `ABORTED` (409) | an `Update` named an `etag` the resource no longer has: another change came between the read and the write ([concurrent changes](overview.md#concurrent-changes)); read it again and make the change on what it holds now | none | none |
 
 What to do:
 
@@ -54,6 +58,10 @@ What to do:
 - **`HELD`**. Do not retry. A person releases the hold, or does not delete.
 - **`RETENTION_MINIMUM`**. Do not retry. Wait until `keep_until`, or an admin on the
   installation deletes with a stated reason.
+- **`NOT_DUE`**. Do not retry the same choice. Leave the session out, or wait until it is
+  due; the list of what is due now shows when each session falls due.
+- **`MERGED`**. Do not retry. Replace the id you keep with `into_id` and ask again: the
+  data is under that subject now. An undo of the merge makes the old id answer again.
 - **The tenant states.** `TENANT_RESTORING` passes by itself when the reconcile ends, so
   retry with a backoff. `TENANT_MOVED` and `TENANT_FENCED` do not pass: the tenant is read
   only (moved) or serves nothing (fenced) on this installation, and a person must act. Other

@@ -139,10 +139,10 @@ func TestMaskedKeyIsRefusedOriginals(t *testing.T) {
 			return call(c.deid.ImportLookupCodes, &v1.ImportLookupCodesRequest{Tenant: "lab1", Table: "sites", Entries: []*v1.LookupEntry{{Value: "12345", Code: "S1"}}})
 		}},
 		{"an add of pixel templates", f.lab1Admin, maskedAdmin, func(c clients) outcome {
-			return call(c.deid.AddPixelTemplates, &v1.AddPixelTemplatesRequest{Tenant: "lab1", Templates: []*v1.PixelTemplate{validTemplate("Mask Co", "Q1", 64, 64)}})
+			return call(c.deid.CreatePixelTemplates, &v1.CreatePixelTemplatesRequest{Tenant: "lab1", Templates: []*v1.PixelTemplate{validTemplate("Mask Co", "Q1", 64, 64)}})
 		}},
 		{"a removal of a pixel template", f.lab1Admin, maskedAdmin, func(c clients) outcome {
-			return call(c.deid.RemovePixelTemplate, &v1.RemovePixelTemplateRequest{Tenant: "lab1", Manufacturer: "Mask Co", Model: "Q1", Rows: 64, Columns: 64})
+			return call(c.deid.DeletePixelTemplate, &v1.DeletePixelTemplateRequest{Tenant: "lab1", Manufacturer: "Mask Co", Model: "Q1", Rows: 64, Columns: 64})
 		}},
 		{"a routing explanation's values", f.lab1Operator, maskedAdmin, func(c clients) outcome {
 			return call(c.routes.ExplainRoute, &v1.ExplainRouteRequest{Tenant: "lab1", Receiver: "scanner1", ShowValues: true,
@@ -510,22 +510,22 @@ func TestMaskedKeyChoosesNoDestination(t *testing.T) {
 			return call(c.replicas.AttachReplica, &v1.AttachReplicaRequest{Tenant: "lab1", Replica: "elsewhere", Primary: "mri"})
 		},
 		"a storage added": func(c clients) outcome {
-			return call(c.storages.AddStorage, &v1.AddStorageRequest{Tenant: "lab1", Storage: &v1.Storage{Name: "elsewhere"}})
+			return call(c.storages.CreateStorage, &v1.CreateStorageRequest{Tenant: "lab1", Storage: &v1.Storage{Name: "elsewhere"}})
 		},
 		"a storage changed": func(c clients) outcome {
-			return call(c.storages.SetStorage, &v1.SetStorageRequest{Tenant: "lab1", Storage: &v1.Storage{Name: "mri"}, UpdateMask: mask("description")})
+			return call(c.storages.UpdateStorage, &v1.UpdateStorageRequest{Tenant: "lab1", Storage: &v1.Storage{Name: "mri"}, UpdateMask: mask("description")})
 		},
 		"a sender added": func(c clients) outcome {
-			return call(c.senders.AddSender, &v1.AddSenderRequest{Tenant: "lab1", Sender: dimseTo("peer", "pacs.lab.example", 104)})
+			return call(c.senders.CreateSender, &v1.CreateSenderRequest{Tenant: "lab1", Sender: dimseTo("peer", "pacs.lab.example", 104)})
 		},
 		"a sender changed": func(c clients) outcome {
-			return call(c.senders.SetSender, &v1.SetSenderRequest{Tenant: "lab1", Sender: dimseTo("pacs", "pacs.lab.example", 11112), UpdateMask: mask("dimse.port")})
+			return call(c.senders.UpdateSender, &v1.UpdateSenderRequest{Tenant: "lab1", Sender: dimseTo("pacs", "pacs.lab.example", 11112), UpdateMask: mask("dimse.port")})
 		},
 		"a receiver added that forwards": func(c clients) outcome {
-			return call(c.receivers.AddReceiver, &v1.AddReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "relay", ForwardTo: []string{"pacs"}}})
+			return call(c.receivers.CreateReceiver, &v1.CreateReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "relay", ForwardTo: []string{"pacs"}}})
 		},
 		"a receiver made to forward": func(c clients) outcome {
-			return call(c.receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "scanner1", ForwardTo: []string{"pacs"}}, UpdateMask: mask("forward_to")})
+			return call(c.receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "scanner1", ForwardTo: []string{"pacs"}}, UpdateMask: mask("forward_to")})
 		},
 		"a rule set that forwards": func(c clients) outcome {
 			return call(c.routes.CreateRuleSet, &v1.CreateRuleSetRequest{Tenant: "lab1", Receiver: "scanner1",
@@ -546,7 +546,7 @@ func TestMaskedKeyChoosesNoDestination(t *testing.T) {
 			t.Errorf("%s, plain key with the role: refused: %v", name, p.err)
 		}
 	}
-	stop := call(f.as(masked).receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "scanner1"}, UpdateMask: mask("forward_to")})
+	stop := call(f.as(masked).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "scanner1"}, UpdateMask: mask("forward_to")})
 	if stop.message() == access.MessageMaskedDestination {
 		t.Errorf("a receiver change that forwards nowhere was refused to the masked key: %v", stop.err)
 	}

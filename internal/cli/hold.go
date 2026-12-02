@@ -149,6 +149,7 @@ it and when, which storages hold its record and which are still owed it.`,
 
 // newHoldPlace builds "hold place".
 func (a *app) newHoldPlace() *cobra.Command {
+	var idempotencyKey string
 	var whole bool
 	var reason string
 	cmd := &cobra.Command{
@@ -173,8 +174,10 @@ storage that does not take the hold's record leaves nothing held.`,
 				return fault.New(fault.Invalid, "give a target or --whole-tenant, not both")
 			case !whole && len(args) != 2:
 				return fault.New(fault.Invalid, "give what to hold, <subject>[/<session>[/<scan>]], or --whole-tenant")
+			case !whole && refID(args[1], "subject", "session", "scan") != "":
+				target.Id = args[1]
 			case !whole:
-				parts, err := splitRef(args[1], 1, 3, "<subject>, <subject>/<session> or <subject>/<session>/<scan>")
+				parts, err := splitRef(args[1], 1, 3, "<subject>, <subject>/<session> or <subject>/<session>/<scan>, or an id")
 				if err != nil {
 					return err
 				}
@@ -192,7 +195,7 @@ storage that does not take the hold's record leaves nothing held.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.PlaceHoldResponse, error) {
-				return c.Retention.PlaceHold(ctx, &v1.PlaceHoldRequest{Tenant: args[0], Target: target, Reason: reason})
+				return c.Retention.PlaceHold(ctx, &v1.PlaceHoldRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Target: target, Reason: reason})
 			})
 			if err != nil {
 				return err
@@ -208,6 +211,7 @@ storage that does not take the hold's record leaves nothing held.`,
 	cmd.Flags().BoolVar(&whole, "whole-tenant", false, "hold everything the tenant holds, now and later")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the hold (required)")
 	_ = cmd.MarkFlagRequired("reason")
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	return cmd
 }
 

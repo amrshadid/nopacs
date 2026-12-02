@@ -77,10 +77,13 @@
 // Version 3 holds what a catalog made again from the storage alone needs and
 // only the tenant's database held before. Its first line states the scan:
 //
-//	{"version":3,"scan":{"study_uid":"1.2.3","series_uid":"1.2.3.4","session_receiver":"scanner-a","receiver":"scanner-b","route":{"name":"trial","profile":"research@3"},"values":{"study_date":"20240131","modality":"MR","series_description":"T1 axial","series_number":3},"created":"2026-11-20T08:30:00.123456Z","updated":"2026-11-20T11:30:00.123456Z"},"instances":[
+//	{"version":3,"scan":{"study_uid":"1.2.3","series_uid":"1.2.3.4","ids":{"subject":"sub_...","session":"ses_...","scan":"scn_..."},"session_receiver":"scanner-a","receiver":"scanner-b","route":{"name":"trial","profile":"research@3"},"values":{"study_date":"20240131","modality":"MR","series_description":"T1 axial","series_number":3},"created":"2026-11-20T08:30:00.123456Z","updated":"2026-11-20T11:30:00.123456Z"},"instances":[
 //
 // the study and series UIDs as the catalog holds them (a line's data set may
-// be omitted, so they cannot be read from one), the receiver whose reception
+// be omitted, so they cannot be read from one), the stable ids the catalog
+// gives the subject, the session and the scan (each a kind prefix and 16
+// random characters, never a value of the data; left out of a header
+// written before they were kept), the receiver whose reception
 // first archived into the session and the one that first archived into the
 // scan (each "" when the catalog holds none), the session's routing when it
 // chose anything, the values the catalog keeps from the files' headers (the

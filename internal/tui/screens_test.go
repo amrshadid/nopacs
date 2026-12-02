@@ -179,13 +179,13 @@ func TestGrantsOfAKeySetAndRemove(t *testing.T) {
 	r.expect("not done: type k00000000100 exactly")
 	r.typeText("k0000000010")
 	r.key("enter")
-	if got := r.calls("RemoveGrant"); got != 0 {
-		t.Fatalf("RemoveGrant was called %d times with the id incomplete", got)
+	if got := r.calls("UnsetGrant"); got != 0 {
+		t.Fatalf("UnsetGrant was called %d times with the id incomplete", got)
 	}
 	r.typeText("0")
 	r.key("enter")
-	if got := r.calls("RemoveGrant"); got != 1 {
-		t.Errorf("RemoveGrant calls = %d, want 1", got)
+	if got := r.calls("UnsetGrant"); got != 1 {
+		t.Errorf("UnsetGrant calls = %d, want 1", got)
 	}
 	r.expect("Grants of key k00000000100", "no grant", "holds no grant on tenant t000")
 }

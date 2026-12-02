@@ -27,21 +27,21 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// RetentionServiceAddRetentionRuleProcedure is the procedure name of the RetentionService's
-	// AddRetentionRule RPC.
-	RetentionServiceAddRetentionRuleProcedure = "/nopacs.v1.RetentionService/AddRetentionRule"
+	// RetentionServiceCreateRetentionRuleProcedure is the procedure name of the RetentionService's
+	// CreateRetentionRule RPC.
+	RetentionServiceCreateRetentionRuleProcedure = "/nopacs.v1.RetentionService/CreateRetentionRule"
 	// RetentionServiceGetRetentionRuleProcedure is the procedure name of the RetentionService's
 	// GetRetentionRule RPC.
 	RetentionServiceGetRetentionRuleProcedure = "/nopacs.v1.RetentionService/GetRetentionRule"
 	// RetentionServiceListRetentionRulesProcedure is the procedure name of the RetentionService's
 	// ListRetentionRules RPC.
 	RetentionServiceListRetentionRulesProcedure = "/nopacs.v1.RetentionService/ListRetentionRules"
-	// RetentionServiceSetRetentionRuleProcedure is the procedure name of the RetentionService's
-	// SetRetentionRule RPC.
-	RetentionServiceSetRetentionRuleProcedure = "/nopacs.v1.RetentionService/SetRetentionRule"
-	// RetentionServiceRemoveRetentionRuleProcedure is the procedure name of the RetentionService's
-	// RemoveRetentionRule RPC.
-	RetentionServiceRemoveRetentionRuleProcedure = "/nopacs.v1.RetentionService/RemoveRetentionRule"
+	// RetentionServiceUpdateRetentionRuleProcedure is the procedure name of the RetentionService's
+	// UpdateRetentionRule RPC.
+	RetentionServiceUpdateRetentionRuleProcedure = "/nopacs.v1.RetentionService/UpdateRetentionRule"
+	// RetentionServiceDeleteRetentionRuleProcedure is the procedure name of the RetentionService's
+	// DeleteRetentionRule RPC.
+	RetentionServiceDeleteRetentionRuleProcedure = "/nopacs.v1.RetentionService/DeleteRetentionRule"
 	// RetentionServiceListDueSessionsProcedure is the procedure name of the RetentionService's
 	// ListDueSessions RPC.
 	RetentionServiceListDueSessionsProcedure = "/nopacs.v1.RetentionService/ListDueSessions"
@@ -62,11 +62,11 @@ const (
 )
 
 var (
-	retentionServiceAddRetentionRuleSpec = sync.OnceValue(func() connect.Spec {
+	retentionServiceCreateRetentionRuleSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_nopacs_v1_retention_proto.Services().ByName("RetentionService").Methods().ByName("AddRetentionRule"),
-			Procedure:  RetentionServiceAddRetentionRuleProcedure,
+			Schema:     v1.File_nopacs_v1_retention_proto.Services().ByName("RetentionService").Methods().ByName("CreateRetentionRule"),
+			Procedure:  RetentionServiceCreateRetentionRuleProcedure,
 		}
 	})
 	retentionServiceGetRetentionRuleSpec = sync.OnceValue(func() connect.Spec {
@@ -85,19 +85,19 @@ var (
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
-	retentionServiceSetRetentionRuleSpec = sync.OnceValue(func() connect.Spec {
+	retentionServiceUpdateRetentionRuleSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_retention_proto.Services().ByName("RetentionService").Methods().ByName("SetRetentionRule"),
-			Procedure:        RetentionServiceSetRetentionRuleProcedure,
+			Schema:           v1.File_nopacs_v1_retention_proto.Services().ByName("RetentionService").Methods().ByName("UpdateRetentionRule"),
+			Procedure:        RetentionServiceUpdateRetentionRuleProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
-	retentionServiceRemoveRetentionRuleSpec = sync.OnceValue(func() connect.Spec {
+	retentionServiceDeleteRetentionRuleSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_retention_proto.Services().ByName("RetentionService").Methods().ByName("RemoveRetentionRule"),
-			Procedure:        RetentionServiceRemoveRetentionRuleProcedure,
+			Schema:           v1.File_nopacs_v1_retention_proto.Services().ByName("RetentionService").Methods().ByName("DeleteRetentionRule"),
+			Procedure:        RetentionServiceDeleteRetentionRuleProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
@@ -161,25 +161,31 @@ var (
 
 // RetentionServiceClient is a client for the nopacs.v1.RetentionService service.
 type RetentionServiceClient interface {
-	// AddRetentionRule adds a rule to a tenant. What it keeps applies at
+	// CreateRetentionRule adds a rule to a tenant. What it keeps applies at
 	// once; what it makes due is clamped by the notice (the service says
-	// how).
+	// how). With validate_only it checks the rule as an add would, saves
+	// nothing, and answers what the rule would make due (RetentionRulePreview),
+	// computed by the same rules and clamp an add applies, so a person sees
+	// what a rule removes before it exists.
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the rule's name as its
-	// object, and its selector, periods and action in details.
+	// object, and its selector, periods, action and validate_only in
+	// details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a name that breaks the rule of a tenant's name; a selector with
 	// both a receiver and a storage, or a route without a receiver; neither
-	// period, a period outside its bounds, or a dispose_after shorter than
-	// the keep_at_least), not found (a tenant that does not exist, for a
-	// caller who may list every tenant), conflict (the tenant has a rule with
-	// that name), precondition (a receiver, a route of it or a storage the
-	// tenant does not have; a storage that is a replica; the tenant moved or
-	// fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
-	// (the tenant's database does not answer, or the tenant is not ready).
-	AddRetentionRule(context.Context, *v1.AddRetentionRuleRequest) (*v1.AddRetentionRuleResponse, error)
+	// period, a period outside its bounds, or a dispose_after shorter than the
+	// keep_at_least), not found (a tenant that does not exist, for a caller who
+	// may list every tenant), conflict (the tenant has a rule with that name),
+	// precondition (a receiver, a route of it or a storage the tenant does not
+	// have; a storage that is a replica; the tenant moved or fenced, with the
+	// reason TENANT_MOVED or TENANT_FENCED), precondition (also
+	// IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+	// request within the last day), unavailable (the tenant's database does not
+	// answer, or the tenant is not ready).
+	CreateRetentionRule(context.Context, *v1.CreateRetentionRuleRequest) (*v1.CreateRetentionRuleResponse, error)
 	// GetRetentionRule answers one rule of a tenant.
 	//
 	// Role: reader on the tenant.
@@ -201,49 +207,56 @@ type RetentionServiceClient interface {
 	// tenant), unavailable (the tenant's database does not answer, or the
 	// tenant is not ready).
 	ListRetentionRules(context.Context, *v1.ListRetentionRulesRequest) (*v1.ListRetentionRulesResponse, error)
-	// SetRetentionRule changes some fields of a rule: those its update_mask
+	// UpdateRetentionRule changes some fields of a rule: those its update_mask
 	// names, and no other. The change applies at once, its due and keep
 	// times clamped by the notice (the service says how); the change, the
 	// times it stores again and its audit entry are written together or not
-	// at all. The same change made again changes nothing more.
+	// at all. The same change made again changes nothing more. With
+	// validate_only it checks the change as a set would, saves nothing, and
+	// answers what the rule as changed would make due (RetentionRulePreview).
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the rule's name as its
-	// object, and the mask's paths and the new values in details.
+	// object, and the mask's paths, the new values and validate_only in
+	// details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also an empty mask, "*", a path that names no field or a read-only
-	// field, and every rule AddRetentionRule checks of the rule as it would
+	// field, and every rule CreateRetentionRule checks of the rule as it would
 	// stand), not found (the tenant has no rule with that name; a tenant that
 	// does not exist, for a caller who may list every tenant), precondition
-	// (every precondition AddRetentionRule checks; the tenant moved or
-	// fenced), unavailable (the tenant's database does not answer, or the
+	// (every precondition CreateRetentionRule checks; the tenant moved or
+	// fenced), aborted (STALE_ETAG: etag is not the rule's), unavailable (the
+	// tenant's database does not answer, or the
 	// tenant is not ready).
-	SetRetentionRule(context.Context, *v1.SetRetentionRuleRequest) (*v1.SetRetentionRuleResponse, error)
-	// RemoveRetentionRule removes a rule at once; what it kept is kept until
+	UpdateRetentionRule(context.Context, *v1.UpdateRetentionRuleRequest) (*v1.UpdateRetentionRuleResponse, error)
+	// DeleteRetentionRule removes a rule at once; what it kept is kept until
 	// the notice ends, by the clamp (the service says how). Corrections and
 	// jobs it made keep its name. A repeated call finds no rule and is
-	// answered NOT_FOUND; it removes nothing more.
+	// answered NOT_FOUND; it removes nothing more. With validate_only it
+	// removes nothing and answers what would stop being due, and what
+	// would become due once the notice ends (RetentionRulePreview).
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the rule's name as its
-	// object.
+	// object and validate_only in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
 	// not found (the tenant has no rule with that name; a tenant that does
 	// not exist, for a caller who may list every tenant), precondition (the
 	// tenant moved or fenced), unavailable (the tenant's database does not
 	// answer, or the tenant is not ready).
-	RemoveRetentionRule(context.Context, *v1.RemoveRetentionRuleRequest) (*v1.RemoveRetentionRuleResponse, error)
+	DeleteRetentionRule(context.Context, *v1.DeleteRetentionRuleRequest) (*v1.DeleteRetentionRuleResponse, error)
 	// ListDueSessions answers the sessions due now, by rule, oldest due
 	// first; it changes nothing. Held sessions are left out unless asked
-	// for, and then marked.
+	// for, and then marked. With due_before it answers the sessions coming
+	// due by then instead, those due now among them.
 	//
 	// Role: reader on the tenant.
 	// Audit: one entry in the tenant's log, with the filters in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (the tenant has no rule with that name; a tenant that does
+	// does not exist, for a caller who may not list every tenant), invalid
+	// (also a due_before that is not a valid time), not found (the tenant has no rule with that name; a tenant that does
 	// not exist, for a caller who may list every tenant), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
 	ListDueSessions(context.Context, *v1.ListDueSessionsRequest) (*v1.ListDueSessionsResponse, error)
@@ -260,19 +273,33 @@ type RetentionServiceClient interface {
 	// a token already used answers the job it made, whatever its state, so a
 	// client that lost the answer may send the same request again.
 	//
+	// Sessions chosen. With sessions, the disposal takes exactly the
+	// sessions named, of the rule's due sessions, and no other: the preview
+	// lists those, its token binds that set, and the disposal sends the
+	// same sessions with it (a token of a preview of other sessions, or of
+	// the whole rule, is refused). A session named that is not due under
+	// the rule now, or that a hold covers, refuses the whole request, so a
+	// person never disposes of less than they chose without being told.
+	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the rule's name as its
-	// object, and validate_only, the sessions, the job's id and the reason
-	// in details; and each delete's own entry, as CorrectionService writes
-	// it.
+	// object, and validate_only, the sessions, the number of sessions
+	// chosen, the job's id and the reason in details; and each delete's own
+	// entry, as CorrectionService writes it.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a missing or too long reason; a confirm token with validate_only,
-	// or none without it; max_sessions outside 0 to 1000), not found (the
-	// tenant has no rule with that name; a tenant that does not exist, for a
+	// or none without it; max_sessions outside 0 to 1000; more than 1000
+	// sessions, a session named twice, a session by both its id and its
+	// labels, a label that breaks the label rule, an id that is not a
+	// session's), not found (the tenant has no rule with that name, or no
+	// session a chosen id or labels name; a tenant that does not exist, for a
 	// caller who may list every tenant), precondition (the confirm token does
 	// not match what the disposal would now delete, or is more than an hour
-	// old; nothing is due under the rule; the tenant's retention is paused
+	// old; a chosen session not due under the rule now; a chosen session a
+	// hold covers, with the reason HELD; more sessions chosen than the
+	// tenant's retention.max-per-pass; nothing is due under the rule; the
+	// tenant's retention is paused
 	// for a clock jump; a rebuild of the tenant is running; the tenant moved
 	// or fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
 	// (the tenant's database does not answer, or the tenant is not ready).
@@ -319,14 +346,16 @@ type RetentionServiceClient interface {
 	// reason in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
-	// (also a missing or too long reason; a label that does not pass the
-	// label rule; a level named without the one above it; no label and not
+	// (also a missing or too long reason; a label that does not pass the label
+	// rule; a level named without the one above it; no label and not
 	// whole_tenant, or labels with whole_tenant), not found (the tenant holds
 	// no such subject, session or scan, nor one under a committed delete; a
 	// tenant that does not exist, for a caller who may list every tenant),
 	// precondition (the target's data is purged already; the tenant moved or
-	// fenced), unavailable (the tenant's database or a primary the target
-	// touches does not answer, or the tenant is not ready).
+	// fenced), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
+	// was given with another request within the last day), unavailable (the
+	// tenant's database or a primary the target touches does not answer, or the
+	// tenant is not ready).
 	PlaceHold(context.Context, *v1.PlaceHoldRequest) (*v1.PlaceHoldResponse, error)
 	// ReleaseHold releases a hold: its record on each primary is rewritten
 	// released (each replica's too, or owed), then its row; what it held may
@@ -376,25 +405,31 @@ func NewRetentionServiceClient(client *connect.Client) RetentionServiceClient {
 
 // RetentionServiceHandler is an implementation of the nopacs.v1.RetentionService service.
 type RetentionServiceHandler interface {
-	// AddRetentionRule adds a rule to a tenant. What it keeps applies at
+	// CreateRetentionRule adds a rule to a tenant. What it keeps applies at
 	// once; what it makes due is clamped by the notice (the service says
-	// how).
+	// how). With validate_only it checks the rule as an add would, saves
+	// nothing, and answers what the rule would make due (RetentionRulePreview),
+	// computed by the same rules and clamp an add applies, so a person sees
+	// what a rule removes before it exists.
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the rule's name as its
-	// object, and its selector, periods and action in details.
+	// object, and its selector, periods, action and validate_only in
+	// details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a name that breaks the rule of a tenant's name; a selector with
 	// both a receiver and a storage, or a route without a receiver; neither
-	// period, a period outside its bounds, or a dispose_after shorter than
-	// the keep_at_least), not found (a tenant that does not exist, for a
-	// caller who may list every tenant), conflict (the tenant has a rule with
-	// that name), precondition (a receiver, a route of it or a storage the
-	// tenant does not have; a storage that is a replica; the tenant moved or
-	// fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
-	// (the tenant's database does not answer, or the tenant is not ready).
-	AddRetentionRule(context.Context, *v1.AddRetentionRuleRequest) (*v1.AddRetentionRuleResponse, error)
+	// period, a period outside its bounds, or a dispose_after shorter than the
+	// keep_at_least), not found (a tenant that does not exist, for a caller who
+	// may list every tenant), conflict (the tenant has a rule with that name),
+	// precondition (a receiver, a route of it or a storage the tenant does not
+	// have; a storage that is a replica; the tenant moved or fenced, with the
+	// reason TENANT_MOVED or TENANT_FENCED), precondition (also
+	// IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+	// request within the last day), unavailable (the tenant's database does not
+	// answer, or the tenant is not ready).
+	CreateRetentionRule(context.Context, *v1.CreateRetentionRuleRequest) (*v1.CreateRetentionRuleResponse, error)
 	// GetRetentionRule answers one rule of a tenant.
 	//
 	// Role: reader on the tenant.
@@ -416,49 +451,56 @@ type RetentionServiceHandler interface {
 	// tenant), unavailable (the tenant's database does not answer, or the
 	// tenant is not ready).
 	ListRetentionRules(context.Context, *v1.ListRetentionRulesRequest) (*v1.ListRetentionRulesResponse, error)
-	// SetRetentionRule changes some fields of a rule: those its update_mask
+	// UpdateRetentionRule changes some fields of a rule: those its update_mask
 	// names, and no other. The change applies at once, its due and keep
 	// times clamped by the notice (the service says how); the change, the
 	// times it stores again and its audit entry are written together or not
-	// at all. The same change made again changes nothing more.
+	// at all. The same change made again changes nothing more. With
+	// validate_only it checks the change as a set would, saves nothing, and
+	// answers what the rule as changed would make due (RetentionRulePreview).
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the rule's name as its
-	// object, and the mask's paths and the new values in details.
+	// object, and the mask's paths, the new values and validate_only in
+	// details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also an empty mask, "*", a path that names no field or a read-only
-	// field, and every rule AddRetentionRule checks of the rule as it would
+	// field, and every rule CreateRetentionRule checks of the rule as it would
 	// stand), not found (the tenant has no rule with that name; a tenant that
 	// does not exist, for a caller who may list every tenant), precondition
-	// (every precondition AddRetentionRule checks; the tenant moved or
-	// fenced), unavailable (the tenant's database does not answer, or the
+	// (every precondition CreateRetentionRule checks; the tenant moved or
+	// fenced), aborted (STALE_ETAG: etag is not the rule's), unavailable (the
+	// tenant's database does not answer, or the
 	// tenant is not ready).
-	SetRetentionRule(context.Context, *v1.SetRetentionRuleRequest) (*v1.SetRetentionRuleResponse, error)
-	// RemoveRetentionRule removes a rule at once; what it kept is kept until
+	UpdateRetentionRule(context.Context, *v1.UpdateRetentionRuleRequest) (*v1.UpdateRetentionRuleResponse, error)
+	// DeleteRetentionRule removes a rule at once; what it kept is kept until
 	// the notice ends, by the clamp (the service says how). Corrections and
 	// jobs it made keep its name. A repeated call finds no rule and is
-	// answered NOT_FOUND; it removes nothing more.
+	// answered NOT_FOUND; it removes nothing more. With validate_only it
+	// removes nothing and answers what would stop being due, and what
+	// would become due once the notice ends (RetentionRulePreview).
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the rule's name as its
-	// object.
+	// object and validate_only in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
 	// not found (the tenant has no rule with that name; a tenant that does
 	// not exist, for a caller who may list every tenant), precondition (the
 	// tenant moved or fenced), unavailable (the tenant's database does not
 	// answer, or the tenant is not ready).
-	RemoveRetentionRule(context.Context, *v1.RemoveRetentionRuleRequest) (*v1.RemoveRetentionRuleResponse, error)
+	DeleteRetentionRule(context.Context, *v1.DeleteRetentionRuleRequest) (*v1.DeleteRetentionRuleResponse, error)
 	// ListDueSessions answers the sessions due now, by rule, oldest due
 	// first; it changes nothing. Held sessions are left out unless asked
-	// for, and then marked.
+	// for, and then marked. With due_before it answers the sessions coming
+	// due by then instead, those due now among them.
 	//
 	// Role: reader on the tenant.
 	// Audit: one entry in the tenant's log, with the filters in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (the tenant has no rule with that name; a tenant that does
+	// does not exist, for a caller who may not list every tenant), invalid
+	// (also a due_before that is not a valid time), not found (the tenant has no rule with that name; a tenant that does
 	// not exist, for a caller who may list every tenant), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
 	ListDueSessions(context.Context, *v1.ListDueSessionsRequest) (*v1.ListDueSessionsResponse, error)
@@ -475,19 +517,33 @@ type RetentionServiceHandler interface {
 	// a token already used answers the job it made, whatever its state, so a
 	// client that lost the answer may send the same request again.
 	//
+	// Sessions chosen. With sessions, the disposal takes exactly the
+	// sessions named, of the rule's due sessions, and no other: the preview
+	// lists those, its token binds that set, and the disposal sends the
+	// same sessions with it (a token of a preview of other sessions, or of
+	// the whole rule, is refused). A session named that is not due under
+	// the rule now, or that a hold covers, refuses the whole request, so a
+	// person never disposes of less than they chose without being told.
+	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the rule's name as its
-	// object, and validate_only, the sessions, the job's id and the reason
-	// in details; and each delete's own entry, as CorrectionService writes
-	// it.
+	// object, and validate_only, the sessions, the number of sessions
+	// chosen, the job's id and the reason in details; and each delete's own
+	// entry, as CorrectionService writes it.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a missing or too long reason; a confirm token with validate_only,
-	// or none without it; max_sessions outside 0 to 1000), not found (the
-	// tenant has no rule with that name; a tenant that does not exist, for a
+	// or none without it; max_sessions outside 0 to 1000; more than 1000
+	// sessions, a session named twice, a session by both its id and its
+	// labels, a label that breaks the label rule, an id that is not a
+	// session's), not found (the tenant has no rule with that name, or no
+	// session a chosen id or labels name; a tenant that does not exist, for a
 	// caller who may list every tenant), precondition (the confirm token does
 	// not match what the disposal would now delete, or is more than an hour
-	// old; nothing is due under the rule; the tenant's retention is paused
+	// old; a chosen session not due under the rule now; a chosen session a
+	// hold covers, with the reason HELD; more sessions chosen than the
+	// tenant's retention.max-per-pass; nothing is due under the rule; the
+	// tenant's retention is paused
 	// for a clock jump; a rebuild of the tenant is running; the tenant moved
 	// or fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
 	// (the tenant's database does not answer, or the tenant is not ready).
@@ -534,14 +590,16 @@ type RetentionServiceHandler interface {
 	// reason in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
-	// (also a missing or too long reason; a label that does not pass the
-	// label rule; a level named without the one above it; no label and not
+	// (also a missing or too long reason; a label that does not pass the label
+	// rule; a level named without the one above it; no label and not
 	// whole_tenant, or labels with whole_tenant), not found (the tenant holds
 	// no such subject, session or scan, nor one under a committed delete; a
 	// tenant that does not exist, for a caller who may list every tenant),
 	// precondition (the target's data is purged already; the tenant moved or
-	// fenced), unavailable (the tenant's database or a primary the target
-	// touches does not answer, or the tenant is not ready).
+	// fenced), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
+	// was given with another request within the last day), unavailable (the
+	// tenant's database or a primary the target touches does not answer, or the
+	// tenant is not ready).
 	PlaceHold(context.Context, *v1.PlaceHoldRequest) (*v1.PlaceHoldResponse, error)
 	// ReleaseHold releases a hold: its record on each primary is rewritten
 	// released (each replica's too, or owed), then its row; what it held may
@@ -588,11 +646,11 @@ type RetentionServiceHandler interface {
 func RegisterRetentionServiceHandler(server *connect.Server, svc RetentionServiceHandler) {
 	adapter := retentionServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: retentionServiceAddRetentionRuleSpec(), Handler: adapter.addRetentionRule},
+		connect.Method{Spec: retentionServiceCreateRetentionRuleSpec(), Handler: adapter.createRetentionRule},
 		connect.Method{Spec: retentionServiceGetRetentionRuleSpec(), Handler: adapter.getRetentionRule},
 		connect.Method{Spec: retentionServiceListRetentionRulesSpec(), Handler: adapter.listRetentionRules},
-		connect.Method{Spec: retentionServiceSetRetentionRuleSpec(), Handler: adapter.setRetentionRule},
-		connect.Method{Spec: retentionServiceRemoveRetentionRuleSpec(), Handler: adapter.removeRetentionRule},
+		connect.Method{Spec: retentionServiceUpdateRetentionRuleSpec(), Handler: adapter.updateRetentionRule},
+		connect.Method{Spec: retentionServiceDeleteRetentionRuleSpec(), Handler: adapter.deleteRetentionRule},
 		connect.Method{Spec: retentionServiceListDueSessionsSpec(), Handler: adapter.listDueSessions},
 		connect.Method{Spec: retentionServiceDisposeSpec(), Handler: adapter.dispose},
 		connect.Method{Spec: retentionServiceConfirmClockSpec(), Handler: adapter.confirmClock},
@@ -606,8 +664,8 @@ func RegisterRetentionServiceHandler(server *connect.Server, svc RetentionServic
 // UnimplementedRetentionServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedRetentionServiceHandler struct{}
 
-func (UnimplementedRetentionServiceHandler) AddRetentionRule(context.Context, *v1.AddRetentionRuleRequest) (*v1.AddRetentionRuleResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.RetentionService.AddRetentionRule is not implemented")
+func (UnimplementedRetentionServiceHandler) CreateRetentionRule(context.Context, *v1.CreateRetentionRuleRequest) (*v1.CreateRetentionRuleResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.RetentionService.CreateRetentionRule is not implemented")
 }
 
 func (UnimplementedRetentionServiceHandler) GetRetentionRule(context.Context, *v1.GetRetentionRuleRequest) (*v1.GetRetentionRuleResponse, error) {
@@ -618,12 +676,12 @@ func (UnimplementedRetentionServiceHandler) ListRetentionRules(context.Context, 
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.RetentionService.ListRetentionRules is not implemented")
 }
 
-func (UnimplementedRetentionServiceHandler) SetRetentionRule(context.Context, *v1.SetRetentionRuleRequest) (*v1.SetRetentionRuleResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.RetentionService.SetRetentionRule is not implemented")
+func (UnimplementedRetentionServiceHandler) UpdateRetentionRule(context.Context, *v1.UpdateRetentionRuleRequest) (*v1.UpdateRetentionRuleResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.RetentionService.UpdateRetentionRule is not implemented")
 }
 
-func (UnimplementedRetentionServiceHandler) RemoveRetentionRule(context.Context, *v1.RemoveRetentionRuleRequest) (*v1.RemoveRetentionRuleResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.RetentionService.RemoveRetentionRule is not implemented")
+func (UnimplementedRetentionServiceHandler) DeleteRetentionRule(context.Context, *v1.DeleteRetentionRuleRequest) (*v1.DeleteRetentionRuleResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.RetentionService.DeleteRetentionRule is not implemented")
 }
 
 func (UnimplementedRetentionServiceHandler) ListDueSessions(context.Context, *v1.ListDueSessionsRequest) (*v1.ListDueSessionsResponse, error) {
@@ -658,9 +716,9 @@ type retentionServiceClient struct {
 	client *connect.Client
 }
 
-func (c *retentionServiceClient) AddRetentionRule(ctx context.Context, req *v1.AddRetentionRuleRequest) (*v1.AddRetentionRuleResponse, error) {
-	var res v1.AddRetentionRuleResponse
-	if err := c.client.CallUnary(ctx, retentionServiceAddRetentionRuleSpec(), req, &res); err != nil {
+func (c *retentionServiceClient) CreateRetentionRule(ctx context.Context, req *v1.CreateRetentionRuleRequest) (*v1.CreateRetentionRuleResponse, error) {
+	var res v1.CreateRetentionRuleResponse
+	if err := c.client.CallUnary(ctx, retentionServiceCreateRetentionRuleSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -682,17 +740,17 @@ func (c *retentionServiceClient) ListRetentionRules(ctx context.Context, req *v1
 	return &res, nil
 }
 
-func (c *retentionServiceClient) SetRetentionRule(ctx context.Context, req *v1.SetRetentionRuleRequest) (*v1.SetRetentionRuleResponse, error) {
-	var res v1.SetRetentionRuleResponse
-	if err := c.client.CallUnary(ctx, retentionServiceSetRetentionRuleSpec(), req, &res); err != nil {
+func (c *retentionServiceClient) UpdateRetentionRule(ctx context.Context, req *v1.UpdateRetentionRuleRequest) (*v1.UpdateRetentionRuleResponse, error) {
+	var res v1.UpdateRetentionRuleResponse
+	if err := c.client.CallUnary(ctx, retentionServiceUpdateRetentionRuleSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *retentionServiceClient) RemoveRetentionRule(ctx context.Context, req *v1.RemoveRetentionRuleRequest) (*v1.RemoveRetentionRuleResponse, error) {
-	var res v1.RemoveRetentionRuleResponse
-	if err := c.client.CallUnary(ctx, retentionServiceRemoveRetentionRuleSpec(), req, &res); err != nil {
+func (c *retentionServiceClient) DeleteRetentionRule(ctx context.Context, req *v1.DeleteRetentionRuleRequest) (*v1.DeleteRetentionRuleResponse, error) {
+	var res v1.DeleteRetentionRuleResponse
+	if err := c.client.CallUnary(ctx, retentionServiceDeleteRetentionRuleSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -756,12 +814,12 @@ func (c *retentionServiceClient) ListHolds(ctx context.Context, req *v1.ListHold
 
 type retentionServiceHandler struct{ svc RetentionServiceHandler }
 
-func (h retentionServiceHandler) addRetentionRule(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.AddRetentionRuleRequest
+func (h retentionServiceHandler) createRetentionRule(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateRetentionRuleRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.AddRetentionRule(ctx, &req)
+	res, err := h.svc.CreateRetentionRule(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -792,24 +850,24 @@ func (h retentionServiceHandler) listRetentionRules(ctx context.Context, _ conne
 	return stream.Send(res)
 }
 
-func (h retentionServiceHandler) setRetentionRule(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SetRetentionRuleRequest
+func (h retentionServiceHandler) updateRetentionRule(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdateRetentionRuleRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.SetRetentionRule(ctx, &req)
+	res, err := h.svc.UpdateRetentionRule(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h retentionServiceHandler) removeRetentionRule(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RemoveRetentionRuleRequest
+func (h retentionServiceHandler) deleteRetentionRule(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteRetentionRuleRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.RemoveRetentionRule(ctx, &req)
+	res, err := h.svc.DeleteRetentionRule(ctx, &req)
 	if err != nil {
 		return err
 	}

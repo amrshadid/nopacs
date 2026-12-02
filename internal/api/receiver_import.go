@@ -20,8 +20,8 @@ const (
 )
 
 // importMaskFields are the paths of an import receiver's fields that
-// SetReceiver's update_mask may name (receiver.proto,
-// SetReceiverRequest.update_mask). The store replaces an import
+// UpdateReceiver's update_mask may name (receiver.proto,
+// UpdateReceiverRequest.update_mask). The store replaces an import
 // receiver's configuration whole (tenant.FieldImporter), so the handler
 // sets the named fields on the stored configuration first.
 var importMaskFields = []string{
@@ -71,7 +71,7 @@ func importReceiverMessage(i tenant.ImportReceiver, paths bool) *v1.ImportReceiv
 }
 
 // mergeImport returns stored with the fields of change that paths
-// (importMaskFields) name set, for a SetReceiver of an import receiver.
+// (importMaskFields) name set, for a UpdateReceiver of an import receiver.
 func mergeImport(stored, change tenant.ImportReceiver, paths []string) tenant.ImportReceiver {
 	out := stored
 	out.Map.KeyColumns = slices.Clone(stored.Map.KeyColumns)
@@ -191,7 +191,7 @@ func importHealth(r tenant.Receiver) Health {
 	return Health{State: HealthIdle, Since: r.Updated}
 }
 
-// checkImportLayoutGiven refuses an AddReceiver of an import receiver with
+// checkImportLayoutGiven refuses an CreateReceiver of an import receiver with
 // no layout, naming the field, before the port's rule of a layout.
 func checkImportLayoutGiven(field string, m *v1.Receiver) error {
 	if im := m.GetImporter(); im != nil && im.GetLayout() == v1.ImportLayout_IMPORT_LAYOUT_UNSPECIFIED {

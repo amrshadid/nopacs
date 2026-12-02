@@ -39,7 +39,7 @@ could de-identify was given `true` when its database was upgraded, so its
 receivers go on as they did. See [Settings](../operate/settings.md).
 
 A receiver that de-identifies names its profile version (`"profile": {"name":
-"research", "version": 1}` in `AddReceiver` or `SetReceiver`, mask
+"research", "version": 1}` in `CreateReceiver` or `UpdateReceiver`, mask
 `deidentification`). Every file is de-identified before any byte of it reaches
 the storage, checked again by a separate read for the identifying values the
 profile removed or replaced (names, identifiers, dates and UIDs; not every
@@ -115,7 +115,7 @@ Qualifiers Sequence (0010,0024) that name an issuer (Universal Entity ID and its
 type, Identifier Type Code, the Assigning Facility's identifiers, and the codes
 of the Assigning Jurisdiction and Agency; never a Code Meaning, which two senders
 may word differently). A file that names no issuer takes the **namespace** of
-the receiver it came through in the issuer's place (`receiver add --namespace`,
+the receiver it came through in the issuer's place (`receiver create --namespace`,
 `Receiver.namespace`); empty, the default, is the tenant's one default
 namespace.
 

@@ -95,7 +95,7 @@ func newWorkRig(t *testing.T) *workRig {
 	}
 	at := time.Now().Add(-time.Hour)
 	for _, name := range []string{"main", "copy"} {
-		if _, err := r.db.AddStorage(r.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory, Tier: tenant.TierOnline,
+		if _, err := r.db.CreateStorage(r.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory, Tier: tenant.TierOnline,
 			Directory: tenant.DirectoryStorage{Root: "fast", Path: name}}, at, r.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
@@ -103,7 +103,7 @@ func newWorkRig(t *testing.T) *workRig {
 	if _, _, _, err := r.db.AttachReplica(r.ctx, "copy", "main", at, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.db.AddReceiver(r.ctx, tenant.Receiver{Name: "dimse", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
+	if _, err := r.db.CreateReceiver(r.ctx, tenant.Receiver{Name: "dimse", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
 		DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE", AnyCaller: true}}, at, r.audit(), nil); err != nil {
 		t.Fatal(err)

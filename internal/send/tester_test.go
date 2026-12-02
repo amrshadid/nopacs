@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -113,6 +114,75 @@ func TestTestSender(t *testing.T) {
 	for _, name := range []string{"up", "down"} {
 		if h, ok := s.Health("lab", name); !ok || h.State != tenant.SenderUnknown {
 			t.Errorf("%s: health %+v after a test, want unknown", name, h)
+		}
+	}
+}
+
+// TestTestCandidate guards the test of a sender that is not saved (an add
+// or a change asked with validate_only): each row is tried as given,
+// without being stored, and a stow row's search carries the row's own URL
+// and credential, never a stored row's. A DIMSE peer called by its AE
+// title passes; called by another AE title the association is rejected,
+// with the reason in the step's detail; a host that listens nowhere fails
+// at connect; a stow row with the peer's credential passes, and one with
+// another credential fails as rejected. No row is stored by any of it.
+func TestTestCandidate(t *testing.T) {
+	f := newFixture(t)
+	f.inst.plain = true
+	addr := netip.MustParseAddrPort(startPeer(t, &dimsePeer{}))
+	dimse := func(name, called string, port int) tenant.Sender {
+		return tenant.Sender{Name: name, Type: tenant.SenderDIMSE, Enabled: true, ConnectTimeout: 5 * time.Second, DIMSE: tenant.DIMSESender{
+			Host: addr.Addr().String(), Port: port, CalledAETitle: called, CallingAETitle: "NOPACS"}}
+	}
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/candidate/studies" || r.Header.Get("Authorization") != "Bearer token-new" {
+			http.Error(w, "who", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/dicom+json")
+		_, _ = w.Write([]byte("[]"))
+	}))
+	t.Cleanup(web.Close)
+	stow := func(name, credential string) tenant.Sender {
+		return tenant.Sender{Name: name, Type: tenant.SenderSTOW, Enabled: true, ConnectTimeout: 5 * time.Second, ResponseTimeout: 5 * time.Second,
+			STOW: tenant.STOWSender{URL: web.URL + "/candidate", Authentication: tenant.StowAuthBearer, SealedCredential: []byte(credential)}}
+	}
+	s := f.start(f.config())
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	down, err := netip.ParseAddrPort(freePort(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		row    tenant.Sender
+		want   string
+		detail string
+	}{
+		{dimse("good", "PEER", int(addr.Port())), "resolve=passed connect=passed tls=skipped associate=passed request=passed release=passed", ""},
+		{dimse("wrong-ae", "WRONG", int(addr.Port())), "resolve=passed connect=passed tls=skipped associate=failed(rejected) request=skipped release=skipped", "called"},
+		{dimse("unreachable", "PEER", int(down.Port())), "resolve=passed connect=failed(unreachable) tls=skipped associate=skipped request=skipped release=skipped", ""},
+		{stow("stow-good", "token-new"), "resolve=passed connect=passed tls=skipped associate=skipped request=passed release=skipped", "HTTP 200"},
+		{stow("stow-wrong", "token-old"), "resolve=passed connect=passed tls=skipped associate=skipped request=failed(rejected) release=skipped", "HTTP 401"},
+	} {
+		steps, err := s.TestCandidate(ctx, "lab", tc.row)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.row.Name, err)
+		}
+		if got := stepsOf(steps); got != tc.want {
+			t.Errorf("%s: steps %s, want %s", tc.row.Name, got, tc.want)
+		}
+		if tc.detail != "" {
+			found := false
+			for _, st := range steps {
+				found = found || (st.Outcome != OutcomeSkipped && strings.Contains(strings.ToLower(st.Detail), strings.ToLower(tc.detail)))
+			}
+			if !found {
+				t.Errorf("%s: no step's detail holds %q: %+v", tc.row.Name, tc.detail, steps)
+			}
+		}
+		if _, err := f.p.Sender(f.ctx, tc.row.Name); err == nil {
+			t.Errorf("%s: the candidate was stored", tc.row.Name)
 		}
 	}
 }

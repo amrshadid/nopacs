@@ -17,7 +17,7 @@ of answers after which a C-CANCEL is sent) and the MPPS scenarios ("mpps",
 by name: a Calling AE Title "calling" and its operations "ops", each "op"
 "create" or "set", the SOP Instance UID "uid" (null for an N-CREATE that
 names none; "$assigned" for the UID the archive assigned before), and the
-attribute list as DICOM JSON "ds").
+attribute list as DICOM JSON "ds", null for none).
 
 "find" prints one line of JSON: "refused" ("association" or "context") or
 the final status, the pending statuses and each answer as DICOM JSON.
@@ -106,7 +106,10 @@ def mpps(spec, name):
         uid = op.get("uid")
         if uid == "$assigned":
             uid = assigned
-        ds = dataset_of(op["ds"])
+        # A null "ds" sends no data set at all (Command Data Set Type 0101H,
+        # PS3.7 10.1.5): pynetdicom does so for None, while an empty
+        # Dataset() announces a data set it never sends.
+        ds = dataset_of(op["ds"]) if op.get("ds") is not None else None
         if op["op"] == "create":
             status, _ = assoc.send_n_create(ds, ModalityPerformedProcedureStep, uid)
         else:

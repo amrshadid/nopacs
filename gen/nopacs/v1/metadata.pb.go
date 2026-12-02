@@ -177,7 +177,10 @@ type GetScanMetadataRequest struct {
 	// The next_page_token of the previous page, or empty for the first page.
 	// Opaque; at most 1 KiB; refused as invalid with a tenant or a scan other
 	// than those it was made with.
-	PageToken     string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// The stable id of the scan, instead of its labels: one or the other,
+	// never both.
+	Id            string `protobuf:"bytes,7,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -250,6 +253,13 @@ func (x *GetScanMetadataRequest) GetPageSize() int32 {
 func (x *GetScanMetadataRequest) GetPageToken() string {
 	if x != nil {
 		return x.PageToken
+	}
+	return ""
+}
+
+func (x *GetScanMetadataRequest) GetId() string {
+	if x != nil {
+		return x.Id
 	}
 	return ""
 }
@@ -336,7 +346,10 @@ type GetInstanceMetadataRequest struct {
 	// The scan's label. Required.
 	ScanLabel string `protobuf:"bytes,4,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
 	// The instance's id, as ArchivedFile.instance_id. Required.
-	InstanceId    string `protobuf:"bytes,5,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
+	InstanceId string `protobuf:"bytes,5,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
+	// The stable id of the scan that holds the instance, instead of its labels: one or the other,
+	// never both.
+	Id            string `protobuf:"bytes,6,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -406,6 +419,13 @@ func (x *GetInstanceMetadataRequest) GetInstanceId() string {
 	return ""
 }
 
+func (x *GetInstanceMetadataRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
 // GetInstanceMetadataResponse is the header of the instance named.
 type GetInstanceMetadataResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -469,7 +489,7 @@ const file_nopacs_v1_metadata_proto_rawDesc = "" +
 	"\aprofile\x18\a \x01(\v2\x1d.nopacs.v1.ProfileVersionNameR\aprofile\x12\x1a\n" +
 	"\brevision\x18\b \x01(\x05R\brevision\x12\x1d\n" +
 	"\n" +
-	"size_bytes\x18\t \x01(\x03R\tsizeBytes\"\xd5\x01\n" +
+	"size_bytes\x18\t \x01(\x03R\tsizeBytes\"\xe5\x01\n" +
 	"\x16GetScanMetadataRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
@@ -478,11 +498,12 @@ const file_nopacs_v1_metadata_proto_rawDesc = "" +
 	"scan_label\x18\x04 \x01(\tR\tscanLabel\x12\x1b\n" +
 	"\tpage_size\x18\x05 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x06 \x01(\tR\tpageToken\"\xa5\x01\n" +
+	"page_token\x18\x06 \x01(\tR\tpageToken\x12\x0e\n" +
+	"\x02id\x18\a \x01(\tR\x02id\"\xa5\x01\n" +
 	"\x17GetScanMetadataResponse\x129\n" +
 	"\tinstances\x18\x01 \x03(\v2\x1b.nopacs.v1.InstanceMetadataR\tinstances\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12'\n" +
-	"\x0fmanifest_sha256\x18\x03 \x01(\tR\x0emanifestSha256\"\xbe\x01\n" +
+	"\x0fmanifest_sha256\x18\x03 \x01(\tR\x0emanifestSha256\"\xce\x01\n" +
 	"\x1aGetInstanceMetadataRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
@@ -490,7 +511,8 @@ const file_nopacs_v1_metadata_proto_rawDesc = "" +
 	"\n" +
 	"scan_label\x18\x04 \x01(\tR\tscanLabel\x12\x1f\n" +
 	"\vinstance_id\x18\x05 \x01(\tR\n" +
-	"instanceId\"V\n" +
+	"instanceId\x12\x0e\n" +
+	"\x02id\x18\x06 \x01(\tR\x02id\"V\n" +
 	"\x1bGetInstanceMetadataResponse\x127\n" +
 	"\binstance\x18\x01 \x01(\v2\x1b.nopacs.v1.InstanceMetadataR\binstance2\xdb\x01\n" +
 	"\x0fMetadataService\x12]\n" +

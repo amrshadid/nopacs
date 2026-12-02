@@ -26,7 +26,7 @@ func disposalRig(t *testing.T, files ...string) (*workRig, *correct.Engines) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := r.db.AddRetentionRule(r.ctx, tenant.RetentionRule{Name: "trial7", DisposeAfter: tenant.RetentionPeriod{Days: 1},
+	if _, err := r.db.CreateRetentionRule(r.ctx, tenant.RetentionRule{Name: "trial7", DisposeAfter: tenant.RetentionPeriod{Days: 1},
 		Action: tenant.RetentionDelete}, tenant.RetentionChange{Now: time.Now(), Notice: 24 * time.Hour}, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

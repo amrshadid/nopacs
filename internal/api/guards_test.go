@@ -35,8 +35,8 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 		"ListGrants": func(c clients) outcome {
 			return call(c.access.ListGrants, &v1.ListGrantsRequest{Filter: &v1.ListGrantsRequest_Scope{Scope: installation()}})
 		},
-		"RemoveGrant": func(c clients) outcome {
-			return call(c.access.RemoveGrant, &v1.RemoveGrantRequest{KeyId: f.lab1ReaderID, Scope: tenantScope("lab1")})
+		"UnsetGrant": func(c clients) outcome {
+			return call(c.access.UnsetGrant, &v1.UnsetGrantRequest{KeyId: f.lab1ReaderID, Scope: tenantScope("lab1")})
 		},
 		"WhoAmI":    func(c clients) outcome { return call(c.access.WhoAmI, &v1.WhoAmIRequest{}) },
 		"RotateKey": func(c clients) outcome { return call(c.access.RotateKey, &v1.RotateKeyRequest{Id: f.noGrantID}) },
@@ -50,8 +50,8 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 		"CreateTenant": createTenant("lab9", sqliteType, ""),
 		"GetTenant":    func(c clients) outcome { return call(c.tenants.GetTenant, &v1.GetTenantRequest{Name: "lab1"}) },
 		"ListTenants":  func(c clients) outcome { return call(c.tenants.ListTenants, &v1.ListTenantsRequest{}) },
-		"RemoveTenant": func(c clients) outcome {
-			return call(c.tenants.RemoveTenant, &v1.RemoveTenantRequest{Name: "lab1", ConfirmName: "lab1"})
+		"DeleteTenant": func(c clients) outcome {
+			return call(c.tenants.DeleteTenant, &v1.DeleteTenantRequest{Name: "lab1", ConfirmName: "lab1"})
 		},
 		"GetSetting": getSetting(testRetention, tenantScope("lab1")),
 		"SetSetting": setSetting(testRetention, tenantScope("lab1"), "1d"),
@@ -96,34 +96,34 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 // act inside one tenant, into the tenant named name.
 func tenantMethods(name string) map[string]func(clients) outcome {
 	return map[string]func(clients) outcome{
-		"AddStorage": addStorage(name, dirStorage("main", "fast", "mri")),
+		"CreateStorage": createStorage(name, dirStorage("main", "fast", "mri")),
 		"GetStorage": func(c clients) outcome {
 			return call(c.storages.GetStorage, &v1.GetStorageRequest{Tenant: name, Name: "main"})
 		},
 		"ListStorages": func(c clients) outcome {
 			return call(c.storages.ListStorages, &v1.ListStoragesRequest{Tenant: name})
 		},
-		"SetStorage": func(c clients) outcome {
-			return call(c.storages.SetStorage, &v1.SetStorageRequest{Tenant: name, Storage: &v1.Storage{Name: "main"}, UpdateMask: mask("capacity_bytes")})
+		"UpdateStorage": func(c clients) outcome {
+			return call(c.storages.UpdateStorage, &v1.UpdateStorageRequest{Tenant: name, Storage: &v1.Storage{Name: "main"}, UpdateMask: mask("capacity_bytes")})
 		},
-		"RemoveStorage": func(c clients) outcome {
-			return call(c.storages.RemoveStorage, &v1.RemoveStorageRequest{Tenant: name, Name: "main"})
+		"DeleteStorage": func(c clients) outcome {
+			return call(c.storages.DeleteStorage, &v1.DeleteStorageRequest{Tenant: name, Name: "main"})
 		},
 		"TestStorage": func(c clients) outcome {
 			return call(c.storages.TestStorage, &v1.TestStorageRequest{Tenant: name, Name: "main"})
 		},
-		"AddReceiver": addReceiver(name, dimseReceiver("scanner1", "main", 11112)),
+		"CreateReceiver": createReceiver(name, dimseReceiver("scanner1", "main", 11112)),
 		"GetReceiver": func(c clients) outcome {
 			return call(c.receivers.GetReceiver, &v1.GetReceiverRequest{Tenant: name, Name: "scanner1"})
 		},
 		"ListReceivers": func(c clients) outcome {
 			return call(c.receivers.ListReceivers, &v1.ListReceiversRequest{Tenant: name})
 		},
-		"SetReceiver": func(c clients) outcome {
-			return call(c.receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: name, Receiver: &v1.Receiver{Name: "scanner1", Enabled: true}, UpdateMask: mask("enabled")})
+		"UpdateReceiver": func(c clients) outcome {
+			return call(c.receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: name, Receiver: &v1.Receiver{Name: "scanner1", Enabled: true}, UpdateMask: mask("enabled")})
 		},
-		"RemoveReceiver": func(c clients) outcome {
-			return call(c.receivers.RemoveReceiver, &v1.RemoveReceiverRequest{Tenant: name, Name: "scanner1"})
+		"DeleteReceiver": func(c clients) outcome {
+			return call(c.receivers.DeleteReceiver, &v1.DeleteReceiverRequest{Tenant: name, Name: "scanner1"})
 		},
 		"TryReceiverProfile": func(c clients) outcome {
 			return call(c.receivers.TryReceiverProfile, &v1.TryReceiverProfileRequest{Tenant: name, Receiver: "scanner1", Profile: "research", ProfileVersion: 1})
@@ -176,18 +176,18 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"GetStatus": func(c clients) outcome {
 			return call(c.monitor.GetStatus, &v1.GetStatusRequest{Scope: tenantScope(name)})
 		},
-		"AddSender": func(c clients) outcome {
-			return call(c.senders.AddSender, &v1.AddSenderRequest{Tenant: name, Sender: dimseTo("pacs", "pacs.lab.example", 104)})
+		"CreateSender": func(c clients) outcome {
+			return call(c.senders.CreateSender, &v1.CreateSenderRequest{Tenant: name, Sender: dimseTo("pacs", "pacs.lab.example", 104)})
 		},
 		"GetSender": func(c clients) outcome {
 			return call(c.senders.GetSender, &v1.GetSenderRequest{Tenant: name, Name: "pacs"})
 		},
 		"ListSenders": func(c clients) outcome { return call(c.senders.ListSenders, &v1.ListSendersRequest{Tenant: name}) },
-		"SetSender": func(c clients) outcome {
-			return call(c.senders.SetSender, &v1.SetSenderRequest{Tenant: name, Sender: &v1.Sender{Name: "pacs"}, UpdateMask: mask("enabled")})
+		"UpdateSender": func(c clients) outcome {
+			return call(c.senders.UpdateSender, &v1.UpdateSenderRequest{Tenant: name, Sender: &v1.Sender{Name: "pacs"}, UpdateMask: mask("enabled")})
 		},
-		"RemoveSender": func(c clients) outcome {
-			return call(c.senders.RemoveSender, &v1.RemoveSenderRequest{Tenant: name, Name: "pacs"})
+		"DeleteSender": func(c clients) outcome {
+			return call(c.senders.DeleteSender, &v1.DeleteSenderRequest{Tenant: name, Name: "pacs"})
 		},
 		"TestSender": func(c clients) outcome {
 			return call(c.senders.TestSender, &v1.TestSenderRequest{Tenant: name, Name: "pacs"})
@@ -290,11 +290,14 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"BackfillAttribute": func(c clients) outcome {
 			return call(c.search.BackfillAttribute, &v1.BackfillAttributeRequest{Tenant: name, Attribute: "Modality"})
 		},
-		"AddPixelTemplates": func(c clients) outcome {
-			return call(c.deid.AddPixelTemplates, &v1.AddPixelTemplatesRequest{Tenant: name, Templates: []*v1.PixelTemplate{validTemplate("Guard Co", "G1", 32, 32)}})
+		"CreatePixelTemplates": func(c clients) outcome {
+			return call(c.deid.CreatePixelTemplates, &v1.CreatePixelTemplatesRequest{Tenant: name, Templates: []*v1.PixelTemplate{validTemplate("Guard Co", "G1", 32, 32)}})
 		},
-		"RemovePixelTemplate": func(c clients) outcome {
-			return call(c.deid.RemovePixelTemplate, &v1.RemovePixelTemplateRequest{Tenant: name, Manufacturer: "Guard Co", Model: "G1", Rows: 32, Columns: 32})
+		"DeletePixelTemplate": func(c clients) outcome {
+			return call(c.deid.DeletePixelTemplate, &v1.DeletePixelTemplateRequest{Tenant: name, Manufacturer: "Guard Co", Model: "G1", Rows: 32, Columns: 32})
+		},
+		"UpdatePixelTemplate": func(c clients) outcome {
+			return call(c.deid.UpdatePixelTemplate, &v1.UpdatePixelTemplateRequest{Tenant: name, Template: validTemplate("Guard Co", "G1", 32, 32)})
 		},
 		"ListPixelTemplates": func(c clients) outcome {
 			return call(c.deid.ListPixelTemplates, &v1.ListPixelTemplatesRequest{Tenant: name})
@@ -386,8 +389,8 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"VerifySample": func(c clients) outcome {
 			return call(c.replicas.VerifySample, &v1.VerifySampleRequest{Tenant: name, Storage: "main", Count: 1})
 		},
-		"AddRetentionRule": func(c clients) outcome {
-			return call(c.retention.AddRetentionRule, &v1.AddRetentionRuleRequest{Tenant: name, Rule: &v1.RetentionRule{Name: "r", KeepAtLeast: &v1.RetentionPeriod{Years: 1}}})
+		"CreateRetentionRule": func(c clients) outcome {
+			return call(c.retention.CreateRetentionRule, &v1.CreateRetentionRuleRequest{Tenant: name, Rule: &v1.RetentionRule{Name: "r", KeepAtLeast: &v1.RetentionPeriod{Years: 1}}})
 		},
 		"GetRetentionRule": func(c clients) outcome {
 			return call(c.retention.GetRetentionRule, &v1.GetRetentionRuleRequest{Tenant: name, Name: "r"})
@@ -395,12 +398,12 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"ListRetentionRules": func(c clients) outcome {
 			return call(c.retention.ListRetentionRules, &v1.ListRetentionRulesRequest{Tenant: name})
 		},
-		"SetRetentionRule": func(c clients) outcome {
-			return call(c.retention.SetRetentionRule, &v1.SetRetentionRuleRequest{Tenant: name, Rule: &v1.RetentionRule{Name: "r"},
+		"UpdateRetentionRule": func(c clients) outcome {
+			return call(c.retention.UpdateRetentionRule, &v1.UpdateRetentionRuleRequest{Tenant: name, Rule: &v1.RetentionRule{Name: "r"},
 				UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"action"}}})
 		},
-		"RemoveRetentionRule": func(c clients) outcome {
-			return call(c.retention.RemoveRetentionRule, &v1.RemoveRetentionRuleRequest{Tenant: name, Name: "r"})
+		"DeleteRetentionRule": func(c clients) outcome {
+			return call(c.retention.DeleteRetentionRule, &v1.DeleteRetentionRuleRequest{Tenant: name, Name: "r"})
 		},
 		"ListDueSessions": func(c clients) outcome {
 			return call(c.retention.ListDueSessions, &v1.ListDueSessionsRequest{Tenant: name})
@@ -519,7 +522,7 @@ func TestNoDecisionIsInternal(t *testing.T) {
 		t.Error("CreateTenant acted without a decision")
 	}
 	if _, ok := f.registry.State("lab1"); !ok {
-		t.Error("RemoveTenant acted without a decision")
+		t.Error("DeleteTenant acted without a decision")
 	}
 	if k, err := f.master.Key(ctx, f.noGrantID); err != nil || !k.Revoked.IsZero() {
 		t.Error("RevokeKey acted without a decision")
@@ -763,7 +766,7 @@ func TestTenantLifecycle(t *testing.T) {
 			t.Errorf("%s: the tenant's log holds %+v", name, got)
 		}
 	}
-	rm := call(admin.tenants.RemoveTenant, &v1.RemoveTenantRequest{Name: "study", ConfirmName: "study"})
+	rm := call(admin.tenants.DeleteTenant, &v1.DeleteTenantRequest{Name: "study", ConfirmName: "study"})
 	if rm.err != nil {
 		t.Fatal(rm.err)
 	}
@@ -847,8 +850,8 @@ func TestDatabaseAddressIsFoundNowhere(t *testing.T) {
 	record(call(f.as(local).settings.SetSetting, &v1.SetSettingRequest{Setting: &v1.Setting{Name: testText, Scope: tenantScope("pg1"), Value: "1"}}))
 	record(call(f.as(local).audit.ListAuditEntries, &v1.ListAuditEntriesRequest{Scope: installation(), PageSize: 1000}))
 	record(call(f.as(local).audit.ListAuditEntries, &v1.ListAuditEntriesRequest{Scope: tenantScope("pg1"), PageSize: 1000}))
-	rm := call(admin.tenants.RemoveTenant, &v1.RemoveTenantRequest{Name: "pg1", ConfirmName: "pg1"})
-	if rm.err != nil || rm.res.(*v1.RemoveTenantResponse).GetDataLocation() != "pg.location.test:5432/pg1" {
+	rm := call(admin.tenants.DeleteTenant, &v1.DeleteTenantRequest{Name: "pg1", ConfirmName: "pg1"})
+	if rm.err != nil || rm.res.(*v1.DeleteTenantResponse).GetDataLocation() != "pg.location.test:5432/pg1" {
 		t.Errorf("remove: %v %v", rm.err, rm.res)
 	}
 	record(rm)

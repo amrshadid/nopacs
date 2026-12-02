@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/metadata.proto.
  */
 export const file_nopacs_v1_metadata: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvbWV0YWRhdGEucHJvdG8SCW5vcGFjcy52MSL7AQoQSW5zdGFuY2VNZXRhZGF0YRITCgtpbnN0YW5jZV9pZBgBIAEoCRIYChBzb3BfaW5zdGFuY2VfdWlkGAIgASgJEhIKCmRpY29tX2pzb24YAyABKAkSFgoOanNvbl90b29fbGFyZ2UYBCABKAgSGwoTdHJhbnNmZXJfc3ludGF4X3VpZBgFIAEoCRIZChFidWxrX2RhdGFfb21pdHRlZBgGIAEoCBIuCgdwcm9maWxlGAcgASgLMh0ubm9wYWNzLnYxLlByb2ZpbGVWZXJzaW9uTmFtZRIQCghyZXZpc2lvbhgIIAEoBRISCgpzaXplX2J5dGVzGAkgASgDIpEBChZHZXRTY2FuTWV0YWRhdGFSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCRIRCglwYWdlX3NpemUYBSABKAUSEgoKcGFnZV90b2tlbhgGIAEoCSJ7ChdHZXRTY2FuTWV0YWRhdGFSZXNwb25zZRIuCglpbnN0YW5jZXMYASADKAsyGy5ub3BhY3MudjEuSW5zdGFuY2VNZXRhZGF0YRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSFwoPbWFuaWZlc3Rfc2hhMjU2GAMgASgJIoMBChpHZXRJbnN0YW5jZU1ldGFkYXRhUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNc3ViamVjdF9sYWJlbBgCIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAMgASgJEhIKCnNjYW5fbGFiZWwYBCABKAkSEwoLaW5zdGFuY2VfaWQYBSABKAkiTAobR2V0SW5zdGFuY2VNZXRhZGF0YVJlc3BvbnNlEi0KCGluc3RhbmNlGAEgASgLMhsubm9wYWNzLnYxLkluc3RhbmNlTWV0YWRhdGEy2wEKD01ldGFkYXRhU2VydmljZRJdCg9HZXRTY2FuTWV0YWRhdGESIS5ub3BhY3MudjEuR2V0U2Nhbk1ldGFkYXRhUmVxdWVzdBoiLm5vcGFjcy52MS5HZXRTY2FuTWV0YWRhdGFSZXNwb25zZSIDkAIBEmkKE0dldEluc3RhbmNlTWV0YWRhdGESJS5ub3BhY3MudjEuR2V0SW5zdGFuY2VNZXRhZGF0YVJlcXVlc3QaJi5ub3BhY3MudjEuR2V0SW5zdGFuY2VNZXRhZGF0YVJlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_nopacs_v1_profile]);
+  fileDesc("Chhub3BhY3MvdjEvbWV0YWRhdGEucHJvdG8SCW5vcGFjcy52MSL7AQoQSW5zdGFuY2VNZXRhZGF0YRITCgtpbnN0YW5jZV9pZBgBIAEoCRIYChBzb3BfaW5zdGFuY2VfdWlkGAIgASgJEhIKCmRpY29tX2pzb24YAyABKAkSFgoOanNvbl90b29fbGFyZ2UYBCABKAgSGwoTdHJhbnNmZXJfc3ludGF4X3VpZBgFIAEoCRIZChFidWxrX2RhdGFfb21pdHRlZBgGIAEoCBIuCgdwcm9maWxlGAcgASgLMh0ubm9wYWNzLnYxLlByb2ZpbGVWZXJzaW9uTmFtZRIQCghyZXZpc2lvbhgIIAEoBRISCgpzaXplX2J5dGVzGAkgASgDIp0BChZHZXRTY2FuTWV0YWRhdGFSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCRIRCglwYWdlX3NpemUYBSABKAUSEgoKcGFnZV90b2tlbhgGIAEoCRIKCgJpZBgHIAEoCSJ7ChdHZXRTY2FuTWV0YWRhdGFSZXNwb25zZRIuCglpbnN0YW5jZXMYASADKAsyGy5ub3BhY3MudjEuSW5zdGFuY2VNZXRhZGF0YRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSFwoPbWFuaWZlc3Rfc2hhMjU2GAMgASgJIo8BChpHZXRJbnN0YW5jZU1ldGFkYXRhUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNc3ViamVjdF9sYWJlbBgCIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAMgASgJEhIKCnNjYW5fbGFiZWwYBCABKAkSEwoLaW5zdGFuY2VfaWQYBSABKAkSCgoCaWQYBiABKAkiTAobR2V0SW5zdGFuY2VNZXRhZGF0YVJlc3BvbnNlEi0KCGluc3RhbmNlGAEgASgLMhsubm9wYWNzLnYxLkluc3RhbmNlTWV0YWRhdGEy2wEKD01ldGFkYXRhU2VydmljZRJdCg9HZXRTY2FuTWV0YWRhdGESIS5ub3BhY3MudjEuR2V0U2Nhbk1ldGFkYXRhUmVxdWVzdBoiLm5vcGFjcy52MS5HZXRTY2FuTWV0YWRhdGFSZXNwb25zZSIDkAIBEmkKE0dldEluc3RhbmNlTWV0YWRhdGESJS5ub3BhY3MudjEuR2V0SW5zdGFuY2VNZXRhZGF0YVJlcXVlc3QaJi5ub3BhY3MudjEuR2V0SW5zdGFuY2VNZXRhZGF0YVJlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_nopacs_v1_profile]);
 
 /**
  * InstanceMetadata is the header of one archived instance.
@@ -162,6 +162,14 @@ export type GetScanMetadataRequest = Message<"nopacs.v1.GetScanMetadataRequest">
    * @generated from field: string page_token = 6;
    */
   pageToken: string;
+
+  /**
+   * The stable id of the scan, instead of its labels: one or the other,
+   * never both.
+   *
+   * @generated from field: string id = 7;
+   */
+  id: string;
 };
 
 /**
@@ -252,6 +260,14 @@ export type GetInstanceMetadataRequest = Message<"nopacs.v1.GetInstanceMetadataR
    * @generated from field: string instance_id = 5;
    */
   instanceId: string;
+
+  /**
+   * The stable id of the scan that holds the instance, instead of its labels: one or the other,
+   * never both.
+   *
+   * @generated from field: string id = 6;
+   */
+  id: string;
 };
 
 /**

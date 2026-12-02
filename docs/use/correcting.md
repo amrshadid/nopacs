@@ -156,7 +156,7 @@ objects it purged, never more strongly than the storage said it:
 | Disposition | What it means |
 |---|---|
 | removed | the bytes are gone from this storage: a file removed from a directory, an object deleted from an unversioned bucket, or every version deleted by its version id |
-| hidden | the key answers not found, but older versions remain: a versioned bucket whose storage keeps them (`nopacs storage set --purge-versions=false`), or one the server was not allowed to delete versions in |
+| hidden | the key answers not found, but older versions remain: a versioned bucket whose storage keeps them (`nopacs storage update --purge-versions=false`), or one the server was not allowed to delete versions in |
 | retained | the storage refused, under its object lock, until the time it states |
 | unknown | the server could not learn what the storage did |
 

@@ -361,7 +361,7 @@ func TestQuotaImportsKeepCountingAfterTheirRow(t *testing.T) {
 	if err := r.p.Stop(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.store.AddReceiver(r.ctx, tenant.Receiver{
+	if _, err := r.store.CreateReceiver(r.ctx, tenant.Receiver{
 		Name: "folder", Type: tenant.ReceiverImport, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
 		Import: tenant.ImportReceiver{Root: "r", Layout: importpath.Plain},

@@ -15,7 +15,7 @@ import (
 func TestMarkedQRBlockIsReadOnlyToATenantAdmin(t *testing.T) {
 	r := newKeyRig(t, 120, 50, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, func(f *fakeserver.Server) {
 		qrSetup(f)
-		f.AddReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true, Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{
+		f.CreateReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true, Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{
 			Port: 11199, AeTitle: "NOPACS", QueryRetrieve: &v1.QueryRetrieve{Find: true, StudyRoot: true, AllowIdentified: true,
 				Callers: []*v1.CallerRule{{CallingAeTitle: "VIEWER", AddressRange: "10.20.0.0/24"}}}}}})
 	})
@@ -27,7 +27,7 @@ func TestMarkedQRBlockIsReadOnlyToATenantAdmin(t *testing.T) {
 	r.typeText("C-GET")
 	r.submit()
 	r.expect("nothing changed")
-	if r.calls("SetReceiver") != 0 {
+	if r.calls("UpdateReceiver") != 0 {
 		t.Error("a block marked allow identified was sent by a tenant's admin")
 	}
 }

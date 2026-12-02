@@ -15,8 +15,8 @@ import (
 func TestQuarantineDecideAllShown(t *testing.T) {
 	r := newRig(t, 120, 30, func(f *fakeserver.Server) {
 		addTenants(f, 1)
-		f.AddStorage("t000", &v1.Storage{Name: "main"})
-		f.AddReceiver("t000", &v1.Receiver{Name: "scanner1", Storage: "main", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{AeTitle: "ARCHIVE", Port: 11112}}})
+		f.CreateStorage("t000", &v1.Storage{Name: "main"})
+		f.CreateReceiver("t000", &v1.Receiver{Name: "scanner1", Storage: "main", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{AeTitle: "ARCHIVE", Port: 11112}}})
 		for _, id := range []string{"q1", "q2"} {
 			f.AddQuarantined("t000", &v1.QuarantinedFile{Id: id, Receiver: "scanner1", Reason: v1.QuarantineReason_QUARANTINE_REASON_NOT_DICOM,
 				State: v1.QuarantineState_QUARANTINE_STATE_HELD, SizeBytes: 100, ContentKept: true}, "")

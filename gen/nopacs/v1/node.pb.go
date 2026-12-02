@@ -83,6 +83,119 @@ func (NodeModel) EnumDescriptor() ([]byte, []int) {
 	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{0}
 }
 
+// NodeTestStep is one step of a node's try before it is saved.
+type NodeTestStep int32
+
+const (
+	// Not used.
+	NodeTestStep_NODE_TEST_STEP_UNSPECIFIED NodeTestStep = 0
+	// EchoNode's try: a C-ECHO (PS3.4 A.4), or a DICOMweb node's QIDO-RS
+	// search for one study.
+	NodeTestStep_NODE_TEST_STEP_ECHO NodeTestStep = 1
+	// A DIMSE node's C-FIND in its information model that matches nothing
+	// (CreateNode's validate_only says which keys it sends).
+	NodeTestStep_NODE_TEST_STEP_FIND NodeTestStep = 2
+)
+
+// Enum value maps for NodeTestStep.
+var (
+	NodeTestStep_name = map[int32]string{
+		0: "NODE_TEST_STEP_UNSPECIFIED",
+		1: "NODE_TEST_STEP_ECHO",
+		2: "NODE_TEST_STEP_FIND",
+	}
+	NodeTestStep_value = map[string]int32{
+		"NODE_TEST_STEP_UNSPECIFIED": 0,
+		"NODE_TEST_STEP_ECHO":        1,
+		"NODE_TEST_STEP_FIND":        2,
+	}
+)
+
+func (x NodeTestStep) Enum() *NodeTestStep {
+	p := new(NodeTestStep)
+	*p = x
+	return p
+}
+
+func (x NodeTestStep) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NodeTestStep) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_node_proto_enumTypes[1].Descriptor()
+}
+
+func (NodeTestStep) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_node_proto_enumTypes[1]
+}
+
+func (x NodeTestStep) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NodeTestStep.Descriptor instead.
+func (NodeTestStep) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{1}
+}
+
+// NodeTestOutcome is how one step of a node's try ended.
+type NodeTestOutcome int32
+
+const (
+	// Not used.
+	NodeTestOutcome_NODE_TEST_OUTCOME_UNSPECIFIED NodeTestOutcome = 0
+	// The node answered with success.
+	NodeTestOutcome_NODE_TEST_OUTCOME_PASSED NodeTestOutcome = 1
+	// The step failed; the phrase says why.
+	NodeTestOutcome_NODE_TEST_OUTCOME_FAILED NodeTestOutcome = 2
+	// The step was not tried: one before it failed, or it does not apply to
+	// the node's type.
+	NodeTestOutcome_NODE_TEST_OUTCOME_SKIPPED NodeTestOutcome = 3
+)
+
+// Enum value maps for NodeTestOutcome.
+var (
+	NodeTestOutcome_name = map[int32]string{
+		0: "NODE_TEST_OUTCOME_UNSPECIFIED",
+		1: "NODE_TEST_OUTCOME_PASSED",
+		2: "NODE_TEST_OUTCOME_FAILED",
+		3: "NODE_TEST_OUTCOME_SKIPPED",
+	}
+	NodeTestOutcome_value = map[string]int32{
+		"NODE_TEST_OUTCOME_UNSPECIFIED": 0,
+		"NODE_TEST_OUTCOME_PASSED":      1,
+		"NODE_TEST_OUTCOME_FAILED":      2,
+		"NODE_TEST_OUTCOME_SKIPPED":     3,
+	}
+)
+
+func (x NodeTestOutcome) Enum() *NodeTestOutcome {
+	p := new(NodeTestOutcome)
+	*p = x
+	return p
+}
+
+func (x NodeTestOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NodeTestOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_node_proto_enumTypes[2].Descriptor()
+}
+
+func (NodeTestOutcome) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_node_proto_enumTypes[2]
+}
+
+func (x NodeTestOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NodeTestOutcome.Descriptor instead.
+func (NodeTestOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{2}
+}
+
 // QueryLevel is the level a node is asked at (PS3.4 C.6).
 type QueryLevel int32
 
@@ -124,11 +237,11 @@ func (x QueryLevel) String() string {
 }
 
 func (QueryLevel) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_node_proto_enumTypes[1].Descriptor()
+	return file_nopacs_v1_node_proto_enumTypes[3].Descriptor()
 }
 
 func (QueryLevel) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_node_proto_enumTypes[1]
+	return &file_nopacs_v1_node_proto_enumTypes[3]
 }
 
 func (x QueryLevel) Number() protoreflect.EnumNumber {
@@ -137,7 +250,7 @@ func (x QueryLevel) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use QueryLevel.Descriptor instead.
 func (QueryLevel) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{1}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{3}
 }
 
 // Node is one archive a tenant queries and pulls studies in from. It never
@@ -175,6 +288,11 @@ type Node struct {
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When it was last changed. Read-only.
 	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// The etag of the node as stored (AIP-154): it changes with every change
+	// of the node and stays the same while nothing changes it. Give it to
+	// UpdateNode as etag, and the change is made only on the node as it was
+	// read. Output only.
+	Etag string `protobuf:"bytes,11,opt,name=etag,proto3" json:"etag,omitempty"`
 	// Whether the node may land its files through a receiver that archives
 	// as received, which keeps every original name and identifier: false,
 	// the default, refuses such a receiver at CreateNode, UpdateNode and
@@ -289,6 +407,13 @@ func (x *Node) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *Node) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
 }
 
 func (x *Node) GetAllowIdentified() bool {
@@ -457,7 +582,13 @@ type DicomwebNode struct {
 	// server; ignored in a request.
 	CredentialSet bool `protobuf:"varint,6,opt,name=credential_set,json=credentialSet,proto3" json:"credential_set,omitempty"`
 	// The TLS settings of an https URL; absent for the system roots.
-	Tls           *SenderTls `protobuf:"bytes,7,opt,name=tls,proto3" json:"tls,omitempty"`
+	Tls *SenderTls `protobuf:"bytes,7,opt,name=tls,proto3" json:"tls,omitempty"`
+	// Whether url is answered shortened to its origin (scheme, host and
+	// port): true when the caller may not read the whole URL, which may carry
+	// a token in its path, and the URL has more than its origin; false for an
+	// admin on the installation or the tenant whose key is not masked, who is answered it
+	// whole. Answered by the server; ignored in a request.
+	UrlWithheld   bool `protobuf:"varint,8,opt,name=url_withheld,json=urlWithheld,proto3" json:"url_withheld,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -541,15 +672,34 @@ func (x *DicomwebNode) GetTls() *SenderTls {
 	return nil
 }
 
+func (x *DicomwebNode) GetUrlWithheld() bool {
+	if x != nil {
+		return x.UrlWithheld
+	}
+	return false
+}
+
 // CreateNodeRequest adds a node.
 type CreateNodeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant's name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	// The node. Its create_time and update_time are ignored.
-	Node          *Node `protobuf:"bytes,2,opt,name=node,proto3" json:"node,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Node *Node `protobuf:"bytes,2,opt,name=node,proto3" json:"node,omitempty"`
+	// Check and try the node, and save nothing (AIP-163).
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+	// ":" and "-"; empty for none. The same key from the same caller within 24
+	// hours answers the node the first request made instead of making it again;
+	// a validate_only request claims nothing. The key is kept with the audit
+	// entry, so it is never a value a patient could be known by. The same key
+	// with another request (one whose fields, the key aside, differ) is refused
+	// as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED; two
+	// requests with the key at once are each answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateNodeRequest) Reset() {
@@ -596,15 +746,32 @@ func (x *CreateNodeRequest) GetNode() *Node {
 	return nil
 }
 
+func (x *CreateNodeRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *CreateNodeRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
 // CreateNodeResponse answers the node added.
 type CreateNodeResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The node as stored.
+	// The node as stored; with validate_only, as it would be stored, without
+	// create_time and update_time.
 	Node *Node `protobuf:"bytes,1,opt,name=node,proto3" json:"node,omitempty"`
 	// What may keep the node from working, in words for a person, such as
 	// "the receiver does not admit the node's AE title for C-STORE"; empty
 	// when nothing was found.
-	Warnings      []string `protobuf:"bytes,2,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	Warnings []string `protobuf:"bytes,2,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	// With validate_only, the steps of the try; absent otherwise.
+	Test          *NodeTest `protobuf:"bytes,3,opt,name=test,proto3" json:"test,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -653,6 +820,143 @@ func (x *CreateNodeResponse) GetWarnings() []string {
 	return nil
 }
 
+func (x *CreateNodeResponse) GetTest() *NodeTest {
+	if x != nil {
+		return x.Test
+	}
+	return nil
+}
+
+// NodeTestResult is the outcome of one step of a node's try.
+type NodeTestResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The step.
+	Step NodeTestStep `protobuf:"varint,1,opt,name=step,proto3,enum=nopacs.v1.NodeTestStep" json:"step,omitempty"`
+	// How it ended.
+	Outcome NodeTestOutcome `protobuf:"varint,2,opt,name=outcome,proto3,enum=nopacs.v1.NodeTestOutcome" json:"outcome,omitempty"`
+	// The server's fixed words for a failed step, with the peer's status in
+	// hexadecimal when it answered one, as EchoNodeResponse.phrase; empty
+	// otherwise. Never the node's own words.
+	Phrase string `protobuf:"bytes,3,opt,name=phrase,proto3" json:"phrase,omitempty"`
+	// How long it took. Absent for a skipped step.
+	Elapsed       *durationpb.Duration `protobuf:"bytes,4,opt,name=elapsed,proto3" json:"elapsed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NodeTestResult) Reset() {
+	*x = NodeTestResult{}
+	mi := &file_nopacs_v1_node_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NodeTestResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NodeTestResult) ProtoMessage() {}
+
+func (x *NodeTestResult) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_node_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NodeTestResult.ProtoReflect.Descriptor instead.
+func (*NodeTestResult) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *NodeTestResult) GetStep() NodeTestStep {
+	if x != nil {
+		return x.Step
+	}
+	return NodeTestStep_NODE_TEST_STEP_UNSPECIFIED
+}
+
+func (x *NodeTestResult) GetOutcome() NodeTestOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return NodeTestOutcome_NODE_TEST_OUTCOME_UNSPECIFIED
+}
+
+func (x *NodeTestResult) GetPhrase() string {
+	if x != nil {
+		return x.Phrase
+	}
+	return ""
+}
+
+func (x *NodeTestResult) GetElapsed() *durationpb.Duration {
+	if x != nil {
+		return x.Elapsed
+	}
+	return nil
+}
+
+// NodeTest is a node's try before it is saved.
+type NodeTest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether every step that applies to the node passed.
+	Passed bool `protobuf:"varint,1,opt,name=passed,proto3" json:"passed,omitempty"`
+	// One result per step, in the order they ran: echo, find.
+	Results       []*NodeTestResult `protobuf:"bytes,2,rep,name=results,proto3" json:"results,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NodeTest) Reset() {
+	*x = NodeTest{}
+	mi := &file_nopacs_v1_node_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NodeTest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NodeTest) ProtoMessage() {}
+
+func (x *NodeTest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_node_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NodeTest.ProtoReflect.Descriptor instead.
+func (*NodeTest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *NodeTest) GetPassed() bool {
+	if x != nil {
+		return x.Passed
+	}
+	return false
+}
+
+func (x *NodeTest) GetResults() []*NodeTestResult {
+	if x != nil {
+		return x.Results
+	}
+	return nil
+}
+
 // GetNodeRequest names a node.
 type GetNodeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -666,7 +970,7 @@ type GetNodeRequest struct {
 
 func (x *GetNodeRequest) Reset() {
 	*x = GetNodeRequest{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[5]
+	mi := &file_nopacs_v1_node_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -678,7 +982,7 @@ func (x *GetNodeRequest) String() string {
 func (*GetNodeRequest) ProtoMessage() {}
 
 func (x *GetNodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[5]
+	mi := &file_nopacs_v1_node_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -691,7 +995,7 @@ func (x *GetNodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNodeRequest.ProtoReflect.Descriptor instead.
 func (*GetNodeRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{5}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetNodeRequest) GetTenant() string {
@@ -719,7 +1023,7 @@ type GetNodeResponse struct {
 
 func (x *GetNodeResponse) Reset() {
 	*x = GetNodeResponse{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[6]
+	mi := &file_nopacs_v1_node_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -731,7 +1035,7 @@ func (x *GetNodeResponse) String() string {
 func (*GetNodeResponse) ProtoMessage() {}
 
 func (x *GetNodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[6]
+	mi := &file_nopacs_v1_node_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -744,7 +1048,7 @@ func (x *GetNodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNodeResponse.ProtoReflect.Descriptor instead.
 func (*GetNodeResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{6}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetNodeResponse) GetNode() *Node {
@@ -769,7 +1073,7 @@ type ListNodesRequest struct {
 
 func (x *ListNodesRequest) Reset() {
 	*x = ListNodesRequest{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[7]
+	mi := &file_nopacs_v1_node_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -781,7 +1085,7 @@ func (x *ListNodesRequest) String() string {
 func (*ListNodesRequest) ProtoMessage() {}
 
 func (x *ListNodesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[7]
+	mi := &file_nopacs_v1_node_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -794,7 +1098,7 @@ func (x *ListNodesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodesRequest.ProtoReflect.Descriptor instead.
 func (*ListNodesRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{7}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListNodesRequest) GetTenant() string {
@@ -831,7 +1135,7 @@ type ListNodesResponse struct {
 
 func (x *ListNodesResponse) Reset() {
 	*x = ListNodesResponse{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[8]
+	mi := &file_nopacs_v1_node_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -843,7 +1147,7 @@ func (x *ListNodesResponse) String() string {
 func (*ListNodesResponse) ProtoMessage() {}
 
 func (x *ListNodesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[8]
+	mi := &file_nopacs_v1_node_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -856,7 +1160,7 @@ func (x *ListNodesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodesResponse.ProtoReflect.Descriptor instead.
 func (*ListNodesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{8}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListNodesResponse) GetNodes() []*Node {
@@ -889,14 +1193,23 @@ type UpdateNodeRequest struct {
 	// "dicomweb.header_name", "dicomweb.credential", "dicomweb.tls",
 	// "allow_identified". Required,
 	// not empty; each once.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Check the change and try the node as it would leave it, and save
+	// nothing (AIP-163).
+	ValidateOnly bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// When set, the node's etag as the caller read it: the change is made only
+	// while the stored node still has it, and is otherwise refused as ABORTED
+	// with the reason STALE_ETAG, so a caller that reads the node, changes a
+	// part of it and writes it back loses no change another made meanwhile.
+	// Empty changes whatever is stored.
+	Etag          string `protobuf:"bytes,5,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateNodeRequest) Reset() {
 	*x = UpdateNodeRequest{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[9]
+	mi := &file_nopacs_v1_node_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -908,7 +1221,7 @@ func (x *UpdateNodeRequest) String() string {
 func (*UpdateNodeRequest) ProtoMessage() {}
 
 func (x *UpdateNodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[9]
+	mi := &file_nopacs_v1_node_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -921,7 +1234,7 @@ func (x *UpdateNodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateNodeRequest.ProtoReflect.Descriptor instead.
 func (*UpdateNodeRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{9}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *UpdateNodeRequest) GetTenant() string {
@@ -945,20 +1258,36 @@ func (x *UpdateNodeRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+func (x *UpdateNodeRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *UpdateNodeRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
 // UpdateNodeResponse answers the node changed.
 type UpdateNodeResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The node as stored.
+	// The node as stored; with validate_only, as the change would leave it.
 	Node *Node `protobuf:"bytes,1,opt,name=node,proto3" json:"node,omitempty"`
 	// As CreateNodeResponse.warnings.
-	Warnings      []string `protobuf:"bytes,2,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	Warnings []string `protobuf:"bytes,2,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	// With validate_only, the steps of the try; absent otherwise.
+	Test          *NodeTest `protobuf:"bytes,3,opt,name=test,proto3" json:"test,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateNodeResponse) Reset() {
 	*x = UpdateNodeResponse{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[10]
+	mi := &file_nopacs_v1_node_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -970,7 +1299,7 @@ func (x *UpdateNodeResponse) String() string {
 func (*UpdateNodeResponse) ProtoMessage() {}
 
 func (x *UpdateNodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[10]
+	mi := &file_nopacs_v1_node_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -983,7 +1312,7 @@ func (x *UpdateNodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateNodeResponse.ProtoReflect.Descriptor instead.
 func (*UpdateNodeResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{10}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *UpdateNodeResponse) GetNode() *Node {
@@ -996,6 +1325,13 @@ func (x *UpdateNodeResponse) GetNode() *Node {
 func (x *UpdateNodeResponse) GetWarnings() []string {
 	if x != nil {
 		return x.Warnings
+	}
+	return nil
+}
+
+func (x *UpdateNodeResponse) GetTest() *NodeTest {
+	if x != nil {
+		return x.Test
 	}
 	return nil
 }
@@ -1013,7 +1349,7 @@ type DeleteNodeRequest struct {
 
 func (x *DeleteNodeRequest) Reset() {
 	*x = DeleteNodeRequest{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[11]
+	mi := &file_nopacs_v1_node_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1025,7 +1361,7 @@ func (x *DeleteNodeRequest) String() string {
 func (*DeleteNodeRequest) ProtoMessage() {}
 
 func (x *DeleteNodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[11]
+	mi := &file_nopacs_v1_node_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1038,7 +1374,7 @@ func (x *DeleteNodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteNodeRequest.ProtoReflect.Descriptor instead.
 func (*DeleteNodeRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{11}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DeleteNodeRequest) GetTenant() string {
@@ -1066,7 +1402,7 @@ type DeleteNodeResponse struct {
 
 func (x *DeleteNodeResponse) Reset() {
 	*x = DeleteNodeResponse{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[12]
+	mi := &file_nopacs_v1_node_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1078,7 +1414,7 @@ func (x *DeleteNodeResponse) String() string {
 func (*DeleteNodeResponse) ProtoMessage() {}
 
 func (x *DeleteNodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[12]
+	mi := &file_nopacs_v1_node_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1091,7 +1427,7 @@ func (x *DeleteNodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteNodeResponse.ProtoReflect.Descriptor instead.
 func (*DeleteNodeResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{12}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *DeleteNodeResponse) GetNode() *Node {
@@ -1114,7 +1450,7 @@ type EchoNodeRequest struct {
 
 func (x *EchoNodeRequest) Reset() {
 	*x = EchoNodeRequest{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[13]
+	mi := &file_nopacs_v1_node_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1126,7 +1462,7 @@ func (x *EchoNodeRequest) String() string {
 func (*EchoNodeRequest) ProtoMessage() {}
 
 func (x *EchoNodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[13]
+	mi := &file_nopacs_v1_node_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1139,7 +1475,7 @@ func (x *EchoNodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EchoNodeRequest.ProtoReflect.Descriptor instead.
 func (*EchoNodeRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{13}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *EchoNodeRequest) GetTenant() string {
@@ -1174,7 +1510,7 @@ type EchoNodeResponse struct {
 
 func (x *EchoNodeResponse) Reset() {
 	*x = EchoNodeResponse{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[14]
+	mi := &file_nopacs_v1_node_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1186,7 +1522,7 @@ func (x *EchoNodeResponse) String() string {
 func (*EchoNodeResponse) ProtoMessage() {}
 
 func (x *EchoNodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[14]
+	mi := &file_nopacs_v1_node_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1199,7 +1535,7 @@ func (x *EchoNodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EchoNodeResponse.ProtoReflect.Descriptor instead.
 func (*EchoNodeResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{14}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *EchoNodeResponse) GetAnswered() bool {
@@ -1252,7 +1588,7 @@ type QueryRequest struct {
 
 func (x *QueryRequest) Reset() {
 	*x = QueryRequest{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[15]
+	mi := &file_nopacs_v1_node_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1264,7 +1600,7 @@ func (x *QueryRequest) String() string {
 func (*QueryRequest) ProtoMessage() {}
 
 func (x *QueryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[15]
+	mi := &file_nopacs_v1_node_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1277,7 +1613,7 @@ func (x *QueryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryRequest.ProtoReflect.Descriptor instead.
 func (*QueryRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{15}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *QueryRequest) GetTenant() string {
@@ -1340,7 +1676,7 @@ type QueryAttribute struct {
 
 func (x *QueryAttribute) Reset() {
 	*x = QueryAttribute{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[16]
+	mi := &file_nopacs_v1_node_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1352,7 +1688,7 @@ func (x *QueryAttribute) String() string {
 func (*QueryAttribute) ProtoMessage() {}
 
 func (x *QueryAttribute) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[16]
+	mi := &file_nopacs_v1_node_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1365,7 +1701,7 @@ func (x *QueryAttribute) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryAttribute.ProtoReflect.Descriptor instead.
 func (*QueryAttribute) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{16}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *QueryAttribute) GetTag() string {
@@ -1400,7 +1736,7 @@ type QueryMatch struct {
 
 func (x *QueryMatch) Reset() {
 	*x = QueryMatch{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[17]
+	mi := &file_nopacs_v1_node_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1412,7 +1748,7 @@ func (x *QueryMatch) String() string {
 func (*QueryMatch) ProtoMessage() {}
 
 func (x *QueryMatch) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[17]
+	mi := &file_nopacs_v1_node_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1425,7 +1761,7 @@ func (x *QueryMatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryMatch.ProtoReflect.Descriptor instead.
 func (*QueryMatch) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{17}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *QueryMatch) GetAttributes() []*QueryAttribute {
@@ -1455,7 +1791,7 @@ type QueryResponse struct {
 
 func (x *QueryResponse) Reset() {
 	*x = QueryResponse{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[18]
+	mi := &file_nopacs_v1_node_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1467,7 +1803,7 @@ func (x *QueryResponse) String() string {
 func (*QueryResponse) ProtoMessage() {}
 
 func (x *QueryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[18]
+	mi := &file_nopacs_v1_node_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1480,7 +1816,7 @@ func (x *QueryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryResponse.ProtoReflect.Descriptor instead.
 func (*QueryResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{18}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *QueryResponse) GetMatches() []*QueryMatch {
@@ -1538,19 +1874,22 @@ type RetrieveRequest struct {
 	// Why, in a person's words: 1 to 1024 bytes of UTF-8 without control
 	// characters. Required. Kept with the job and in its audit entry.
 	Reason string `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`
-	// An id the caller gives the request so it may send it again after a lost
-	// answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for none.
-	// The same id from the same key within 24 hours answers the job the
-	// first request made instead of making a second; the id is kept with the
-	// audit entry.
-	RequestId     string `protobuf:"bytes,7,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for
+	// none. The same key from the same key within 24 hours answers the job the
+	// first request made instead of making a second; the key is kept with the
+	// audit entry. The same key with another request (one whose fields, the key
+	// aside, differ) is refused as FAILED_PRECONDITION with the reason
+	// IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+	// answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RetrieveRequest) Reset() {
 	*x = RetrieveRequest{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[19]
+	mi := &file_nopacs_v1_node_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1562,7 +1901,7 @@ func (x *RetrieveRequest) String() string {
 func (*RetrieveRequest) ProtoMessage() {}
 
 func (x *RetrieveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[19]
+	mi := &file_nopacs_v1_node_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1575,7 +1914,7 @@ func (x *RetrieveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetrieveRequest.ProtoReflect.Descriptor instead.
 func (*RetrieveRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{19}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RetrieveRequest) GetTenant() string {
@@ -1620,9 +1959,9 @@ func (x *RetrieveRequest) GetReason() string {
 	return ""
 }
 
-func (x *RetrieveRequest) GetRequestId() string {
+func (x *RetrieveRequest) GetIdempotencyKey() string {
 	if x != nil {
-		return x.RequestId
+		return x.IdempotencyKey
 	}
 	return ""
 }
@@ -1640,7 +1979,7 @@ type RetrieveResponse struct {
 
 func (x *RetrieveResponse) Reset() {
 	*x = RetrieveResponse{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[20]
+	mi := &file_nopacs_v1_node_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1652,7 +1991,7 @@ func (x *RetrieveResponse) String() string {
 func (*RetrieveResponse) ProtoMessage() {}
 
 func (x *RetrieveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[20]
+	mi := &file_nopacs_v1_node_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1665,7 +2004,7 @@ func (x *RetrieveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetrieveResponse.ProtoReflect.Descriptor instead.
 func (*RetrieveResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{20}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *RetrieveResponse) GetJob() *Job {
@@ -1686,7 +2025,7 @@ var File_nopacs_v1_node_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_node_proto_rawDesc = "" +
 	"\n" +
-	"\x14nopacs/v1/node.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x13nopacs/v1/job.proto\x1a\x16nopacs/v1/sender.proto\"\xfd\x03\n" +
+	"\x14nopacs/v1/node.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x13nopacs/v1/job.proto\x1a\x16nopacs/v1/sender.proto\"\x91\x04\n" +
 	"\x04Node\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12,\n" +
 	"\x05dimse\x18\x02 \x01(\v2\x14.nopacs.v1.DimseNodeH\x00R\x05dimse\x125\n" +
@@ -1698,7 +2037,8 @@ const file_nopacs_v1_node_proto_rawDesc = "" +
 	"\vcreate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\x12)\n" +
+	"updateTime\x12\x12\n" +
+	"\x04etag\x18\v \x01(\tR\x04etag\x12)\n" +
 	"\x10allow_identified\x18\n" +
 	" \x01(\bR\x0fallowIdentifiedB\x06\n" +
 	"\x04type\"\xb6\x02\n" +
@@ -1710,7 +2050,7 @@ const file_nopacs_v1_node_proto_rawDesc = "" +
 	"\x03tls\x18\x05 \x01(\v2\x14.nopacs.v1.SenderTlsR\x03tls\x12*\n" +
 	"\x05model\x18\x06 \x01(\x0e2\x14.nopacs.v1.NodeModelR\x05model\x125\n" +
 	"\x06method\x18\a \x01(\x0e2\x1d.nopacs.v1.NodeRetrieveMethodR\x06method\x12$\n" +
-	"\x0estore_ae_title\x18\b \x01(\tR\fstoreAeTitle\"\x98\x02\n" +
+	"\x0estore_ae_title\x18\b \x01(\tR\fstoreAeTitle\"\xbb\x02\n" +
 	"\fDicomwebNode\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12E\n" +
 	"\x0eauthentication\x18\x02 \x01(\x0e2\x1d.nopacs.v1.StowAuthenticationR\x0eauthentication\x12\x1a\n" +
@@ -1721,13 +2061,25 @@ const file_nopacs_v1_node_proto_rawDesc = "" +
 	"credential\x18\x05 \x01(\tB\x03\x80\x01\x01R\n" +
 	"credential\x12%\n" +
 	"\x0ecredential_set\x18\x06 \x01(\bR\rcredentialSet\x12&\n" +
-	"\x03tls\x18\a \x01(\v2\x14.nopacs.v1.SenderTlsR\x03tls\"P\n" +
+	"\x03tls\x18\a \x01(\v2\x14.nopacs.v1.SenderTlsR\x03tls\x12!\n" +
+	"\furl_withheld\x18\b \x01(\bR\vurlWithheld\"\x9e\x01\n" +
 	"\x11CreateNodeRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\x04node\x18\x02 \x01(\v2\x0f.nopacs.v1.NodeR\x04node\"U\n" +
+	"\x04node\x18\x02 \x01(\v2\x0f.nopacs.v1.NodeR\x04node\x12#\n" +
+	"\rvalidate_only\x18\x03 \x01(\bR\fvalidateOnly\x12'\n" +
+	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\"~\n" +
 	"\x12CreateNodeResponse\x12#\n" +
 	"\x04node\x18\x01 \x01(\v2\x0f.nopacs.v1.NodeR\x04node\x12\x1a\n" +
-	"\bwarnings\x18\x02 \x03(\tR\bwarnings\"<\n" +
+	"\bwarnings\x18\x02 \x03(\tR\bwarnings\x12'\n" +
+	"\x04test\x18\x03 \x01(\v2\x13.nopacs.v1.NodeTestR\x04test\"\xc0\x01\n" +
+	"\x0eNodeTestResult\x12+\n" +
+	"\x04step\x18\x01 \x01(\x0e2\x17.nopacs.v1.NodeTestStepR\x04step\x124\n" +
+	"\aoutcome\x18\x02 \x01(\x0e2\x1a.nopacs.v1.NodeTestOutcomeR\aoutcome\x12\x16\n" +
+	"\x06phrase\x18\x03 \x01(\tR\x06phrase\x123\n" +
+	"\aelapsed\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\aelapsed\"W\n" +
+	"\bNodeTest\x12\x16\n" +
+	"\x06passed\x18\x01 \x01(\bR\x06passed\x123\n" +
+	"\aresults\x18\x02 \x03(\v2\x19.nopacs.v1.NodeTestResultR\aresults\"<\n" +
 	"\x0eGetNodeRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"6\n" +
@@ -1740,15 +2092,18 @@ const file_nopacs_v1_node_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tR\tpageToken\"b\n" +
 	"\x11ListNodesResponse\x12%\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x0f.nopacs.v1.NodeR\x05nodes\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x8d\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xc6\x01\n" +
 	"\x11UpdateNodeRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\x04node\x18\x02 \x01(\v2\x0f.nopacs.v1.NodeR\x04node\x12;\n" +
 	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"U\n" +
+	"updateMask\x12#\n" +
+	"\rvalidate_only\x18\x04 \x01(\bR\fvalidateOnly\x12\x12\n" +
+	"\x04etag\x18\x05 \x01(\tR\x04etag\"~\n" +
 	"\x12UpdateNodeResponse\x12#\n" +
 	"\x04node\x18\x01 \x01(\v2\x0f.nopacs.v1.NodeR\x04node\x12\x1a\n" +
-	"\bwarnings\x18\x02 \x03(\tR\bwarnings\"?\n" +
+	"\bwarnings\x18\x02 \x03(\tR\bwarnings\x12'\n" +
+	"\x04test\x18\x03 \x01(\v2\x13.nopacs.v1.NodeTestR\x04test\"?\n" +
 	"\x11DeleteNodeRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"9\n" +
@@ -1782,23 +2137,31 @@ const file_nopacs_v1_node_proto_rawDesc = "" +
 	"\x04last\x18\x02 \x01(\bR\x04last\x12\x14\n" +
 	"\x05total\x18\x03 \x01(\x03R\x05total\x12\x1c\n" +
 	"\ttruncated\x18\x04 \x01(\bR\ttruncated\x12,\n" +
-	"\x12keys_not_supported\x18\x05 \x01(\bR\x10keysNotSupported\"\xf7\x01\n" +
+	"\x12keys_not_supported\x18\x05 \x01(\bR\x10keysNotSupported\"\x81\x02\n" +
 	"\x0fRetrieveRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04node\x18\x02 \x01(\tR\x04node\x123\n" +
 	"\x13study_instance_uids\x18\x03 \x03(\tB\x03\x80\x01\x01R\x11studyInstanceUids\x12!\n" +
 	"\tcondition\x18\x04 \x01(\tB\x03\x80\x01\x01R\tcondition\x12)\n" +
 	"\x10verify_instances\x18\x05 \x01(\bR\x0fverifyInstances\x12\x16\n" +
-	"\x06reason\x18\x06 \x01(\tR\x06reason\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\a \x01(\tR\trequestId\"N\n" +
+	"\x06reason\x18\x06 \x01(\tR\x06reason\x12'\n" +
+	"\x0fidempotency_key\x18\a \x01(\tR\x0eidempotencyKey\"N\n" +
 	"\x10RetrieveResponse\x12 \n" +
 	"\x03job\x18\x01 \x01(\v2\x0e.nopacs.v1.JobR\x03job\x12\x18\n" +
 	"\astudies\x18\x02 \x01(\x03R\astudies*_\n" +
 	"\tNodeModel\x12\x1a\n" +
 	"\x16NODE_MODEL_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15NODE_MODEL_STUDY_ROOT\x10\x01\x12\x1b\n" +
-	"\x17NODE_MODEL_PATIENT_ROOT\x10\x02*o\n" +
+	"\x17NODE_MODEL_PATIENT_ROOT\x10\x02*`\n" +
+	"\fNodeTestStep\x12\x1e\n" +
+	"\x1aNODE_TEST_STEP_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13NODE_TEST_STEP_ECHO\x10\x01\x12\x17\n" +
+	"\x13NODE_TEST_STEP_FIND\x10\x02*\x8f\x01\n" +
+	"\x0fNodeTestOutcome\x12!\n" +
+	"\x1dNODE_TEST_OUTCOME_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18NODE_TEST_OUTCOME_PASSED\x10\x01\x12\x1c\n" +
+	"\x18NODE_TEST_OUTCOME_FAILED\x10\x02\x12\x1d\n" +
+	"\x19NODE_TEST_OUTCOME_SKIPPED\x10\x03*o\n" +
 	"\n" +
 	"QueryLevel\x12\x1b\n" +
 	"\x17QUERY_LEVEL_UNSPECIFIED\x10\x00\x12\x15\n" +
@@ -1832,86 +2195,96 @@ func file_nopacs_v1_node_proto_rawDescGZIP() []byte {
 	return file_nopacs_v1_node_proto_rawDescData
 }
 
-var file_nopacs_v1_node_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_nopacs_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_nopacs_v1_node_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_nopacs_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_nopacs_v1_node_proto_goTypes = []any{
 	(NodeModel)(0),                // 0: nopacs.v1.NodeModel
-	(QueryLevel)(0),               // 1: nopacs.v1.QueryLevel
-	(*Node)(nil),                  // 2: nopacs.v1.Node
-	(*DimseNode)(nil),             // 3: nopacs.v1.DimseNode
-	(*DicomwebNode)(nil),          // 4: nopacs.v1.DicomwebNode
-	(*CreateNodeRequest)(nil),     // 5: nopacs.v1.CreateNodeRequest
-	(*CreateNodeResponse)(nil),    // 6: nopacs.v1.CreateNodeResponse
-	(*GetNodeRequest)(nil),        // 7: nopacs.v1.GetNodeRequest
-	(*GetNodeResponse)(nil),       // 8: nopacs.v1.GetNodeResponse
-	(*ListNodesRequest)(nil),      // 9: nopacs.v1.ListNodesRequest
-	(*ListNodesResponse)(nil),     // 10: nopacs.v1.ListNodesResponse
-	(*UpdateNodeRequest)(nil),     // 11: nopacs.v1.UpdateNodeRequest
-	(*UpdateNodeResponse)(nil),    // 12: nopacs.v1.UpdateNodeResponse
-	(*DeleteNodeRequest)(nil),     // 13: nopacs.v1.DeleteNodeRequest
-	(*DeleteNodeResponse)(nil),    // 14: nopacs.v1.DeleteNodeResponse
-	(*EchoNodeRequest)(nil),       // 15: nopacs.v1.EchoNodeRequest
-	(*EchoNodeResponse)(nil),      // 16: nopacs.v1.EchoNodeResponse
-	(*QueryRequest)(nil),          // 17: nopacs.v1.QueryRequest
-	(*QueryAttribute)(nil),        // 18: nopacs.v1.QueryAttribute
-	(*QueryMatch)(nil),            // 19: nopacs.v1.QueryMatch
-	(*QueryResponse)(nil),         // 20: nopacs.v1.QueryResponse
-	(*RetrieveRequest)(nil),       // 21: nopacs.v1.RetrieveRequest
-	(*RetrieveResponse)(nil),      // 22: nopacs.v1.RetrieveResponse
-	(*durationpb.Duration)(nil),   // 23: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil), // 24: google.protobuf.Timestamp
-	(*SenderTls)(nil),             // 25: nopacs.v1.SenderTls
-	(NodeRetrieveMethod)(0),       // 26: nopacs.v1.NodeRetrieveMethod
-	(StowAuthentication)(0),       // 27: nopacs.v1.StowAuthentication
-	(*fieldmaskpb.FieldMask)(nil), // 28: google.protobuf.FieldMask
-	(*Job)(nil),                   // 29: nopacs.v1.Job
+	(NodeTestStep)(0),             // 1: nopacs.v1.NodeTestStep
+	(NodeTestOutcome)(0),          // 2: nopacs.v1.NodeTestOutcome
+	(QueryLevel)(0),               // 3: nopacs.v1.QueryLevel
+	(*Node)(nil),                  // 4: nopacs.v1.Node
+	(*DimseNode)(nil),             // 5: nopacs.v1.DimseNode
+	(*DicomwebNode)(nil),          // 6: nopacs.v1.DicomwebNode
+	(*CreateNodeRequest)(nil),     // 7: nopacs.v1.CreateNodeRequest
+	(*CreateNodeResponse)(nil),    // 8: nopacs.v1.CreateNodeResponse
+	(*NodeTestResult)(nil),        // 9: nopacs.v1.NodeTestResult
+	(*NodeTest)(nil),              // 10: nopacs.v1.NodeTest
+	(*GetNodeRequest)(nil),        // 11: nopacs.v1.GetNodeRequest
+	(*GetNodeResponse)(nil),       // 12: nopacs.v1.GetNodeResponse
+	(*ListNodesRequest)(nil),      // 13: nopacs.v1.ListNodesRequest
+	(*ListNodesResponse)(nil),     // 14: nopacs.v1.ListNodesResponse
+	(*UpdateNodeRequest)(nil),     // 15: nopacs.v1.UpdateNodeRequest
+	(*UpdateNodeResponse)(nil),    // 16: nopacs.v1.UpdateNodeResponse
+	(*DeleteNodeRequest)(nil),     // 17: nopacs.v1.DeleteNodeRequest
+	(*DeleteNodeResponse)(nil),    // 18: nopacs.v1.DeleteNodeResponse
+	(*EchoNodeRequest)(nil),       // 19: nopacs.v1.EchoNodeRequest
+	(*EchoNodeResponse)(nil),      // 20: nopacs.v1.EchoNodeResponse
+	(*QueryRequest)(nil),          // 21: nopacs.v1.QueryRequest
+	(*QueryAttribute)(nil),        // 22: nopacs.v1.QueryAttribute
+	(*QueryMatch)(nil),            // 23: nopacs.v1.QueryMatch
+	(*QueryResponse)(nil),         // 24: nopacs.v1.QueryResponse
+	(*RetrieveRequest)(nil),       // 25: nopacs.v1.RetrieveRequest
+	(*RetrieveResponse)(nil),      // 26: nopacs.v1.RetrieveResponse
+	(*durationpb.Duration)(nil),   // 27: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 28: google.protobuf.Timestamp
+	(*SenderTls)(nil),             // 29: nopacs.v1.SenderTls
+	(NodeRetrieveMethod)(0),       // 30: nopacs.v1.NodeRetrieveMethod
+	(StowAuthentication)(0),       // 31: nopacs.v1.StowAuthentication
+	(*fieldmaskpb.FieldMask)(nil), // 32: google.protobuf.FieldMask
+	(*Job)(nil),                   // 33: nopacs.v1.Job
 }
 var file_nopacs_v1_node_proto_depIdxs = []int32{
-	3,  // 0: nopacs.v1.Node.dimse:type_name -> nopacs.v1.DimseNode
-	4,  // 1: nopacs.v1.Node.dicomweb:type_name -> nopacs.v1.DicomwebNode
-	23, // 2: nopacs.v1.Node.connect_timeout:type_name -> google.protobuf.Duration
-	23, // 3: nopacs.v1.Node.response_timeout:type_name -> google.protobuf.Duration
-	24, // 4: nopacs.v1.Node.create_time:type_name -> google.protobuf.Timestamp
-	24, // 5: nopacs.v1.Node.update_time:type_name -> google.protobuf.Timestamp
-	25, // 6: nopacs.v1.DimseNode.tls:type_name -> nopacs.v1.SenderTls
+	5,  // 0: nopacs.v1.Node.dimse:type_name -> nopacs.v1.DimseNode
+	6,  // 1: nopacs.v1.Node.dicomweb:type_name -> nopacs.v1.DicomwebNode
+	27, // 2: nopacs.v1.Node.connect_timeout:type_name -> google.protobuf.Duration
+	27, // 3: nopacs.v1.Node.response_timeout:type_name -> google.protobuf.Duration
+	28, // 4: nopacs.v1.Node.create_time:type_name -> google.protobuf.Timestamp
+	28, // 5: nopacs.v1.Node.update_time:type_name -> google.protobuf.Timestamp
+	29, // 6: nopacs.v1.DimseNode.tls:type_name -> nopacs.v1.SenderTls
 	0,  // 7: nopacs.v1.DimseNode.model:type_name -> nopacs.v1.NodeModel
-	26, // 8: nopacs.v1.DimseNode.method:type_name -> nopacs.v1.NodeRetrieveMethod
-	27, // 9: nopacs.v1.DicomwebNode.authentication:type_name -> nopacs.v1.StowAuthentication
-	25, // 10: nopacs.v1.DicomwebNode.tls:type_name -> nopacs.v1.SenderTls
-	2,  // 11: nopacs.v1.CreateNodeRequest.node:type_name -> nopacs.v1.Node
-	2,  // 12: nopacs.v1.CreateNodeResponse.node:type_name -> nopacs.v1.Node
-	2,  // 13: nopacs.v1.GetNodeResponse.node:type_name -> nopacs.v1.Node
-	2,  // 14: nopacs.v1.ListNodesResponse.nodes:type_name -> nopacs.v1.Node
-	2,  // 15: nopacs.v1.UpdateNodeRequest.node:type_name -> nopacs.v1.Node
-	28, // 16: nopacs.v1.UpdateNodeRequest.update_mask:type_name -> google.protobuf.FieldMask
-	2,  // 17: nopacs.v1.UpdateNodeResponse.node:type_name -> nopacs.v1.Node
-	2,  // 18: nopacs.v1.DeleteNodeResponse.node:type_name -> nopacs.v1.Node
-	23, // 19: nopacs.v1.EchoNodeResponse.elapsed:type_name -> google.protobuf.Duration
-	1,  // 20: nopacs.v1.QueryRequest.level:type_name -> nopacs.v1.QueryLevel
-	18, // 21: nopacs.v1.QueryMatch.attributes:type_name -> nopacs.v1.QueryAttribute
-	19, // 22: nopacs.v1.QueryResponse.matches:type_name -> nopacs.v1.QueryMatch
-	29, // 23: nopacs.v1.RetrieveResponse.job:type_name -> nopacs.v1.Job
-	5,  // 24: nopacs.v1.NodeService.CreateNode:input_type -> nopacs.v1.CreateNodeRequest
-	7,  // 25: nopacs.v1.NodeService.GetNode:input_type -> nopacs.v1.GetNodeRequest
-	9,  // 26: nopacs.v1.NodeService.ListNodes:input_type -> nopacs.v1.ListNodesRequest
-	11, // 27: nopacs.v1.NodeService.UpdateNode:input_type -> nopacs.v1.UpdateNodeRequest
-	13, // 28: nopacs.v1.NodeService.DeleteNode:input_type -> nopacs.v1.DeleteNodeRequest
-	15, // 29: nopacs.v1.NodeService.EchoNode:input_type -> nopacs.v1.EchoNodeRequest
-	17, // 30: nopacs.v1.NodeService.Query:input_type -> nopacs.v1.QueryRequest
-	21, // 31: nopacs.v1.NodeService.Retrieve:input_type -> nopacs.v1.RetrieveRequest
-	6,  // 32: nopacs.v1.NodeService.CreateNode:output_type -> nopacs.v1.CreateNodeResponse
-	8,  // 33: nopacs.v1.NodeService.GetNode:output_type -> nopacs.v1.GetNodeResponse
-	10, // 34: nopacs.v1.NodeService.ListNodes:output_type -> nopacs.v1.ListNodesResponse
-	12, // 35: nopacs.v1.NodeService.UpdateNode:output_type -> nopacs.v1.UpdateNodeResponse
-	14, // 36: nopacs.v1.NodeService.DeleteNode:output_type -> nopacs.v1.DeleteNodeResponse
-	16, // 37: nopacs.v1.NodeService.EchoNode:output_type -> nopacs.v1.EchoNodeResponse
-	20, // 38: nopacs.v1.NodeService.Query:output_type -> nopacs.v1.QueryResponse
-	22, // 39: nopacs.v1.NodeService.Retrieve:output_type -> nopacs.v1.RetrieveResponse
-	32, // [32:40] is the sub-list for method output_type
-	24, // [24:32] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	30, // 8: nopacs.v1.DimseNode.method:type_name -> nopacs.v1.NodeRetrieveMethod
+	31, // 9: nopacs.v1.DicomwebNode.authentication:type_name -> nopacs.v1.StowAuthentication
+	29, // 10: nopacs.v1.DicomwebNode.tls:type_name -> nopacs.v1.SenderTls
+	4,  // 11: nopacs.v1.CreateNodeRequest.node:type_name -> nopacs.v1.Node
+	4,  // 12: nopacs.v1.CreateNodeResponse.node:type_name -> nopacs.v1.Node
+	10, // 13: nopacs.v1.CreateNodeResponse.test:type_name -> nopacs.v1.NodeTest
+	1,  // 14: nopacs.v1.NodeTestResult.step:type_name -> nopacs.v1.NodeTestStep
+	2,  // 15: nopacs.v1.NodeTestResult.outcome:type_name -> nopacs.v1.NodeTestOutcome
+	27, // 16: nopacs.v1.NodeTestResult.elapsed:type_name -> google.protobuf.Duration
+	9,  // 17: nopacs.v1.NodeTest.results:type_name -> nopacs.v1.NodeTestResult
+	4,  // 18: nopacs.v1.GetNodeResponse.node:type_name -> nopacs.v1.Node
+	4,  // 19: nopacs.v1.ListNodesResponse.nodes:type_name -> nopacs.v1.Node
+	4,  // 20: nopacs.v1.UpdateNodeRequest.node:type_name -> nopacs.v1.Node
+	32, // 21: nopacs.v1.UpdateNodeRequest.update_mask:type_name -> google.protobuf.FieldMask
+	4,  // 22: nopacs.v1.UpdateNodeResponse.node:type_name -> nopacs.v1.Node
+	10, // 23: nopacs.v1.UpdateNodeResponse.test:type_name -> nopacs.v1.NodeTest
+	4,  // 24: nopacs.v1.DeleteNodeResponse.node:type_name -> nopacs.v1.Node
+	27, // 25: nopacs.v1.EchoNodeResponse.elapsed:type_name -> google.protobuf.Duration
+	3,  // 26: nopacs.v1.QueryRequest.level:type_name -> nopacs.v1.QueryLevel
+	22, // 27: nopacs.v1.QueryMatch.attributes:type_name -> nopacs.v1.QueryAttribute
+	23, // 28: nopacs.v1.QueryResponse.matches:type_name -> nopacs.v1.QueryMatch
+	33, // 29: nopacs.v1.RetrieveResponse.job:type_name -> nopacs.v1.Job
+	7,  // 30: nopacs.v1.NodeService.CreateNode:input_type -> nopacs.v1.CreateNodeRequest
+	11, // 31: nopacs.v1.NodeService.GetNode:input_type -> nopacs.v1.GetNodeRequest
+	13, // 32: nopacs.v1.NodeService.ListNodes:input_type -> nopacs.v1.ListNodesRequest
+	15, // 33: nopacs.v1.NodeService.UpdateNode:input_type -> nopacs.v1.UpdateNodeRequest
+	17, // 34: nopacs.v1.NodeService.DeleteNode:input_type -> nopacs.v1.DeleteNodeRequest
+	19, // 35: nopacs.v1.NodeService.EchoNode:input_type -> nopacs.v1.EchoNodeRequest
+	21, // 36: nopacs.v1.NodeService.Query:input_type -> nopacs.v1.QueryRequest
+	25, // 37: nopacs.v1.NodeService.Retrieve:input_type -> nopacs.v1.RetrieveRequest
+	8,  // 38: nopacs.v1.NodeService.CreateNode:output_type -> nopacs.v1.CreateNodeResponse
+	12, // 39: nopacs.v1.NodeService.GetNode:output_type -> nopacs.v1.GetNodeResponse
+	14, // 40: nopacs.v1.NodeService.ListNodes:output_type -> nopacs.v1.ListNodesResponse
+	16, // 41: nopacs.v1.NodeService.UpdateNode:output_type -> nopacs.v1.UpdateNodeResponse
+	18, // 42: nopacs.v1.NodeService.DeleteNode:output_type -> nopacs.v1.DeleteNodeResponse
+	20, // 43: nopacs.v1.NodeService.EchoNode:output_type -> nopacs.v1.EchoNodeResponse
+	24, // 44: nopacs.v1.NodeService.Query:output_type -> nopacs.v1.QueryResponse
+	26, // 45: nopacs.v1.NodeService.Retrieve:output_type -> nopacs.v1.RetrieveResponse
+	38, // [38:46] is the sub-list for method output_type
+	30, // [30:38] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_node_proto_init() }
@@ -1930,8 +2303,8 @@ func file_nopacs_v1_node_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_node_proto_rawDesc), len(file_nopacs_v1_node_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   21,
+			NumEnums:      4,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -20,7 +20,7 @@ const pullSecret = "tok-never-shown-4711"
 // holds a credential.
 func addPullNodes(f *fakeserver.Server) {
 	addPeers(f)
-	f.AddReceiver("lab1", &v1.Receiver{Name: "pulled", Storage: "main", Enabled: true, Type: &v1.Receiver_Job{Job: &v1.JobReceiver{}}})
+	f.CreateReceiver("lab1", &v1.Receiver{Name: "pulled", Storage: "main", Enabled: true, Type: &v1.Receiver_Job{Job: &v1.JobReceiver{}}})
 	f.AddNode("lab1", &v1.Node{Name: "pacs-lab", Receiver: "scanner1", MaxAssociations: 2,
 		ConnectTimeout: durationpb.New(30 * time.Second), ResponseTimeout: durationpb.New(5 * time.Minute),
 		Type:       &v1.Node_Dimse{Dimse: &v1.DimseNode{Host: "pacs2.example.org", Port: 11112, CalledAeTitle: "PACS2", CallingAeTitle: "NOPACS"}},

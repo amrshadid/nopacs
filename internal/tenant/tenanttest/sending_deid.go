@@ -18,7 +18,7 @@ import (
 // which it returns.
 func (e *senv) deidSetup() tenant.ProfileRef {
 	e.Helper()
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	v, _, err := e.p.CreateProfileVersion(e.ctx, newVersion("research", "one"), at(0), e.audit(), nil)
 	e.ok("CreateProfileVersion", err)
 	e.archive("recv", 1, 2, 3, 0, at(-3600), "ses-1")

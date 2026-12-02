@@ -238,7 +238,7 @@ func releaseCrashEnv(t *testing.T, dataDir string, run int, hook func(string)) *
 	}
 	e := newEnvAt(t, dataDir, t0.Add(time.Duration(run)*time.Hour), opts)
 	if run == 2 {
-		if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDIMSESOPClasses}, t0, e.audit(), nil); err != nil {
+		if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDIMSESOPClasses}, t0, e.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
 		_ = e.p.area.Close()
@@ -246,7 +246,7 @@ func releaseCrashEnv(t *testing.T, dataDir string, run int, hook func(string)) *
 		e.start()
 	}
 	if run == 1 {
-		if _, err := e.store.AddReceiver(e.ctx, tenant.Receiver{
+		if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{
 			Name: "deidb", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main", Profile: testProfile,
 			QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
 			DIMSE: tenant.DIMSEReceiver{Port: 11113, AETitle: "DEIDB", AnyCaller: true},

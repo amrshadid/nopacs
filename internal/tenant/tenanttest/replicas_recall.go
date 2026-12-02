@@ -11,11 +11,11 @@ import (
 // "cold", which recalls for 3 days at the bulk speed.
 func (e *renv) recallSetup() {
 	e.Helper()
-	e.addStorage("main")
+	e.createStorage("main")
 	c := s3Storage("cold", "cold/")
 	c.ReplicaOf, c.Tier, c.S3.RecallDays, c.S3.RecallSpeed = "main", tenant.TierArchive, 3, tenant.RecallBulk
-	_, err := e.p.AddStorage(e.ctx, c, at(1), e.audit(), nil)
-	e.ok("AddStorage of an archive-tier replica", err)
+	_, err := e.p.CreateStorage(e.ctx, c, at(1), e.audit(), nil)
+	e.ok("CreateStorage of an archive-tier replica", err)
 }
 
 // ask records a recall of the keys on cold at second s, with an audit entry

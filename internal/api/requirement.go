@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // The keys of the details this package puts in audit entries.
@@ -208,7 +209,7 @@ var rules = map[string]rule{
 	nopacsv1connect.AccessServiceListGrantsProcedure: byMessage(func(r *v1.ListGrantsRequest) (access.Requirement, access.Request) {
 		return grantsOnScope(r.GetScope()), access.Request{}
 	}),
-	nopacsv1connect.AccessServiceRemoveGrantProcedure: byMessage(func(r *v1.RemoveGrantRequest) (access.Requirement, access.Request) {
+	nopacsv1connect.AccessServiceUnsetGrantProcedure: byMessage(func(r *v1.UnsetGrantRequest) (access.Requirement, access.Request) {
 		return grantsOnScope(r.GetScope()), access.Request{}
 	}),
 	// ReinstateKeys: admin on the installation, further kept to the local
@@ -234,7 +235,7 @@ var rules = map[string]rule{
 	nopacsv1connect.TenantServiceListTenantsProcedure: fixed(access.Authenticated()),
 	// Removing a tenant is a loss only the host's operator can take back:
 	// a person's decision, never a masked key's.
-	nopacsv1connect.TenantServiceRemoveTenantProcedure: fixed(installationAdmin.PersonsDecision()),
+	nopacsv1connect.TenantServiceDeleteTenantProcedure: fixed(installationAdmin.PersonsDecision()),
 	// Admin on the installation by the table; the handler then refuses
 	// every caller but the local operator, as the contract says, and
 	// names the tenant in its entries.
@@ -308,7 +309,7 @@ var rules = map[string]rule{
 	// object is the storage's name. Adding or changing a storage decides
 	// where the archive's bytes are written, which a masked key may not
 	// choose (access.Requirement.ChoosesDestination).
-	nopacsv1connect.StorageServiceAddStorageProcedure: byMessage(func(r *v1.AddStorageRequest) (access.Requirement, access.Request) {
+	nopacsv1connect.StorageServiceCreateStorageProcedure: byMessage(func(r *v1.CreateStorageRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(), access.Request{Object: r.GetStorage().GetName(), Details: map[string]string{detailType: storageType(r.GetStorage())}}
 	}),
 	nopacsv1connect.StorageServiceGetStorageProcedure: byMessage(func(r *v1.GetStorageRequest) (access.Requirement, access.Request) {
@@ -317,10 +318,10 @@ var rules = map[string]rule{
 	nopacsv1connect.StorageServiceListStoragesProcedure: byMessage(func(r *v1.ListStoragesRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
 	}),
-	nopacsv1connect.StorageServiceSetStorageProcedure: byMessage(func(r *v1.SetStorageRequest) (access.Requirement, access.Request) {
+	nopacsv1connect.StorageServiceUpdateStorageProcedure: byMessage(func(r *v1.UpdateStorageRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(), access.Request{Object: r.GetStorage().GetName(), Details: maskDetails(r.GetUpdateMask().GetPaths())}
 	}),
-	nopacsv1connect.StorageServiceRemoveStorageProcedure: byMessage(func(r *v1.RemoveStorageRequest) (access.Requirement, access.Request) {
+	nopacsv1connect.StorageServiceDeleteStorageProcedure: byMessage(func(r *v1.DeleteStorageRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: r.GetName()}
 	}),
 	nopacsv1connect.StorageServiceTestStorageProcedure: byMessage(func(r *v1.TestStorageRequest) (access.Requirement, access.Request) {
@@ -332,7 +333,7 @@ var rules = map[string]rule{
 	// or a route's senders, sends what it receives to a peer, which a masked
 	// key may not choose (access.Requirement.ChoosesDestination); a change
 	// that stops forwarding is not refused it.
-	nopacsv1connect.ReceiverServiceAddReceiverProcedure: byMessage(func(r *v1.AddReceiverRequest) (access.Requirement, access.Request) {
+	nopacsv1connect.ReceiverServiceCreateReceiverProcedure: byMessage(func(r *v1.CreateReceiverRequest) (access.Requirement, access.Request) {
 		return receiverChangeNeed(r.GetTenant(), r.GetReceiver(), nil), access.Request{Object: r.GetReceiver().GetName(), Details: requestReceiverDetails(r.GetReceiver())}
 	}),
 	nopacsv1connect.ReceiverServiceGetReceiverProcedure: byMessage(func(r *v1.GetReceiverRequest) (access.Requirement, access.Request) {
@@ -341,7 +342,7 @@ var rules = map[string]rule{
 	nopacsv1connect.ReceiverServiceListReceiversProcedure: byMessage(func(r *v1.ListReceiversRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
 	}),
-	nopacsv1connect.ReceiverServiceSetReceiverProcedure: byMessage(func(r *v1.SetReceiverRequest) (access.Requirement, access.Request) {
+	nopacsv1connect.ReceiverServiceUpdateReceiverProcedure: byMessage(func(r *v1.UpdateReceiverRequest) (access.Requirement, access.Request) {
 		need := receiverChangeNeed(r.GetTenant(), r.GetReceiver(), r.GetUpdateMask().GetPaths())
 		if r.GetForce() {
 			// Past a profile's trial: what the version does to files was not
@@ -355,7 +356,7 @@ var rules = map[string]rule{
 	nopacsv1connect.ReceiverServiceTryReceiverProfileProcedure: byMessage(func(r *v1.TryReceiverProfileRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin).WritesValues(), access.Request{Object: r.GetReceiver()}
 	}),
-	nopacsv1connect.ReceiverServiceRemoveReceiverProcedure: byMessage(func(r *v1.RemoveReceiverRequest) (access.Requirement, access.Request) {
+	nopacsv1connect.ReceiverServiceDeleteReceiverProcedure: byMessage(func(r *v1.DeleteReceiverRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: r.GetName()}
 	}),
 
@@ -417,7 +418,7 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: r.GetId()}
 	}),
 	nopacsv1connect.ReceptionServiceGetSessionIngestProcedure: byMessage(func(r *v1.GetSessionIngestRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: labelPath(r.GetSubjectLabel(), r.GetSessionLabel())}
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel()), r.GetId())}
 	}),
 	nopacsv1connect.ReceptionServiceRetryReceptionProcedure: byMessage(func(r *v1.RetryReceptionRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: r.GetId()}
@@ -433,6 +434,11 @@ var rules = map[string]rule{
 	nopacsv1connect.QuarantineServiceListQuarantinedFilesProcedure: byMessage(func(r *v1.ListQuarantinedFilesRequest) (access.Requirement, access.Request) {
 		if r.GetStudyInstanceUid() != "" || r.GetSopInstanceUid() != "" {
 			return onTenantNamed(r.GetTenant(), master.RoleOperator).AnswersOriginals(), access.Request{Details: quarantineFilterDetails(r)}
+		}
+		if r.GetDeviceManufacturer() != "" || r.GetDeviceModel() != "" || r.GetDeviceStation() != "" {
+			// A device's values are the file's as received; a filter on
+			// them answers whether a held file has a guessed one.
+			return onTenantNamed(r.GetTenant(), master.RoleReader).AnswersOriginals(), access.Request{Details: quarantineFilterDetails(r)}
 		}
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: quarantineFilterDetails(r)}
 	}),
@@ -465,14 +471,14 @@ var rules = map[string]rule{
 	// of labels, and an instance id is recorded only as present, since it
 	// holds a SOP Instance UID as received in this version.
 	nopacsv1connect.MetadataServiceGetScanMetadataProcedure: byMessage(func(r *v1.GetScanMetadataRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel())}
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), r.GetId())}
 	}),
 	nopacsv1connect.MetadataServiceGetInstanceMetadataProcedure: byMessage(func(r *v1.GetInstanceMetadataRequest) (access.Requirement, access.Request) {
 		d := map[string]string{}
 		if r.GetInstanceId() != "" {
 			d[detailInstance] = presentValue
 		}
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), Details: d}
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), r.GetId()), Details: d}
 	}),
 
 	// CatalogService: reader on the tenant. The object is the path of
@@ -483,19 +489,19 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: d}
 	}),
 	nopacsv1connect.CatalogServiceGetSubjectProcedure: byMessage(func(r *v1.GetSubjectRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: labelPath(r.GetSubjectLabel())}
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel()), r.GetId())}
 	}),
 	nopacsv1connect.CatalogServiceListSessionsProcedure: byMessage(func(r *v1.ListSessionsRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: labelPath(r.GetSubjectLabel()), Details: sessionFilterDetails(r)}
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel()), r.GetSubjectId()), Details: sessionFilterDetails(r)}
 	}),
 	nopacsv1connect.CatalogServiceGetSessionProcedure: byMessage(func(r *v1.GetSessionRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: labelPath(r.GetSubjectLabel(), r.GetSessionLabel())}
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel()), r.GetId())}
 	}),
 	nopacsv1connect.CatalogServiceListScansProcedure: byMessage(func(r *v1.ListScansRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: labelPath(r.GetSubjectLabel(), r.GetSessionLabel()), Details: scanFilterDetails(r)}
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel()), r.GetSessionId(), r.GetSubjectId()), Details: scanFilterDetails(r)}
 	}),
 	nopacsv1connect.CatalogServiceGetScanProcedure: byMessage(func(r *v1.GetScanRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel())}
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), r.GetId())}
 	}),
 
 	// SearchService: reader on the tenant for a search and for the list of
@@ -517,12 +523,12 @@ var rules = map[string]rule{
 	// the request names; an instance id and a position are recorded only
 	// as present.
 	nopacsv1connect.DataServiceReadFilesProcedure: byMessage(func(r *v1.ReadFilesRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), Details: readFilesDetails(r)}
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), r.GetId()), Details: readFilesDetails(r)}
 	}),
 	// A download link lets its holder fetch what the key that made it may
 	// read, so making one needs what the fetch does: reader on the tenant.
 	nopacsv1connect.DataServiceMakeLinksProcedure: byMessage(func(r *v1.MakeLinksRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), Details: makeLinksDetails(r)}
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), r.GetId()), Details: makeLinksDetails(r)}
 	}),
 
 	// SenderService: admin on the tenant to change or test a sender, reader
@@ -533,7 +539,7 @@ var rules = map[string]rule{
 	// form of one. Adding or changing a sender decides where it sends, and a
 	// send job what is sent: neither is a masked key's to choose
 	// (access.Requirement.ChoosesDestination).
-	nopacsv1connect.SenderServiceAddSenderProcedure: byMessage(func(r *v1.AddSenderRequest) (access.Requirement, access.Request) {
+	nopacsv1connect.SenderServiceCreateSenderProcedure: byMessage(func(r *v1.CreateSenderRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(), access.Request{Object: senderObject(r.GetSender().GetName()), Details: map[string]string{detailType: senderType(r.GetSender())}}
 	}),
 	nopacsv1connect.SenderServiceGetSenderProcedure: byMessage(func(r *v1.GetSenderRequest) (access.Requirement, access.Request) {
@@ -542,11 +548,11 @@ var rules = map[string]rule{
 	nopacsv1connect.SenderServiceListSendersProcedure: byMessage(func(r *v1.ListSendersRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
 	}),
-	nopacsv1connect.SenderServiceSetSenderProcedure: byMessage(func(r *v1.SetSenderRequest) (access.Requirement, access.Request) {
+	nopacsv1connect.SenderServiceUpdateSenderProcedure: byMessage(func(r *v1.UpdateSenderRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin).ChoosesDestination(), access.Request{Object: senderObject(r.GetSender().GetName()), Details: maskDetails(r.GetUpdateMask().GetPaths())}
 	}),
-	nopacsv1connect.SenderServiceRemoveSenderProcedure: byMessage(func(r *v1.RemoveSenderRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: senderObject(r.GetName()), Details: removeSenderDetails(r)}
+	nopacsv1connect.SenderServiceDeleteSenderProcedure: byMessage(func(r *v1.DeleteSenderRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: senderObject(r.GetName()), Details: deleteSenderDetails(r)}
 	}),
 	nopacsv1connect.SenderServiceTestSenderProcedure: byMessage(func(r *v1.TestSenderRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: senderObject(r.GetName())}
@@ -776,10 +782,13 @@ var rules = map[string]rule{
 	// Pixel templates decide which parts of an image are filled, so only an
 	// admin changes them and a masked key never does; the list holds a
 	// device's name and rectangles, never a value of a file.
-	nopacsv1connect.DeidServiceAddPixelTemplatesProcedure: byMessage(func(r *v1.AddPixelTemplatesRequest) (access.Requirement, access.Request) {
+	nopacsv1connect.DeidServiceCreatePixelTemplatesProcedure: byMessage(func(r *v1.CreatePixelTemplatesRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin).AnswersOriginals(), access.Request{}
 	}),
-	nopacsv1connect.DeidServiceRemovePixelTemplateProcedure: byMessage(func(r *v1.RemovePixelTemplateRequest) (access.Requirement, access.Request) {
+	nopacsv1connect.DeidServiceUpdatePixelTemplateProcedure: byMessage(func(r *v1.UpdatePixelTemplateRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).AnswersOriginals(), access.Request{Object: templateObjectOf(templateOf(r.GetTemplate()).Key())}
+	}),
+	nopacsv1connect.DeidServiceDeletePixelTemplateProcedure: byMessage(func(r *v1.DeletePixelTemplateRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin).AnswersOriginals(), access.Request{Object: templateObject(r)}
 	}),
 	nopacsv1connect.DeidServiceListPixelTemplatesProcedure: byMessage(func(r *v1.ListPixelTemplatesRequest) (access.Requirement, access.Request) {
@@ -926,15 +935,16 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleOperator).ChoosesDestination(), access.Request{Object: r.GetReplica()}
 	}),
 	nopacsv1connect.ReplicaServiceRecallProcedure: byMessage(func(r *v1.RecallRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()),
+		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), r.GetId()),
 			Details: map[string]string{detailValidateOnly: strconv.FormatBool(r.GetValidateOnly())}}
 	}),
 	nopacsv1connect.ReplicaServiceVerifySampleProcedure: byMessage(func(r *v1.VerifySampleRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: r.GetStorage(),
 			Details: map[string]string{detailCount: strconv.Itoa(int(r.GetCount()))}}
 	}),
-	nopacsv1connect.RetentionServiceAddRetentionRuleProcedure: byMessage(func(r *v1.AddRetentionRuleRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: r.GetRule().GetName()}
+	nopacsv1connect.RetentionServiceCreateRetentionRuleProcedure: byMessage(func(r *v1.CreateRetentionRuleRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: r.GetRule().GetName(),
+			Details: map[string]string{detailValidateOnly: strconv.FormatBool(r.GetValidateOnly())}}
 	}),
 	nopacsv1connect.RetentionServiceGetRetentionRuleProcedure: byMessage(func(r *v1.GetRetentionRuleRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: r.GetName()}
@@ -942,18 +952,21 @@ var rules = map[string]rule{
 	nopacsv1connect.RetentionServiceListRetentionRulesProcedure: byMessage(func(r *v1.ListRetentionRulesRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
 	}),
-	nopacsv1connect.RetentionServiceSetRetentionRuleProcedure: byMessage(func(r *v1.SetRetentionRuleRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: r.GetRule().GetName(), Details: maskDetails(r.GetUpdateMask().GetPaths())}
+	nopacsv1connect.RetentionServiceUpdateRetentionRuleProcedure: byMessage(func(r *v1.UpdateRetentionRuleRequest) (access.Requirement, access.Request) {
+		details := maskDetails(r.GetUpdateMask().GetPaths())
+		details[detailValidateOnly] = strconv.FormatBool(r.GetValidateOnly())
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: r.GetRule().GetName(), Details: details}
 	}),
-	nopacsv1connect.RetentionServiceRemoveRetentionRuleProcedure: byMessage(func(r *v1.RemoveRetentionRuleRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: r.GetName()}
+	nopacsv1connect.RetentionServiceDeleteRetentionRuleProcedure: byMessage(func(r *v1.DeleteRetentionRuleRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: r.GetName(),
+			Details: map[string]string{detailValidateOnly: strconv.FormatBool(r.GetValidateOnly())}}
 	}),
 	nopacsv1connect.RetentionServiceListDueSessionsProcedure: byMessage(func(r *v1.ListDueSessionsRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
 	}),
 	nopacsv1connect.RetentionServiceDisposeProcedure: byMessage(func(r *v1.DisposeRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: r.GetRule(),
-			Details: map[string]string{detailValidateOnly: strconv.FormatBool(r.GetValidateOnly())}}
+			Details: map[string]string{detailValidateOnly: strconv.FormatBool(r.GetValidateOnly()), detailChosen: strconv.Itoa(len(r.GetSessions()))}}
 	}),
 	nopacsv1connect.RetentionServiceConfirmClockProcedure: byMessage(func(r *v1.ConfirmClockRequest) (access.Requirement, access.Request) {
 		return onScope(r.GetScope(), master.RoleAdmin), access.Request{Details: map[string]string{detailScope: scopeDetail(r.GetScope())}}
@@ -1078,6 +1091,25 @@ const (
 // field was given, and nothing malformed, of any length or content,
 // reaches the log.
 const invalidValue = "invalid"
+
+// idOr returns the labels written by labelPath, or, for a request that
+// names its row by a stable id instead, the first id given, as an audit
+// entry's object; an id that is not one is written as invalidValue.
+func idOr(path string, ids ...string) string {
+	if path != "" {
+		return path
+	}
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		if tenant.ValidateCatalogID("", id) != nil {
+			return invalidValue
+		}
+		return id
+	}
+	return ""
+}
 
 // labelPath returns the path of labels a request names, "<subject>",
 // "<subject>/<session>" or "<subject>/<session>/<scan>", as an audit

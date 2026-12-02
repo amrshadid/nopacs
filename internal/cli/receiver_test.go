@@ -23,7 +23,7 @@ func TestReceiverCommands(t *testing.T) {
 			"Admits:            PRISMA1; from 10.20.0.0/24; SKYRA from 10.0.0.0/8\nTLS:               none (plain TCP)\n"+
 			"SOP classes:       the server's default set\nTransfer syntaxes: the server's default set\nNaming:            default\n"+
 			"Quiet period:      1m\nMax open time:     1h\nMax file size:     4GiB\n"+
-			"Created:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\n", "")
+			"Created:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\nEtag:              -\n", "")
 
 	r.must("receiver", "add", "lab1", "closed", "--storage", "main", "--port", "11113", "--aet", "CLOSED")
 	expect(t, r.run("receiver", "list", "lab1"), 0,
@@ -187,10 +187,10 @@ func TestReceiverErrorsKeepTheirExitCodes(t *testing.T) {
 		line string
 	}{
 		{[]string{"receiver", "show", "lab1", "nope"}, 4, "nopacs: receiver show: the tenant has no receiver with that name (request id "},
-		{[]string{"receiver", "remove", "lab1", "nope", "--yes"}, 4, "nopacs: receiver remove: the tenant has no receiver with that name (request id "},
-		{[]string{"receiver", "add", "lab1", "scanner1", "--storage", "main", "--port", "11115", "--aet", "A"}, 1, "nopacs: receiver add: the tenant has a receiver with that name (request id "},
-		{[]string{"receiver", "add", "lab1", "r2", "--storage", "none", "--port", "11115", "--aet", "A"}, 5, "nopacs: receiver add: the tenant has no storage with that name (request id "},
-		{[]string{"receiver", "set", "lab1", "nope", "--port", "11115"}, 4, "nopacs: receiver set: the tenant has no receiver with that name (request id "},
+		{[]string{"receiver", "remove", "lab1", "nope", "--yes"}, 4, "nopacs: receiver delete: the tenant has no receiver with that name (request id "},
+		{[]string{"receiver", "add", "lab1", "scanner1", "--storage", "main", "--port", "11115", "--aet", "A"}, 1, "nopacs: receiver create: the tenant has a receiver with that name (request id "},
+		{[]string{"receiver", "add", "lab1", "r2", "--storage", "none", "--port", "11115", "--aet", "A"}, 5, "nopacs: receiver create: the tenant has no storage with that name (request id "},
+		{[]string{"receiver", "set", "lab1", "nope", "--port", "11115"}, 4, "nopacs: receiver update: the tenant has no receiver with that name (request id "},
 	}
 	for _, c := range cases {
 		res := r.run(c.args...)

@@ -189,7 +189,7 @@ func TestShippedTenantMigrationsUnchanged(t *testing.T) {
 
 // shippedTenantBaseline is the SHA-256 of migrations/tenant/0001_baseline.sql
 // as this change ships it.
-const shippedTenantBaseline = "ea6c7624217b458f1f3200dd67ebbfc33b7c045ee789d6f33ae4fb9760e41414"
+const shippedTenantBaseline = "2084e0df191fbacf04c43913127064f2278a31b51f3877277fbc3d8b43397e44"
 
 // TestTenantNotMigrated guards that a tenant store used before Migrate
 // fails as Unavailable with a message that says so, instead of a SQL error,

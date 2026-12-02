@@ -27,14 +27,14 @@ func (a *app) whenOr(ts *timestamppb.Timestamp, absent string) string {
 
 // newTenant builds the tenant noun.
 func (a *app) newTenant() *cobra.Command {
-	return group("tenant", "Create, list, show, check, remove and hand off tenants",
+	return group("tenant", "Create, list, show, check, delete and hand off tenants",
 		`A tenant is an independent archive inside an installation, with its own
 database. These commands need the admin role on the installation, except list
 and show, which need the reader role, and status, which needs the reader role
 on the tenant. A tenant moves to another installation by export there and
 import here; reclaim is the local operator's, and import is a command of
 nopacs-server, run on the machine that holds the data directory.`,
-		a.newTenantCreate(), a.newTenantList(), a.newTenantShow(), a.newTenantStatus(), a.newTenantRemove(),
+		a.newTenantCreate(), a.newTenantList(), a.newTenantShow(), a.newTenantStatus(), a.newTenantDelete(),
 		a.newTenantExport(), a.newTenantReclaim(), moved("import", "nopacs-server tenant import"))
 }
 
@@ -76,6 +76,7 @@ func quotaPairs(q *v1.TenantQuota) []output.Pair {
 
 // newTenantCreate builds "tenant create".
 func (a *app) newTenantCreate() *cobra.Command {
+	var idempotencyKey string
 	var dbEnv, dbFile string
 	cmd := &cobra.Command{
 		Use:   "create <name> [--db-env VAR | --db-file PATH]",
@@ -98,7 +99,7 @@ a letter. It is used in paths on the server, so nothing else is accepted.`,
   nopacs tenant create lab3 --db-file /etc/nopacs/lab3.dsn`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			req := &v1.CreateTenantRequest{Name: args[0], DatabaseType: v1.DatabaseType_DATABASE_TYPE_SQLITE}
+			req := &v1.CreateTenantRequest{IdempotencyKey: idempotencyKey, Name: args[0], DatabaseType: v1.DatabaseType_DATABASE_TYPE_SQLITE}
 			addr, err := a.readAddress(dbEnv, dbFile)
 			if err != nil {
 				return err
@@ -126,6 +127,7 @@ a letter. It is used in paths on the server, so nothing else is accepted.`,
 	cmd.Flags().StringVar(&dbEnv, "db-env", "", "name of the environment variable that holds the Postgres address of the tenant's database")
 	cmd.Flags().StringVar(&dbFile, "db-file", "", "path of a file that holds the Postgres address of the tenant's database")
 	cmd.MarkFlagsMutuallyExclusive("db-env", "db-file")
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	return cmd
 }
 
@@ -216,12 +218,13 @@ its storage quota (quota.bytes, quota.instances) and where that stands.`,
 	}
 }
 
-// newTenantRemove builds "tenant remove".
-func (a *app) newTenantRemove() *cobra.Command {
+// newTenantDelete builds "tenant delete".
+func (a *app) newTenantDelete() *cobra.Command {
 	var cf confirmFlags
 	cmd := &cobra.Command{
-		Use:   "remove <name> [--yes | --dry-run]",
-		Short: "Unregister a tenant (its data is left where it is)",
+		Use:     "delete <name> [--yes | --dry-run]",
+		Aliases: []string{"remove"},
+		Short:   "Unregister a tenant (its data is left where it is)",
 		Long: `Unregister a tenant. This removes the tenant's registration and nothing else:
 its SQLite file or its Postgres tables stay where they are, and the command
 says where, so you can keep them, move them or delete them by hand. Deleting
@@ -230,8 +233,8 @@ data is a separate, later feature.
 On a terminal the command asks for the tenant's name to be typed again; --yes
 skips the question, and without a terminal --yes is required (exit 2
 otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
-		Example: `  nopacs tenant remove lab1 --dry-run
-  nopacs tenant remove lab1 --yes`,
+		Example: `  nopacs tenant delete lab1 --dry-run
+  nopacs tenant delete lab1 --yes`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if ok, err := a.gate(cf, "the name of tenant", args[0], "removed",
@@ -246,8 +249,8 @@ otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
 			// The name is sent twice, as the contract requires, so a name
 			// that was altered on the way refuses instead of removing
 			// another tenant.
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RemoveTenantResponse, error) {
-				return c.Tenants.RemoveTenant(ctx, &v1.RemoveTenantRequest{Name: args[0], ConfirmName: args[0]})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DeleteTenantResponse, error) {
+				return c.Tenants.DeleteTenant(ctx, &v1.DeleteTenantRequest{Name: args[0], ConfirmName: args[0]})
 			})
 			if err != nil {
 				return err

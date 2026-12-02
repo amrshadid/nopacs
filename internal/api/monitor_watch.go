@@ -296,6 +296,7 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 		m.Payload = &v1.Event_ReceptionStep{ReceptionStep: &v1.ReceptionStepReached{
 			Reception: p.Reception, Receiver: p.Receiver, Arrival: int32(p.Arrival), //nolint:gosec // G115: an arrival is a study's count of receptions, far below 2^31.
 			Step: stepOf(p.Step), PreviousStep: stepOf(p.PreviousStep), SubjectLabel: p.SubjectLabel, SessionLabel: p.SessionLabel, RetryOf: p.RetryOf,
+			SubjectId: p.SubjectID, SessionId: p.SessionID,
 			Counts: &v1.ReceptionCounts{FilesReceived: c.FilesReceived, BytesReceived: c.BytesReceived, FilesArchived: c.FilesArchived,
 				BytesArchived: c.BytesArchived, FilesDuplicate: c.FilesDuplicate, BytesDuplicate: c.BytesDuplicate,
 				FilesQuarantined: c.FilesQuarantined, BytesQuarantined: c.BytesQuarantined, FilesReleased: c.FilesReleased},
@@ -320,7 +321,8 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 			State: v1.StorageSpaceState(word("STORAGE_SPACE_STATE_", string(p.State), v1.StorageSpaceState_value))}}
 	case *tenant.FramesAdded:
 		m.Payload = &v1.Event_FramesAdded{FramesAdded: &v1.FramesAdded{SubjectLabel: p.SubjectLabel, SessionLabel: p.SessionLabel,
-			ScanLabel: p.ScanLabel, Instances: p.Instances, ScansDone: p.ScansDone, InstancesDone: p.InstancesDone, Finished: p.Finished}}
+			ScanLabel: p.ScanLabel, Instances: p.Instances, ScansDone: p.ScansDone, InstancesDone: p.InstancesDone, Finished: p.Finished,
+			SubjectId: p.SubjectID, SessionId: p.SessionID, ScanId: p.ScanID}}
 	case *tenant.JobStepReached:
 		m.Payload = &v1.Event_JobStep{JobStep: &v1.JobStepReached{Job: p.Job,
 			State:         v1.JobState(word("JOB_STATE_", string(p.State), v1.JobState_value)),
@@ -340,13 +342,13 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 		m.Payload = &v1.Event_ScrubFinding{ScrubFinding: &v1.ScrubFindingChanged{Finding: p.Finding,
 			Kind:    v1.ScrubFindingKind(word("SCRUB_FINDING_KIND_", string(p.Kind), v1.ScrubFindingKind_value)),
 			Storage: p.Storage, SubjectLabel: p.SubjectLabel, SessionLabel: p.SessionLabel, ScanLabel: p.ScanLabel,
-			Cleared: p.Cleared, Job: p.Job}}
+			Cleared: p.Cleared, Job: p.Job, SubjectId: p.SubjectID, SessionId: p.SessionID, ScanId: p.ScanID}}
 	case *tenant.CatalogChanged:
 		m.Payload = &v1.Event_CatalogChanged{CatalogChanged: &v1.CatalogChanged{Correction: p.Correction,
 			Kind:         v1.CorrectionKind(word("CORRECTION_KIND_", string(p.Kind), v1.CorrectionKind_value)),
 			State:        v1.CorrectionState(word("CORRECTION_STATE_", string(p.State), v1.CorrectionState_value)),
 			SubjectLabel: p.SubjectLabel, SessionLabel: p.SessionLabel, ScanLabel: p.ScanLabel, ToLabel: p.ToLabel,
-			Instances: p.Instances, Revision: p.Revision,
+			Instances: p.Instances, Revision: p.Revision, SubjectId: p.SubjectID, SessionId: p.SessionID, ScanId: p.ScanID,
 			Origin: v1.CorrectionOrigin(word("CORRECTION_ORIGIN_", p.Origin, v1.CorrectionOrigin_value))}}
 	case *tenant.CatalogRebuilt:
 		m.Payload = &v1.Event_CatalogRebuilt{CatalogRebuilt: &v1.CatalogRebuilt{Job: p.Job, Instances: p.Instances, NewHistory: p.NewHistory}}
@@ -366,15 +368,17 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 			Sender: p.Sender, AllowIdentified: p.AllowIdentified}}
 	case *tenant.SessionMoved:
 		m.Payload = &v1.Event_SessionMoved{SessionMoved: &v1.SessionMoved{Correction: p.Correction, State: correctionStates[p.State],
-			FromSubjectLabel: p.FromSubject, ToSubjectLabel: p.ToSubject, SessionLabel: p.SessionLabel, Scans: p.Scans, Instances: p.Instances}}
+			FromSubjectLabel: p.FromSubject, ToSubjectLabel: p.ToSubject, SessionLabel: p.SessionLabel, Scans: p.Scans, Instances: p.Instances,
+			FromSubjectId: p.FromSubjectID, ToSubjectId: p.ToSubjectID, SessionId: p.SessionID}}
 	case *tenant.SubjectMerged:
 		m.Payload = &v1.Event_SubjectMerged{SubjectMerged: &v1.SubjectMerged{Correction: p.Correction, State: correctionStates[p.State],
-			FromSubjectLabel: p.FromSubject, ToSubjectLabel: p.ToSubject, Sessions: p.Sessions, Scans: p.Scans, Instances: p.Instances}}
+			FromSubjectLabel: p.FromSubject, ToSubjectLabel: p.ToSubject, Sessions: p.Sessions, Scans: p.Scans, Instances: p.Instances,
+			FromSubjectId: p.FromSubjectID, ToSubjectId: p.ToSubjectID}}
 	case *tenant.SessionSettled:
 		m.Payload = &v1.Event_SessionSettled{SessionSettled: &v1.SessionSettled{
 			Reception: p.Reception, Receiver: p.Receiver, Arrival: int32(p.Arrival), FirstArrival: p.FirstArrival, //nolint:gosec // G115: an arrival is a study's count of receptions, far below 2^31.
 			SubjectLabel: p.SubjectLabel, SessionLabel: p.SessionLabel, End: stepOf(p.State), Counts: receptionCountsMessage(tenant.ReceptionCounts(p.Counts)),
-			Summary: ingestSummaryMessage(p.IngestSummary), RetryOf: p.RetryOf}}
+			Summary: ingestSummaryMessage(p.IngestSummary), RetryOf: p.RetryOf, SubjectId: p.SubjectID, SessionId: p.SessionID}}
 	case *tenant.QuotaChanged:
 		m.Payload = &v1.Event_Quota{Quota: &v1.QuotaChanged{State: quotaStateMessage(p.State), UsedBytes: p.UsedBytes,
 			UsedInstances: p.UsedInstances, BytesBound: p.BytesBound, InstancesBound: p.InstancesBound}}
@@ -389,7 +393,8 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 			Operation: v1.QrOperation(word("QR_OPERATION_", string(p.Operation), v1.QrOperation_value)),
 			Refusal:   v1.QrRefusal(word("QR_REFUSAL_", string(p.Refusal), v1.QrRefusal_value))}}
 	case *tenant.RetentionDue:
-		m.Payload = &v1.Event_RetentionDue{RetentionDue: &v1.RetentionDue{SubjectLabel: p.SubjectLabel, SessionLabel: p.SessionLabel, Rule: p.Rule}}
+		m.Payload = &v1.Event_RetentionDue{RetentionDue: &v1.RetentionDue{SubjectLabel: p.SubjectLabel, SessionLabel: p.SessionLabel, Rule: p.Rule,
+			SubjectId: p.SubjectID, SessionId: p.SessionID}}
 	default:
 		commitmentEventMessage(m, e.Payload)
 		worklistEventMessage(m, e.Payload)

@@ -429,6 +429,12 @@ type FramesAdded struct {
 	SessionLabel string `json:"session_label"`
 	// ScanLabel is the scan's label.
 	ScanLabel string `json:"scan_label"`
+	// SubjectID, SessionID and ScanID are the ids of the rows the labels
+	// name, empty when the catalog holds none when the event is written (the
+	// store fills them, FillEventIDs).
+	SubjectID string `json:"subject_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
+	ScanID    string `json:"scan_id,omitempty"`
 	// Instances is how many of the scan's instances were given a table; 0
 	// when Finished.
 	Instances int64 `json:"instances"`
@@ -446,6 +452,9 @@ func (*FramesAdded) EventType() EventType { return EventFramesAdded }
 
 // validate implements EventPayload.
 func (p *FramesAdded) validate() error {
+	if err := validateEventIDs(p.SubjectID, p.SessionID, p.ScanID); err != nil {
+		return err
+	}
 	if p.Instances < 0 || p.ScansDone < 0 || p.InstancesDone < p.Instances {
 		return invalid("a frames event's counts are not negative, and its totals hold its scan's")
 	}

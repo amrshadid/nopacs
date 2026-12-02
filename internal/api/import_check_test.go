@@ -80,7 +80,7 @@ func TestImportJobCheckBounded(t *testing.T) {
 		close(gate.release)
 		t.Fatal("a change of import.roots waited for a stalled check")
 	}
-	mustCall[*v1.SetReceiverResponse](t, "change the receiver during the check", call(f.as(local).receivers.SetReceiver, &v1.SetReceiverRequest{
+	mustCall[*v1.UpdateReceiverResponse](t, "change the receiver during the check", call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{
 		Tenant: "lab1", Receiver: &v1.Receiver{Name: "from-tree", Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{
 			PathPattern: `^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$`}}}, UpdateMask: mask("importer.path_pattern")}))
 	close(gate.release)
@@ -113,9 +113,9 @@ func TestImportJobMapFileBound(t *testing.T) {
 // reception holds).
 func TestImportJobEndedHoldsName(t *testing.T) {
 	f, _, _ := endedImport(t)
-	mustCall[*v1.RemoveReceiverResponse](t, "remove from-tree", call(f.as(local).receivers.RemoveReceiver,
-		&v1.RemoveReceiverRequest{Tenant: "lab1", Name: "from-tree"}))
-	wantCode(t, "the name of a receiver an import job names", addReceiver("lab1", importReceiverMsg("from-tree"))(f.as(local)),
+	mustCall[*v1.DeleteReceiverResponse](t, "remove from-tree", call(f.as(local).receivers.DeleteReceiver,
+		&v1.DeleteReceiverRequest{Tenant: "lab1", Name: "from-tree"}))
+	wantCode(t, "the name of a receiver an import job names", createReceiver("lab1", importReceiverMsg("from-tree"))(f.as(local)),
 		connect.CodeAlreadyExists, "import job")
-	mustCall[*v1.AddReceiverResponse](t, "another name", addReceiver("lab1", importReceiverMsg("from-tree-2"))(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "another name", createReceiver("lab1", importReceiverMsg("from-tree-2"))(f.as(local)))
 }

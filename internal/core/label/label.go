@@ -30,6 +30,10 @@ const (
 	// DeviceName is a value Windows reserves for a device, such as "CON"
 	// or "com1.txt".
 	DeviceName
+	// IDShape is a value with the shape of a stable id (IDShaped), which a
+	// request may name a row by instead of its labels: a label never has
+	// it, so a text of that shape always means the id.
+	IDShape
 )
 
 // String returns the fault in words, as it appears in an error.
@@ -47,6 +51,8 @@ func (f Fault) String() string {
 		return "ends with a dot"
 	case DeviceName:
 		return "is a name Windows reserves for a device"
+	case IDShape:
+		return "has the shape of a stable id (sub_, ses_ or scn_ and 16 of a-z and 2-7), which only an id has"
 	}
 	return "Fault(" + strconv.Itoa(int(f)) + ")"
 }
@@ -95,8 +101,40 @@ func Check(s string) error {
 		return fail(TrailingDot, -1)
 	case IsDeviceName(s):
 		return fail(DeviceName, -1)
+	case IDShaped(s):
+		return fail(IDShape, -1)
 	}
 	return nil
+}
+
+// The kind prefixes of the stable ids of subjects, sessions and scans.
+const (
+	SubjectIDPrefix = "sub_"
+	SessionIDPrefix = "ses_"
+	ScanIDPrefix    = "scn_"
+)
+
+// IDTail is how many characters follow an id's prefix.
+const IDTail = 16
+
+// IDShaped reports whether s has the shape of a stable id: a kind prefix,
+// then IDTail characters of lowercase base32 (a-z and 2-7,
+// RFC 4648 6). The command line reads a text of that shape as an id where
+// it takes labels, so a naming rule, a relabel or an import that would make
+// such a label is refused: one text never names two rows.
+func IDShaped(s string) bool {
+	if len(s) != 4+IDTail {
+		return false
+	}
+	if p := s[:4]; p != SubjectIDPrefix && p != SessionIDPrefix && p != ScanIDPrefix {
+		return false
+	}
+	for i := 4; i < len(s); i++ {
+		if c := s[i]; (c < 'a' || c > 'z') && (c < '2' || c > '7') {
+			return false
+		}
+	}
+	return true
 }
 
 // Valid reports whether s is a valid label.

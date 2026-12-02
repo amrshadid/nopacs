@@ -198,7 +198,7 @@ Why each option is safe for this server, from what it writes and opens:
   key check, `run/` with the socket and the lock) and the roots of directory
   storages. `StateDirectory` makes the first writable under
   `ProtectSystem=strict`; `ReadWritePaths` the second. A root left out of
-  `ReadWritePaths` makes `storage add` fail with a permission error. A backup is
+  `ReadWritePaths` makes `storage create` fail with a permission error. A backup is
   written by the client, not by the server, so no backup path is needed here.
 - **What it reads** outside those: its TLS files, `/etc` for the system's
   certificate authorities (an S3 or Postgres connection over TLS), and the

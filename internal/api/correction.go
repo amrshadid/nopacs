@@ -155,7 +155,10 @@ func (s correctionService) Delete(ctx context.Context, req *v1.DeleteRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	target := targetOf(req.GetTarget())
+	target, err := targetByID(ctx, p, req.GetTarget())
+	if err != nil {
+		return nil, c.failWith(d, st, facts, err)
+	}
 	guard := c.roleGuard(d, master.RoleAdmin)
 	if req.GetOverrideRetention() {
 		facts.Details[detailReason] = req.GetReason()
@@ -198,7 +201,7 @@ func (s correctionService) Delete(ctx context.Context, req *v1.DeleteRequest) (*
 		return &v1.DeleteResponse{Preview: previewMessage(prev)}, nil
 	}
 	made, err := e.Delete(ctx, correct.DeleteRequest{Target: target, Reason: req.GetReason(), Confirm: req.GetConfirm(), KeyID: callerKeyID(d),
-		OverrideRetention: req.GetOverrideRetention(), OverrideReason: req.GetOverrideReason(),
+		OverrideRetention: req.GetOverrideRetention(), OverrideReason: req.GetOverrideReason(), TargetID: req.GetTarget().GetId(),
 		Audit: changeEntry(d, facts), Guard: guard})
 	if err != nil {
 		if made.ID != "" {
@@ -243,7 +246,10 @@ func (s correctionService) Relabel(ctx context.Context, req *v1.RelabelRequest) 
 	if err != nil {
 		return nil, err
 	}
-	target := targetOf(req.GetTarget())
+	target, err := targetByID(ctx, p, req.GetTarget())
+	if err != nil {
+		return nil, c.failWith(d, st, facts, err)
+	}
 	switch {
 	case tenant.ValidateUndoReason(req.GetReason()) != nil:
 		return nil, c.failWith(d, st, facts, fieldOf("reason", tenant.ValidateUndoReason(req.GetReason())))
@@ -260,7 +266,7 @@ func (s correctionService) Relabel(ctx context.Context, req *v1.RelabelRequest) 
 		return nil, c.failWith(d, st, facts, err)
 	}
 	made, err := e.Relabel(ctx, correct.RelabelRequest{Target: target, ToLabel: req.GetToLabel(), Reason: req.GetReason(), KeyID: callerKeyID(d),
-		Audit: changeEntry(d, facts), Guard: c.roleGuard(d, master.RoleAdmin)})
+		TargetID: req.GetTarget().GetId(), Audit: changeEntry(d, facts), Guard: c.roleGuard(d, master.RoleAdmin)})
 	release()
 	if err != nil {
 		if made.ID != "" {

@@ -54,20 +54,20 @@ func testGrants(e *env) {
 	e.wantKind("SetGrant, bad role", err, fault.Invalid)
 
 	removal := e.audit()
-	prev, err = e.s.RemoveGrant(e.ctx, k.ID, scope, removal, master.LocalOperator())
-	e.ok("RemoveGrant", err)
+	prev, err = e.s.UnsetGrant(e.ctx, k.ID, scope, removal, master.LocalOperator())
+	e.ok("UnsetGrant", err)
 	if prev != master.RoleAdmin {
-		e.Errorf("RemoveGrant returned %q, want admin", prev)
+		e.Errorf("UnsetGrant returned %q, want admin", prev)
 	}
 	grants, _, err = e.s.GrantsByKey(e.ctx, k.ID, master.Page{Limit: 10})
 	e.ok("GrantsByKey", err)
 	if len(grants) != 0 {
-		e.Errorf("grants after RemoveGrant = %+v, want none", grants)
+		e.Errorf("grants after UnsetGrant = %+v, want none", grants)
 	}
 	again := e.audit()
-	prev, err = e.s.RemoveGrant(e.ctx, k.ID, scope, again, master.LocalOperator())
+	prev, err = e.s.UnsetGrant(e.ctx, k.ID, scope, again, master.LocalOperator())
 	if err != nil || prev != "" {
-		e.Errorf("RemoveGrant of no grant = %q, %v; want the empty role and success", prev, err)
+		e.Errorf("UnsetGrant of no grant = %q, %v; want the empty role and success", prev, err)
 	}
 	byID = map[string]master.AuditEntry{}
 	for _, a := range e.allAudit(master.AuditFilter{}) {
@@ -79,10 +79,10 @@ func testGrants(e *env) {
 	if d := byID[again.ID].Details; d["old_role"] != "none" || d["new_role"] != "none" {
 		e.Errorf("second removal's audit details = %v, want old none, new none", d)
 	}
-	_, err = e.s.RemoveGrant(e.ctx, "nope", scope, e.audit(), master.LocalOperator())
-	e.wantKind("RemoveGrant, unknown key", err, fault.NotFound)
-	_, err = e.s.RemoveGrant(e.ctx, k.ID, master.TenantScope("nope"), e.audit(), master.LocalOperator())
-	e.wantKind("RemoveGrant, unknown tenant", err, fault.NotFound)
+	_, err = e.s.UnsetGrant(e.ctx, "nope", scope, e.audit(), master.LocalOperator())
+	e.wantKind("UnsetGrant, unknown key", err, fault.NotFound)
+	_, err = e.s.UnsetGrant(e.ctx, k.ID, master.TenantScope("nope"), e.audit(), master.LocalOperator())
+	e.wantKind("UnsetGrant, unknown tenant", err, fault.NotFound)
 	grants, _, err = e.s.GrantsByKey(e.ctx, "nope", master.Page{Limit: 10})
 	if err != nil || len(grants) != 0 {
 		e.Errorf("GrantsByKey(unknown) = %v, %v; want none, nil", grants, err)
@@ -125,7 +125,7 @@ func testTenantAdminGrants(e *env) {
 			return err
 		}},
 		{"removing an admin", func() error {
-			_, err := e.s.RemoveGrant(e.ctx, peer.ID, scope, e.audit(), by)
+			_, err := e.s.UnsetGrant(e.ctx, peer.ID, scope, e.audit(), by)
 			return err
 		}},
 		{"another tenant", func() error {
@@ -137,7 +137,7 @@ func testTenantAdminGrants(e *env) {
 			return err
 		}},
 		{"removing an installation's admin", func() error {
-			_, err := e.s.RemoveGrant(e.ctx, chief.ID, scope, e.audit(), by)
+			_, err := e.s.UnsetGrant(e.ctx, chief.ID, scope, e.audit(), by)
 			return err
 		}},
 		{"giving an installation's admin a grant", func() error {
@@ -149,7 +149,7 @@ func testTenantAdminGrants(e *env) {
 			return err
 		}},
 		{"removing its own key's grant", func() error {
-			_, err := e.s.RemoveGrant(e.ctx, admin.ID, scope, e.audit(), by)
+			_, err := e.s.UnsetGrant(e.ctx, admin.ID, scope, e.audit(), by)
 			return err
 		}},
 		{"a grant on the installation", func() error {
@@ -157,7 +157,7 @@ func testTenantAdminGrants(e *env) {
 			return err
 		}},
 		{"removing a grant on the installation", func() error {
-			_, err := e.s.RemoveGrant(e.ctx, chief.ID, master.Installation, e.audit(), by)
+			_, err := e.s.UnsetGrant(e.ctx, chief.ID, master.Installation, e.audit(), by)
 			return err
 		}},
 	} {
@@ -189,9 +189,9 @@ func testTenantAdminGrants(e *env) {
 			e.Errorf("%s holds %q on the tenant and %q on the installation after the refusals, want %q and %q", k.name, r.Tenant, r.Installation, k.tenant, k.ins)
 		}
 	}
-	prev, err := e.s.RemoveGrant(e.ctx, person.ID, scope, e.audit(), by)
+	prev, err := e.s.UnsetGrant(e.ctx, person.ID, scope, e.audit(), by)
 	if err != nil || prev != master.RoleReader {
-		e.Errorf("RemoveGrant of a reader by a tenant's admin = %q, %v; want reader", prev, err)
+		e.Errorf("UnsetGrant of a reader by a tenant's admin = %q, %v; want reader", prev, err)
 	}
 }
 
@@ -338,7 +338,7 @@ func testRolesFor(e *env) {
 	}
 	_, err := e.s.RolesFor(e.ctx, "a b", "lab")
 	e.wantKind("RolesFor, bad key id", err, fault.Invalid)
-	e.ok("RemoveTenant", e.s.RemoveTenant(e.ctx, lab.ID, e.audit(), master.LocalOperator()))
+	e.ok("DeleteTenant", e.s.DeleteTenant(e.ctx, lab.ID, e.audit(), master.LocalOperator()))
 	got, err := e.s.RolesFor(e.ctx, both.ID, "lab")
 	if want := (master.Roles{Installation: master.RoleReader}); err != nil || got != want {
 		e.Errorf("RolesFor after the tenant's removal = %+v, %v; want %+v", got, err, want)

@@ -78,17 +78,17 @@ func actorCheck(by master.Actor) func(context.Context, pgx.Tx) error {
 // It locks first and reads after, in a statement of its own. Under read
 // committed each statement sees what was committed when it began, and a
 // locking statement that waited re-reads only the row it locked, and only if
-// that row changed: SetGrant and RemoveGrant lock the key's row without
+// that row changed: SetGrant and UnsetGrant lock the key's row without
 // changing it, so a grant read in the statement that locked the key would be
 // the grant as it was before the change the lock waited for. Read after the
 // locks are held, the key and its grant are what was committed before them,
 // and the locks keep them so until the commit:
 //
 //   - the key's row is held for share, which RevokeKey, SetGrant and
-//     RemoveGrant (each locking it FOR NO KEY UPDATE first) wait for;
+//     UnsetGrant (each locking it FOR NO KEY UPDATE first) wait for;
 //   - when the role is on a tenant, the tenant's row is held for key share,
 //     or for the stronger lock the change itself will take on that row
-//     (lock), which RemoveTenant, the one change that removes grants
+//     (lock), which DeleteTenant, the one change that removes grants
 //     without locking their key, waits for. A tenant removed while this
 //     waited has no row, and so no grants.
 //

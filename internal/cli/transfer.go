@@ -101,7 +101,7 @@ func (a *app) transferPreviewOut(w io.Writer, p *v1.TransferPreview) error {
 
 // newTransferCreate builds "transfer create".
 func (a *app) newTransferCreate() *cobra.Command {
-	var to, via, reason, requestID string
+	var to, via, reason, idempotencyKey string
 	var move, preview, yes, wait bool
 	cmd := &cobra.Command{
 		Use:   "create <tenant> <subject>[/<session>] --to TENANT --reason TEXT [--move] [--via RECEIVER] [--preview] [--yes] [--wait]",
@@ -134,11 +134,16 @@ exit codes.`,
 			if to == "" {
 				return fault.New(fault.Invalid, "--to names the tenant to transfer into")
 			}
-			parts, err := splitRef(args[1], 1, 2, "<subject> or <subject>/<session>")
-			if err != nil {
-				return err
+			parts := []string{""}
+			id := refID(args[1], "subject", "session")
+			if id == "" {
+				var err error
+				if parts, err = splitRef(args[1], 1, 2, "<subject> or <subject>/<session>, or an id"); err != nil {
+					return err
+				}
 			}
-			req := &v1.CreateTransferRequest{Tenant: args[0], SubjectLabel: parts[0], TargetTenant: to, Receiver: via, Move: move, Reason: reason, RequestId: requestID}
+			req := &v1.CreateTransferRequest{Tenant: args[0], SubjectLabel: parts[0], TargetTenant: to, Receiver: via, Move: move, Reason: reason,
+				IdempotencyKey: idempotencyKey, Id: id}
 			if len(parts) > 1 {
 				req.SessionLabel = parts[1]
 			}
@@ -200,7 +205,7 @@ exit codes.`,
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the job and with a move's delete (required)")
 	cmd.Flags().BoolVar(&move, "move", false, "delete the source once every instance is confirmed in the target")
 	cmd.Flags().BoolVar(&preview, "preview", false, "show what the transfer would do and stop")
-	addRequestIDFlag(cmd, &requestID)
+	addIdempotencyKeyFlagWithAlias(cmd, &idempotencyKey)
 	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for the tenant's name before a move")
 	cmd.Flags().BoolVar(&wait, "wait", false, `follow the job until it ends, as "job watch" does, with its exit codes`)
 	cmd.MarkFlagsMutuallyExclusive("preview", "wait")

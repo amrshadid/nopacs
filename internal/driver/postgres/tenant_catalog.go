@@ -99,3 +99,8 @@ func (t *Tenant) LargestInstance(ctx context.Context) (int64, error) {
 func (t *Tenant) HeldInstance(ctx context.Context, p label.Path, uid string) (tenant.ScanInstance, error) {
 	return t.catalog().HeldInstance(ctx, p, uid)
 }
+
+// ResolveCatalogID implements tenant.CatalogIDReads.
+func (t *Tenant) ResolveCatalogID(ctx context.Context, id string) (tenant.CatalogRef, error) {
+	return t.catalog().ResolveCatalogID(ctx, id)
+}

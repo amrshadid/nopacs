@@ -114,7 +114,7 @@ func newReplicaRig(t *testing.T) *replicaRig {
 	}
 	t.Cleanup(func() { _ = ds.Close() })
 	r.copy = &flaky{Store: ds}
-	if _, err := r.p.AddStorage(r.ctx, tenant.Storage{Name: "copy", Type: tenant.StorageDirectory,
+	if _, err := r.p.CreateStorage(r.ctx, tenant.Storage{Name: "copy", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "replicas", Path: "copy"}}, time.Now(), r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

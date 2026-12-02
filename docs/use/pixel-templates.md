@@ -66,7 +66,7 @@ never an image's value. Listing needs operator.
 One template from flags:
 
 ```sh
-nopacs deid template add lab1 --manufacturer "ACME Imaging" --model "Scan One" \
+nopacs deid template create lab1 --manufacturer "ACME Imaging" --model "Scan One" \
     --rows 480 --columns 640 \
     --rect 0,0,640,40 --rect 10,10,120,20,from-right,from-bottom
 ```
@@ -103,8 +103,9 @@ the format does not name are refused:
 ```
 
 CSV has a header line and a line for each rectangle. Lines that follow one another
-with the same manufacturer, model, rows, columns and sop_class are one template.
-`from_right` and `from_bottom` (true or false) are optional columns:
+with the same manufacturer, model, rows, columns, sop_class and station are one
+template. `from_right` and `from_bottom` (true or false), and `station`, are
+optional columns, in that order; JSON names the station `"station"`:
 
 ```csv
 manufacturer,model,rows,columns,sop_class,x,y,width,height,from_right,from_bottom
@@ -118,18 +119,38 @@ one belongs, or a header that is not the columns', naming the line and never
 quoting it, before anything is sent. The server refuses the whole request, storing
 nothing, for a rectangle with a negative position or a side outside 1 to 65535 or
 reaching past the image, a SOP class that is not a UID, two templates of one
-device, size and SOP class (even when their text differs only in case), and a
-template the tenant already has (remove it first). A tenant holds at most 10000
-templates.
+device, size, SOP class and station (even when their text differs only in case),
+and a template the tenant already has (change it with `update`). A tenant holds at
+most 10000 templates.
+
+A template may name the one station (Station Name, 0008,1010) it is for, when two
+scanners of one model draw their text apart. An image meets the template of its
+station before one for any station, and then one of its SOP class before one for
+any class: (station, class), (station, any class), (any station, class), (any,
+any). Each of those is one template at most, so nothing ties; an image with no
+Station Name meets only templates for any station.
+
+`update` changes a template in one step, so the device is never without one while
+it changes, as it would be between a `delete` and a `create`, and no image at risk
+is held meanwhile:
 
 ```sh
 nopacs deid template list lab1
-nopacs deid template remove lab1 --manufacturer "ACME Imaging" --model "Scan One" \
+nopacs deid template update lab1 --manufacturer "ACME Imaging" --model "Scan One" \
+    --rows 480 --columns 640 --station "US-ROOM-3" --rect 0,0,640,48
+nopacs deid template delete lab1 --manufacturer "ACME Imaging" --model "Scan One" \
     --rows 480 --columns 640
 ```
 
-The same calls are in the API: `AddPixelTemplates`, `RemovePixelTemplate` and
-`ListPixelTemplates` of `DeidService`.
+`deid template list` also says where templates are in force: each profile version
+a receiver runs (its own, a route's, or the tenant's base profile) that fills by
+template. The files held for want of a template are found by their cause and
+device, `nopacs quarantine list lab1 --cause no_pixel_template --manufacturer
+"ACME Imaging" --model "Scan One"`, and released together once a template covers
+them (`quarantine release --all` with the same filters).
+
+The same calls are in the API: `CreatePixelTemplates`, `UpdatePixelTemplate`,
+`DeletePixelTemplate` and `ListPixelTemplates` of `DeidService`.
 
 ## Checking a template
 

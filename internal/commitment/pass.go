@@ -110,11 +110,14 @@ func (s *Service) Pass(ctx context.Context, receiver string) {
 
 // report sends one owed report and records how it went.
 func (s *Service) report(ctx context.Context, p tenant.Pipeline, rec tenant.CommitmentRecord) {
+	if s.endTaken(ctx, p, rec.ID) {
+		return
+	}
 	if rec.Sender == "" {
 		// Its request was to be answered on its association, which ended
-		// before it was decided (a stop, or the server's end): there is no
-		// one to send it to.
-		s.end(ctx, p, rec, tenant.CommitmentUndelivered, "the request's association ended before it was decided, and no sender is listed for its requestor")
+		// before its report was sent there (a stop, the server's end, or the
+		// requestor's release): there is no one to send it to.
+		s.end(ctx, p, rec, tenant.CommitmentUndelivered, "the request's association ended before its report was sent, and no sender is listed for its requestor")
 		return
 	}
 	if phrase := s.unlisted(ctx, p, rec); phrase != "" {

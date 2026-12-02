@@ -221,7 +221,7 @@ func TestRevokedRefusedNext(t *testing.T) {
 	if _, err := e.access.Check(e.ctx, access.APIKey(k.full), need, facts("m")); err != nil {
 		t.Fatalf("before: %v", err)
 	}
-	if _, err := e.access.RemoveGrant(e.ctx, e.admin("RemoveGrant"), k.id, access.TenantNamed("lab")); err != nil {
+	if _, err := e.access.UnsetGrant(e.ctx, e.admin("UnsetGrant"), k.id, access.TenantNamed("lab")); err != nil {
 		t.Fatal(err)
 	}
 	_, err := e.access.Check(e.ctx, access.APIKey(k.full), need, facts("m"))

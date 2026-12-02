@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -45,10 +46,10 @@ func stowTo(name, url string, auth v1.StowAuthentication, user, credential strin
 	}}}
 }
 
-// addSender is a call of AddSender.
-func addSender(tenantName string, s *v1.Sender) func(clients) outcome {
+// createSender is a call of CreateSender.
+func createSender(tenantName string, s *v1.Sender) func(clients) outcome {
 	return func(c clients) outcome {
-		return call(c.senders.AddSender, &v1.AddSenderRequest{Tenant: tenantName, Sender: s})
+		return call(c.senders.CreateSender, &v1.CreateSenderRequest{Tenant: tenantName, Sender: s})
 	}
 }
 
@@ -59,17 +60,17 @@ func getSender(name string) func(clients) outcome {
 	}
 }
 
-// setSender is a call of SetSender on lab1.
-func setSender(s *v1.Sender, paths ...string) func(clients) outcome {
+// updateSender is a call of UpdateSender on lab1.
+func updateSender(s *v1.Sender, paths ...string) func(clients) outcome {
 	return func(c clients) outcome {
-		return call(c.senders.SetSender, &v1.SetSenderRequest{Tenant: "lab1", Sender: s, UpdateMask: mask(paths...)})
+		return call(c.senders.UpdateSender, &v1.UpdateSenderRequest{Tenant: "lab1", Sender: s, UpdateMask: mask(paths...)})
 	}
 }
 
-// removeSender is a call of RemoveSender on lab1.
-func removeSender(name string, cancel bool) func(clients) outcome {
+// deleteSender is a call of DeleteSender on lab1.
+func deleteSender(name string, cancel bool) func(clients) outcome {
 	return func(c clients) outcome {
-		return call(c.senders.RemoveSender, &v1.RemoveSenderRequest{Tenant: "lab1", Name: name, CancelJobs: cancel})
+		return call(c.senders.DeleteSender, &v1.DeleteSenderRequest{Tenant: "lab1", Name: name, CancelJobs: cancel})
 	}
 }
 
@@ -78,7 +79,7 @@ func removeSender(name string, cancel bool) func(clients) outcome {
 func (f *senderFixture) addedSenders(t *testing.T, senders ...*v1.Sender) {
 	t.Helper()
 	for _, s := range senders {
-		mustCall[*v1.AddSenderResponse](t, "add "+s.GetName(), addSender("lab1", s)(f.as(local)))
+		mustCall[*v1.CreateSenderResponse](t, "add "+s.GetName(), createSender("lab1", s)(f.as(local)))
 	}
 }
 
@@ -108,6 +109,26 @@ type fakeSending struct {
 	results []api.SenderTestResult
 	asked   []string
 	changed []string
+	// candidates are the senders not saved that were tested, as given.
+	candidates []tenant.Sender
+}
+
+// TestCandidate records the sender not saved and answers the results set.
+func (f *fakeSending) TestCandidate(_ context.Context, _ string, s tenant.Sender) ([]api.SenderTestResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.candidates = append(f.candidates, s)
+	if f.results == nil {
+		return nil, fault.New(fault.Internal, "no results set")
+	}
+	return f.results, nil
+}
+
+// tested returns the senders not saved that were tested.
+func (f *fakeSending) tested() []tenant.Sender {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.candidates)
 }
 
 // SendersChanged records the notice.

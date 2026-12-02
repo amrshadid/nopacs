@@ -158,6 +158,7 @@ var rolePhrases = map[string]roleShape{
 	"admin on the tenant, never a masked key: a person decides how much of the archive goes at once.":                                                                                   tenantAdmin,
 	"admin on the tenant, never a masked key: what the archive's files say is a person's choice.":                                                                                       tenantAdmin,
 	"admin on the tenant, never a masked key: where archived data is filed is a person's choice.":                                                                                       tenantAdmin,
+	"admin on the tenant, never a masked key: whether data a delete took may arrive again is a person's choice.":                                                                        tenantAdmin,
 	"admin on the tenant, and writer on the target tenant, never a masked key: where archived data goes is a person's choice.":                                                          tenantAdmin,
 	"reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data.": tenantReaderOrOperator,
 	"reader on the tenant; operator on the tenant to filter by a UID, since looking a file up by an identifier the caller already holds is a search for a person's data.":               tenantReaderOrOperator,
@@ -197,8 +198,9 @@ var originalsWhen = map[string][]string{
 	nopacsv1connect.ReceptionServiceListReceptionsProcedure:        {"study_instance_uid"},
 	nopacsv1connect.DeidServiceCodeProcedure:                       nil,
 	nopacsv1connect.DeidServiceImportLookupCodesProcedure:          nil,
-	nopacsv1connect.DeidServiceAddPixelTemplatesProcedure:          nil,
-	nopacsv1connect.DeidServiceRemovePixelTemplateProcedure:        nil,
+	nopacsv1connect.DeidServiceCreatePixelTemplatesProcedure:       nil,
+	nopacsv1connect.DeidServiceDeletePixelTemplateProcedure:        nil,
+	nopacsv1connect.DeidServiceUpdatePixelTemplateProcedure:        nil,
 	nopacsv1connect.JobServiceListImportFilesProcedure:             nil,
 	nopacsv1connect.JobServiceListImportUnitsProcedure:             nil,
 	nopacsv1connect.BackupServiceCreateBackupProcedure:             nil,
@@ -237,10 +239,10 @@ func answersOriginals(proc string, req proto.Message) bool {
 // (access.Requirement.ChoosesDestination); nil means every request of the
 // method. A method not here never does by its requirement.
 var destinationWhen = map[string]func(proto.Message) bool{
-	nopacsv1connect.StorageServiceAddStorageProcedure:      nil,
-	nopacsv1connect.StorageServiceSetStorageProcedure:      nil,
-	nopacsv1connect.SenderServiceAddSenderProcedure:        nil,
-	nopacsv1connect.SenderServiceSetSenderProcedure:        nil,
+	nopacsv1connect.StorageServiceCreateStorageProcedure:   nil,
+	nopacsv1connect.StorageServiceUpdateStorageProcedure:   nil,
+	nopacsv1connect.SenderServiceCreateSenderProcedure:     nil,
+	nopacsv1connect.SenderServiceUpdateSenderProcedure:     nil,
 	nopacsv1connect.ReplicaServiceAttachReplicaProcedure:   nil,
 	nopacsv1connect.ReplicaServiceBackfillReplicaProcedure: nil,
 	nopacsv1connect.CorrectionServiceMoveProcedure:         nil,
@@ -250,13 +252,13 @@ var destinationWhen = map[string]func(proto.Message) bool{
 		r, _ := m.(*v1.CreateJobRequest)
 		return r.GetSend() != nil
 	},
-	nopacsv1connect.ReceiverServiceAddReceiverProcedure: func(m proto.Message) bool {
-		r, _ := m.(*v1.AddReceiverRequest)
+	nopacsv1connect.ReceiverServiceCreateReceiverProcedure: func(m proto.Message) bool {
+		r, _ := m.(*v1.CreateReceiverRequest)
 		return forwards(r.GetReceiver()) || r.GetReceiver().GetDimse().GetQueryRetrieve() != nil ||
 			r.GetReceiver().GetDimse().GetTls().GetClientCaFile() != ""
 	},
-	nopacsv1connect.ReceiverServiceSetReceiverProcedure: func(m proto.Message) bool {
-		r, _ := m.(*v1.SetReceiverRequest)
+	nopacsv1connect.ReceiverServiceUpdateReceiverProcedure: func(m proto.Message) bool {
+		r, _ := m.(*v1.UpdateReceiverRequest)
 		// A Query/Retrieve block names who may read the archive and where a
 		// C-MOVE may send it: setting or changing one chooses a destination.
 		paths := r.GetUpdateMask().GetPaths()
@@ -333,7 +335,7 @@ func norm(r access.Requirement) access.Requirement {
 // request that opens a receiver to any caller or sets or clears its TLS
 // (receiverChangeNeed), which the requests of this table do not.
 var personsDecision = map[string]bool{
-	nopacsv1connect.TenantServiceRemoveTenantProcedure:      true,
+	nopacsv1connect.TenantServiceDeleteTenantProcedure:      true,
 	nopacsv1connect.CorrectionServiceAllowArrivalsProcedure: true,
 }
 
@@ -345,9 +347,9 @@ var personsDecision = map[string]bool{
 // profile the request names.
 func keepsIdentified(req proto.Message) bool {
 	switch r := req.(type) {
-	case *v1.AddReceiverRequest:
+	case *v1.CreateReceiverRequest:
 		return r.GetReceiver().GetProfile() == nil
-	case *v1.SetReceiverRequest:
+	case *v1.UpdateReceiverRequest:
 		paths := r.GetUpdateMask().GetPaths()
 		names := paths == nil || slices.Contains(paths, "deidentification")
 		return r.GetForce() || (names && r.GetReceiver().GetProfile() == nil)
@@ -798,8 +800,8 @@ func TestPendingRules(t *testing.T) {
 		{nopacsv1connect.SenderServiceGetSenderProcedure, &v1.GetSenderRequest{Tenant: "lab1", Name: "orthanc"}, "orthanc"},
 		{nopacsv1connect.SenderServiceGetSenderProcedure, &v1.GetSenderRequest{Tenant: "lab1", Name: long}, "invalid"},
 		{nopacsv1connect.SenderServiceGetSenderProcedure, &v1.GetSenderRequest{Tenant: "lab1", Name: long[:57]}, long[:57]},
-		{nopacsv1connect.SenderServiceAddSenderProcedure, &v1.AddSenderRequest{Tenant: "lab1", Sender: &v1.Sender{Name: "Smith^John"}}, "invalid"},
-		{nopacsv1connect.SenderServiceRemoveSenderProcedure, &v1.RemoveSenderRequest{Tenant: "lab1", Name: "pacs2"}, "pacs2"},
+		{nopacsv1connect.SenderServiceCreateSenderProcedure, &v1.CreateSenderRequest{Tenant: "lab1", Sender: &v1.Sender{Name: "Smith^John"}}, "invalid"},
+		{nopacsv1connect.SenderServiceDeleteSenderProcedure, &v1.DeleteSenderRequest{Tenant: "lab1", Name: "pacs2"}, "pacs2"},
 		{nopacsv1connect.JobServiceGetJobProcedure, &v1.GetJobRequest{Tenant: "lab1", Id: "01JD7Q8X3N"}, "01JD7Q8X3N"},
 		{nopacsv1connect.JobServiceCancelJobProcedure, &v1.CancelJobRequest{Tenant: "lab1", Id: "Smith^John"}, "invalid"},
 		{nopacsv1connect.JobServiceRetryJobProcedure, &v1.RetryJobRequest{Tenant: "lab1", Id: strings.Repeat("a", 65)}, "invalid"},
@@ -810,11 +812,11 @@ func TestPendingRules(t *testing.T) {
 			t.Errorf("%s: the object is %q, want %q", c.proc, f.Object, c.object)
 		}
 	}
-	if _, f := methods.Requirement(nopacsv1connect.SenderServiceAddSenderProcedure, &v1.AddSenderRequest{Tenant: "lab1", Sender: &v1.Sender{Name: "pacs2", Type: &v1.Sender_Stow{Stow: &v1.StowSender{Credential: "s3cr3t-token"}}}}); f.Details["type"] != "stow" || strings.Contains(fmt.Sprint(f), "s3cr3t-token") {
-		t.Errorf("AddSender's facts are %+v: want its type, and never its credential", f)
+	if _, f := methods.Requirement(nopacsv1connect.SenderServiceCreateSenderProcedure, &v1.CreateSenderRequest{Tenant: "lab1", Sender: &v1.Sender{Name: "pacs2", Type: &v1.Sender_Stow{Stow: &v1.StowSender{Credential: "s3cr3t-token"}}}}); f.Details["type"] != "stow" || strings.Contains(fmt.Sprint(f), "s3cr3t-token") {
+		t.Errorf("CreateSender's facts are %+v: want its type, and never its credential", f)
 	}
-	if _, f := methods.Requirement(nopacsv1connect.SenderServiceRemoveSenderProcedure, &v1.RemoveSenderRequest{Tenant: "lab1", Name: "pacs2", CancelJobs: true}); f.Details["cancel_jobs"] != "true" {
-		t.Errorf("RemoveSender's details are %v", f.Details)
+	if _, f := methods.Requirement(nopacsv1connect.SenderServiceDeleteSenderProcedure, &v1.DeleteSenderRequest{Tenant: "lab1", Name: "pacs2", CancelJobs: true}); f.Details["cancel_jobs"] != "true" {
+		t.Errorf("DeleteSender's details are %v", f.Details)
 	}
 	if _, f := methods.Requirement(nopacsv1connect.JobServiceCreateJobProcedure, &v1.CreateJobRequest{Tenant: "lab1", Kind: &v1.CreateJobRequest_Send{Send: &v1.SendJob{Sender: "orthanc", SubjectLabel: "S01", SessionLabel: "Smith^John"}}}); f.Details["kind"] != "send" || f.Details["sender"] != "orthanc" || f.Details["target"] != "S01/invalid" || f.Object != "" {
 		t.Errorf("CreateJob's facts are %+v", f)

@@ -83,7 +83,12 @@
 //     "correction" (the relabel's id) and "to_label" (the label it has
 //     now), so a client that holds old labels finds the data. A reader is
 //     answered as for a label never used: a relabel may have taken an
-//     identifying label out of use.
+//     identifying label out of use. The stable id of a subject a merge
+//     absorbed (CorrectionService.Merge) is answered so, to any caller who
+//     may read the tenant, with the reason MERGED, its metadata "into_id"
+//     (the id of the subject that holds the data now) and "correction"
+//     (the merge's id): an id is never a value of the data, so it tells
+//     nothing identifying.
 //   - conflict: ALREADY_EXISTS (HTTP 409). The change would collide with what
 //     exists, such as a second tenant with the same name.
 //   - precondition: FAILED_PRECONDITION (HTTP 400). What the request names
@@ -101,7 +106,17 @@
 //     RetentionService); a person's delete of data a retention rule keeps
 //     at least until a time to come carries RETENTION_MINIMUM, its metadata
 //     "keep_until" (that time, RFC 3339, UTC), and succeeds with
-//     override_retention and a reason (CorrectionService.Delete).
+//     override_retention and a reason (CorrectionService.Delete). A
+//     disposal that chooses a session not due under its rule now
+//     (RetentionService.Dispose with sessions) carries the reason NOT_DUE;
+//     the message names the session. A create whose idempotency_key the
+//     same caller gave the same method with another request within 24
+//     hours carries the reason IDEMPOTENCY_KEY_REUSED.
+//   - aborted: ABORTED (HTTP 409). An Update named an etag the resource no
+//     longer has: another change came between the caller's read and its
+//     write. It carries the reason STALE_ETAG. Sending it again unchanged
+//     fails again; the caller reads the resource again and makes its change
+//     on what it holds now.
 //   - unavailable: UNAVAILABLE (HTTP 503). A database the request needs does
 //     not answer, or a tenant is not ready. Sending it again later may
 //     succeed. With the reason TENANT_RESTORING, the tenant is being
@@ -167,6 +182,27 @@
 // client cannot set it: a request header of that name is ignored. The same id
 // is in the server's log and in the request's audit entry.
 //
+// The idempotency key. Every method that makes something (a Create, and
+// PlaceHold, Retrieve) takes idempotency_key, a key the caller chooses so it
+// may send a request again after a lost answer: 1 to 64 of A-Z, a-z, 0-9,
+// ".", "_", ":" and "-". The same request with the same key from the same
+// caller (key or local user) to the same method within 24 hours answers
+// what the first request made instead of making it twice, also when the two
+// are sent at once. The key with another request (one whose fields, the key
+// aside, differ) is refused as FAILED_PRECONDITION with the reason
+// IDEMPOTENCY_KEY_REUSED: answering the first's result would tell the
+// caller a request was made that was not. The server keeps a keyed digest
+// of each request for this, never the request. It is never the request id
+// above, which only the server gives.
+//
+// Concurrent changes. Every resource that has an Update carries an etag
+// (AIP-154), a string that changes with every change of it and stays the
+// same while nothing changes it. An Update that names an etag is made only
+// while the resource still has it, and is otherwise refused as ABORTED with
+// the reason STALE_ETAG: the caller reads the resource again and makes its
+// change on what it holds now, so two writers never undo each other
+// unseen. An Update without one changes whatever is stored.
+//
 // Repeated reads. A caller that reads the same thing again on a timer (a
 // screen that refreshes itself) sends the request header "Nopacs-Refresh: 1".
 // A read so marked that succeeds, identical to one whose entry was written
@@ -182,8 +218,8 @@
 // is marked NO_SIDE_EFFECTS, and the changes that may be repeated safely are
 // marked IDEMPOTENT. A read still writes an audit entry: that entry is the
 // server's record of the call, not a change to anything a read answers, and
-// repeating the read answers the same. CreateTenant, CreateKey, AddStorage,
-// AddReceiver, AddSender, CreateJob and RetentionService.AddRetentionRule
+// repeating the read answers the same. CreateTenant, CreateKey, CreateStorage,
+// CreateReceiver, CreateSender, CreateJob and RetentionService.CreateRetentionRule
 // are neither, as each call makes a new thing. These changes are not
 // repeated plainly, and say what a repeat does: CorrectionService.Delete
 // (a Delete carrying a confirm token already used answers the correction
@@ -223,7 +259,7 @@
 // event's cursor) has an id the server makes.
 //
 // Partial changes. A Set method that changes a configuration of several
-// fields (SetStorage, SetReceiver, SetSender) takes a google.protobuf.FieldMask,
+// fields (UpdateStorage, UpdateReceiver, UpdateSender) takes a google.protobuf.FieldMask,
 // update_mask, naming the fields it changes; every other field keeps its
 // value. The mask is required and must not be empty or "*", so a call
 // changes only what it names. A named field takes the value given, its zero
@@ -233,8 +269,8 @@
 //
 // Secrets cross the API in six fields only,
 // CreateTenantRequest.database_address (in), S3Storage.secret_access_key (in,
-// by AddStorage and SetStorage; always empty in an answer),
-// StowSender.credential (in, by AddSender and SetSender; always empty in an
+// by CreateStorage and UpdateStorage; always empty in an answer),
+// StowSender.credential (in, by CreateSender and UpdateSender; always empty in an
 // answer), CreateKeyResponse.secret, RotateKeyResponse.secret and
 // TenantExportSummary.transfer_key (out, once). All six are marked
 // debug_redact. The mark is metadata, not
@@ -303,8 +339,8 @@ const (
 	AccessServiceSetGrantProcedure = "/nopacs.v1.AccessService/SetGrant"
 	// AccessServiceListGrantsProcedure is the procedure name of the AccessService's ListGrants RPC.
 	AccessServiceListGrantsProcedure = "/nopacs.v1.AccessService/ListGrants"
-	// AccessServiceRemoveGrantProcedure is the procedure name of the AccessService's RemoveGrant RPC.
-	AccessServiceRemoveGrantProcedure = "/nopacs.v1.AccessService/RemoveGrant"
+	// AccessServiceUnsetGrantProcedure is the procedure name of the AccessService's UnsetGrant RPC.
+	AccessServiceUnsetGrantProcedure = "/nopacs.v1.AccessService/UnsetGrant"
 	// AccessServiceWhoAmIProcedure is the procedure name of the AccessService's WhoAmI RPC.
 	AccessServiceWhoAmIProcedure = "/nopacs.v1.AccessService/WhoAmI"
 	// AccessServiceRotateKeyProcedure is the procedure name of the AccessService's RotateKey RPC.
@@ -366,11 +402,11 @@ var (
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
-	accessServiceRemoveGrantSpec = sync.OnceValue(func() connect.Spec {
+	accessServiceUnsetGrantSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("RemoveGrant"),
-			Procedure:        AccessServiceRemoveGrantProcedure,
+			Schema:           v1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("UnsetGrant"),
+			Procedure:        AccessServiceUnsetGrantProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
@@ -421,13 +457,25 @@ type AccessServiceClient interface {
 	//
 	// A masked key makes only masked keys.
 	//
+	// With grants, the key and every grant are written in one transaction, so
+	// a key never exists without the roles it was made with: a grant refused
+	// makes no key at all, and no secret is answered. Each grant is judged as
+	// SetGrant judges one, and a masked caller gives no admin role, as it
+	// sets none with SetGrant.
+	//
 	// Role: admin on the installation.
 	// Audit: one entry in the installation's log, with the new key's id as its
-	// object and its holder in details, and "key_masked" for a masked key;
-	// never its secret.
+	// object and its holder in details, "key_masked" for a masked key, and
+	// "grants" with each grant's scope and role; never its secret. Each grant
+	// is also an event (EVENT_TYPE_GRANT_CHANGED), written with the key.
 	// Errors: unauthenticated, permission denied (also a masked caller asking
-	// for a key that is not masked), invalid, unavailable (the master database
-	// does not answer).
+	// for a key that is not masked, or giving an admin role), invalid (also
+	// more than 64 grants, two on one scope, a grant that names a key id,
+	// writer on the installation), not found (a grant's tenant that does not
+	// exist: a caller who may make keys may list every tenant, so it is told),
+	// precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
+	// with another request within the last day), unavailable (the master
+	// database does not answer).
 	CreateKey(context.Context, *v1.CreateKeyRequest) (*v1.CreateKeyResponse, error)
 	// GetKey answers one key, revoked and expired keys included.
 	//
@@ -502,7 +550,7 @@ type AccessServiceClient interface {
 	// tenant, so it is told), unavailable (the master database does not
 	// answer).
 	ListGrants(context.Context, *v1.ListGrantsRequest) (*v1.ListGrantsResponse, error)
-	// RemoveGrant takes back a key's grant on one scope. Removing a grant the
+	// UnsetGrant takes back a key's grant on one scope. Removing a grant the
 	// key does not hold changes nothing and succeeds, so a repeated call does
 	// not fail.
 	//
@@ -518,7 +566,7 @@ type AccessServiceClient interface {
 	// id, or no tenant has the scope's name: a caller who passes the role
 	// check may list every tenant, so it is told), unavailable (the master
 	// database does not answer).
-	RemoveGrant(context.Context, *v1.RemoveGrantRequest) (*v1.RemoveGrantResponse, error)
+	UnsetGrant(context.Context, *v1.UnsetGrantRequest) (*v1.UnsetGrantResponse, error)
 	// WhoAmI answers the caller: the key the request carried with that key's
 	// grants, or the local operator.
 	//
@@ -620,13 +668,25 @@ type AccessServiceHandler interface {
 	//
 	// A masked key makes only masked keys.
 	//
+	// With grants, the key and every grant are written in one transaction, so
+	// a key never exists without the roles it was made with: a grant refused
+	// makes no key at all, and no secret is answered. Each grant is judged as
+	// SetGrant judges one, and a masked caller gives no admin role, as it
+	// sets none with SetGrant.
+	//
 	// Role: admin on the installation.
 	// Audit: one entry in the installation's log, with the new key's id as its
-	// object and its holder in details, and "key_masked" for a masked key;
-	// never its secret.
+	// object and its holder in details, "key_masked" for a masked key, and
+	// "grants" with each grant's scope and role; never its secret. Each grant
+	// is also an event (EVENT_TYPE_GRANT_CHANGED), written with the key.
 	// Errors: unauthenticated, permission denied (also a masked caller asking
-	// for a key that is not masked), invalid, unavailable (the master database
-	// does not answer).
+	// for a key that is not masked, or giving an admin role), invalid (also
+	// more than 64 grants, two on one scope, a grant that names a key id,
+	// writer on the installation), not found (a grant's tenant that does not
+	// exist: a caller who may make keys may list every tenant, so it is told),
+	// precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
+	// with another request within the last day), unavailable (the master
+	// database does not answer).
 	CreateKey(context.Context, *v1.CreateKeyRequest) (*v1.CreateKeyResponse, error)
 	// GetKey answers one key, revoked and expired keys included.
 	//
@@ -701,7 +761,7 @@ type AccessServiceHandler interface {
 	// tenant, so it is told), unavailable (the master database does not
 	// answer).
 	ListGrants(context.Context, *v1.ListGrantsRequest) (*v1.ListGrantsResponse, error)
-	// RemoveGrant takes back a key's grant on one scope. Removing a grant the
+	// UnsetGrant takes back a key's grant on one scope. Removing a grant the
 	// key does not hold changes nothing and succeeds, so a repeated call does
 	// not fail.
 	//
@@ -717,7 +777,7 @@ type AccessServiceHandler interface {
 	// id, or no tenant has the scope's name: a caller who passes the role
 	// check may list every tenant, so it is told), unavailable (the master
 	// database does not answer).
-	RemoveGrant(context.Context, *v1.RemoveGrantRequest) (*v1.RemoveGrantResponse, error)
+	UnsetGrant(context.Context, *v1.UnsetGrantRequest) (*v1.UnsetGrantResponse, error)
 	// WhoAmI answers the caller: the key the request carried with that key's
 	// grants, or the local operator.
 	//
@@ -817,7 +877,7 @@ func RegisterAccessServiceHandler(server *connect.Server, svc AccessServiceHandl
 		connect.Method{Spec: accessServiceRevokeKeySpec(), Handler: adapter.revokeKey},
 		connect.Method{Spec: accessServiceSetGrantSpec(), Handler: adapter.setGrant},
 		connect.Method{Spec: accessServiceListGrantsSpec(), Handler: adapter.listGrants},
-		connect.Method{Spec: accessServiceRemoveGrantSpec(), Handler: adapter.removeGrant},
+		connect.Method{Spec: accessServiceUnsetGrantSpec(), Handler: adapter.unsetGrant},
 		connect.Method{Spec: accessServiceWhoAmISpec(), Handler: adapter.whoAmI},
 		connect.Method{Spec: accessServiceRotateKeySpec(), Handler: adapter.rotateKey},
 		connect.Method{Spec: accessServiceExtendKeySpec(), Handler: adapter.extendKey},
@@ -853,8 +913,8 @@ func (UnimplementedAccessServiceHandler) ListGrants(context.Context, *v1.ListGra
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.ListGrants is not implemented")
 }
 
-func (UnimplementedAccessServiceHandler) RemoveGrant(context.Context, *v1.RemoveGrantRequest) (*v1.RemoveGrantResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.RemoveGrant is not implemented")
+func (UnimplementedAccessServiceHandler) UnsetGrant(context.Context, *v1.UnsetGrantRequest) (*v1.UnsetGrantResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.UnsetGrant is not implemented")
 }
 
 func (UnimplementedAccessServiceHandler) WhoAmI(context.Context, *v1.WhoAmIRequest) (*v1.WhoAmIResponse, error) {
@@ -929,9 +989,9 @@ func (c *accessServiceClient) ListGrants(ctx context.Context, req *v1.ListGrants
 	return &res, nil
 }
 
-func (c *accessServiceClient) RemoveGrant(ctx context.Context, req *v1.RemoveGrantRequest) (*v1.RemoveGrantResponse, error) {
-	var res v1.RemoveGrantResponse
-	if err := c.client.CallUnary(ctx, accessServiceRemoveGrantSpec(), req, &res); err != nil {
+func (c *accessServiceClient) UnsetGrant(ctx context.Context, req *v1.UnsetGrantRequest) (*v1.UnsetGrantResponse, error) {
+	var res v1.UnsetGrantResponse
+	if err := c.client.CallUnary(ctx, accessServiceUnsetGrantSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1051,12 +1111,12 @@ func (h accessServiceHandler) listGrants(ctx context.Context, _ connect.Spec, st
 	return stream.Send(res)
 }
 
-func (h accessServiceHandler) removeGrant(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RemoveGrantRequest
+func (h accessServiceHandler) unsetGrant(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UnsetGrantRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.RemoveGrant(ctx, &req)
+	res, err := h.svc.UnsetGrant(ctx, &req)
 	if err != nil {
 		return err
 	}

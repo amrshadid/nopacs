@@ -52,7 +52,7 @@ func (r *rig) addTenant(id, name string) blob.Store {
 	}
 	a := r.audit()
 	a.TenantName = name
-	if _, err := st.(tenant.Pipeline).AddStorage(r.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory,
+	if _, err := st.(tenant.Pipeline).CreateStorage(r.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "archive"}}, now, a, nil); err != nil {
 		r.t.Fatal(err)
 	}

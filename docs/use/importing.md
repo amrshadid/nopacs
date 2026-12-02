@@ -365,7 +365,7 @@ A tenant's admin adds an import receiver over it (`--layout plain`, or
 and `--map-file` together describe a map):
 
 ```sh
-nopacs receiver add lab1 old-tree --type import --storage main --root old \
+nopacs receiver create lab1 old-tree --type import --storage main --root old \
     --layout pattern --pattern '^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$' --unit-depth 2 \
     --naming-subject '{project}_{subject}' --naming-session '{project}_{session}' \
     --naming-scan '{#SeriesInstanceUID}' --map-file subjects.csv \
@@ -374,9 +374,9 @@ nopacs receiver add lab1 old-tree --type import --storage main --root old \
     --map-value-column subject_label --map-gives subject --as-received --enabled
 ```
 
-The receiver's health is `idle`: it holds no listener. `nopacs receiver set`
+The receiver's health is `idle`: it holds no listener. `nopacs receiver update`
 changes one of its fields at a time (`--pattern`, `--map-file`, ...), and is
-refused while one of its jobs is queued or running, as `nopacs receiver remove` is.
+refused while one of its jobs is queued or running, as `nopacs receiver delete` is.
 
 An operator makes the job, a path under the root (none for the whole root),
 optionally with a map of its own: `--map-file` under the root, or `--map-csv`, a

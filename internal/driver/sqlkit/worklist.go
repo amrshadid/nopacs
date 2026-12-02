@@ -176,6 +176,9 @@ func (k Sending) UpdateWorklistStep(ctx context.Context, c tenant.WorklistStepCh
 		if err != nil {
 			return err
 		}
+		if err := tenant.CheckUpdated("worklist step", c.IfUpdated, cur.Updated); err != nil {
+			return err
+		}
 		if cur.Status.Ended() {
 			return tenant.Precondition("the worklist step is " + string(cur.Status) + ", and a step that ended is changed no more")
 		}
@@ -188,7 +191,7 @@ func (k Sending) UpdateWorklistStep(ctx context.Context, c tenant.WorklistStepCh
 		}
 		if _, err := tx.Exec(ctx, `UPDATE worklist_steps SET modality = ?, stations = ?, start_date = ?, start_time = ?, join_key = ?,
 			join_key_as_received = ?, sealed = ?, updated = ?, remove_at = ? WHERE id = ?`,
-			s.Modality, stations, s.StartDate, s.StartTime, s.JoinKey, s.JoinKeyAsReceived, s.Sealed, k.D.Time(c.Now), k.D.Time(remove), s.ID); err != nil {
+			s.Modality, stations, s.StartDate, s.StartTime, s.JoinKey, s.JoinKeyAsReceived, s.Sealed, k.D.Time(tenant.NextUpdated(cur.Updated, c.Now)), k.D.Time(remove), s.ID); err != nil {
 			return err
 		}
 		if err := writeStations(ctx, tx, s.ID, s.Stations); err != nil {
@@ -241,7 +244,7 @@ func (k Sending) SetWorklistStepStatus(ctx context.Context, c tenant.WorklistSta
 			remove = c.RemoveAt
 		}
 		if _, err := tx.Exec(ctx, `UPDATE worklist_steps SET status = ?, updated = ?, remove_at = ? WHERE id = ?`,
-			string(c.Status), k.D.Time(c.Now), k.D.Time(remove), c.ID); err != nil {
+			string(c.Status), k.D.Time(tenant.NextUpdated(cur.Updated, c.Now)), k.D.Time(remove), c.ID); err != nil {
 			return err
 		}
 		if out, err = stepIn(ctx, tx, c.ID, ""); err != nil {

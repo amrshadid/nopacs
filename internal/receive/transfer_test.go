@@ -19,7 +19,7 @@ import (
 // another type is refused.
 func TestAcceptTransferTakesOnlyWhatTheReceiverMayArchive(t *testing.T) {
 	r := newQuotaRig(t, tenant.QuotaBounds{})
-	if _, err := r.store.AddReceiver(r.ctx, tenant.Receiver{Name: "xfer", Type: tenant.ReceiverJob, Enabled: true, Storage: "main",
+	if _, err := r.store.CreateReceiver(r.ctx, tenant.Receiver{Name: "xfer", Type: tenant.ReceiverJob, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30}, r.clock.Now(), r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestAcceptTransferTakesOnlyWhatTheReceiverMayArchive(t *testing.T) {
 // the suite's test profile, and returns it.
 func jobReceiverDeidentifying(e *env) tenant.Receiver {
 	e.t.Helper()
-	r, err := e.store.AddReceiver(e.ctx, tenant.Receiver{Name: "xfer", Type: tenant.ReceiverJob, Enabled: true, Storage: "main", Profile: testProfile,
+	r, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{Name: "xfer", Type: tenant.ReceiverJob, Enabled: true, Storage: "main", Profile: testProfile,
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30}, t0, e.audit(), nil)
 	if err != nil {
 		e.t.Fatal(err)
@@ -83,7 +83,7 @@ func TestTransferFileWaitingOnTheRetryListIsHeldWhenItsReceiverStopsDeidentifyin
 			t.Fatalf("marked %v: the file was not accepted: %+v", marked, out)
 		}
 		e.waitFor("the row of the file to be refused", time.Second, func() bool { return db.addTries.Load() > 0 })
-		if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "xfer"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
+		if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "xfer"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
 		e.clock.Advance(2 * time.Second)
@@ -119,7 +119,7 @@ func TestTransferFileWaitingOnTheRetryListIsHeldWhenItsReceiverStopsDeidentifyin
 			assertNothingArchived("after the refused release")
 			// Once the receiver de-identifies again, the release archives it
 			// de-identified.
-			if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "xfer", Profile: testProfile},
+			if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "xfer", Profile: testProfile},
 				[]tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
 				t.Fatal(err)
 			}
@@ -189,7 +189,7 @@ func TestArchiveStepHoldsAFileRecordedAsMustBeDeidentified(t *testing.T) {
 	if c, err := e.store.CatalogTotals(e.ctx); err != nil || c.Instances != 0 {
 		t.Fatalf("the catalog holds %+v (%v) after the refused release, want no instance", c, err)
 	}
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse", Profile: testProfile},
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse", Profile: testProfile},
 		[]tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

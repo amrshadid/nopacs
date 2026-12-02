@@ -27,7 +27,7 @@ to what comes in, and the labels are the target's own. Nothing of the source's
 identity travels but the provenance below.
 
 ```sh
-nopacs receiver add lab2 from-lab1 --type job --storage main --profile research@1 --enabled
+nopacs receiver create lab2 from-lab1 --type job --storage main --profile research@1 --enabled
 ```
 
 The target needs one enabled receiver of type `job`, or several when the command

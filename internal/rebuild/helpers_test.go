@@ -111,11 +111,11 @@ func newRig(t testing.TB, postgres bool) *rig {
 	t.Cleanup(func() { _ = ds.Close() })
 	r.storage = ds
 	now := r.clock.Now()
-	if _, err := r.p.AddStorage(r.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "archive"}},
+	if _, err := r.p.CreateStorage(r.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "archive"}},
 		now, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.p.AddReceiver(r.ctx, tenant.Receiver{Name: "dimse", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
+	if _, err := r.p.CreateReceiver(r.ctx, tenant.Receiver{Name: "dimse", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
 		DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE", AnyCaller: true}}, now, r.audit(), nil); err != nil {
 		t.Fatal(err)

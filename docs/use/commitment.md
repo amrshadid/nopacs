@@ -23,7 +23,7 @@ The receiver's *commitment block* lists who may ask and where the answer
 goes:
 
 ```sh
-nopacs receiver set lab1 scanner \
+nopacs receiver update lab1 scanner \
     --commit-caller CT1@10.30.0.0/24 --commit-caller MR2@10.30.0.12/32 \
     --commit-destination ct1 --commit-destination mr2
 ```
@@ -46,13 +46,16 @@ nopacs receiver set lab1 scanner \
   AE title are refused, and a listed sender cannot be removed.
 - `--commit-wait 20s` (at most 60 seconds) answers on the request's own
   association instead, when every instance is decided within that time: the
-  N-ACTION is held, then answered, and the report follows on the same
-  association. The modality's own DIMSE timeout must be longer than the
-  wait. When the wait passes undecided, the report goes to the listed sender
-  of the requestor's title, or, with none, follows on the association at
-  once with the undecided instances failed. A block has a wait, a
-  destination, or both: a request the block could answer neither way is
-  refused.
+  N-ACTION is answered at once, the association is held open, and the
+  report follows on it as soon as the request is decided. The modality need
+  only keep the association open for the wait; requests it sends on it
+  meanwhile are served after the report. When the wait passes undecided,
+  the report goes to the listed sender of the requestor's title, or, with
+  none, follows on the association at once with the undecided instances
+  failed. When the modality leaves before the report, or refuses it, the
+  report goes to the listed sender instead (or, with none, is given up). A
+  block has a wait, a destination, or both: a request the block could
+  answer neither way is refused.
 - `--commit-protected` commits an instance only once every replica of its
   storage holds it too, not only its primary storage.
 - `--commit-require-tls` refuses a request on plain TCP; it needs the
@@ -153,10 +156,9 @@ not listed or on plain TCP where TLS is required, `0115H` for a request that
 cannot be read as one, `0213H` for a bound or a tenant not ready, `0110H`
 otherwise.
 
-A reference of the request that is not an item of a data set is dropped by
-the DICOM library as it reads the request, so it is neither committed nor
-listed failed in the report; a reference whose UIDs are missing or not UIDs
-refuses the whole request.
+A reference of the request that is not an item of a data set makes the
+DICOM library refuse the whole request, `0110H`, before it reaches the
+receiver; so does a reference whose UIDs are missing or not UIDs, `0115H`.
 
 ## When a receiver or its block is removed
 
@@ -192,8 +194,10 @@ searches the server's files and log for the UIDs it sent
 
 ## Limits
 
-- A report on the request's association is recorded as reported when it is
-  handed to the DICOM library; a failure to write it then is not seen.
+- A report the modality took on its association is recorded as reported
+  after it answered; when that write keeps failing for two minutes the
+  request is let go, and the report may also go to the listed sender, a
+  second report of the same result.
 - The SOP Class a reference names is not checked against the class the
   instance was stored under (Failure Reason `0119H` is never reported).
 - The archive answers requests; it does not ask a destination for

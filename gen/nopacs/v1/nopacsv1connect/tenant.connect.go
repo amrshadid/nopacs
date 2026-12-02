@@ -32,8 +32,8 @@ const (
 	TenantServiceGetTenantProcedure = "/nopacs.v1.TenantService/GetTenant"
 	// TenantServiceListTenantsProcedure is the procedure name of the TenantService's ListTenants RPC.
 	TenantServiceListTenantsProcedure = "/nopacs.v1.TenantService/ListTenants"
-	// TenantServiceRemoveTenantProcedure is the procedure name of the TenantService's RemoveTenant RPC.
-	TenantServiceRemoveTenantProcedure = "/nopacs.v1.TenantService/RemoveTenant"
+	// TenantServiceDeleteTenantProcedure is the procedure name of the TenantService's DeleteTenant RPC.
+	TenantServiceDeleteTenantProcedure = "/nopacs.v1.TenantService/DeleteTenant"
 	// TenantServiceReclaimTenantProcedure is the procedure name of the TenantService's ReclaimTenant
 	// RPC.
 	TenantServiceReclaimTenantProcedure = "/nopacs.v1.TenantService/ReclaimTenant"
@@ -63,11 +63,11 @@ var (
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
-	tenantServiceRemoveTenantSpec = sync.OnceValue(func() connect.Spec {
+	tenantServiceDeleteTenantSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_tenant_proto.Services().ByName("TenantService").Methods().ByName("RemoveTenant"),
-			Procedure:        TenantServiceRemoveTenantProcedure,
+			Schema:           v1.File_nopacs_v1_tenant_proto.Services().ByName("TenantService").Methods().ByName("DeleteTenant"),
+			Procedure:        TenantServiceDeleteTenantProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
@@ -93,8 +93,10 @@ type TenantServiceClient interface {
 	// Audit: one entry in the installation's log, with the tenant's name and
 	// its database type in details; never its database address.
 	// Errors: unauthenticated, permission denied, invalid, conflict (a tenant
-	// with that name exists), unavailable (the master database or the tenant's
-	// database does not answer).
+	// with that name exists), precondition (also IDEMPOTENCY_KEY_REUSED: the
+	// idempotency_key was given with another request within the last day),
+	// unavailable (the master database or the tenant's database does not
+	// answer).
 	CreateTenant(context.Context, *v1.CreateTenantRequest) (*v1.CreateTenantResponse, error)
 	// GetTenant answers one tenant, whatever its state: its registration from
 	// the master, its state from the server's current view, and what it holds
@@ -120,7 +122,7 @@ type TenantServiceClient interface {
 	// Errors: unauthenticated, invalid, unavailable (the master database does
 	// not answer).
 	ListTenants(context.Context, *v1.ListTenantsRequest) (*v1.ListTenantsResponse, error)
-	// RemoveTenant unregisters a tenant. It touches nothing in the tenant's
+	// DeleteTenant unregisters a tenant. It touches nothing in the tenant's
 	// database: the SQLite file or the Postgres tables stay where they are,
 	// and the answer says where. It works whatever the tenant's state, also
 	// when its database is gone. The tenant's name is sent twice, and the
@@ -135,7 +137,7 @@ type TenantServiceClient interface {
 	// Errors: unauthenticated, permission denied, invalid, not found (no tenant
 	// has that name: a caller who passes the role check may list every tenant,
 	// so it is told), unavailable (the master database does not answer).
-	RemoveTenant(context.Context, *v1.RemoveTenantRequest) (*v1.RemoveTenantResponse, error)
+	DeleteTenant(context.Context, *v1.DeleteTenantRequest) (*v1.DeleteTenantResponse, error)
 	// ReclaimTenant undoes a hand-off whose import never happened
 	// (BackupService.ExportTenant): a moved tenant becomes ready again here,
 	// and writes again. It is allowed only while the owner record on each of
@@ -177,8 +179,10 @@ type TenantServiceHandler interface {
 	// Audit: one entry in the installation's log, with the tenant's name and
 	// its database type in details; never its database address.
 	// Errors: unauthenticated, permission denied, invalid, conflict (a tenant
-	// with that name exists), unavailable (the master database or the tenant's
-	// database does not answer).
+	// with that name exists), precondition (also IDEMPOTENCY_KEY_REUSED: the
+	// idempotency_key was given with another request within the last day),
+	// unavailable (the master database or the tenant's database does not
+	// answer).
 	CreateTenant(context.Context, *v1.CreateTenantRequest) (*v1.CreateTenantResponse, error)
 	// GetTenant answers one tenant, whatever its state: its registration from
 	// the master, its state from the server's current view, and what it holds
@@ -204,7 +208,7 @@ type TenantServiceHandler interface {
 	// Errors: unauthenticated, invalid, unavailable (the master database does
 	// not answer).
 	ListTenants(context.Context, *v1.ListTenantsRequest) (*v1.ListTenantsResponse, error)
-	// RemoveTenant unregisters a tenant. It touches nothing in the tenant's
+	// DeleteTenant unregisters a tenant. It touches nothing in the tenant's
 	// database: the SQLite file or the Postgres tables stay where they are,
 	// and the answer says where. It works whatever the tenant's state, also
 	// when its database is gone. The tenant's name is sent twice, and the
@@ -219,7 +223,7 @@ type TenantServiceHandler interface {
 	// Errors: unauthenticated, permission denied, invalid, not found (no tenant
 	// has that name: a caller who passes the role check may list every tenant,
 	// so it is told), unavailable (the master database does not answer).
-	RemoveTenant(context.Context, *v1.RemoveTenantRequest) (*v1.RemoveTenantResponse, error)
+	DeleteTenant(context.Context, *v1.DeleteTenantRequest) (*v1.DeleteTenantResponse, error)
 	// ReclaimTenant undoes a hand-off whose import never happened
 	// (BackupService.ExportTenant): a moved tenant becomes ready again here,
 	// and writes again. It is allowed only while the owner record on each of
@@ -251,7 +255,7 @@ func RegisterTenantServiceHandler(server *connect.Server, svc TenantServiceHandl
 		connect.Method{Spec: tenantServiceCreateTenantSpec(), Handler: adapter.createTenant},
 		connect.Method{Spec: tenantServiceGetTenantSpec(), Handler: adapter.getTenant},
 		connect.Method{Spec: tenantServiceListTenantsSpec(), Handler: adapter.listTenants},
-		connect.Method{Spec: tenantServiceRemoveTenantSpec(), Handler: adapter.removeTenant},
+		connect.Method{Spec: tenantServiceDeleteTenantSpec(), Handler: adapter.deleteTenant},
 		connect.Method{Spec: tenantServiceReclaimTenantSpec(), Handler: adapter.reclaimTenant},
 	)
 }
@@ -271,8 +275,8 @@ func (UnimplementedTenantServiceHandler) ListTenants(context.Context, *v1.ListTe
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.TenantService.ListTenants is not implemented")
 }
 
-func (UnimplementedTenantServiceHandler) RemoveTenant(context.Context, *v1.RemoveTenantRequest) (*v1.RemoveTenantResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.TenantService.RemoveTenant is not implemented")
+func (UnimplementedTenantServiceHandler) DeleteTenant(context.Context, *v1.DeleteTenantRequest) (*v1.DeleteTenantResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.TenantService.DeleteTenant is not implemented")
 }
 
 func (UnimplementedTenantServiceHandler) ReclaimTenant(context.Context, *v1.ReclaimTenantRequest) (*v1.ReclaimTenantResponse, error) {
@@ -307,9 +311,9 @@ func (c *tenantServiceClient) ListTenants(ctx context.Context, req *v1.ListTenan
 	return &res, nil
 }
 
-func (c *tenantServiceClient) RemoveTenant(ctx context.Context, req *v1.RemoveTenantRequest) (*v1.RemoveTenantResponse, error) {
-	var res v1.RemoveTenantResponse
-	if err := c.client.CallUnary(ctx, tenantServiceRemoveTenantSpec(), req, &res); err != nil {
+func (c *tenantServiceClient) DeleteTenant(ctx context.Context, req *v1.DeleteTenantRequest) (*v1.DeleteTenantResponse, error) {
+	var res v1.DeleteTenantResponse
+	if err := c.client.CallUnary(ctx, tenantServiceDeleteTenantSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -361,12 +365,12 @@ func (h tenantServiceHandler) listTenants(ctx context.Context, _ connect.Spec, s
 	return stream.Send(res)
 }
 
-func (h tenantServiceHandler) removeTenant(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RemoveTenantRequest
+func (h tenantServiceHandler) deleteTenant(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteTenantRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.RemoveTenant(ctx, &req)
+	res, err := h.svc.DeleteTenant(ctx, &req)
 	if err != nil {
 		return err
 	}

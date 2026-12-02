@@ -98,7 +98,7 @@ func newCopiesFixture(t *testing.T) *copiesFixture {
 	t.Helper()
 	f := &copiesFixture{newPlaceFixture(t)}
 	for _, name := range []string{"main", "copy", "third"} {
-		if o := call(f.as(local).storages.AddStorage, &v1.AddStorageRequest{Tenant: "lab1", Storage: dirStorage(name, "fast", name)}); o.err != nil {
+		if o := call(f.as(local).storages.CreateStorage, &v1.CreateStorageRequest{Tenant: "lab1", Storage: dirStorage(name, "fast", name)}); o.err != nil {
 			t.Fatalf("adding %s: %v", name, o.err)
 		}
 	}

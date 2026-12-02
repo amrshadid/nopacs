@@ -135,38 +135,38 @@ type Pipeline interface {
 	Store
 	PipelineParts
 
-	// AddStorage adds a storage, stored as given with Created and Updated
+	// CreateStorage adds a storage, stored as given with Created and Updated
 	// set to now, and returns it as a read would. A name taken by another
 	// storage is Conflict. An S3 location on the endpoint and bucket of
 	// another S3 storage whose prefix starts with this one's, or the other
 	// way round, and a directory whose path is, contains or lies inside
 	// another directory storage's under the same root (segments compared
 	// with ASCII case folded), is a precondition failure.
-	AddStorage(ctx context.Context, s Storage, now time.Time, audit master.AuditEntry, guard Guard) (Storage, error)
+	CreateStorage(ctx context.Context, s Storage, now time.Time, audit master.AuditEntry, guard Guard) (Storage, error)
 	// Storage returns the storage of that name, or NotFound. Its secret is
 	// never returned: S3.SecretSet says whether one is held.
 	Storage(ctx context.Context, name string) (Storage, error)
 	// ListStorages returns a page of the storages in order of name.
 	ListStorages(ctx context.Context, page master.Page) ([]Storage, string, error)
-	// SetStorage changes the fields named in fields to their values in s,
+	// UpdateStorage changes the fields named in fields to their values in s,
 	// whose Name names the storage, and no other; Updated becomes now. The
 	// type cannot change, so a field of the other type's configuration is
 	// Invalid; the access key id and the secret are named together or not
 	// at all, and a secret named is not empty. A change of where its files
 	// are is a precondition failure while the storage is in use: it holds
 	// an instance, a session names it, or a reception that has not ended
-	// names it. The rules of AddStorage
+	// names it. The rules of CreateStorage
 	// apply to the result. An S3 endpoint is kept as NormalizeEndpoint
 	// spells it.
-	SetStorage(ctx context.Context, s Storage, fields []StorageField, now time.Time, audit master.AuditEntry, guard Guard) (Storage, error)
-	// RemoveStorage removes the storage and returns it as it was. A storage
+	UpdateStorage(ctx context.Context, s Storage, fields []StorageField, now time.Time, audit master.AuditEntry, guard Guard) (Storage, error)
+	// DeleteStorage removes the storage and returns it as it was. A storage
 	// a receiver or one of its routes names, or that is in use (it holds an instance, a session
 	// names it, so every later arrival of the session goes to it, or a
 	// reception that has not ended names it), is a precondition failure
 	// whose message says which. A storage not there is NotFound.
-	RemoveStorage(ctx context.Context, name string, audit master.AuditEntry, guard Guard) (Storage, error)
+	DeleteStorage(ctx context.Context, name string, audit master.AuditEntry, guard Guard) (Storage, error)
 
-	// AddReceiver adds a receiver, with Created and Updated set to now. A
+	// CreateReceiver adds a receiver, with Created and Updated set to now. A
 	// name taken by a receiver, or still named by a reception, a
 	// quarantined file or an import job (ended or not) of a receiver
 	// removed, is Conflict, so a name in a record always means one
@@ -174,21 +174,21 @@ type Pipeline interface {
 	// sender a route forwards to that the tenant does not have, and another
 	// receiver that would contend for the same port (ReceiversClash), are
 	// precondition failures.
-	AddReceiver(ctx context.Context, r Receiver, now time.Time, audit master.AuditEntry, guard Guard) (Receiver, error)
+	CreateReceiver(ctx context.Context, r Receiver, now time.Time, audit master.AuditEntry, guard Guard) (Receiver, error)
 	// Receiver returns the receiver of that name, or NotFound.
 	Receiver(ctx context.Context, name string) (Receiver, error)
 	// ListReceivers returns a page of the receivers in order of name.
 	ListReceivers(ctx context.Context, page master.Page) ([]Receiver, string, error)
-	// SetReceiver changes the fields named in fields to their values in r,
+	// UpdateReceiver changes the fields named in fields to their values in r,
 	// whose Name names the receiver; Updated becomes now. The rules of
-	// AddReceiver apply to the result. An r.Updated not zero is the time the
-	// caller read the receiver: a stored receiver changed since is a
-	// precondition failure (ApplyReceiver).
-	SetReceiver(ctx context.Context, r Receiver, fields []ReceiverField, now time.Time, audit master.AuditEntry, guard Guard) (Receiver, error)
-	// RemoveReceiver removes the receiver and returns it as it was. Its
+	// CreateReceiver apply to the result. An r.IfUpdated not zero is the update time
+	// the caller read: a stored receiver changed since is
+	// refused as StaleETag (ApplyReceiver).
+	UpdateReceiver(ctx context.Context, r Receiver, fields []ReceiverField, now time.Time, audit master.AuditEntry, guard Guard) (Receiver, error)
+	// DeleteReceiver removes the receiver and returns it as it was. Its
 	// receptions and quarantined files stay, naming it. A receiver a node
 	// names (Nodes) is a precondition failure.
-	RemoveReceiver(ctx context.Context, name string, audit master.AuditEntry, guard Guard) (Receiver, error)
+	DeleteReceiver(ctx context.Context, name string, audit master.AuditEntry, guard Guard) (Receiver, error)
 
 	// OpenReception returns the reception of the study at the receiver that
 	// is receiving, or makes one with the id given, the next arrival of the

@@ -280,7 +280,7 @@ func nodeWhere(n nodeRef) string {
 		d := n.sender.GetDimse()
 		return "AE " + d.GetCalledAeTitle() + " at " + d.GetHost() + ":" + itoa(int64(d.GetPort()))
 	case n.sender.GetStow() != nil:
-		return n.sender.GetStow().GetUrl()
+		return output.PeerURL(n.sender.GetStow().GetUrl(), n.sender.GetStow().GetUrlWithheld())
 	}
 	return ""
 }

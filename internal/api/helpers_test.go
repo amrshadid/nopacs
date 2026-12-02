@@ -230,7 +230,7 @@ type faultyMaster struct {
 	// handlers reach by asserting it of the master.
 	tenant.InstallationFeed
 	failSetSetting   atomic.Bool
-	failRemoveTenant atomic.Bool
+	failDeleteTenant atomic.Bool
 	// failAppendAudit fails the entries a handler writes itself, before
 	// its answer; the access package's audit writer writes to the master
 	// unwrapped and is not affected.
@@ -255,13 +255,13 @@ func (m *faultyMaster) SetSetting(ctx context.Context, name, value string, audit
 	return m.Store.SetSetting(ctx, name, value, audit, by)
 }
 
-// RemoveTenant fails as a master that does not answer while
-// failRemoveTenant is set.
-func (m *faultyMaster) RemoveTenant(ctx context.Context, id string, audit master.AuditEntry, by master.Actor) error {
-	if m.failRemoveTenant.Load() {
+// DeleteTenant fails as a master that does not answer while
+// failDeleteTenant is set.
+func (m *faultyMaster) DeleteTenant(ctx context.Context, id string, audit master.AuditEntry, by master.Actor) error {
+	if m.failDeleteTenant.Load() {
 		return fault.New(fault.Unavailable, "the master does not answer (a test)")
 	}
-	return m.Store.RemoveTenant(ctx, id, audit, by)
+	return m.Store.DeleteTenant(ctx, id, audit, by)
 }
 
 // CheckSchema implements snapshot.Database through the master it wraps, so

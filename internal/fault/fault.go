@@ -54,6 +54,12 @@ const (
 	// the caller is told which file's scan to mend rather than "internal
 	// error".
 	DataLoss
+	// Aborted is a change refused because what it names changed after the
+	// caller read it: the etag the change gave (an optimistic concurrency
+	// check, AIP-154) is no longer the one stored. Sending it again unchanged
+	// fails again; the caller reads the thing again and makes its change on
+	// what it holds now, so two writers never silently undo each other.
+	Aborted
 )
 
 // String returns the kind's name in lowercase, as it appears in a log.
@@ -81,6 +87,8 @@ func (k Kind) String() string {
 		return "exhausted"
 	case DataLoss:
 		return "data loss"
+	case Aborted:
+		return "aborted"
 	}
 	return "Kind(" + strconv.Itoa(int(k)) + ")"
 }
@@ -93,7 +101,9 @@ func (k Kind) String() string {
 // learn from the status whether its key or its grant was the problem. Each
 // of 5, 6 and 7 asks the script for something different: change the state
 // first, start over, or send less or later; none of them is a usage mistake
-// (2), since the request was well formed.
+// (2), since the request was well formed. Aborted shares 5: the state the
+// change was written against is gone, and a script reads it again before it
+// tries again.
 func (k Kind) ExitCode() int {
 	switch k {
 	case Invalid:
@@ -102,7 +112,7 @@ func (k Kind) ExitCode() int {
 		return 3
 	case NotFound:
 		return 4
-	case Precondition:
+	case Precondition, Aborted:
 		return 5
 	case OutOfRange:
 		return 6

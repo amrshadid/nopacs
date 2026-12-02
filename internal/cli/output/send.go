@@ -26,7 +26,7 @@ func SenderWhere(s *v1.Sender) string {
 	case *v1.Sender_Dimse:
 		return fmt.Sprintf("%s:%d (AE title %s)", t.Dimse.GetHost(), t.Dimse.GetPort(), t.Dimse.GetCalledAeTitle())
 	case *v1.Sender_Stow:
-		return t.Stow.GetUrl()
+		return PeerURL(t.Stow.GetUrl(), t.Stow.GetUrlWithheld())
 	}
 	return "-"
 }

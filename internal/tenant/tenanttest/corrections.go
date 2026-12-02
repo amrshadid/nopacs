@@ -49,6 +49,13 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"MoveSession", testMoveSession},
 		{"MergeSubjects", testMergeSubjects},
 		{"MergeUndo", testMergeUndo},
+		{"IDsThroughCorrections", testIDsThroughCorrections},
+		{"IDsOfMerge", testIDsOfMerge},
+		{"IDsAfterALabelIsReused", testIDsAfterALabelIsReused},
+		{"IDsOfAPurge", testIDsOfAPurge},
+		{"IDsOfAReceptionEvent", testIDsOfAReceptionEvent},
+		{"IDsBindTheCorrection", testIDsBindTheCorrection},
+		{"IDShapedLabelRefused", testIDShapedLabelRefused},
 		{"MoveRefusals", testMoveRefusals},
 		{"MoveOwedIdentity", testMoveOwedIdentity},
 		{"MoveIdentityEdit", testMoveIdentityEdit},
@@ -106,7 +113,7 @@ func (e *cenv) wantRetainedDue(now time.Time, versions []string) {
 // 2 with one scan of two, both receptions done.
 func (e *cenv) setupTwo() (archived, archived) {
 	e.Helper()
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	a := e.archive("recv", 1, 2, 3, 0, at(0), "ses-1")
 	e.finish(a)
 	b := e.archive("recv", 2, 1, 2, 10000, at(100), "ses-2")
@@ -258,7 +265,7 @@ func testDeleteSubjectAndUndo(e *cenv) {
 // undo shows them again, so a dry run of routing reads the same titles
 // before and after.
 func testDeleteUndoKeepsAETitles(e *cenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	route := tenant.ReceptionRoute{CallingAE: "SCANNER1", CalledAE: "ARCHIVE"}
 	e.finish(e.archiveRouted("recv", 1, 1, 1, 0, at(0), "ses-1", route))
 	titles := func(when string) {
@@ -419,7 +426,7 @@ func testDeleteInstance(e *cenv) {
 // testDeleteLastInstance guards that a delete of a scan's last instance is
 // the delete of the scan, and of a session's last scan takes the session.
 func testDeleteLastInstance(e *cenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	a := e.archive("recv", 1, 1, 1, 0, at(0), "ses-1")
 	e.finish(a)
 	b := e.archive("recv", 2, 1, 1, 10000, at(100), "ses-2")

@@ -52,7 +52,7 @@ func TestSwapRefusesChangesSinceBegin(t *testing.T) {
 				{Name: "store", Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "fast", Path: "store"}},
 				{Name: "copy", Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "fast", Path: "copy"}, ReplicaOf: "store"},
 			} {
-				if _, err := ts.AddStorage(ctx, s, swapT0, swapAudit("a-"+s.Name), nil); err != nil {
+				if _, err := ts.CreateStorage(ctx, s, swapT0, swapAudit("a-"+s.Name), nil); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -91,7 +91,7 @@ func TestCopiesDoneAtAnotherGeneration(t *testing.T) {
 		{Name: "store", Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "fast", Path: "store"}},
 		{Name: "copy", Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "fast", Path: "copy"}, ReplicaOf: "store"},
 	} {
-		if _, err := ts.AddStorage(ctx, s, swapT0, swapAudit("a-"+s.Name), nil); err != nil {
+		if _, err := ts.CreateStorage(ctx, s, swapT0, swapAudit("a-"+s.Name), nil); err != nil {
 			t.Fatal(err)
 		}
 	}

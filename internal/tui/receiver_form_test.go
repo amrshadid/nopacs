@@ -51,23 +51,23 @@ func lastRequest(t *testing.T, r *rig, method string, msg proto.Message) {
 	t.Fatalf("no %s request was made", method)
 }
 
-// TestAddReceiverOffersTheTenantsChoices guards the guided add of a DICOM
+// TestCreateReceiverOffersTheTenantsChoices guards the guided add of a DICOM
 // receiver at three sizes: the storage and the profile version are choices
 // read from the server, archiving as received is offered only where the
 // tenant allows it, callers take AE titles and address ranges, and the
 // request carries what was chosen; the new row is selected after.
-func TestAddReceiverOffersTheTenantsChoices(t *testing.T) {
+func TestCreateReceiverOffersTheTenantsChoices(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, func(f *fakeserver.Server) {
 			addPeers(f)
-			f.AddStorage("lab1", &v1.Storage{Name: "fast"})
-			f.AddStorage("lab1", &v1.Storage{Name: "copy", ReplicaOf: "main"})
+			f.CreateStorage("lab1", &v1.Storage{Name: "fast"})
+			f.CreateStorage("lab1", &v1.Storage{Name: "copy", ReplicaOf: "main"})
 			addProfile(f, "lab1", "basic")
 		})
 		r.key("1", "enter", "N", "a")
 		r.fill("", "ct-9")
 		r.key("enter")
-		r.expect("Add DICOM receiver ct-9", "Storage", "De-identify", "$ nopacs receiver add lab1 ct-9")
+		r.expect("Add DICOM receiver ct-9", "Storage", "De-identify", "$ nopacs receiver create lab1 ct-9")
 		r.refuse("copy", asReceivedChoice)
 		// Storage: fast is the first (by name), main the second.
 		r.key("right")
@@ -76,8 +76,8 @@ func TestAddReceiverOffersTheTenantsChoices(t *testing.T) {
 		r.fill("CT9", "11300", "", "CT9,10.20.0.0/24,PACS@192.0.2.7/32")
 		r.key("enter")
 		r.expect("receiver ct-9 added, switched off", "DICOM nodes of lab1")
-		var req v1.AddReceiverRequest
-		lastRequest(t, r, "AddReceiver", &req)
+		var req v1.CreateReceiverRequest
+		lastRequest(t, r, "CreateReceiver", &req)
 		rc := req.GetReceiver()
 		if rc.GetStorage() != "main" || rc.GetProfile().GetName() != "research" || rc.GetProfile().GetVersion() != 1 {
 			t.Errorf("the receiver sent is not what was chosen: %v", rc)
@@ -95,10 +95,10 @@ func TestAddReceiverOffersTheTenantsChoices(t *testing.T) {
 	})
 }
 
-// TestAddReceiverAsReceivedOnlyWhereAllowed guards that archiving as received
+// TestCreateReceiverAsReceivedOnlyWhereAllowed guards that archiving as received
 // is a choice only when the tenant's setting allows it, and that a STOW
 // receiver sends the keys typed.
-func TestAddReceiverAsReceivedOnlyWhereAllowed(t *testing.T) {
+func TestCreateReceiverAsReceivedOnlyWhereAllowed(t *testing.T) {
 	r := newRig(t, 120, 40, addPeers)
 	if _, err := r.m.c.client.Settings.SetSetting(t.Context(), &v1.SetSettingRequest{Setting: &v1.Setting{Name: "receiver.allow-as-received",
 		Scope: tenantScope("lab1"), Value: "true"}}); err != nil {
@@ -113,16 +113,16 @@ func TestAddReceiverAsReceivedOnlyWhereAllowed(t *testing.T) {
 	r.typeText("k1,k2")
 	r.key("enter")
 	r.expect("receiver web added")
-	var req v1.AddReceiverRequest
-	lastRequest(t, r, "AddReceiver", &req)
+	var req v1.CreateReceiverRequest
+	lastRequest(t, r, "CreateReceiver", &req)
 	if req.GetReceiver().GetAsReceived() == nil || strings.Join(req.GetReceiver().GetStow().GetKeyIds(), ",") != "k1,k2" {
 		t.Errorf("the stow receiver sent is not what was chosen: %v", req.GetReceiver())
 	}
 }
 
-// TestAddReceiverWithoutStorageSaysWhatFirst guards a tenant with no storage
+// TestCreateReceiverWithoutStorageSaysWhatFirst guards a tenant with no storage
 // a receiver may write to: the form says so and sends nothing.
-func TestAddReceiverWithoutStorageSaysWhatFirst(t *testing.T) {
+func TestCreateReceiverWithoutStorageSaysWhatFirst(t *testing.T) {
 	r := newRig(t, 80, 24, func(f *fakeserver.Server) {
 		f.AddTenant(&v1.Tenant{Name: "lab1", State: v1.TenantState_TENANT_STATE_READY})
 		addProfile(f, "lab1", "research")
@@ -133,7 +133,7 @@ func TestAddReceiverWithoutStorageSaysWhatFirst(t *testing.T) {
 	r.expect("the tenant has no storage")
 	r.key("shift+tab", "enter")
 	r.expect("no storage")
-	if got := r.calls("AddReceiver"); got != 0 {
+	if got := r.calls("CreateReceiver"); got != 0 {
 		t.Errorf("a form with nothing to choose made %d calls", got)
 	}
 }
@@ -147,14 +147,14 @@ func TestEditReceiverSendsOnlyWhatChanged(t *testing.T) {
 		r := newRig(t, w, h, func(f *fakeserver.Server) {
 			addPeers(f)
 			addProfile(f, "lab1", "research")
-			f.AddReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true,
+			f.CreateReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true,
 				Deidentification: &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: "research", Version: 1}},
 				Type:             &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11199, AeTitle: "NOPACS"}}})
 		})
 		r.key("1", "enter", "N", "enter")
 		r.expect("Receiver scanner1")
 		r.key("c")
-		r.expect("Change receiver scanner1", "NOPACS", "$ nopacs receiver set lab1 scanner1")
+		r.expect("Change receiver scanner1", "NOPACS", "$ nopacs receiver update lab1 scanner1")
 		r.key("shift+tab", "enter")
 		r.expect("nothing changed")
 		// Enabled, Storage, De-identify: research@2 is offered beside @1.
@@ -163,8 +163,8 @@ func TestEditReceiverSendsOnlyWhatChanged(t *testing.T) {
 		r.typeText("CT7")
 		r.submit()
 		r.expect("receiver scanner1 changed", "Receiver scanner1")
-		var req v1.SetReceiverRequest
-		lastRequest(t, r, "SetReceiver", &req)
+		var req v1.UpdateReceiverRequest
+		lastRequest(t, r, "UpdateReceiver", &req)
 		if got := strings.Join(req.GetUpdateMask().GetPaths(), ","); got != "deidentification,dimse.allowed_callers" {
 			t.Errorf("the mask is %q, want only what changed", got)
 		}
@@ -188,12 +188,12 @@ func TestReceiverChangeKeysFollowTheRole(t *testing.T) {
 	r.refuse(lblForward)
 }
 
-// TestRemoveReceiverAsksForTheName guards the remove of a receiver: the name
+// TestDeleteReceiverAsksForTheName guards the remove of a receiver: the name
 // is typed before anything is sent, and the row is gone after.
-func TestRemoveReceiverAsksForTheName(t *testing.T) {
+func TestDeleteReceiverAsksForTheName(t *testing.T) {
 	r := newRig(t, 100, 30, addPeers)
 	r.key("1", "enter", "N", "d")
-	r.expect("Remove receiver scanner1", "$ nopacs receiver remove lab1 scanner1 --yes")
+	r.expect("Delete receiver scanner1", "$ nopacs receiver delete lab1 scanner1 --yes")
 	r.key("enter")
 	r.expect("type scanner1 exactly")
 	r.typeText("scanner1")
@@ -214,7 +214,7 @@ func TestEditReceiverSendsNothingTypedWhereThereIsNoChoice(t *testing.T) {
 	r.refuse("pacs9")
 	r.submit()
 	r.expect("nothing changed")
-	if got := r.calls("SetReceiver"); got != 0 {
+	if got := r.calls("UpdateReceiver"); got != 0 {
 		t.Errorf("a name typed where there was nothing to choose was sent %d times", got)
 	}
 }

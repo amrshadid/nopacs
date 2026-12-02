@@ -25,11 +25,14 @@ template names one, its SOP class. An image at risk of burned-in text with no
 template is held, with the cause no_pixel_template, never archived unfilled.
 
 The server ships no template: which rectangles hold text is for a site to know
-of its own devices. "import" loads a list from a JSON or CSV file, and "add"
-one template from flags; "list" shows what the tenant holds and "remove" takes
-one away. add, import and remove need the admin role on the tenant and are
-refused to a masked key; list needs operator.`,
-		a.newTemplateAdd(), a.newTemplateImport(), a.newTemplateList(), a.newTemplateRemove())
+of its own devices. "import" loads a list from a JSON or CSV file, and "create"
+one template from flags; "update" changes one in a single step, so its device
+is never left without a template; "list" shows what the tenant holds and
+"delete" takes one away. A template may name the one station (Station Name) it is for;
+one of the image's station is used before one for any station. create, update,
+import and delete need the admin role on the tenant and are refused to a
+masked key; list needs operator.`,
+		a.newTemplateCreate(), a.newTemplateUpdate(), a.newTemplateImport(), a.newTemplateList(), a.newTemplateDelete())
 }
 
 // parseRect reads a rectangle of the form x,y,width,height, with the words
@@ -62,42 +65,111 @@ func parseRect(s string) (*v1.PixelRectangle, error) {
 	return r, nil
 }
 
-// newTemplateAdd builds "deid template add".
-func (a *app) newTemplateAdd() *cobra.Command {
-	var manufacturer, model, class string
-	var rows, columns int32
-	var rects []string
+// templateFlags are the flags of one template, which "create" and "update" take.
+type templateFlags struct {
+	manufacturer, model, class, station string
+	rows, columns                       int32
+	rects                               []string
+}
+
+// add defines the flags on cmd.
+func (f *templateFlags) add(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&f.manufacturer, "manufacturer", "", "the device's Manufacturer (0008,0070); case is ignored")
+	cmd.Flags().StringVar(&f.model, "model", "", "the device's Manufacturer's Model Name (0008,1090); case is ignored")
+	cmd.Flags().Int32Var(&f.rows, "rows", 0, "the image's Rows, matched exactly")
+	cmd.Flags().Int32Var(&f.columns, "columns", 0, "the image's Columns, matched exactly")
+	cmd.Flags().StringVar(&f.class, "sop-class", "", "the SOP Class UID the template is for; without it, any class")
+	cmd.Flags().StringVar(&f.station, "station", "", "the Station Name (0008,1010) of the one station the template is for; case is ignored; without it, any station")
+	cmd.Flags().StringArrayVar(&f.rects, "rect", nil, "a rectangle to fill, x,y,width,height[,from-right][,from-bottom]; repeat for more")
+}
+
+// template returns the template the flags give.
+func (f *templateFlags) template() (*v1.PixelTemplate, error) {
+	t := &v1.PixelTemplate{Manufacturer: f.manufacturer, Model: f.model, Rows: f.rows, Columns: f.columns, SopClass: f.class, Station: f.station}
+	for _, s := range f.rects {
+		r, err := parseRect(s)
+		if err != nil {
+			return nil, err
+		}
+		t.Rectangles = append(t.Rectangles, r)
+	}
+	return t, nil
+}
+
+// newTemplateUpdate builds "deid template update".
+func (a *app) newTemplateUpdate() *cobra.Command {
+	var ifMatch string
+	var f templateFlags
 	cmd := &cobra.Command{
-		Use:   "add <tenant> --manufacturer M --model M --rows N --columns N --rect x,y,w,h...",
-		Short: "Add one pixel template",
+		Use:     "update <tenant> --manufacturer M --model M --rows N --columns N [--sop-class UID] [--station S] --rect x,y,w,h...",
+		Aliases: []string{"set"},
+		Short:   "Change one pixel template in a single step",
+		Long: `Replace the rectangles of the template of one device, size, SOP class and
+station (named as "create" gave them; case does not matter) in a single step: an
+image of the device meets the template before the change or after it, never
+none, so no image at risk is held while it changes, as it would be between a
+delete and a create. A template the tenant does not have exits 4. Needs the admin
+role on the tenant; refused to a masked key.`,
+		Example: `  nopacs deid template update lab1 --manufacturer "ACME Imaging" --model "Scan One" --rows 480 --columns 640 \
+      --rect 0,0,640,48`,
+		Args: exactArgs(1),
+		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			t, err := f.template()
+			if err != nil {
+				return err
+			}
+			c, closeClient, err := a.open(cmd)
+			if err != nil {
+				return err
+			}
+			defer closeClient()
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.UpdatePixelTemplateResponse, error) {
+				return c.Deid.UpdatePixelTemplate(ctx, &v1.UpdatePixelTemplateRequest{Etag: ifMatch, Tenant: args[0], Template: t})
+			})
+			if err != nil {
+				return err
+			}
+			return messageOut(a, res, func(w io.Writer) error {
+				_, err := fmt.Fprintf(w, "the pixel template of %s %s of tenant %s now fills %s\n", output.Clean(t.GetManufacturer()), output.Clean(t.GetModel()),
+					output.Clean(args[0]), rectsText(t.GetRectangles()))
+				return err
+			})
+		}),
+	}
+	f.add(cmd)
+	addIfMatchFlag(cmd, &ifMatch)
+	return cmd
+}
+
+// newTemplateCreate builds "deid template create".
+func (a *app) newTemplateCreate() *cobra.Command {
+	var idempotencyKey string
+	var f templateFlags
+	cmd := &cobra.Command{
+		Use:     "create <tenant> --manufacturer M --model M --rows N --columns N --rect x,y,w,h...",
+		Aliases: []string{"add"},
+		Short:   "Create one pixel template",
 		Long: `Add the template of one device and image size: the rectangles filled in every
 image of that manufacturer, model and size (and SOP class, when given). Each
 --rect is x,y,width,height in pixels from the image's top left corner; add
 from-right and from-bottom after the four numbers to measure x from the right
 edge and y from the bottom. A template holds 1 to 64 rectangles, each inside the
-image. A device, size and SOP class the tenant already has a template for is
-refused (exit 5): remove it first. Needs the admin role on the tenant.`,
-		Example: `  nopacs deid template add lab1 --manufacturer "ACME Imaging" --model "Scan One" --rows 480 --columns 640 \
+image. A device, size, SOP class and station the tenant already has a template
+for is refused (exit 5): change it with "update". Needs the admin role on the
+tenant.`,
+		Example: `  nopacs deid template create lab1 --manufacturer "ACME Imaging" --model "Scan One" --rows 480 --columns 640 \
       --rect 0,0,640,40 --rect 10,10,120,20,from-right,from-bottom`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			t := &v1.PixelTemplate{Manufacturer: manufacturer, Model: model, Rows: rows, Columns: columns, SopClass: class}
-			for _, s := range rects {
-				r, err := parseRect(s)
-				if err != nil {
-					return err
-				}
-				t.Rectangles = append(t.Rectangles, r)
+			t, err := f.template()
+			if err != nil {
+				return err
 			}
 			return a.addTemplates(ctx, cmd, args[0], []*v1.PixelTemplate{t})
 		}),
 	}
-	cmd.Flags().StringVar(&manufacturer, "manufacturer", "", "the device's Manufacturer (0008,0070); case is ignored")
-	cmd.Flags().StringVar(&model, "model", "", "the device's Manufacturer's Model Name (0008,1090); case is ignored")
-	cmd.Flags().Int32Var(&rows, "rows", 0, "the image's Rows, matched exactly")
-	cmd.Flags().Int32Var(&columns, "columns", 0, "the image's Columns, matched exactly")
-	cmd.Flags().StringVar(&class, "sop-class", "", "the SOP Class UID the template is for; without it, any class")
-	cmd.Flags().StringArrayVar(&rects, "rect", nil, "a rectangle to fill, x,y,width,height[,from-right][,from-bottom]; repeat for more")
+	f.add(cmd)
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	return cmd
 }
 
@@ -108,8 +180,8 @@ func (a *app) addTemplates(ctx context.Context, cmd *cobra.Command, tenantName s
 		return err
 	}
 	defer closeClient()
-	res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.AddPixelTemplatesResponse, error) {
-		return c.Deid.AddPixelTemplates(ctx, &v1.AddPixelTemplatesRequest{Tenant: tenantName, Templates: templates})
+	res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreatePixelTemplatesResponse, error) {
+		return c.Deid.CreatePixelTemplates(ctx, &v1.CreatePixelTemplatesRequest{Tenant: tenantName, Templates: templates, IdempotencyKey: flagText(cmd, "idempotency-key")})
 	})
 	if err != nil {
 		return err
@@ -122,7 +194,8 @@ func (a *app) addTemplates(ctx context.Context, cmd *cobra.Command, tenantName s
 
 // newTemplateImport builds "deid template import".
 func (a *app) newTemplateImport() *cobra.Command {
-	return &cobra.Command{
+	var idempotencyKey string
+	cmd := &cobra.Command{
 		Use:   "import <tenant> FILE",
 		Short: "Import pixel templates from a JSON or CSV file",
 		Long: `Import a list of pixel templates, all or none, at most 1000 at a time. The file
@@ -135,10 +208,10 @@ JSON is a list of templates, or an object with the list as "templates":
     {"x": 10, "y": 10, "width": 120, "height": 20, "from_right": true, "from_bottom": true}]}]
 
 CSV has a header line and a line for each rectangle; lines that follow one another
-with the same manufacturer, model, rows, columns and sop_class are one template.
-The columns are manufacturer, model, rows, columns, sop_class (empty for any
-class), x, y, width, height, and optionally from_right and from_bottom (true or
-false):
+with the same manufacturer, model, rows, columns, sop_class and station are one
+template. The columns are manufacturer, model, rows, columns, sop_class (empty
+for any class), x, y, width, height, and optionally from_right and from_bottom
+(true or false) and station (empty for any station); JSON names it "station":
 
   manufacturer,model,rows,columns,sop_class,x,y,width,height
   ACME Imaging,Scan One,480,640,,0,0,640,40
@@ -159,6 +232,8 @@ first). Needs the admin role on the tenant.`,
 			return a.addTemplates(ctx, cmd, args[0], templates)
 		}),
 	}
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
+	return cmd
 }
 
 // newTemplateList builds "deid template list".
@@ -179,6 +254,7 @@ func (a *app) newTemplateList() *cobra.Command {
 				return err
 			}
 			defer closeClient()
+			var uses []*v1.PixelTemplateUse
 			items, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]*v1.PixelTemplate, string, error) {
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListPixelTemplatesResponse, error) {
 					return c.Deid.ListPixelTemplates(ctx, &v1.ListPixelTemplatesRequest{Tenant: args[0], PageSize: size, PageToken: token})
@@ -186,29 +262,63 @@ func (a *app) newTemplateList() *cobra.Command {
 				if err != nil {
 					return nil, "", err
 				}
+				uses = res.GetUsedBy()
 				return res.GetTemplates(), res.GetNextPageToken(), nil
 			})
 			if err != nil {
 				return err
 			}
 			return listOut(a, "templates", items, more, func() error {
+				// The station column only when a template names one, so a
+				// tenant that keeps none reads as before.
+				stations := false
+				for _, t := range items {
+					stations = stations || t.GetStation() != ""
+				}
 				rows := make([][]string, 0, len(items))
 				for _, t := range items {
 					class := t.GetSopClass()
 					if class == "" {
 						class = "any"
 					}
-					rows = append(rows, []string{output.Clean(t.GetManufacturer()), output.Clean(t.GetModel()),
-						strconv.Itoa(int(t.GetRows())) + "x" + strconv.Itoa(int(t.GetColumns())), class, rectsText(t.GetRectangles())})
+					row := []string{output.Clean(t.GetManufacturer()), output.Clean(t.GetModel()),
+						strconv.Itoa(int(t.GetRows())) + "x" + strconv.Itoa(int(t.GetColumns())), class}
+					if stations {
+						row = append(row, output.Dash(output.Clean(t.GetStation())))
+					}
+					rows = append(rows, append(row, rectsText(t.GetRectangles())))
 				}
+				head := []string{"MANUFACTURER", "MODEL", "ROWSxCOLUMNS", "SOP CLASS"}
+				if stations {
+					head = append(head, "STATION")
+				}
+				head = append(head, "RECTANGLES")
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"MANUFACTURER", "MODEL", "ROWSxCOLUMNS", "SOP CLASS", "RECTANGLES"}, rows)
+					if err := output.Table(w, a.style(), head, rows); err != nil {
+						return err
+					}
+					_, err := fmt.Fprintln(w, templateUsesText(uses))
+					return err
 				})
 			})
 		}),
 	}
 	l.add(cmd)
 	return cmd
+}
+
+// templateUsesText words where the templates are in force: each profile
+// version that fills by template and the receivers it decides for.
+func templateUsesText(uses []*v1.PixelTemplateUse) string {
+	if len(uses) == 0 {
+		return "In force: no receiver runs a profile that fills images by template, so no template is in use."
+	}
+	parts := make([]string, 0, len(uses))
+	for _, u := range uses {
+		parts = append(parts, fmt.Sprintf("%s@%d on %s", output.Clean(u.GetProfile().GetName()), u.GetProfile().GetVersion(),
+			output.Clean(strings.Join(u.GetReceivers(), ", "))))
+	}
+	return "In force: " + strings.Join(parts, "; ")
 }
 
 // rectsText writes rectangles as --rect takes them, joined by spaces.
@@ -227,19 +337,20 @@ func rectsText(rs []*v1.PixelRectangle) string {
 	return strings.Join(parts, " ")
 }
 
-// newTemplateRemove builds "deid template remove".
-func (a *app) newTemplateRemove() *cobra.Command {
-	var manufacturer, model, class string
+// newTemplateDelete builds "deid template delete".
+func (a *app) newTemplateDelete() *cobra.Command {
+	var manufacturer, model, class, station string
 	var rows, columns int32
 	cmd := &cobra.Command{
-		Use:   "remove <tenant> --manufacturer M --model M --rows N --columns N",
-		Short: "Remove one pixel template",
-		Long: `Remove the template of one device, size and SOP class, named as "add" gave
+		Use:     "delete <tenant> --manufacturer M --model M --rows N --columns N",
+		Aliases: []string{"remove"},
+		Short:   "Delete one pixel template",
+		Long: `Delete the template of one device, size and SOP class, named as "add" gave
 them (case of the manufacturer and model does not matter). Images that matched it
 and are at risk of burned-in text are held, with the cause no_pixel_template,
 from the next file on. Needs the admin role on the tenant; refused to a masked
 key.`,
-		Example: `  nopacs deid template remove lab1 --manufacturer "ACME Imaging" --model "Scan One" --rows 480 --columns 640`,
+		Example: `  nopacs deid template delete lab1 --manufacturer "ACME Imaging" --model "Scan One" --rows 480 --columns 640`,
 		Args:    exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			c, closeClient, err := a.open(cmd)
@@ -247,9 +358,9 @@ key.`,
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RemovePixelTemplateResponse, error) {
-				return c.Deid.RemovePixelTemplate(ctx, &v1.RemovePixelTemplateRequest{Tenant: args[0], Manufacturer: manufacturer, Model: model,
-					Rows: rows, Columns: columns, SopClass: class})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DeletePixelTemplateResponse, error) {
+				return c.Deid.DeletePixelTemplate(ctx, &v1.DeletePixelTemplateRequest{Tenant: args[0], Manufacturer: manufacturer, Model: model,
+					Rows: rows, Columns: columns, SopClass: class, Station: station})
 			})
 			if err != nil {
 				return err
@@ -265,5 +376,6 @@ key.`,
 	cmd.Flags().Int32Var(&rows, "rows", 0, "the template's rows")
 	cmd.Flags().Int32Var(&columns, "columns", 0, "the template's columns")
 	cmd.Flags().StringVar(&class, "sop-class", "", "the template's SOP class; without it, the template for any class")
+	cmd.Flags().StringVar(&station, "station", "", "the template's station; without it, the template for any station")
 	return cmd
 }

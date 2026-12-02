@@ -23,6 +23,11 @@ type RebuiltScan struct {
 	Path label.Path
 	// StudyUID and SeriesUID are its session's and its own.
 	StudyUID, SeriesUID string
+	// IDs are its stable id and its session's and subject's, as its
+	// metadata names them; zero for metadata written before it held them,
+	// whose rows are given new ids. A subject or session the shadow holds
+	// already keeps the id it was given first.
+	IDs CatalogIDs
 	// SessionReceiver and Receiver name the receivers that first archived
 	// into its session and into it; empty for none known. Of the scans of
 	// one session, the shadow's session takes the SessionReceiver and Route
@@ -129,6 +134,9 @@ func (w RebuildScanWrite) Validate() error {
 		return err
 	}
 	if err := validateUID("Series Instance UID", s.SeriesUID); err != nil {
+		return err
+	}
+	if err := s.IDs.Validate(); err != nil {
 		return err
 	}
 	for _, r := range []string{s.SessionReceiver, s.Receiver} {

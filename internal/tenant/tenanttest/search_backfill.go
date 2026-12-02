@@ -79,7 +79,7 @@ func echoOf(i int) (string, bool) {
 // It returns the fixture.
 func (e *penv) backfillTenant(withEcho bool) []fixtureScan {
 	e.Helper()
-	e.addReceiver("recv-a", "store", 11112)
+	e.createReceiver("recv-a", "store", 11112)
 	fx := make([]fixtureScan, len(searchFixture))
 	copy(fx, searchFixture)
 	type key struct{ subject, session string }

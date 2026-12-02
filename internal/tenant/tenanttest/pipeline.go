@@ -85,6 +85,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"QuarantineReject", testQuarantineReject},
 		{"QuarantineTotals", testQuarantineTotals},
 		{"QuarantineList", testQuarantineList},
+		{"QuarantineDevice", testQuarantineDevice},
 		{"WorkClaim", testWorkClaim},
 		{"WorkUniqueKey", testWorkUniqueKey},
 		{"WorkUniqueKeyFirst", testWorkUniqueKeyFirst},
@@ -108,6 +109,8 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"NewQuarantineReasons", testNewQuarantineReasons},
 		{"PipelineTenantsApart", testPipelineTenantsApart},
 		{"CatalogGets", testCatalogGets},
+		{"CatalogIDsGiven", testCatalogIDsGiven},
+		{"CommitIDs", testCommitIDs},
 		{"CatalogLists", testCatalogLists},
 		{"CatalogRefusals", testCatalogRefusals},
 		{"CatalogCursors", testCatalogCursors},
@@ -227,22 +230,22 @@ func receiverOf(name, storage string, port int) tenant.Receiver {
 	}
 }
 
-// addStorage adds a directory storage, failing the test on an error.
-func (e *penv) addStorage(name string) tenant.Storage {
+// createStorage adds a directory storage, failing the test on an error.
+func (e *penv) createStorage(name string) tenant.Storage {
 	e.Helper()
-	s, err := e.p.AddStorage(e.ctx, dirStorage(name, name), T0, e.audit(), nil)
-	e.ok("AddStorage", err)
+	s, err := e.p.CreateStorage(e.ctx, dirStorage(name, name), T0, e.audit(), nil)
+	e.ok("CreateStorage", err)
 	return s
 }
 
-// addReceiver adds a receiver on a storage it adds first when missing.
-func (e *penv) addReceiver(name, storage string, port int) tenant.Receiver {
+// createReceiver adds a receiver on a storage it adds first when missing.
+func (e *penv) createReceiver(name, storage string, port int) tenant.Receiver {
 	e.Helper()
 	if _, err := e.p.Storage(e.ctx, storage); fault.KindOf(err) == fault.NotFound {
-		e.addStorage(storage)
+		e.createStorage(storage)
 	}
-	r, err := e.p.AddReceiver(e.ctx, receiverOf(name, storage, port), T0, e.audit(), nil)
-	e.ok("AddReceiver", err)
+	r, err := e.p.CreateReceiver(e.ctx, receiverOf(name, storage, port), T0, e.audit(), nil)
+	e.ok("CreateReceiver", err)
 	return r
 }
 

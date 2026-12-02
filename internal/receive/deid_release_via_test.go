@@ -17,7 +17,7 @@ import (
 // the env's.
 func (e *env) addRawReceiver() {
 	e.t.Helper()
-	if _, err := e.store.AddReceiver(e.ctx, tenant.Receiver{
+	if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{
 		Name: "raw", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
 		DIMSE: tenant.DIMSEReceiver{Port: 11114, AETitle: "RAW", AnyCaller: true},
@@ -128,7 +128,7 @@ func TestALandingOfADeidentifiedReleaseAtAnAsReceivedReceiverIsHeld(t *testing.T
 	}
 	_ = e.p.area.Close()
 	e.manual = false
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	e.start()

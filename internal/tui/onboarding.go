@@ -91,25 +91,25 @@ func newCreateTenant(c *ctx) screen {
 // storageKinds are the types of storage a person adds.
 var storageKinds = []string{"a directory on the server", "an S3 bucket"}
 
-// newAddStorageFlow reads the installation's directory roots, then opens the
+// newCreateStorageFlow reads the installation's directory roots, then opens the
 // form that adds a storage.
-func newAddStorageFlow(c *ctx, tenant string) tea.Cmd {
-	return withChoices(c, tenant, "Add a storage to "+clean(tenant), storageAddCommand(tenant), choiceWant{dirRoots: true}, func(c *ctx, set choiceSet) screen {
-		return newAddStorage(c, tenant, set)
+func newCreateStorageFlow(c *ctx, tenant string) tea.Cmd {
+	return withChoices(c, tenant, "Create a storage in "+clean(tenant), storageAddCommand(tenant), choiceWant{dirRoots: true}, func(c *ctx, set choiceSet) screen {
+		return newCreateStorage(c, tenant, set)
 	})
 }
 
 // storageAddCommand is the command that adds a storage.
 func storageAddCommand(tenant string) string {
-	return "nopacs storage add " + clean(tenant) + " NAME --type dir --root R --path P   (or --type s3 --endpoint URL --bucket B --access-key-id ID --credential-env VAR)"
+	return "nopacs storage create " + clean(tenant) + " NAME --type dir --root R --path P   (or --type s3 --endpoint URL --bucket B --access-key-id ID --credential-env VAR)"
 }
 
-// newAddStorage is the first step of adding a storage: its name, its type and
+// newCreateStorage is the first step of adding a storage: its name, its type and
 // its capacity; the next asks for what that type needs.
-func newAddStorage(c *ctx, tenant string, set choiceSet) screen {
+func newCreateStorage(c *ctx, tenant string, set choiceSet) screen {
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Add a storage to " + clean(tenant),
+		heading: "Create a storage in " + clean(tenant),
 		intro: []string{
 			"A storage is where archived files are kept. A directory lies under one of the roots the installation names; a bucket is any server that speaks the S3 API. The test (write, read, compare, remove) runs right after.",
 		},
@@ -126,20 +126,20 @@ func newAddStorage(c *ctx, tenant string, set choiceSet) screen {
 		if f.value(0) == "" {
 			return nil, fault.New(fault.Invalid, "give the storage a name")
 		}
-		next := newAddStorageWhere(c, tenant, set, f.value(0), f.fields[1].sel == 0, f.fields[2])
+		next := newCreateStorageWhere(c, tenant, set, f.value(0), f.fields[1].sel == 0, f.fields[2])
 		return func() tea.Msg { return replaceMsg{s: next} }, nil
 	}
 	return f
 }
 
-// newAddStorageWhere is the second step of adding a storage: for a directory
+// newCreateStorageWhere is the second step of adding a storage: for a directory
 // its root and path, for a bucket its endpoint, bucket, prefix and keys. The
 // name and the kind chosen in the first step are fixed here, in the heading,
 // since the fields that follow are the kind's: a storage of another kind or
 // name is added from the first step again. The secret access key is drawn as
 // stars and leaves the program only in the request. The storage's test opens
 // after.
-func newAddStorageWhere(c *ctx, tenant string, set choiceSet, name string, dir bool, capacity formField) screen {
+func newCreateStorageWhere(c *ctx, tenant string, set choiceSet, name string, dir bool, capacity formField) screen {
 	fields := []formField{capacity}
 	kind := storageKinds[1]
 	if dir {
@@ -175,10 +175,10 @@ func newAddStorageWhere(c *ctx, tenant string, set choiceSet, name string, dir b
 			return nil, err
 		}
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
-			res, err := client.Call(ctx, cl, "storage add", func(ctx context.Context) (*v1.AddStorageResponse, error) {
-				return cl.Storages.AddStorage(ctx, &v1.AddStorageRequest{Tenant: tenant, Storage: st})
+			res, err := client.Call(ctx, cl, "storage create", func(ctx context.Context) (*v1.CreateStorageResponse, error) {
+				return cl.Storages.CreateStorage(ctx, &v1.CreateStorageRequest{Tenant: tenant, Storage: st})
 			})
-			return answer(res, err, func(r *v1.AddStorageResponse) tea.Msg { return storageAddedMsg{name: r.GetStorage().GetName()} })
+			return answer(res, err, func(r *v1.CreateStorageResponse) tea.Msg { return storageAddedMsg{name: r.GetStorage().GetName()} })
 		}), nil
 	}
 	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
@@ -272,13 +272,13 @@ func newStorageTest(c *ctx, tenant, name string) (screen, tea.Cmd) {
 	return d, d.refetch(c, d.id, nil)
 }
 
-// newRemoveStorage asks for the storage's name typed, then removes it; the
+// newDeleteStorage asks for the storage's name typed, then removes it; the
 // server refuses one that holds archived files or that a receiver, a route or
 // a replica names.
-func newRemoveStorage(c *ctx, tenant, name string) screen {
+func newDeleteStorage(c *ctx, tenant, name string) screen {
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Remove storage " + clean(name),
+		heading: "Delete storage " + clean(name),
 		intro: []string{
 			"This removes the storage's configuration and its sealed credential; no file is deleted from it. The server refuses a storage that holds archived files, or that a receiver, a route or a replica names.",
 		},
@@ -288,15 +288,15 @@ func newRemoveStorage(c *ctx, tenant, name string) screen {
 		verb:     "remove",
 		pop:      1,
 		refusal:  true,
-		cmd:      "nopacs storage remove " + clean(tenant) + " " + clean(name) + " --yes",
+		cmd:      "nopacs storage delete " + clean(tenant) + " " + clean(name) + " --yes",
 	}
 	cl := c.client
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
-			res, err := client.Call(ctx, cl, "storage remove", func(ctx context.Context) (*v1.RemoveStorageResponse, error) {
-				return cl.Storages.RemoveStorage(ctx, &v1.RemoveStorageRequest{Tenant: tenant, Name: name})
+			res, err := client.Call(ctx, cl, "storage delete", func(ctx context.Context) (*v1.DeleteStorageResponse, error) {
+				return cl.Storages.DeleteStorage(ctx, &v1.DeleteStorageRequest{Tenant: tenant, Name: name})
 			})
-			return answer(res, err, func(*v1.RemoveStorageResponse) tea.Msg {
+			return answer(res, err, func(*v1.DeleteStorageResponse) tea.Msg {
 				return actionDoneMsg{note: "storage " + clean(name) + " removed"}
 			})
 		}), nil
@@ -309,7 +309,7 @@ func newRemoveStorage(c *ctx, tenant, name string) screen {
 // which the server refuses a masked key, so it is not offered to one.
 func storageActions(c *ctx, tenant string) []action {
 	return allowed(c, tenant, []action{
-		{key: "a", help: "add", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, _ screen, _ any) tea.Cmd { return newAddStorageFlow(c, tenant) }},
+		{key: "a", help: "add", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, _ screen, _ any) tea.Cmd { return newCreateStorageFlow(c, tenant) }},
 		{key: "t", help: "test", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			sr, _ := ref.(storageRef)
 			s, cmd := newStorageTest(c, tenant, sr.storage.GetName())
@@ -317,7 +317,7 @@ func storageActions(c *ctx, tenant string) []action {
 		}},
 		{key: "d", help: "remove", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			sr, _ := ref.(storageRef)
-			return push(newRemoveStorage(c, tenant, sr.storage.GetName()), nil)
+			return push(newDeleteStorage(c, tenant, sr.storage.GetName()), nil)
 		}},
 	})
 }

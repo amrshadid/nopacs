@@ -35,6 +35,11 @@ type ScanHeader struct {
 	// may have been omitted.
 	StudyUID  string `json:"study_uid"`
 	SeriesUID string `json:"series_uid"`
+	// IDs are the stable ids the catalog gives the scan, its session and
+	// its subject (tenant.CatalogIDs), so a catalog made again from the
+	// storage gives each row its id again; nil in a header written before
+	// they were kept, whose rows a rebuild gives new ones.
+	IDs *IDs `json:"ids,omitempty"`
 	// SessionReceiver names the receiver whose reception first archived
 	// into the scan's session, and Receiver the one whose reception first
 	// archived into the scan itself. Each is empty when the catalog holds
@@ -55,6 +60,31 @@ type ScanHeader struct {
 	// that archived them.
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
+}
+
+// IDs are a scan's stable ids and its session's and subject's, as the
+// catalog gives them: random, never a value of the data.
+type IDs struct {
+	Subject string `json:"subject"`
+	Session string `json:"session"`
+	Scan    string `json:"scan"`
+}
+
+// IDsOf returns the ids as a header holds them; nil unless every level has
+// its id.
+func IDsOf(ids tenant.CatalogIDs) *IDs {
+	if ids.Subject == "" || ids.Session == "" || ids.Scan == "" {
+		return nil
+	}
+	return &IDs{Subject: ids.Subject, Session: ids.Session, Scan: ids.Scan}
+}
+
+// Tenant returns the ids as the catalog keeps them; zero for nil.
+func (x *IDs) Tenant() tenant.CatalogIDs {
+	if x == nil {
+		return tenant.CatalogIDs{}
+	}
+	return tenant.CatalogIDs{Subject: x.Subject, Session: x.Session, Scan: x.Scan}
 }
 
 // Route is a session's routing as the catalog keeps it
@@ -172,6 +202,11 @@ func (h ScanHeader) Validate() error {
 	}
 	if err := uid.Check(h.SeriesUID); err != nil {
 		return fmt.Errorf("%w: scan.series_uid: %w", ErrFormat, err)
+	}
+	if h.IDs != nil {
+		if ids := h.IDs.Tenant(); ids.IsZero() || ids.Validate() != nil {
+			return fmt.Errorf("%w: scan.ids holds an id of each level, or is left out", ErrFormat)
+		}
 	}
 	if (h.Receiver != "" && !validName(h.Receiver)) || (h.SessionReceiver != "" && !validName(h.SessionReceiver)) {
 		return fmt.Errorf("%w: scan.receiver and scan.session_receiver are names, or empty", ErrFormat)

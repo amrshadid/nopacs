@@ -97,7 +97,7 @@ func webhookTypesText(w *v1.Webhook) string {
 func (a *app) webhookDetails(w io.Writer, h *v1.Webhook) error {
 	pairs := []output.Pair{
 		{Label: "Name", Value: h.GetName()},
-		{Label: "URL", Value: h.GetUrl()},
+		{Label: "URL", Value: output.PeerURL(h.GetUrl(), h.GetUrlWithheld())},
 		{Label: "Event types", Value: webhookTypesText(h)},
 		{Label: "Body", Value: webhookBodyText(h)},
 		{Label: "State", Value: webhookState(h)},
@@ -125,7 +125,8 @@ func (a *app) webhookDetails(w io.Writer, h *v1.Webhook) error {
 		output.Pair{Label: "Secret versions", Value: output.Dash(strings.Join(versions, ", "))},
 		output.Pair{Label: "Place in the feed", Value: output.Dash(h.GetCursor())},
 		output.Pair{Label: "Created", Value: a.when(h.GetCreateTime())},
-		output.Pair{Label: "Updated", Value: a.when(h.GetUpdateTime())})
+		output.Pair{Label: "Updated", Value: a.when(h.GetUpdateTime())},
+		output.Pair{Label: "Etag", Value: output.Dash(h.GetEtag())})
 	return output.Details(w, a.style(), pairs)
 }
 
@@ -150,6 +151,8 @@ func (a *app) secretOut(res interface{ GetSecret() string }, m interface{ GetWeb
 
 // newWebhookCreate builds "webhook create".
 func (a *app) newWebhookCreate() *cobra.Command {
+	var idempotencyKey string
+	var testOnly bool
 	var types []string
 	var body webhookBodyFlags
 	cmd := &cobra.Command{
@@ -196,11 +199,14 @@ A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix)
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateWebhookResponse, error) {
-				return c.Webhooks.CreateWebhook(ctx, &v1.CreateWebhookRequest{Tenant: webhookTenant(args[0]), Name: args[1], Url: args[2], EventTypes: ets,
-					Format: w.GetFormat(), Mode: w.GetMode(), Credential: w.GetCredential(), AllowIdentified: w.GetAllowIdentified()})
+				return c.Webhooks.CreateWebhook(ctx, &v1.CreateWebhookRequest{IdempotencyKey: idempotencyKey, Tenant: webhookTenant(args[0]), Name: args[1], Url: args[2], EventTypes: ets,
+					Format: w.GetFormat(), Mode: w.GetMode(), Credential: w.GetCredential(), AllowIdentified: w.GetAllowIdentified(), ValidateOnly: testOnly})
 			})
 			if err != nil {
 				return err
+			}
+			if testOnly {
+				return a.webhookTestOnlyOut(res, res.GetWebhook(), res.GetTest(), args[0])
 			}
 			return a.secretOut(res, res, func() error { return messageOut(a, res, nil) })
 		}),
@@ -208,6 +214,8 @@ A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix)
 	cmd.Flags().StringArrayVar(&types, "type", nil, "deliver only events of this type; repeat for more types (default: every type)")
 	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
 	body.add(cmd, false)
+	addTestOnly(cmd, &testOnly, "make one test delivery to the URL, signed with a secret made for it alone (no secret is shown)")
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	return cmd
 }
 
@@ -251,7 +259,7 @@ answer. A webhook not active delivers nothing until it is resumed.`,
 					if h.GetLastCode() != 0 {
 						last = strconv.Itoa(int(h.GetLastCode()))
 					}
-					rows = append(rows, []string{h.GetName(), webhookState(h), output.Clean(h.GetUrl()), strconv.FormatInt(h.GetConsecutiveFailures(), 10), last})
+					rows = append(rows, []string{h.GetName(), webhookState(h), output.Clean(output.PeerURL(h.GetUrl(), h.GetUrlWithheld())), strconv.FormatInt(h.GetConsecutiveFailures(), 10), last})
 				}
 				return a.write(func(w io.Writer) error {
 					return output.Table(w, a.style(), []string{"NAME", "STATE", "URL", "FAILURES", "LAST"}, rows)
@@ -293,9 +301,10 @@ which "webhook skip" names.`,
 
 // newWebhookUpdate builds "webhook update".
 func (a *app) newWebhookUpdate() *cobra.Command {
+	var ifMatch string
 	var url string
 	var types []string
-	var allTypes bool
+	var allTypes, testOnly bool
 	var body webhookBodyFlags
 	cmd := &cobra.Command{
 		Use:   "update <tenant> <name> [--url URL] [--type TYPE]... [--all-types] [--format F] [--fhir-server[=false]] [--credential-file F | --no-credential]",
@@ -343,10 +352,14 @@ token is never sent where it was not given.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.UpdateWebhookResponse, error) {
-				return c.Webhooks.UpdateWebhook(ctx, &v1.UpdateWebhookRequest{Tenant: webhookTenant(args[0]), Webhook: w, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
+				return c.Webhooks.UpdateWebhook(ctx, &v1.UpdateWebhookRequest{Etag: ifMatch, Tenant: webhookTenant(args[0]), Webhook: w, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
+					ValidateOnly: testOnly})
 			})
 			if err != nil {
 				return err
+			}
+			if testOnly {
+				return a.webhookTestOnlyOut(res, res.GetWebhook(), res.GetTest(), args[0])
 			}
 			return messageOut(a, res, func(w io.Writer) error { return a.webhookDetails(w, res.GetWebhook()) })
 		}),
@@ -356,6 +369,8 @@ token is never sent where it was not given.`,
 	cmd.Flags().BoolVar(&allTypes, "all-types", false, "deliver every type")
 	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
 	body.add(cmd, true)
+	addTestOnly(cmd, &testOnly, "make one test delivery to the webhook as the change would leave it")
+	addIfMatchFlag(cmd, &ifMatch)
 	return cmd
 }
 

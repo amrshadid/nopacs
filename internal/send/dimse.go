@@ -356,7 +356,7 @@ func (s *Supervisor) associate(ctx context.Context, tenantName string, row tenan
 	for _, ap := range aps {
 		scu := network.NewSCU(network.SCUConfig{
 			CallingAE: d.CallingAETitle, CalledAE: d.CalledAETitle, Address: ap.String(), TLS: tlsc,
-			Network: network.NetworkConfig{ARTIMTimeout: row.ConnectTimeout, DIMSETimeout: row.ResponseTimeout, NetworkTimeout: row.ConnectTimeout, MaxPDUSize: maxPDUSize},
+			Network: networkOf(row),
 			// The library's lines may quote what the peer sent; the
 			// supervisor logs its own, in fixed words.
 			Logger: slog.New(slog.DiscardHandler),

@@ -42,8 +42,8 @@ func newImportFixture(t *testing.T) *importFixture {
 	}
 	f.setSetting(installation(), "import.roots", "src="+f.root)
 	f.setSetting(tenantScope("lab1"), "import.allowed-roots", "src")
-	mustCall[*v1.AddStorageResponse](t, "add main", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
-	mustCall[*v1.AddReceiverResponse](t, "add from-tree", addReceiver("lab1", importReceiverMsg("from-tree"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add from-tree", createReceiver("lab1", importReceiverMsg("from-tree"))(f.as(local)))
 	return f
 }
 
@@ -139,7 +139,7 @@ func TestImportReceiverRules(t *testing.T) {
 	add := func(mut func(r *v1.Receiver)) outcome {
 		r := importReceiverMsg("other")
 		mut(r)
-		return addReceiver("lab1", r)(f.as(local))
+		return createReceiver("lab1", r)(f.as(local))
 	}
 	wantCode(t, "a root not named", add(func(r *v1.Receiver) { r.GetImporter().Root = "nowhere" }), connect.CodeFailedPrecondition, "import.roots")
 	wantCode(t, "no layout", add(func(r *v1.Receiver) { r.GetImporter().Layout = v1.ImportLayout_IMPORT_LAYOUT_UNSPECIFIED }),
@@ -159,20 +159,20 @@ func TestImportReceiverRules(t *testing.T) {
 		t.Errorf("health %v, want idle", asOp.GetReceiver().GetHealth())
 	}
 
-	setReq := func(paths ...string) *v1.SetReceiverRequest {
-		return &v1.SetReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "from-tree", Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{
+	setReq := func(paths ...string) *v1.UpdateReceiverRequest {
+		return &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "from-tree", Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{
 			PathPattern: `^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$`}}}, UpdateMask: mask(paths...)}
 	}
-	wantCode(t, "the whole message", call(f.as(local).receivers.SetReceiver, setReq("importer")), connect.CodeInvalidArgument, "importer")
-	changed := mustCall[*v1.SetReceiverResponse](t, "change the pattern", call(f.as(local).receivers.SetReceiver, setReq("importer.path_pattern")))
+	wantCode(t, "the whole message", call(f.as(local).receivers.UpdateReceiver, setReq("importer")), connect.CodeInvalidArgument, "importer")
+	changed := mustCall[*v1.UpdateReceiverResponse](t, "change the pattern", call(f.as(local).receivers.UpdateReceiver, setReq("importer.path_pattern")))
 	if im := changed.GetReceiver().GetImporter(); im.GetPathPattern() != `^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$` || im.GetRoot() != "src" || im.GetMapGives() != "subject" {
 		t.Errorf("after the change: %v", im)
 	}
 
 	mustCall[*v1.CreateJobResponse](t, "a queued job", call(f.as(f.lab1Operator).jobs.CreateJob, importJob("proj1", nil)))
-	wantCode(t, "a change while a job is queued", call(f.as(local).receivers.SetReceiver, setReq("importer.path_pattern")),
+	wantCode(t, "a change while a job is queued", call(f.as(local).receivers.UpdateReceiver, setReq("importer.path_pattern")),
 		connect.CodeFailedPrecondition, "import job")
-	wantCode(t, "a removal while a job is queued", call(f.as(local).receivers.RemoveReceiver, &v1.RemoveReceiverRequest{Tenant: "lab1", Name: "from-tree"}),
+	wantCode(t, "a removal while a job is queued", call(f.as(local).receivers.DeleteReceiver, &v1.DeleteReceiverRequest{Tenant: "lab1", Name: "from-tree"}),
 		connect.CodeFailedPrecondition, "import job")
 }
 
@@ -206,7 +206,7 @@ func TestImportJobRules(t *testing.T) {
 	wantCode(t, "an inline map too large", create("other", &v1.ImportJob{MapCsv: bytes.Repeat([]byte("a"), 3<<20+1)}), connect.CodeInvalidArgument, "3 MiB")
 	wantCode(t, "counts given", create("other", &v1.ImportJob{Counts: &v1.ImportCounts{}}), connect.CodeInvalidArgument, "import_job.counts")
 	wantCode(t, "an overlapping path", create("proj1/sess1", &v1.ImportJob{MapCsv: []byte(importMap)}), connect.CodeFailedPrecondition, "")
-	mustCall[*v1.AddReceiverResponse](t, "add scanner1", addReceiver("lab1", dimseReceiver("scanner1", "main", 11112))(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add scanner1", createReceiver("lab1", dimseReceiver("scanner1", "main", 11112))(f.as(local)))
 	wantCode(t, "not an import receiver", call(op.jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1", Kind: &v1.CreateJobRequest_ImportJob{
 		ImportJob: &v1.ImportJob{Receiver: "scanner1", Path: "proj1"}}}), connect.CodeFailedPrecondition, "not an import receiver")
 }

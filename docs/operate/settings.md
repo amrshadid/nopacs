@@ -273,7 +273,7 @@ when it starts do not change until it is started again.
 |---|---|
 | `storage.directory-roots` | At the next use of a directory storage: adding or changing a storage, and every time a storage is opened |
 | `storage.s3-endpoints` | At the next use of an S3 storage, in the same places |
-| `receiver.ports` | At the next `AddReceiver` or `SetReceiver` on the tenant; a listener that is running keeps its port, and a value that would take the port from a receiver is refused |
+| `receiver.ports` | At the next `CreateReceiver` or `UpdateReceiver` on the tenant; a listener that is running keeps its port, and a value that would take the port from a receiver is refused |
 | `receiver.bind-addresses` | When a receiver that names no address of its own is started or started again (the first address listed is used); a listener that is running keeps the address it has |
 | `storage.reserve` | Within five seconds, by default: the free space of the incoming area and of each storage a receiver writes to is checked on that interval |
 | `incoming.limit` | Within five seconds, by default, on the same check |
@@ -284,9 +284,9 @@ when it starts do not change until it is started again.
 | `deid.pixel-limit` | Within a second, for the next file de-identified; a file held as `pixels_too_large` is archived by its release once the setting is raised |
 | `deid.memory` | Within a second, for the next file checked or tried; work that waits for room reads it again each second, and a file held as `check_too_large` is archived by its release once the setting is raised |
 | `deid.list-cache-bytes` | Within ten seconds: the server reads it again on that interval, and drops the least recently used lists at once when it is lowered |
-| `receiver.allow-as-received` | At the next `AddReceiver`, or `SetReceiver` that changes the receiver's de-identification; a receiver that archives as received keeps doing so when it is turned off |
+| `receiver.allow-as-received` | At the next `CreateReceiver`, or `UpdateReceiver` that changes the receiver's de-identification; a receiver that archives as received keeps doing so when it is turned off |
 | `api.cors-origins` | Within ten seconds: the server keeps the value it read for that long |
-| `sender.destinations`, `sender.allow-plain-http` | At the next `AddSender` or `SetSender` that changes a destination; a sender that is configured already is checked again when the value is changed |
+| `sender.destinations`, `sender.allow-plain-http` | At the next `CreateSender` or `UpdateSender` that changes a destination; a sender that is configured already is checked again when the value is changed |
 | `webhook.destinations`, `webhook.allow-plain-http` | At the next `CreateWebhook` or `UpdateWebhook` of a URL, and at every connection a delivery makes; a value that would take away where a webhook delivers is refused until the webhook is changed or removed ([Webhooks](../use/webhooks.md)) |
 | `read.per-caller`, `read.per-server` | Within a second, for the next read: a read already open keeps its place, so a lowered value refuses new reads until enough have ended and cuts none |
 | `key.default-lifetime` | At the next key made without an expiry; keys already made keep theirs |

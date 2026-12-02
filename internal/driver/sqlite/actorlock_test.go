@@ -79,7 +79,7 @@ func TestGrantRemovalWhileChangeWaitsForTheWriter(t *testing.T) {
 		removal, change := audit(), audit()
 		removed, changed := make(chan error, 1), make(chan error, 1)
 		go func() {
-			_, err := remover.RemoveGrant(ctx, k.ID, master.Installation, removal, master.LocalOperator())
+			_, err := remover.UnsetGrant(ctx, k.ID, master.Installation, removal, master.LocalOperator())
 			removed <- err
 		}()
 		time.Sleep(50 * time.Millisecond)

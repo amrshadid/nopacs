@@ -254,9 +254,9 @@ def refusals(p, api_port, labels):
     refused = [e for e in entries if e.get("keyId") == key_id and e.get("outcome") == "AUDIT_OUTCOME_REFUSED"]
     methods = sorted(e.get("method", "").rsplit("/", 1)[-1] for e in refused)
     good = (listed.returncode == 0 and made.returncode == 3 and added.returncode == 3 and "CreateJob" in methods
-            and "AddSender" in methods and key not in made.stderr + added.stderr)
+            and "CreateSender" in methods and key not in made.stderr + added.stderr)
     p.result("13 a reader is refused making a job or a sender, and each refusal is audited", good,
-             "job list: exit %d; job create: exit %d (%s); sender add: exit %d; refused entries of the key: %s"
+             "job list: exit %d; job create: exit %d (%s); sender create: exit %d; refused entries of the key: %s"
              % (listed.returncode, made.returncode, made.stderr.strip()[:90], added.returncode, methods))
 
 

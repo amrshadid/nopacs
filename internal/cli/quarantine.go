@@ -71,7 +71,11 @@ func (a *app) quarantineDetails(f *v1.QuarantinedFile) []output.Pair {
 		output.Pair{Label: "SOP instance", Value: output.Dash(f.GetSopInstanceUid())},
 		output.Pair{Label: "Study", Value: output.Dash(f.GetStudyInstanceUid())},
 		output.Pair{Label: "Series", Value: output.Dash(f.GetSeriesInstanceUid())},
-		output.Pair{Label: "Transfer syntax", Value: output.Dash(f.GetTransferSyntaxUid())},
+		output.Pair{Label: "Transfer syntax", Value: output.Dash(f.GetTransferSyntaxUid())})
+	if d := deviceText(f); d != "-" {
+		pairs = append(pairs, output.Pair{Label: "Device", Value: d})
+	}
+	pairs = append(pairs,
 		output.Pair{Label: "Bytes held", Value: keep},
 		output.Pair{Label: "Quarantined", Value: a.when(f.GetQuarantineTime())},
 		output.Pair{Label: "Decided", Value: a.whenOr(f.GetDecideTime(), "-")})
@@ -465,4 +469,17 @@ most 100000 files at once.`,
 	f.add(cmd, "quarantine-reason", "from-receiver")
 	_ = cmd.MarkFlagRequired("reason")
 	return cmd
+}
+
+// deviceText words a held file's device: manufacturer / model, and the
+// station when it named one; "-" when the record keeps none.
+func deviceText(f *v1.QuarantinedFile) string {
+	if f.GetDeviceManufacturer() == "" && f.GetDeviceModel() == "" && f.GetDeviceStation() == "" {
+		return "-"
+	}
+	s := output.Clean(f.GetDeviceManufacturer()) + " / " + output.Clean(f.GetDeviceModel())
+	if f.GetDeviceStation() != "" {
+		s += ", station " + output.Clean(f.GetDeviceStation())
+	}
+	return s
 }

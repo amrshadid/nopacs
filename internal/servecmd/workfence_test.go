@@ -266,7 +266,7 @@ func TestTheBackgroundWorkWritesNothingForATenantNoLongerReady(t *testing.T) {
 	r.w.reconcile(r.ctx)
 	r.wantWrites("taken back", first, first.writes.Load())
 
-	if _, err := r.reg.Remove(r.ctx, "lab", r.audit("RemoveTenant"), master.LocalOperator()); err != nil {
+	if _, err := r.reg.Remove(r.ctx, "lab", r.audit("DeleteTenant"), master.LocalOperator()); err != nil {
 		t.Fatal(err)
 	}
 	if r.w.set("lab") != nil {

@@ -35,6 +35,8 @@ const (
 	detailReason        = "reason"
 	detailMode          = "mode"
 	detailIncludeHeader = "include_header"
+	detailCause         = "cause"
+	detailDevice        = "device"
 )
 
 // presentValue is the value of a detail that records only that a filter was

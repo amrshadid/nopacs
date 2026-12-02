@@ -92,11 +92,11 @@ func newArchive(t *testing.T, r tenant.Receiver, mods ...func(*archive, *receive
 	}
 	t.Cleanup(func() { _ = ds.Close() })
 	a.storage = ds
-	if _, err := a.store.AddStorage(a.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory,
+	if _, err := a.store.CreateStorage(a.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "archive"}}, t0, a.audit("s"), nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.store.AddReceiver(a.ctx, r, t0, a.audit("r"), nil); err != nil {
+	if _, err := a.store.CreateReceiver(a.ctx, r, t0, a.audit("r"), nil); err != nil {
 		t.Fatal(err)
 	}
 	hasher, err := naming.NewHasher(bytes.Repeat([]byte{7}, naming.MinKeyLength))

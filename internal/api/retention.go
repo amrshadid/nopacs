@@ -42,6 +42,8 @@ const (
 	detailServerTime  = "server_time"
 	detailSessions    = "sessions"
 	detailSubject     = "subject_label"
+	detailChosen      = "sessions_chosen"
+	detailDueBefore   = "due_before"
 )
 
 // retentionService is RetentionService: a tenant's retention rules, the
@@ -217,7 +219,7 @@ func ruleOf(m *v1.RetentionRule) (tenant.RetentionRule, error) {
 // ruleMessage returns a rule as the contract writes it.
 func ruleMessage(r tenant.RetentionRule) *v1.RetentionRule {
 	m := &v1.RetentionRule{Name: r.Name, KeepAtLeast: periodMessage(r.KeepAtLeast), DisposeAfter: periodMessage(r.DisposeAfter),
-		Action: actionMessage(r.Action), CreateTime: timestamp(r.Created), UpdateTime: timestamp(r.Updated),
+		Action: actionMessage(r.Action), CreateTime: timestamp(r.Created), UpdateTime: timestamp(r.Updated), Etag: tenant.ETag(r.Updated),
 		NoticeUntil: timestamp(r.NoticeUntil), SessionsDue: r.SessionsDue}
 	if !r.Selector.IsZero() {
 		m.Selector = &v1.RetentionSelector{Receiver: r.Selector.Receiver, Route: r.Selector.Route, Storage: r.Selector.Storage}
@@ -247,10 +249,16 @@ func ruleDetails(r tenant.RetentionRule) map[string]string {
 		"action": string(r.Action)}
 }
 
-// AddRetentionRule adds a rule to a tenant.
-func (s retentionService) AddRetentionRule(ctx context.Context, req *v1.AddRetentionRuleRequest) (*v1.AddRetentionRuleResponse, error) {
+// CreateRetentionRule adds a rule to a tenant.
+func (s retentionService) CreateRetentionRule(ctx context.Context, req *v1.CreateRetentionRuleRequest) (*v1.CreateRetentionRuleResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateRetentionRule)
+}
+
+// serveCreateRetentionRule serves CreateRetentionRule once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s retentionService) serveCreateRetentionRule(ctx context.Context, req *v1.CreateRetentionRuleRequest) (*v1.CreateRetentionRuleResponse, error) {
 	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.RetentionServiceAddRetentionRuleProcedure)
+	d, err := c.changing(ctx, nopacsv1connect.RetentionServiceCreateRetentionRuleProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -271,11 +279,32 @@ func (s retentionService) AddRetentionRule(ctx context.Context, req *v1.AddReten
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
-	out, err := rs.AddRetentionRule(ctx, r, tenant.RetentionChange{Now: c.now(), Notice: notice}, changeEntry(d, facts), c.roleGuard(d, master.RoleAdmin))
+	// A request sent again with its idempotency key is answered the rule
+	// the first made, with what is due under it now.
+	var first string
+	if d, first, err = c.keyedCreate(ctx, d, st, req, req.GetIdempotencyKey(), req.GetValidateOnly()); err != nil {
+		return nil, c.failWith(d, st, facts, err)
+	} else if first != "" {
+		out, err := rs.RetentionRule(ctx, first, c.now())
+		if err != nil {
+			return nil, c.failWith(d, st, facts, ruleError(err))
+		}
+		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+		return &v1.CreateRetentionRuleResponse{Rule: ruleMessage(out)}, nil
+	}
+	ch := tenant.RetentionChange{Now: c.now(), Notice: notice}
+	if req.GetValidateOnly() {
+		pv, err := c.previewRules(ctx, d, st, rs, facts, tenant.RetentionRuleChange{Op: tenant.RetentionAddRule, Rule: r}, ch)
+		if err != nil {
+			return nil, err
+		}
+		return &v1.CreateRetentionRuleResponse{Rule: ruleMessage(pv.Rule), Preview: rulePreviewMessage(pv)}, nil
+	}
+	out, err := rs.CreateRetentionRule(ctx, r, ch, changeEntry(d, facts), c.roleGuard(d, master.RoleAdmin))
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
-	return &v1.AddRetentionRuleResponse{Rule: ruleMessage(out)}, nil
+	return &v1.CreateRetentionRuleResponse{Rule: ruleMessage(out)}, nil
 }
 
 // GetRetentionRule answers one rule of a tenant, with its sessions due now.
@@ -335,7 +364,7 @@ func (s retentionService) ListRetentionRules(ctx context.Context, req *v1.ListRe
 	return out, nil
 }
 
-// ruleMask is what SetRetentionRule's update_mask may name.
+// ruleMask is what UpdateRetentionRule's update_mask may name.
 var ruleMask = maskRules{
 	fields: []string{"selector", "keep_at_least", "dispose_after", "action"},
 	refused: map[string]string{
@@ -350,10 +379,10 @@ var ruleMask = maskRules{
 	},
 }
 
-// SetRetentionRule changes the fields of a rule its update_mask names.
-func (s retentionService) SetRetentionRule(ctx context.Context, req *v1.SetRetentionRuleRequest) (*v1.SetRetentionRuleResponse, error) {
+// UpdateRetentionRule changes the fields of a rule its update_mask names.
+func (s retentionService) UpdateRetentionRule(ctx context.Context, req *v1.UpdateRetentionRuleRequest) (*v1.UpdateRetentionRuleResponse, error) {
 	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.RetentionServiceSetRetentionRuleProcedure)
+	d, err := c.changing(ctx, nopacsv1connect.RetentionServiceUpdateRetentionRuleProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -382,6 +411,17 @@ func (s retentionService) SetRetentionRule(ctx context.Context, req *v1.SetReten
 	if err != nil {
 		return nil, c.failWith(d, st, facts, ruleError(err))
 	}
+	// The rule carries the time its etag names, the zero time for none, so
+	// the store holds the change to it in its transaction; a rule read
+	// above that has another already is answered now, as a preview is.
+	expect, err := etagTime(req.GetEtag())
+	if err != nil {
+		return nil, c.failWith(d, st, facts, err)
+	}
+	if err := tenant.CheckUpdated("retention rule", expect, r.Updated); err != nil {
+		return nil, c.failWith(d, st, facts, err)
+	}
+	r.IfUpdated = expect
 	for _, p := range paths {
 		switch p {
 		case "selector":
@@ -407,18 +447,26 @@ func (s retentionService) SetRetentionRule(ctx context.Context, req *v1.SetReten
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
-	out, err := rs.SetRetentionRule(ctx, r, tenant.RetentionChange{Now: now, Notice: notice}, changeEntry(d, facts), c.roleGuard(d, master.RoleAdmin))
+	if req.GetValidateOnly() {
+		pv, err := c.previewRules(ctx, d, st, rs, facts, tenant.RetentionRuleChange{Op: tenant.RetentionSetRule, Rule: r},
+			tenant.RetentionChange{Now: now, Notice: notice})
+		if err != nil {
+			return nil, err
+		}
+		return &v1.UpdateRetentionRuleResponse{Rule: ruleMessage(pv.Rule), Preview: rulePreviewMessage(pv)}, nil
+	}
+	out, err := rs.UpdateRetentionRule(ctx, r, tenant.RetentionChange{Now: now, Notice: notice}, changeEntry(d, facts), c.roleGuard(d, master.RoleAdmin))
 	if err != nil {
 		return nil, c.failWith(d, st, facts, ruleError(err))
 	}
-	return &v1.SetRetentionRuleResponse{Rule: ruleMessage(out)}, nil
+	return &v1.UpdateRetentionRuleResponse{Rule: ruleMessage(out)}, nil
 }
 
-// RemoveRetentionRule removes a rule at once; what it kept is kept until
+// DeleteRetentionRule removes a rule at once; what it kept is kept until
 // the notice ends.
-func (s retentionService) RemoveRetentionRule(ctx context.Context, req *v1.RemoveRetentionRuleRequest) (*v1.RemoveRetentionRuleResponse, error) {
+func (s retentionService) DeleteRetentionRule(ctx context.Context, req *v1.DeleteRetentionRuleRequest) (*v1.DeleteRetentionRuleResponse, error) {
 	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.RetentionServiceRemoveRetentionRuleProcedure)
+	d, err := c.changing(ctx, nopacsv1connect.RetentionServiceDeleteRetentionRuleProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -437,12 +485,20 @@ func (s retentionService) RemoveRetentionRule(ctx context.Context, req *v1.Remov
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	out, err := rs.RemoveRetentionRule(ctx, req.GetName(), tenant.RetentionChange{Now: c.now(), Notice: notice}, changeEntry(d, access.Facts{}),
+	if req.GetValidateOnly() {
+		pv, err := c.previewRules(ctx, d, st, rs, access.Facts{Object: req.GetName()},
+			tenant.RetentionRuleChange{Op: tenant.RetentionRemoveRule, Name: req.GetName()}, tenant.RetentionChange{Now: c.now(), Notice: notice})
+		if err != nil {
+			return nil, err
+		}
+		return &v1.DeleteRetentionRuleResponse{Rule: ruleMessage(pv.Rule), Preview: rulePreviewMessage(pv)}, nil
+	}
+	out, err := rs.DeleteRetentionRule(ctx, req.GetName(), tenant.RetentionChange{Now: c.now(), Notice: notice}, changeEntry(d, access.Facts{}),
 		c.roleGuard(d, master.RoleAdmin))
 	if err != nil {
 		return nil, c.failIn(d, st, ruleError(err))
 	}
-	return &v1.RemoveRetentionRuleResponse{Rule: ruleMessage(out)}, nil
+	return &v1.DeleteRetentionRuleResponse{Rule: ruleMessage(out)}, nil
 }
 
 // dueMessage returns a due session as the contract writes it.
@@ -460,6 +516,9 @@ func (s retentionService) ListDueSessions(ctx context.Context, req *v1.ListDueSe
 		return nil, err
 	}
 	facts := access.Facts{Details: map[string]string{detailRule: req.GetRule(), detailIncludeHeld: strconv.FormatBool(req.GetIncludeHeld())}}
+	if req.GetDueBefore() != nil {
+		facts.Details[detailDueBefore] = req.GetDueBefore().AsTime().UTC().Format(time.RFC3339)
+	}
 	_, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
 	if err != nil {
 		return nil, err
@@ -468,6 +527,13 @@ func (s retentionService) ListDueSessions(ctx context.Context, req *v1.ListDueSe
 		if err := itemName("rule", req.GetRule()); err != nil {
 			return nil, c.failWith(d, st, facts, err)
 		}
+	}
+	var before time.Time
+	if req.GetDueBefore() != nil {
+		if req.GetDueBefore().CheckValid() != nil || master.ValidateTime("due_before", req.GetDueBefore().AsTime()) != nil {
+			return nil, c.failWith(d, st, facts, invalid("due_before", "is a valid time"))
+		}
+		before = req.GetDueBefore().AsTime().UTC()
 	}
 	page, err := pageOf(req.GetPageSize(), req.GetPageToken())
 	if err != nil {
@@ -483,7 +549,7 @@ func (s retentionService) ListDueSessions(ctx context.Context, req *v1.ListDueSe
 			return nil, c.failWith(d, st, facts, ruleError(err))
 		}
 	}
-	items, next, err := rs.DueSessions(ctx, tenant.DueFilter{Rule: req.GetRule(), IncludeHeld: req.GetIncludeHeld(), Now: now}, page)
+	items, next, err := rs.DueSessions(ctx, tenant.DueFilter{Rule: req.GetRule(), IncludeHeld: req.GetIncludeHeld(), Now: now, Before: before}, page)
 	if err != nil {
 		return nil, c.failWith(d, st, facts, listError(err, page.Cursor))
 	}
@@ -609,15 +675,40 @@ func (s retentionService) Dispose(ctx context.Context, req *v1.DisposeRequest) (
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
+	chosen, err := chosenSessions(ctx, p, req.GetSessions(), req.GetValidateOnly())
+	if err != nil && !req.GetValidateOnly() && fault.KindOf(err) == fault.NotFound {
+		// A disposal sent again after its job deleted the sessions finds
+		// no session by an id any more; its token alone finds the job it
+		// made, and a token not yet used is refused as matching nothing.
+		chosen, err = nil, nil
+	}
+	if err != nil {
+		return nil, c.failWith(d, st, facts, err)
+	}
+	facts.Details[detailChosen] = strconv.Itoa(len(chosen))
+	if len(chosen) > 0 {
+		most, err := c.maxPerPass(ctx, st)
+		if err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
+		if len(chosen) > most {
+			return nil, c.failWith(d, st, facts, precondition("more sessions are chosen than the tenant's retention.max-per-pass, "+strconv.Itoa(most)))
+		}
+	}
 	if req.GetValidateOnly() {
 		most, err := c.maxPerPass(ctx, st)
 		if err != nil {
 			return nil, c.failWith(d, st, facts, err)
 		}
-		if limit > most {
+		if limit > most && len(chosen) == 0 {
 			return nil, c.failWith(d, st, facts, invalid("max_sessions", "is no more than the tenant's retention.max-per-pass, "+strconv.Itoa(most)))
 		}
-		pv, err := dp.PreviewDisposal(ctx, req.GetRule(), limit, c.now())
+		var pv tenant.DisposalPreview
+		if len(chosen) > 0 {
+			pv, err = dp.PreviewChosenDisposal(ctx, req.GetRule(), chosen, c.now())
+		} else {
+			pv, err = dp.PreviewDisposal(ctx, req.GetRule(), limit, c.now())
+		}
 		if err != nil {
 			return nil, c.failWith(d, st, facts, ruleError(err))
 		}
@@ -639,7 +730,7 @@ func (s retentionService) Dispose(ctx context.Context, req *v1.DisposeRequest) (
 	}
 	facts.Details[detailJob] = id
 	job, pv, made, err := dp.QueueDispose(ctx, tenant.DisposeQueue{ID: id, Rule: req.GetRule(), Reason: req.GetReason(), Confirm: token,
-		KeyID: callerKeyID(d), Now: c.now()}, changeEntry(d, facts), c.roleGuard(d, master.RoleAdmin))
+		KeyID: callerKeyID(d), Sessions: chosen, Now: c.now()}, changeEntry(d, facts), c.roleGuard(d, master.RoleAdmin))
 	if err != nil {
 		return nil, c.failWith(d, st, facts, ruleError(err))
 	}
@@ -651,7 +742,7 @@ func (s retentionService) Dispose(ctx context.Context, req *v1.DisposeRequest) (
 // contract writes it, from its clock and, when given, its rules' and
 // holds' counts.
 func retentionStatusMessage(clock tenant.RetentionClock) *v1.RetentionStatus {
-	m := &v1.RetentionStatus{LastPassTime: timestamp(clock.LastPass), Paused: clock.Paused}
+	m := &v1.RetentionStatus{LastPassTime: timestamp(clock.LastPass), Paused: clock.Paused, NextPassTime: timestamp(clock.NextPass())}
 	if clock.Paused {
 		m.PauseReason = clock.Reason
 		m.ClockStep = durationpb.New(clock.Step)
@@ -861,11 +952,15 @@ func (s retentionService) ListHolds(ctx context.Context, req *v1.ListHoldsReques
 		states = append(states, s.String())
 	}
 	facts := access.Facts{Details: map[string]string{detailStates: clip(joinDetail(states), 256), detailSubject: req.GetSubjectLabel()}}
-	_, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
 	if err != nil {
 		return nil, err
 	}
-	f := tenant.HoldFilter{Subject: req.GetSubjectLabel()}
+	subject, err := byID(ctx, p, "subject_id", req.GetSubjectId(), labelsOf(req.GetSubjectLabel(), "", ""), subjectLevel...)
+	if err != nil {
+		return nil, c.failWith(d, st, facts, err)
+	}
+	f := tenant.HoldFilter{Subject: subject.Subject}
 	if len(req.GetStates()) > tenant.MaxHoldStates {
 		return nil, c.failWith(d, st, facts, invalid("states", "names at most 16 states"))
 	}

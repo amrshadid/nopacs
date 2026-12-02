@@ -122,6 +122,11 @@ type SessionSettled struct {
 	SubjectLabel string `json:"subject_label"`
 	// SessionLabel is its session's label.
 	SessionLabel string `json:"session_label"`
+	// SubjectID and SessionID are the ids of the subject and the session
+	// the labels name, empty when the catalog holds none when the event is
+	// written (the store fills them, FillEventIDs).
+	SubjectID string `json:"subject_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
 	// State is the end it reached: done, quarantined or failed.
 	State reception.State `json:"state"`
 	// Counts are its totals at the end.
@@ -138,6 +143,9 @@ func (*SessionSettled) EventType() EventType { return EventSessionSettled }
 
 // validate implements EventPayload.
 func (p *SessionSettled) validate() error {
+	if err := validateEventIDs(p.SubjectID, p.SessionID, ""); err != nil {
+		return err
+	}
 	if err := master.ValidateID("reception id", p.Reception); err != nil {
 		return err
 	}

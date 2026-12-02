@@ -130,12 +130,12 @@ func TestRetrieveFromOrthanc(t *testing.T) {
 	post(t, hc, "/nopacs.v1.TenantService/CreateTenant", `{"name":"`+tenantName+`","databaseType":"DATABASE_TYPE_SQLITE"}`)
 	port := freePort(t)
 	setting("receiver.ports", `{"tenant":"`+tenantName+`"}`, strconv.Itoa(port))
-	post(t, hc, "/nopacs.v1.StorageService/AddStorage", `{"tenant":"`+tenantName+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
+	post(t, hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+tenantName+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
 	post(t, hc, "/nopacs.v1.ProfileService/CreateProfileVersion", `{"tenant":"`+tenantName+`","name":"research","document":{"bases":["annex-e/basic:2026d"]}}`)
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"scanner","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"scanner","enabled":true,"storage":"main",`+
 		`"quietPeriod":"5s","profile":{"name":"research","version":1},"dimse":{"port":`+strconv.Itoa(port)+`,"aeTitle":"ARCHIVE",`+
 		`"allowedCallers":{"rules":[{"callingAeTitle":"ORTHANC"}]}}}}`)
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"pulled","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"pulled","enabled":true,"storage":"main",`+
 		`"quietPeriod":"5s","profile":{"name":"research","version":1},"job":{}}}`)
 	waitWithin(t, "the receiver to be up", 15*time.Second, func() bool {
 		return bytes.Contains(post(t, hc, "/nopacs.v1.ReceiverService/ListReceivers", `{"tenant":"`+tenantName+`"}`), []byte(`"RECEIVER_STATE_UP"`))

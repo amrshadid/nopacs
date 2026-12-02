@@ -30,9 +30,9 @@ func suiteRuleSet() tenant.RuleSet {
 // whether the version exists (the caller does).
 func (e *senv) deidReceiver(name string) {
 	e.Helper()
-	_, err := e.p.SetReceiver(e.ctx, tenant.Receiver{Name: name, Profile: tenant.ProfileRef{Name: "basic", Version: 1}},
+	_, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: name, Profile: tenant.ProfileRef{Name: "basic", Version: 1}},
 		[]tenant.ReceiverField{tenant.FieldDeidentification}, T0, e.audit(), nil)
-	e.ok("SetReceiver deidentification", err)
+	e.ok("UpdateReceiver deidentification", err)
 }
 
 // sameRules reports whether two rule sets hold the same rules and version,
@@ -49,9 +49,9 @@ func sameRules(a, b tenant.RuleSet) bool {
 // and 0 runs none; versions list newest first in pages; and a version never
 // changes, whatever is made or activated after it.
 func testRuleSets(e *senv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addStorage("other")
-	e.addSender("pacs")
+	e.createReceiver("recv", "store", 11112)
+	e.createStorage("other")
+	e.createSender("pacs")
 	e.deidReceiver("recv")
 	audit := e.audit()
 	audit.KeyID = "key-1"
@@ -133,8 +133,8 @@ func testRuleSets(e *senv) {
 // the receiver changed to archive as received while an archive rule names
 // a profile.
 func testRuleSetNamesWhatExists(e *senv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addSender("pacs")
+	e.createReceiver("recv", "store", 11112)
+	e.createSender("pacs")
 	create := func(rs tenant.RuleSet) error {
 		_, err := e.p.CreateRuleSet(e.ctx, rs, true, at(10), e.audit(), nil)
 		return err
@@ -147,7 +147,7 @@ func testRuleSetNamesWhatExists(e *senv) {
 	if err := create(rules); fault.KindOf(err) != fault.Precondition {
 		e.Errorf("an archive rule to a storage the tenant does not have: %v, want a precondition failure", err)
 	}
-	e.addStorage("other")
+	e.createStorage("other")
 	rules.Forward[0].Senders = []string{"nowhere"}
 	if err := create(rules); fault.KindOf(err) != fault.Precondition {
 		e.Errorf("a forward rule to a sender the tenant does not have: %v, want a precondition failure", err)
@@ -156,13 +156,13 @@ func testRuleSetNamesWhatExists(e *senv) {
 		e.Errorf("after refused activations the receiver has %d versions (%v), want none: a refused activation stores nothing", len(list), err)
 	}
 	e.ok("CreateRuleSet", create(suiteRuleSet()))
-	if _, err := e.p.RemoveStorage(e.ctx, "other", e.audit(), nil); fault.KindOf(err) != fault.Precondition {
+	if _, err := e.p.DeleteStorage(e.ctx, "other", e.audit(), nil); fault.KindOf(err) != fault.Precondition {
 		e.Errorf("a storage an archive rule names removed: %v, want a precondition failure", err)
 	}
-	if _, _, err := e.p.RemoveSender(e.ctx, "pacs", true, at(20), e.audit(), nil); fault.KindOf(err) != fault.Precondition {
+	if _, _, err := e.p.DeleteSender(e.ctx, "pacs", true, at(20), e.audit(), nil); fault.KindOf(err) != fault.Precondition {
 		e.Errorf("a sender a forward rule names removed: %v, want a precondition failure", err)
 	}
-	_, err := e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "recv"}, []tenant.ReceiverField{tenant.FieldDeidentification},
+	_, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "recv"}, []tenant.ReceiverField{tenant.FieldDeidentification},
 		at(30), e.audit(), nil)
 	if fault.KindOf(err) != fault.Precondition {
 		e.Errorf("a receiver whose archive rule names a profile changed to archive as received: %v, want a precondition failure", err)
@@ -170,7 +170,7 @@ func testRuleSetNamesWhatExists(e *senv) {
 	if _, err := e.p.ActivateRuleSet(e.ctx, "recv", 0, at(40), e.audit(), nil); err != nil {
 		e.Errorf("ActivateRuleSet 0: %v", err)
 	}
-	if _, err := e.p.RemoveStorage(e.ctx, "other", e.audit(), nil); err != nil {
+	if _, err := e.p.DeleteStorage(e.ctx, "other", e.audit(), nil); err != nil {
 		e.Errorf("a storage no rule the receiver runs names any more removed: %v", err)
 	}
 	if _, err := e.p.ActivateRuleSet(e.ctx, "recv", 1, at(50), e.audit(), nil); fault.KindOf(err) != fault.Precondition {
@@ -187,12 +187,12 @@ func testRuleSetNamesWhatExists(e *senv) {
 // earlier arrival's), each with the
 // rule's destination profile; two rules to one sender make a job each.
 func testForwardByRule(e *senv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addSender("orthanc")
-	e.addSender("pacs")
-	_, err := e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "recv", ForwardTo: []string{"orthanc"}},
+	e.createReceiver("recv", "store", 11112)
+	e.createSender("orthanc")
+	e.createSender("pacs")
+	_, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "recv", ForwardTo: []string{"orthanc"}},
 		[]tenant.ReceiverField{tenant.FieldForwardTo}, T0, e.audit(), nil)
-	e.ok("SetReceiver forward_to", err)
+	e.ok("UpdateReceiver forward_to", err)
 	chosen := uidOf(2, 1*100+1)
 	dest := tenant.ProfileRef{Name: "strict", Version: 3}
 	route := tenant.ReceptionRoute{RuleSet: 1, Route: "lab-a", ForwardRuleSet: 1, CallingAE: "SCANNER1", CalledAE: "ARCHIVE",
@@ -248,8 +248,8 @@ func testForwardByRule(e *senv) {
 // sent; and a session's receptions' records come with it in RecentSessions,
 // beside the AE titles its first file came with.
 func testRouteMatches(e *senv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addSender("pacs")
+	e.createReceiver("recv", "store", 11112)
+	e.createSender("pacs")
 	first := tenant.ReceptionRoute{RuleSet: 3, Route: "lab-a", ForwardRuleSet: 3, CallingAE: "SCANNER1", CalledAE: "ARCHIVE",
 		Forwards: []tenant.ForwardChoice{{Rule: "t1", Senders: []string{"pacs"}, Filtered: true, Series: []string{uidOf(2, 100)}}}}
 	e.finish(e.archiveRouted("recv", 1, 1, 1, 0, at(0), "ses-1", first))
@@ -308,8 +308,8 @@ func testRouteMatches(e *senv) {
 // reception through the identify step; a second release into that
 // reception naming another storage is refused, one naming the same taken.
 func testReleaseNamesStorage(e *senv) {
-	e.addReceiver("a", "store", 11112)
-	e.addStorage("other")
+	e.createReceiver("a", "store", 11112)
+	e.createStorage("other")
 	r := e.openReception("a", 1, at(1))
 	f := file(r, 1, 1)
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{f}, at(2), nil)
@@ -367,8 +367,8 @@ func testReleaseNamesStorage(e *senv) {
 // the reception that made it, never that reception's forwards, and
 // CatalogLabels answers it, so a later arrival goes by it.
 func testSessionKeepsRoute(e *senv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addSender("pacs")
+	e.createReceiver("recv", "store", 11112)
+	e.createSender("pacs")
 	chosen := tenant.ReceptionRoute{RuleSet: 2, Route: "lab-a", Profile: tenant.ProfileRef{Name: "strict", Version: 2},
 		ForwardRuleSet: 2, Forwards: []tenant.ForwardChoice{{Rule: "all", Senders: []string{"pacs"}}}, CallingAE: "SCANNER1", CalledAE: "ARCHIVE"}
 	a := e.archiveRouted("recv", 1, 1, 1, 0, at(0), "ses-1", chosen)
@@ -383,8 +383,8 @@ func testSessionKeepsRoute(e *senv) {
 // reception keeps what the failed one's routing chose and the storage a
 // release into it named.
 func testRetryKeepsRoute(e *senv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addStorage("other")
+	e.createReceiver("recv", "store", 11112)
+	e.createStorage("other")
 	r := e.openReception("recv", 1, at(1))
 	f := file(r, 1, 1)
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{f}, at(2), nil)
@@ -406,13 +406,13 @@ func testRetryKeepsRoute(e *senv) {
 // receiver was removed before it reached done: it is forwarded as its
 // forward rules chose; one no forward rule chose is forwarded to none.
 func testForwardAfterReceiverRemoved(e *senv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addSender("pacs")
+	e.createReceiver("recv", "store", 11112)
+	e.createSender("pacs")
 	routed := e.archiveRouted("recv", 1, 1, 1, 0, at(0), "ses-1", tenant.ReceptionRoute{ForwardRuleSet: 1,
 		Forwards: []tenant.ForwardChoice{{Rule: "all", Senders: []string{"pacs"}}}})
 	plain := e.archive("recv", 2, 1, 1, 100, at(10), "ses-2")
-	_, err := e.p.RemoveReceiver(e.ctx, "recv", e.audit(), nil)
-	e.ok("RemoveReceiver", err)
+	_, err := e.p.DeleteReceiver(e.ctx, "recv", e.audit(), nil)
+	e.ok("DeleteReceiver", err)
 	r := e.finish(routed)
 	if _, err := e.p.Job(e.ctx, tenant.RuleForwardJobID(r.ID, "all", "pacs", uidOf(2, 100))); err != nil {
 		e.Errorf("a reception whose forward rule chose pacs, its receiver removed, has no forward: %v", err)
@@ -431,8 +431,8 @@ func testForwardAfterReceiverRemoved(e *senv) {
 // joins no reception and lands again: the reception the landed file joins
 // keeps it, and keeps the first one a second file names.
 func testReleasedStorageKept(e *senv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addStorage("other")
+	e.createReceiver("recv", "store", 11112)
+	e.createStorage("other")
 	r := e.openReception("recv", 1, at(1))
 	f := file(r, 1, 1)
 	f.Released, f.ReleasedStorage = true, "other"

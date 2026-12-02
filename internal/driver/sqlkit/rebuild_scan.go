@@ -162,15 +162,15 @@ func (k Rebuild) writeScan(ctx context.Context, tx SendingTx, p string, w tenant
 	case !found && continuing:
 		return tenant.Precondition("the scan written in part is not in the shadow")
 	case !found:
-		subjectID, err := k.shadowSubject(ctx, tx, p, s)
+		subject, err := k.shadowSubject(ctx, tx, p, s)
 		if err != nil {
 			return err
 		}
-		sessionID, err := k.shadowSession(ctx, tx, p, s, subjectID)
+		session, err := k.shadowSession(ctx, tx, p, s, subject)
 		if err != nil {
 			return err
 		}
-		if scanID, err = k.shadowScan(ctx, tx, p, s, sessionID); err != nil {
+		if scanID, err = k.shadowScan(ctx, tx, p, s, session); err != nil {
 			return err
 		}
 	}
@@ -223,29 +223,59 @@ func (k Rebuild) writeScan(ctx context.Context, tx SendingTx, p string, w tenant
 	return nil
 }
 
-// shadowSubject finds or makes the scan's subject in the shadow.
-func (k Rebuild) shadowSubject(ctx context.Context, tx SendingTx, p string, s *tenant.RebuiltScan) (int64, error) {
+// shadowRow is a row of the shadow a scan is written under: its integer id
+// and its stable id.
+type shadowRow struct {
+	id  int64
+	ref string
+}
+
+// shadowRef returns the stable id a row the shadow makes takes: the one the
+// scan's metadata names (tenant.RebuiltScan.IDs), or a new one when it names
+// none, or names one another row of table holds already (a metadata file
+// copied by hand under other labels), so the unique index of ids never fails
+// a build.
+func shadowRef(ctx context.Context, tx SendingTx, p, table, named string, fresh func() string) (string, error) {
+	if named == "" {
+		return fresh(), nil
+	}
+	// #nosec G202 -- p and table are constants of this file.
+	taken, err := tx.QueryRow(ctx, `SELECT 1 FROM `+p+table+` WHERE ref = ?`, []any{named}, new(int))
+	if err != nil || !taken {
+		return named, err
+	}
+	return fresh(), nil
+}
+
+// shadowSubject finds or makes the scan's subject in the shadow. Of the
+// scans of one subject, the first written gives the subject its id: every
+// scan's metadata names the same one, as the commit that wrote each checked
+// (tenant.ScanCommit.IDs).
+func (k Rebuild) shadowSubject(ctx context.Context, tx SendingTx, p string, s *tenant.RebuiltScan) (shadowRow, error) {
 	folded := label.Fold(s.Path.Subject)
-	var id int64
+	var row shadowRow
 	var held string
-	found, err := tx.QueryRow(ctx, `SELECT id, label FROM `+p+`subjects WHERE folded = ?`, []any{folded}, &id, &held)
+	found, err := tx.QueryRow(ctx, `SELECT id, label, ref FROM `+p+`subjects WHERE folded = ?`, []any{folded}, &row.id, &held, &row.ref)
 	if err != nil {
-		return 0, err
+		return row, err
 	}
 	if found {
 		if held != s.Path.Subject {
-			return 0, tenant.LabelConflictError("subject", tenant.FaultCaseCollision)
+			return row, tenant.LabelConflictError("subject", tenant.FaultCaseCollision)
 		}
-		return id, nil
+		return row, nil
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO `+p+`subjects (label, folded, created, updated) VALUES (?, ?, ?, ?)`,
-		s.Path.Subject, folded, k.D.Time(s.Created), k.D.Time(s.Updated)); err != nil {
-		return 0, err
+	if row.ref, err = shadowRef(ctx, tx, p, "subjects", s.IDs.Subject, tenant.NewSubjectID); err != nil {
+		return row, err
 	}
-	if _, err := tx.QueryRow(ctx, `SELECT id FROM `+p+`subjects WHERE folded = ?`, []any{folded}, &id); err != nil {
-		return 0, err
+	if _, err := tx.Exec(ctx, `INSERT INTO `+p+`subjects (label, folded, created, updated, ref) VALUES (?, ?, ?, ?, ?)`,
+		s.Path.Subject, folded, k.D.Time(s.Created), k.D.Time(s.Updated), row.ref); err != nil {
+		return row, err
 	}
-	return id, nil
+	if _, err := tx.QueryRow(ctx, `SELECT id FROM `+p+`subjects WHERE folded = ?`, []any{folded}, &row.id); err != nil {
+		return row, err
+	}
+	return row, nil
 }
 
 // shadowSession finds or makes the scan's session in the shadow, under
@@ -259,67 +289,80 @@ func (k Rebuild) shadowSubject(ctx context.Context, tx SendingTx, p string, s *t
 // same microsecond keep the first written; and a reception whose commit
 // began earlier but ended later than another's gives the catalog the other
 // one's receiver, which the compare then counts as a session changed.
-func (k Rebuild) shadowSession(ctx context.Context, tx SendingTx, p string, s *tenant.RebuiltScan, subjectID int64) (int64, error) {
-	var id, heldSubject int64
+func (k Rebuild) shadowSession(ctx context.Context, tx SendingTx, p string, s *tenant.RebuiltScan, subject shadowRow) (shadowRow, error) {
+	var row shadowRow
+	subjectID := subject.id
+	var heldSubject int64
 	var heldLabel, storage, date string
 	var created DBTime
-	found, err := tx.QueryRow(ctx, `SELECT id, subject_id, label, storage, study_date, created FROM `+p+`sessions WHERE study_uid = ?`,
-		[]any{s.StudyUID}, &id, &heldSubject, &heldLabel, &storage, &date, &created)
+	found, err := tx.QueryRow(ctx, `SELECT id, subject_id, label, storage, study_date, created, ref FROM `+p+`sessions WHERE study_uid = ?`,
+		[]any{s.StudyUID}, &row.id, &heldSubject, &heldLabel, &storage, &date, &created, &row.ref)
 	if err != nil {
-		return 0, err
+		return row, err
 	}
+	id := row.id
 	route, err := ReceptionRouteText(s.Route)
 	if err != nil {
-		return 0, err
+		return row, err
 	}
 	if found {
 		switch {
 		case heldSubject != subjectID:
-			return 0, tenant.LabelConflictError("subject", tenant.FaultTwoSubjectsForOneStudy)
+			return row, tenant.LabelConflictError("subject", tenant.FaultTwoSubjectsForOneStudy)
 		case heldLabel != s.Path.Session:
-			return 0, tenant.LabelConflictError("session", tenant.FaultHeldByAnotherSession)
+			return row, tenant.LabelConflictError("session", tenant.FaultHeldByAnotherSession)
 		case storage != s.Storage:
-			return 0, elsewhere(tenant.ErrSeriesElsewhere, storage, s.Storage, "another storage holds a scan of the session")
+			return row, elsewhere(tenant.ErrSeriesElsewhere, storage, s.Storage, "another storage holds a scan of the session")
 		}
 		if date == "" && s.Values.StudyDate != "" {
 			if _, err := tx.Exec(ctx, `UPDATE `+p+`sessions SET study_date = ? WHERE id = ?`, s.Values.StudyDate, id); err != nil {
-				return 0, err
+				return row, err
 			}
 		}
 		if s.Created.Before(created.T) {
 			if _, err := tx.Exec(ctx, `UPDATE `+p+`sessions SET receiver = ?, route = ?, calling_ae = ?, called_ae = ?, created = ? WHERE id = ?`,
 				s.SessionReceiver, route, s.Route.CallingAE, s.Route.CalledAE, k.D.Time(s.Created), id); err != nil {
-				return 0, err
+				return row, err
 			}
 		}
-		return id, nil
+		return row, nil
 	}
 	folded := label.Fold(s.Path.Session)
 	var held string
 	taken, err := tx.QueryRow(ctx, `SELECT label FROM `+p+`sessions WHERE subject_id = ? AND folded = ?`, []any{subjectID, folded}, &held)
 	if err != nil {
-		return 0, err
+		return row, err
 	}
 	if taken {
 		if held == s.Path.Session {
-			return 0, tenant.LabelConflictError("session", tenant.FaultHeldByAnotherSession)
+			return row, tenant.LabelConflictError("session", tenant.FaultHeldByAnotherSession)
 		}
-		return 0, tenant.LabelConflictError("session", tenant.FaultCaseCollision)
+		return row, tenant.LabelConflictError("session", tenant.FaultCaseCollision)
+	}
+	if row.ref, err = shadowRef(ctx, tx, p, "sessions", s.IDs.Session, tenant.NewSessionID); err != nil {
+		return row, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO `+p+`sessions (study_uid, subject_id, label, folded, storage, created, subject_label,
-		subject_folded, study_date, receiver, updated, route, calling_ae, called_ae) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		subject_folded, study_date, receiver, updated, route, calling_ae, called_ae, ref, subject_ref)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.StudyUID, subjectID, s.Path.Session, folded, s.Storage, k.D.Time(s.Created), s.Path.Subject, label.Fold(s.Path.Subject),
-		s.Values.StudyDate, s.SessionReceiver, k.D.Time(s.Updated), route, s.Route.CallingAE, s.Route.CalledAE); err != nil {
-		return 0, err
+		s.Values.StudyDate, s.SessionReceiver, k.D.Time(s.Updated), route, s.Route.CallingAE, s.Route.CalledAE, row.ref, subject.ref); err != nil {
+		return row, err
 	}
-	if _, err := tx.QueryRow(ctx, `SELECT id FROM `+p+`sessions WHERE study_uid = ?`, []any{s.StudyUID}, &id); err != nil {
-		return 0, err
+	if _, err := tx.QueryRow(ctx, `SELECT id FROM `+p+`sessions WHERE study_uid = ?`, []any{s.StudyUID}, &row.id); err != nil {
+		return row, err
 	}
-	return id, nil
+	return row, nil
 }
 
-// shadowScan makes the scan's row in the shadow, under its session.
-func (k Rebuild) shadowScan(ctx context.Context, tx SendingTx, p string, s *tenant.RebuiltScan, sessionID int64) (int64, error) {
+// shadowScan makes the scan's row in the shadow, under its session, with
+// the scan's id its metadata names (or a new one) and its parents' copied.
+func (k Rebuild) shadowScan(ctx context.Context, tx SendingTx, p string, s *tenant.RebuiltScan, session shadowRow) (int64, error) {
+	sessionID := session.id
+	var subjectRef string
+	if _, err := tx.QueryRow(ctx, `SELECT subject_ref FROM `+p+`sessions WHERE id = ?`, []any{sessionID}, &subjectRef); err != nil {
+		return 0, err
+	}
 	folded := label.Fold(s.Path.Scan)
 	var held string
 	taken, err := tx.QueryRow(ctx, `SELECT label FROM `+p+`scans WHERE session_id = ? AND folded = ?`, []any{sessionID, folded}, &held)
@@ -332,6 +375,10 @@ func (k Rebuild) shadowScan(ctx context.Context, tx SendingTx, p string, s *tena
 		}
 		return 0, tenant.LabelConflictError("scan", tenant.FaultCaseCollision)
 	}
+	ref, err := shadowRef(ctx, tx, p, "scans", s.IDs.Scan, tenant.NewScanID)
+	if err != nil {
+		return 0, err
+	}
 	var manifest any
 	if !s.ManifestSHA256.IsZero() {
 		manifest = s.ManifestSHA256[:]
@@ -342,10 +389,12 @@ func (k Rebuild) shadowScan(ctx context.Context, tx SendingTx, p string, s *tena
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO `+p+`scans (session_id, series_uid, label, folded, instances, bytes, manifest_sha256,
 		created, updated, subject_label, subject_folded, session_label, session_folded, storage, modality, series_description,
-		description_folded, series_number, receiver, study_uid) VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		description_folded, series_number, receiver, study_uid, ref, subject_ref, session_ref)
+		VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		sessionID, s.SeriesUID, s.Path.Scan, folded, manifest, k.D.Time(s.Created), k.D.Time(s.Updated), s.Path.Subject,
 		label.Fold(s.Path.Subject), s.Path.Session, label.Fold(s.Path.Session), s.Storage, s.Values.Modality,
-		s.Values.SeriesDescription, tenant.FoldDescription(s.Values.SeriesDescription), number, s.Receiver, s.StudyUID); err != nil {
+		s.Values.SeriesDescription, tenant.FoldDescription(s.Values.SeriesDescription), number, s.Receiver, s.StudyUID,
+		ref, subjectRef, session.ref); err != nil {
 		return 0, err
 	}
 	var id int64

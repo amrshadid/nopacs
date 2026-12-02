@@ -44,11 +44,13 @@ func TestEveryCreationPathLeavesOneEntry(t *testing.T) {
 			&v1.CreateTenantRequest{Name: "loc", DatabaseType: pgType, DatabaseAddress: pgAddress + "?location=refused"}, connect.CodeInvalidArgument},
 		{"a name taken (a conflict found before writing)", func(e *env) { e.tenant("taken") },
 			&v1.CreateTenantRequest{Name: "taken", DatabaseType: sqliteType}, connect.CodeAlreadyExists},
+		{"a name taken, with an idempotency key (served once, not again as a lost race)", func(e *env) { e.tenant("taken") },
+			&v1.CreateTenantRequest{Name: "taken", DatabaseType: sqliteType, IdempotencyKey: "k-1"}, connect.CodeAlreadyExists},
 		{"the database refuses the address after the row (undone)", nil,
 			&v1.CreateTenantRequest{Name: "refused", DatabaseType: pgType, DatabaseAddress: pgAddress + "?sslmode=refused"}, connect.CodeInvalidArgument},
 		{"the database does not answer (undone)", func(e *env) { e.pg.setDown("down", true) },
 			&v1.CreateTenantRequest{Name: "down", DatabaseType: pgType, DatabaseAddress: pgAddress}, connect.CodeUnavailable},
-		{"the undoing itself fails", func(e *env) { e.pg.setDown("stuck", true); e.faulty.failRemoveTenant.Store(true) },
+		{"the undoing itself fails", func(e *env) { e.pg.setDown("stuck", true); e.faulty.failDeleteTenant.Store(true) },
 			&v1.CreateTenantRequest{Name: "stuck", DatabaseType: pgType, DatabaseAddress: pgAddress}, 0},
 		{"the registry is closing", func(e *env) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

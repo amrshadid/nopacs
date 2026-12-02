@@ -167,7 +167,7 @@ type ReplicaServiceClient interface {
 	// stops, its replicate jobs are canceled, its state per scan and the
 	// records owed to it are dropped, and reads no longer turn to it. It
 	// deletes nothing: the files it holds stay where they are, and since the
-	// catalog names none of them, StorageService.RemoveStorage may then
+	// catalog names none of them, StorageService.DeleteStorage may then
 	// remove its configuration. While a committed or purging correction
 	// counts the replica among its copies, the detach is refused, since the
 	// bytes that correction withdraws would stay there unseen; with
@@ -438,7 +438,7 @@ type ReplicaServiceHandler interface {
 	// stops, its replicate jobs are canceled, its state per scan and the
 	// records owed to it are dropped, and reads no longer turn to it. It
 	// deletes nothing: the files it holds stay where they are, and since the
-	// catalog names none of them, StorageService.RemoveStorage may then
+	// catalog names none of them, StorageService.DeleteStorage may then
 	// remove its configuration. While a committed or purging correction
 	// counts the replica among its copies, the detach is refused, since the
 	// bytes that correction withdraws would stay there unseen; with

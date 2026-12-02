@@ -149,9 +149,20 @@ func retentionPanels(c *ctx, rs *v1.RetentionStatus) []panelSpec {
 		lines := []string{c.st.bold(num(rs.GetSessionsDue()) + " session(s) due")}
 		return append(lines, barRows([]barItem{{"to dispose", rest}, {"for review", rs.GetSessionsDueReview()}, {"held", rs.GetSessionsDueHeld()}}, barCells)...)
 	}
+	// The next pass is when a delete rule's due sessions are queued; without
+	// one a person cannot tell when that happens.
+	next := "at the next hourly check"
+	switch {
+	case rs.GetNextPassTime() != nil:
+		// The pass runs at the first hourly check at or after this time.
+		next = whenText(c, rs.GetNextPassTime())
+	case rs.GetPaused():
+		next = "none while paused"
+	}
 	return []panelSpec{
 		rowsPanel(c, "Clock", []pair{{"State", state}, {"Clock step", durationWords(rs.GetClockStep())},
-			{"Next due", whenText(c, rs.GetNextDueTime())}, {"Last pass", orWords(whenText(c, rs.GetLastPassTime()), "not yet")}}),
+			{"Next due", whenText(c, rs.GetNextDueTime())}, {"Last pass", orWords(whenText(c, rs.GetLastPassTime()), "not yet")},
+			{"Next pass", next}}),
 		rowsPanel(c, "Due", []pair{{"Rules", num(rs.GetRules())}}, due),
 		rowsPanel(c, "Holds", []pair{{"Active", num(rs.GetActiveHolds())}, {"Records owed", num(rs.GetHoldRecordsOwed())}}),
 	}

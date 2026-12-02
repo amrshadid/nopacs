@@ -22,6 +22,7 @@ contract in `api/proto/nopacs/v1`.
 | out of range | `OUT_OF_RANGE` | 400 | 6 | A position that can no longer be answered, such as an event cursor older than the oldest event kept. Start over from a status. |
 | exhausted | `RESOURCE_EXHAUSTED` | 429 | 7 | A bound of the server is reached: a message over the size limit, too many streams or reads open. Send less, or later. |
 | data loss | `DATA_LOSS` | 500 | 1 | Archived data is missing or damaged: a file gone from its storage, or bytes that do not match the SHA-256 recorded when they were archived. The message names the scan to mend. |
+| aborted | `ABORTED` | 409 | 5 | The change named an etag the thing it changes no longer has: another change came after the caller read it. Read it again and make the change on what it holds now. |
 
 ## Every code
 
@@ -40,7 +41,7 @@ caller's mistake.
 | `PERMISSION_DENIED` | 403 | denied | 3 |
 | `RESOURCE_EXHAUSTED` | 429 | exhausted | 7 |
 | `FAILED_PRECONDITION` | 400 | precondition | 5 |
-| `ABORTED` | 409 | internal | 1 |
+| `ABORTED` | 409 | aborted | 5 |
 | `OUT_OF_RANGE` | 400 | out of range | 6 |
 | `UNIMPLEMENTED` | 501 | internal | 1 |
 | `INTERNAL` | 500 | internal | 1 |
@@ -63,9 +64,13 @@ the retry delays some carry: [Reasons and retry delays](../api/errors.md).
 | `TENANT_FENCED` | precondition | `FAILED_PRECONDITION` | none | A change to, or a read of the data of, a tenant whose storages name another installation or a later generation; it serves no data here. |
 | `HELD` | precondition | `FAILED_PRECONDITION` | `hold` | A delete of data a hold covers. |
 | `RETENTION_MINIMUM` | precondition | `FAILED_PRECONDITION` | `keep_until` | A person's delete of data a retention rule keeps at least until a time to come. |
+| `NOT_DUE` | precondition | `FAILED_PRECONDITION` | none | A retention disposal that chooses a session not due under its rule now; the message names the session. |
 | `RELABELED` | not found | `NOT_FOUND` | `correction`, `to_label` | A subject, session or scan asked for by a label a relabel moved, asked by a caller who may read the tenant's corrections. |
+| `MERGED` | not found | `NOT_FOUND` | `correction`, `into_id` | A subject asked for by the stable id of a subject a merge absorbed; into_id is the id of the subject that holds its data now. |
 | `TENANT_RESTORING` | unavailable | `UNAVAILABLE` | none | The tenant is being reconciled after a restore; retry with a backoff. |
 | `NOT_ONLINE` | unavailable | `UNAVAILABLE` | `recall_state` | The storage holds the object in a tier it cannot read at once, and no copy in step on another storage is online. A retry delay comes only while a recall runs. |
 | `STORAGE_SWITCHING` | unavailable | `UNAVAILABLE` | none | A write to a storage being switched to its replica waits for the swap; it carries a retry delay. |
 | `CURSOR_EXPIRED` | out of range | `OUT_OF_RANGE` | none | An event cursor before the oldest event kept; start over from a status. |
 | `EVENT_HISTORY_CHANGED` | out of range | `OUT_OF_RANGE` | none | An event cursor of another history of the tenant's feed, or past its newest event; start over from a status. |
+| `STALE_ETAG` | aborted | `ABORTED` | none | An update that named an etag the resource no longer has: another change came between the read and the write. Read the resource again and make the change on what it holds now. |
+| `IDEMPOTENCY_KEY_REUSED` | precondition | `FAILED_PRECONDITION` | none | A create whose idempotency key the same caller gave the same method with another request within the last day; answering the first request's result would tell the caller a request was made that was not. Send the request with a key of its own. |

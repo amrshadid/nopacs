@@ -30,7 +30,7 @@ func TestSenderCommands(t *testing.T) {
 			"Health since:     2026-11-17 15:00:00 +03:00\nHost:             pacs.lab.example\nPort:             104\n"+
 			"Called AE title:  ORTHANC\nCalling AE title: NOPACS\nTLS:              none (plain TCP)\n"+
 			"Max associations: 4\nRate bound:       no bound of its own\nConnect timeout:  30s\nResponse timeout: 5m\n"+
-			"Created:          2026-11-17 15:00:00 +03:00\nUpdated:          2026-11-17 15:00:00 +03:00\n", "")
+			"Created:          2026-11-17 15:00:00 +03:00\nUpdated:          2026-11-17 15:00:00 +03:00\nEtag:             -\n", "")
 
 	// The credential comes from standard input, as a person pipes it in.
 	add := typed(r.env, stowToken+"\n", "sender", "add", "lab1", "archive2", "--type", "stow", "--url", "https://pacs2.lab.example/dicom-web",
@@ -116,7 +116,7 @@ func TestSenderCommands(t *testing.T) {
 
 // TestSenderCredentialSources guards where a stow credential comes from and
 // where it goes: only from standard input, the variable or the private file a
-// flag names, to the server in the body of AddSender and nowhere else, never
+// flag names, to the server in the body of CreateSender and nowhere else, never
 // printed; and a refused source is a usage error that sends nothing and does
 // not quote the credential.
 func TestSenderCredentialSources(t *testing.T) {
@@ -138,7 +138,7 @@ func TestSenderCredentialSources(t *testing.T) {
 	}
 	// Every request that carried the credential was a call that takes it.
 	for _, s := range r.fake.SeenRequests() {
-		if strings.Contains(string(s.Body), stowToken) && !strings.HasSuffix(s.URL, ".SenderService/AddSender") {
+		if strings.Contains(string(s.Body), stowToken) && !strings.HasSuffix(s.URL, ".SenderService/CreateSender") {
 			t.Errorf("the credential was sent to %s", s.URL)
 		}
 		if strings.Contains(s.URL, stowToken) {

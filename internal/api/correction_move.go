@@ -42,6 +42,12 @@ type moveAsk struct {
 	confirm           string
 	rewrite           bool
 	details           map[string]string
+	// id and toID are the stable ids the request gives instead of the
+	// target's labels and the destination's (byID), with their fields'
+	// names; level is the level the target is, session or subject.
+	id, toID           string
+	idField, toIDField string
+	level              []string
 }
 
 // Move answers a move's preview, or makes the move its token was given
@@ -50,7 +56,7 @@ func (s correctionService) Move(ctx context.Context, req *v1.MoveRequest) (*v1.M
 	p, c, err := s.move(ctx, moveAsk{procedure: nopacsv1connect.CorrectionServiceMoveProcedure, tenant: req.GetTenant(),
 		target: tenant.CorrectionTarget{Subject: req.GetSubjectLabel(), Session: req.GetSessionLabel()}, to: req.GetToSubjectLabel(),
 		reason: req.GetReason(), validateOnly: req.GetValidateOnly(), confirm: req.GetConfirm(), rewrite: req.GetRewriteIdentity(),
-		details: moveDetails(req)})
+		details: moveDetails(req), id: req.GetId(), toID: req.GetToSubjectId(), idField: "id", toIDField: "to_subject_id", level: sessionLevel})
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +68,8 @@ func (s correctionService) Move(ctx context.Context, req *v1.MoveRequest) (*v1.M
 func (s correctionService) Merge(ctx context.Context, req *v1.MergeRequest) (*v1.MergeResponse, error) {
 	p, c, err := s.move(ctx, moveAsk{procedure: nopacsv1connect.CorrectionServiceMergeProcedure, tenant: req.GetTenant(),
 		target: tenant.CorrectionTarget{Subject: req.GetSubjectLabel()}, to: req.GetIntoSubjectLabel(), reason: req.GetReason(),
-		validateOnly: req.GetValidateOnly(), confirm: req.GetConfirm(), rewrite: req.GetRewriteIdentity(), details: mergeDetails(req)})
+		validateOnly: req.GetValidateOnly(), confirm: req.GetConfirm(), rewrite: req.GetRewriteIdentity(), details: mergeDetails(req),
+		id: req.GetId(), toID: req.GetIntoSubjectId(), idField: "id", toIDField: "into_subject_id", level: subjectLevel})
 	if err != nil {
 		return nil, err
 	}
@@ -97,10 +104,22 @@ func (s correctionService) move(ctx context.Context, a moveAsk) (*v1.MovePreview
 		return nil, nil, err
 	}
 	facts := access.Facts{Details: a.details}
-	_, st, err := c.inTenant(ctx, d, a.tenant, facts.Details)
+	p, st, err := c.inTenant(ctx, d, a.tenant, facts.Details)
 	if err != nil {
 		return nil, nil, err
 	}
+	// The ids given instead of labels name what the catalog holds under
+	// them now; the move itself goes by those labels.
+	from, err := byID(ctx, p, a.idField, a.id, labelsOf(a.target.Subject, a.target.Session, ""), a.level...)
+	if err != nil {
+		return nil, nil, c.failWith(d, st, facts, err)
+	}
+	a.target.Subject, a.target.Session = from.Subject, from.Session
+	to, err := byID(ctx, p, a.toIDField, a.toID, labelsOf(a.to, "", ""), subjectLevel...)
+	if err != nil {
+		return nil, nil, c.failWith(d, st, facts, err)
+	}
+	a.to = to.Subject
 	if err := checkMove(a); err != nil {
 		return nil, nil, c.failWith(d, st, facts, err)
 	}
@@ -119,7 +138,7 @@ func (s correctionService) move(ctx context.Context, a moveAsk) (*v1.MovePreview
 		return movePreviewMessage(p), nil, nil
 	}
 	made, err := e.Move(ctx, correct.MoveRequest{Target: a.target, To: a.to, Reason: a.reason, Confirm: a.confirm, KeyID: callerKeyID(d),
-		RewriteIdentity: a.rewrite, Audit: changeEntry(d, facts), Guard: c.roleGuard(d, master.RoleAdmin)})
+		RewriteIdentity: a.rewrite, TargetID: a.id, ToID: a.toID, Audit: changeEntry(d, facts), Guard: c.roleGuard(d, master.RoleAdmin)})
 	if err != nil {
 		if made.ID != "" {
 			// Recorded, then abandoned: its entry was written with it.

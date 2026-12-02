@@ -193,12 +193,12 @@ func TestRemoveWhoseCommitWasLost(t *testing.T) {
 			r := e.newRegistry(cfg)
 			e.create(r, "id-lab", "lab", flakyDriver, flakyAddress("lab"))
 			tricky.removeCommitsThenFails.Store(true)
-			if _, err := r.Remove(ctx, "lab", e.audit("RemoveTenant"), master.LocalOperator()); err == nil {
+			if _, err := r.Remove(ctx, "lab", e.audit("DeleteTenant"), master.LocalOperator()); err == nil {
 				t.Fatal("the lost answer was not reported")
 			}
 			switch fix {
 			case "retry":
-				_, err := r.Remove(ctx, "lab", e.audit("RemoveTenant"), master.LocalOperator())
+				_, err := r.Remove(ctx, "lab", e.audit("DeleteTenant"), master.LocalOperator())
 				if fault.KindOf(err) != fault.NotFound {
 					t.Errorf("the retry = %v, want NotFound", err)
 				}
@@ -226,14 +226,14 @@ func TestReconcileWithMaster(t *testing.T) {
 	// The registry under test starts without "added", which another process
 	// then adds back.
 	added := e.masterTenant("added")
-	e.ok(e.master.RemoveTenant(ctx, added.ID, e.audit("RemoveTenant"), master.LocalOperator()))
+	e.ok(e.master.DeleteTenant(ctx, added.ID, e.audit("DeleteTenant"), master.LocalOperator()))
 	r := e.newRegistry(e.config())
 	if err := r.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	added.State = master.StateReady
 	e.ok(e.master.CreateTenant(ctx, added, e.audit("CreateTenant"), master.LocalOperator()))
-	e.ok(e.master.RemoveTenant(ctx, e.masterTenant("removed").ID, e.audit("RemoveTenant"), master.LocalOperator()))
+	e.ok(e.master.DeleteTenant(ctx, e.masterTenant("removed").ID, e.audit("DeleteTenant"), master.LocalOperator()))
 	r.reconcile()
 	waitFor(t, "the added tenant to be served", func() bool { _, err := r.Store("added"); return err == nil })
 	if _, err := r.Store("removed"); fault.KindOf(err) != fault.NotFound {
@@ -241,7 +241,7 @@ func TestReconcileWithMaster(t *testing.T) {
 	}
 
 	// A state write that finds no row retires the tenant at once.
-	e.ok(e.master.RemoveTenant(ctx, e.masterTenant("gone-on-write").ID, e.audit("RemoveTenant"), master.LocalOperator()))
+	e.ok(e.master.DeleteTenant(ctx, e.masterTenant("gone-on-write").ID, e.audit("DeleteTenant"), master.LocalOperator()))
 	e.flaky.set("gone-on-write", down)
 	checkNow(r)
 	if _, err := r.Store("gone-on-write"); fault.KindOf(err) != fault.NotFound {
@@ -335,7 +335,7 @@ func TestCreateReportsItsEntry(t *testing.T) {
 		t.Error("Create by a revoked key registered the tenant")
 	}
 
-	_, err = r.Remove(ctx, "made", e.audit("RemoveTenant"), by)
+	_, err = r.Remove(ctx, "made", e.audit("DeleteTenant"), by)
 	if fault.KindOf(err) != fault.Unauthenticated {
 		t.Errorf("Remove by a revoked key: %v, want Unauthenticated", err)
 	}
@@ -363,7 +363,7 @@ func TestUnregisteredIsToldOfARemoval(t *testing.T) {
 	r := e.newRegistry(cfg)
 	e.create(r, "id-lab", "lab", flakyDriver, flakyAddress("lab"))
 	e.create(r, "id-kept", "kept", flakyDriver, flakyAddress("kept"))
-	if _, err := r.Remove(context.Background(), "lab", e.audit("RemoveTenant"), master.LocalOperator()); err != nil {
+	if _, err := r.Remove(context.Background(), "lab", e.audit("DeleteTenant"), master.LocalOperator()); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()

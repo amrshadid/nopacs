@@ -2,7 +2,7 @@ package api
 
 import (
 	"context"
-	"errors"
+	"maps"
 	"slices"
 	"strconv"
 
@@ -11,7 +11,6 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
-	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
@@ -31,8 +30,8 @@ type storageService struct{ c *core }
 
 var _ nopacsv1connect.StorageServiceHandler = storageService{}
 
-// storageMask is what SetStorage's update_mask may name (storage.proto,
-// SetStorageRequest.update_mask).
+// storageMask is what UpdateStorage's update_mask may name (storage.proto,
+// UpdateStorageRequest.update_mask).
 var storageMask = maskRules{
 	fields: []string{
 		string(tenant.FieldCapacityBytes), string(tenant.FieldDirectoryRoot), string(tenant.FieldDirectoryPath),
@@ -48,7 +47,7 @@ var storageMask = maskRules{
 		"create_time":              "is answered by the server and cannot be set",
 		"update_time":              "is answered by the server and cannot be set",
 		"s3.secret_access_key_set": "is answered by the server and cannot be set",
-		"replica_of":               "is changed by attaching or detaching a replica, never by SetStorage",
+		"replica_of":               "is changed by attaching or detaching a replica, never by UpdateStorage",
 		"switch_generation":        "is answered by the server and cannot be set",
 	},
 }
@@ -197,7 +196,7 @@ func secretAccessKey(field, secret string) error {
 	return nil
 }
 
-// storageChange returns the values a SetStorage request gives, whatever its
+// storageChange returns the values a UpdateStorage request gives, whatever its
 // type, for tenant.ApplyStorage to take the fields its mask names from.
 func storageChange(m *v1.Storage) (tenant.Storage, string, error) {
 	d, x := m.GetDirectory(), m.GetS3()
@@ -221,7 +220,7 @@ func storageChange(m *v1.Storage) (tenant.Storage, string, error) {
 
 // keepVersions reads S3Storage.purge_versions as the store keeps it: only
 // false, given, keeps older versions; absent means true (storage.proto), so
-// a request that leaves it out, an AddStorage or a SetStorage whose mask
+// a request that leaves it out, an CreateStorage or a UpdateStorage whose mask
 // names it alike, has a purge delete them. GetPurgeVersions alone would
 // read absent as false.
 func keepVersions(x *v1.S3Storage) bool {
@@ -231,7 +230,7 @@ func keepVersions(x *v1.S3Storage) bool {
 // storageMessage returns a storage as the contract writes it: never its
 // secret, only whether one is held.
 func storageMessage(s tenant.Storage) *v1.Storage {
-	m := &v1.Storage{Name: s.Name, CapacityBytes: s.CapacityBytes, CreateTime: timestamp(s.Created), UpdateTime: timestamp(s.Updated),
+	m := &v1.Storage{Name: s.Name, CapacityBytes: s.CapacityBytes, CreateTime: timestamp(s.Created), UpdateTime: timestamp(s.Updated), Etag: tenant.ETag(s.Updated),
 		Tier: tierMessage(s.Tier), ReplicaOf: s.ReplicaOf, SwitchGeneration: s.SwitchGeneration}
 	switch s.Type {
 	case tenant.StorageDirectory:
@@ -267,19 +266,39 @@ func lookupStorage(ctx context.Context, p tenant.Pipeline, name string) (tenant.
 	return s, err
 }
 
-// AddStorage adds a storage to a tenant, where the installation allows it:
+// CreateStorage adds a storage to a tenant, where the installation allows it:
 // a directory under a root it lists, made by the server and absent or empty
 // before; an S3 bucket at an endpoint it lists, with its secret sealed for
 // the storage's row before it reaches the store.
-func (s storageService) AddStorage(ctx context.Context, req *v1.AddStorageRequest) (*v1.AddStorageResponse, error) {
+func (s storageService) CreateStorage(ctx context.Context, req *v1.CreateStorageRequest) (*v1.CreateStorageResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateStorage)
+}
+
+// serveCreateStorage serves CreateStorage once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s storageService) serveCreateStorage(ctx context.Context, req *v1.CreateStorageRequest) (*v1.CreateStorageResponse, error) {
 	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.StorageServiceAddStorageProcedure)
+	d, err := c.changing(ctx, nopacsv1connect.StorageServiceCreateStorageProcedure)
 	if err != nil {
 		return nil, err
 	}
 	p, st, err := c.inTenant(ctx, d, req.GetTenant(), map[string]string{detailType: storageType(req.GetStorage())})
 	if err != nil {
 		return nil, err
+	}
+	// A request sent again with its idempotency key is answered the storage
+	// the first made, so a retry after a lost answer is not refused as a
+	// name taken.
+	var first string
+	if d, first, err = c.keyedCreate(ctx, d, st, req, req.GetIdempotencyKey(), req.GetValidateOnly()); err != nil {
+		return nil, c.failIn(d, st, err)
+	} else if first != "" {
+		out, err := lookupStorage(ctx, p, first)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+		return &v1.CreateStorageResponse{Storage: storageMessage(out)}, nil
 	}
 	in, secret, err := storageFromRequest("storage", req.GetStorage())
 	if err != nil {
@@ -289,14 +308,31 @@ func (s storageService) AddStorage(ctx context.Context, req *v1.AddStorageReques
 		return nil, c.failIn(d, st, err)
 	}
 	ref, _ := d.Tenant()
-	c.places.RLock()
-	defer c.places.RUnlock()
+	validate := req.GetValidateOnly()
+	var release func()
+	if validate && in.Type == tenant.StorageDirectory {
+		// The write lock: a directory made for the test is removed after
+		// it, and an add of the same path meanwhile, which would find it
+		// there and keep it, waits until it is.
+		c.places.Lock()
+		release = unlockOnce(&c.places)
+	} else {
+		c.places.RLock()
+		release = runlockOnce(&c.places)
+	}
+	defer release()
+	var made *place.Directory
 	switch in.Type {
 	case tenant.StorageDirectory:
 		// A port refusal after this (a name taken, a path another storage
 		// holds) leaves the directory made, empty, which a later add on the
 		// same path accepts.
-		if err := c.makeDirectory(ctx, p, req.GetTenant(), in); err != nil {
+		at, err := c.makeDirectory(ctx, p, req.GetTenant(), in)
+		made = &at
+		if err != nil {
+			if validate {
+				unmake(made)
+			}
 			return nil, c.failIn(d, st, err)
 		}
 	case tenant.StorageS3:
@@ -309,11 +345,14 @@ func (s storageService) AddStorage(ctx context.Context, req *v1.AddStorageReques
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	out, err := p.AddStorage(ctx, in, c.now(), changeEntry(d, access.Facts{}), c.adminGuard(d))
+	if validate {
+		return s.validateAdd(ctx, d, st, p, req.GetTenant(), in, made, release)
+	}
+	out, err := p.CreateStorage(ctx, in, c.now(), changeEntry(d, access.Facts{}), c.adminGuard(d))
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("storage", err))
 	}
-	return &v1.AddStorageResponse{Storage: storageMessage(out)}, nil
+	return &v1.CreateStorageResponse{Storage: storageMessage(out)}, nil
 }
 
 // GetStorage answers one storage of a tenant, without its secret.
@@ -365,11 +404,11 @@ func (s storageService) ListStorages(ctx context.Context, req *v1.ListStoragesRe
 	return out, nil
 }
 
-// SetStorage changes the fields of a storage its update_mask names, under
-// every rule AddStorage applies to them.
-func (s storageService) SetStorage(ctx context.Context, req *v1.SetStorageRequest) (*v1.SetStorageResponse, error) {
+// UpdateStorage changes the fields of a storage its update_mask names, under
+// every rule CreateStorage applies to them.
+func (s storageService) UpdateStorage(ctx context.Context, req *v1.UpdateStorageRequest) (*v1.UpdateStorageResponse, error) {
 	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.StorageServiceSetStorageProcedure)
+	d, err := c.changing(ctx, nopacsv1connect.StorageServiceUpdateStorageProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -403,6 +442,11 @@ func (s storageService) SetStorage(ctx context.Context, req *v1.SetStorageReques
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	// A change with IfUpdated set is made only while the stored storage has
+	// it (tenant.ApplyStorage), in the store's transaction.
+	if change.IfUpdated, err = etagTime(req.GetEtag()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	newSecret := slices.Contains(fields, tenant.FieldS3SecretKey)
 	if slices.Contains(fields, tenant.FieldS3Endpoint) && !newSecret {
 		// Credentials are given for one store; sent to another host they
@@ -415,10 +459,27 @@ func (s storageService) SetStorage(ctx context.Context, req *v1.SetStorageReques
 		}
 	}
 	ref, _ := d.Tenant()
-	c.places.RLock()
-	defer c.places.RUnlock()
+	validate := req.GetValidateOnly()
+	var releasePlaces func()
+	if validate && (slices.Contains(fields, tenant.FieldDirectoryRoot) || slices.Contains(fields, tenant.FieldDirectoryPath)) {
+		// The write lock, for a directory made for the test and removed
+		// after it (CreateStorage).
+		c.places.Lock()
+		releasePlaces = unlockOnce(&c.places)
+	} else {
+		c.places.RLock()
+		releasePlaces = runlockOnce(&c.places)
+	}
+	defer releasePlaces()
 	c.before.Lock()
-	defer c.before.Unlock()
+	beforeHeld := true
+	releaseBefore := func() {
+		if beforeHeld {
+			c.before.Unlock()
+			beforeHeld = false
+		}
+	}
+	defer releaseBefore()
 	stored, err := lookupStorage(ctx, p, in.GetName())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -432,6 +493,7 @@ func (s storageService) SetStorage(ctx context.Context, req *v1.SetStorageReques
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("storage", err))
 	}
+	var made *place.Directory
 	switch {
 	case result.Type == tenant.StorageS3:
 		ep, err := c.allowS3(ctx, result.S3)
@@ -440,7 +502,12 @@ func (s storageService) SetStorage(ctx context.Context, req *v1.SetStorageReques
 		}
 		change.S3.Endpoint = ep.URL
 	case result.Type == tenant.StorageDirectory && location:
-		if err := c.makeDirectory(ctx, p, req.GetTenant(), result); err != nil {
+		at, err := c.makeDirectory(ctx, p, req.GetTenant(), result)
+		if validate {
+			made = &at
+			defer unmake(made)
+		}
+		if err != nil {
 			return nil, c.failIn(d, st, err)
 		}
 	}
@@ -450,11 +517,34 @@ func (s storageService) SetStorage(ctx context.Context, req *v1.SetStorageReques
 	}
 	facts := access.Facts{Details: changeDetails(req.GetUpdateMask().GetPaths(), nil,
 		changesOf(storageMessage(stored), storageMessage(after), in, paths))}
-	out, err := p.SetStorage(ctx, change, fields, c.now(), changeEntry(d, facts), c.adminGuard(d))
+	out, err := p.UpdateStorage(ctx, change, fields, c.now(), changeEntry(d, facts), guardFor(c.adminGuard(d), validate))
+	if validate {
+		if err = checked(err); err != nil {
+			return nil, c.failIn(d, st, fieldOf("storage", err))
+		}
+		// The test reaches the store, which may take the call's deadline:
+		// the lock that orders the values before a change is not held
+		// through it.
+		releaseBefore()
+		var sealed []byte
+		if newSecret {
+			sealed = change.S3.SealedSecret
+		}
+		tctx, cancel := c.testContext(ctx, after, releasePlaces)
+		defer cancel()
+		test, err := c.testStorage(tctx, placeTenant(ref.ID, req.GetTenant(), p), after, sealed)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		details := storageDestination(after)
+		maps.Copy(details, maskDetails(req.GetUpdateMask().GetPaths()))
+		c.recordValidated(d, st, validatedFacts(details, test.GetPassed()))
+		return &v1.UpdateStorageResponse{Storage: storageMessage(after), Test: test}, nil
+	}
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("storage", err))
 	}
-	return &v1.SetStorageResponse{Storage: storageMessage(out)}, nil
+	return &v1.UpdateStorageResponse{Storage: storageMessage(out)}, nil
 }
 
 // maskDetails returns the audit details of a partial change: its mask's
@@ -463,11 +553,11 @@ func maskDetails(paths []string) map[string]string {
 	return map[string]string{detailMask: clip(joinDetail(paths), master.MaxAuditFieldLength-8)}
 }
 
-// RemoveStorage removes a storage's configuration, never a file; the store
+// DeleteStorage removes a storage's configuration, never a file; the store
 // refuses it while the storage holds data or a receiver names it.
-func (s storageService) RemoveStorage(ctx context.Context, req *v1.RemoveStorageRequest) (*v1.RemoveStorageResponse, error) {
+func (s storageService) DeleteStorage(ctx context.Context, req *v1.DeleteStorageRequest) (*v1.DeleteStorageResponse, error) {
 	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.StorageServiceRemoveStorageProcedure)
+	d, err := c.changing(ctx, nopacsv1connect.StorageServiceDeleteStorageProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -485,14 +575,14 @@ func (s storageService) RemoveStorage(ctx context.Context, req *v1.RemoveStorage
 		return nil, c.failIn(d, st, err)
 	}
 	facts := access.Facts{Details: map[string]string{detailType: string(stored.Type)}}
-	out, err := p.RemoveStorage(ctx, req.GetName(), changeEntry(d, facts), c.adminGuard(d))
+	out, err := p.DeleteStorage(ctx, req.GetName(), changeEntry(d, facts), c.adminGuard(d))
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoStorage)
 	}
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
-	return &v1.RemoveStorageResponse{Storage: storageMessage(out)}, nil
+	return &v1.DeleteStorageResponse{Storage: storageMessage(out)}, nil
 }
 
 // TestStorage writes, reads back, compares and removes one small object on
@@ -517,44 +607,32 @@ func (s storageService) TestStorage(ctx context.Context, req *v1.TestStorageRequ
 		return nil, c.failIn(d, st, err)
 	}
 	ref, _ := d.Tenant()
-	var serverFault error
-	results := probe(ctx, faultOfType(stored.Type), func(ctx context.Context) (blob.Store, error) {
-		bs, err := c.openToTest(ctx, placeTenant(ref.ID, req.GetTenant(), p), stored)
-		var se *place.ServerError
-		if errors.As(err, &se) {
-			serverFault = se.Err
-		}
-		return bs, err
-	})
-	if serverFault != nil {
-		return nil, c.failIn(d, st, serverFault)
+	out, err := c.testStorage(ctx, placeTenant(ref.ID, req.GetTenant(), p), stored, nil)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
 	}
-	passed := passedAll(results)
-	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: map[string]string{detailPassed: strconv.FormatBool(passed)}})
-	out := &v1.TestStorageResponse{Passed: passed, Results: make([]*v1.StorageTestResult, 0, len(results))}
-	for _, r := range results {
-		out.Results = append(out.Results, r.message())
-	}
+	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: map[string]string{detailPassed: strconv.FormatBool(out.GetPassed())}})
 	return out, nil
 }
 
 // makeDirectory checks the directory a directory storage s of the tenant
 // named tenantName, whose pipeline is p, is to be at (place.CheckDirectory,
-// against the tenant's other storages) and makes it.
-func (c *core) makeDirectory(ctx context.Context, p tenant.Pipeline, tenantName string, s tenant.Storage) error {
+// against the tenant's other storages), makes it, and returns it, for a
+// test that is not saved to undo (unmake).
+func (c *core) makeDirectory(ctx context.Context, p tenant.Pipeline, tenantName string, s tenant.Storage) (place.Directory, error) {
 	roots, err := installationPlaces{c}.DirectoryRoots(ctx)
 	if err != nil {
-		return err
+		return place.Directory{}, err
 	}
 	others, err := tenantStorages(ctx, p)
 	if err != nil {
-		return err
+		return place.Directory{}, err
 	}
 	dir, err := place.CheckDirectory(roots, tenantName, s, others)
 	if err != nil {
-		return err
+		return place.Directory{}, err
 	}
-	return dir.Make()
+	return dir, dir.Make()
 }
 
 // allowS3 returns the endpoint of an S3 storage's configuration as the

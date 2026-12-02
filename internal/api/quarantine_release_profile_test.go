@@ -36,7 +36,7 @@ func TestReleaseThroughAProfileVersion(t *testing.T) {
 	}
 	r := dimseReceiver("deid", "main", 11120)
 	r.Deidentification = &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: "research", Version: 1}}
-	mustCall[*v1.AddReceiverResponse](t, "add deid", addReceiver("lab1", r)(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add deid", createReceiver("lab1", r)(f.as(local)))
 
 	held := f.heldFile(t, "deid", false)
 	plain := f.heldFile(t, "scanner1", false)

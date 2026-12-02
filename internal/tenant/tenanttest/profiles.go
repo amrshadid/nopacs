@@ -33,6 +33,8 @@ func runDeidentification(t *testing.T, open OpenPipeline) {
 		{"InstanceProfile", testInstanceProfile},
 		{"ProfileTrials", testProfileTrials},
 		{"PixelTemplates", testPixelTemplates},
+		{"PixelTemplateStations", testPixelTemplateStations},
+		{"UpdatePixelTemplate", testUpdatePixelTemplate},
 		{"LookupCodes", testLookupCodes},
 		{"LookupRefusals", testLookupRefusals},
 		{"LookupAtOnce", testLookupAtOnce},
@@ -351,8 +353,8 @@ func testProfileAtOnce(e *penv) {
 // held is NotFound; the catalog's reads of instances (ListHeldInstances,
 // HeldInstance) answer each instance's version as InstanceProfile does.
 func testInstanceProfile(e *penv) {
-	e.addStorage("store")
-	e.addReceiver("dicom", "store", 11112)
+	e.createStorage("store")
+	e.createReceiver("dicom", "store", 11112)
 	v, _ := e.create(newVersion("research", "one"), 1)
 	r, files := e.identifiedWith("dicom", 1, func(r tenant.Reception) []tenant.ReceivedFile {
 		return []tenant.ReceivedFile{file(r, 1, 1), file(r, 1, 2), file(r, 1, 3), file(r, 1, 4), file(r, 1, 5)}

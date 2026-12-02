@@ -492,9 +492,9 @@ func (c *countingMaster) SetTenantState(ctx context.Context, id string, s master
 	c.count()
 	return c.Store.SetTenantState(ctx, id, s, reason, a, by)
 }
-func (c *countingMaster) RemoveTenant(ctx context.Context, id string, a master.AuditEntry, by master.Actor) error {
+func (c *countingMaster) DeleteTenant(ctx context.Context, id string, a master.AuditEntry, by master.Actor) error {
 	c.count()
-	return c.Store.RemoveTenant(ctx, id, a, by)
+	return c.Store.DeleteTenant(ctx, id, a, by)
 }
 func (c *countingMaster) CreateKey(ctx context.Context, k master.Key, a master.AuditEntry, by master.Actor) error {
 	c.count()
@@ -528,9 +528,9 @@ func (c *countingMaster) GrantsByScope(ctx context.Context, s master.Scope, p ma
 	c.count()
 	return c.Store.GrantsByScope(ctx, s, p)
 }
-func (c *countingMaster) RemoveGrant(ctx context.Context, id string, s master.Scope, a master.AuditEntry, by master.Actor) (master.Role, error) {
+func (c *countingMaster) UnsetGrant(ctx context.Context, id string, s master.Scope, a master.AuditEntry, by master.Actor) (master.Role, error) {
 	c.count()
-	return c.Store.RemoveGrant(ctx, id, s, a, by)
+	return c.Store.UnsetGrant(ctx, id, s, a, by)
 }
 func (c *countingMaster) Setting(ctx context.Context, name string) (string, error) {
 	c.count()
@@ -690,7 +690,7 @@ func (e *env) seed(names ...string) {
 // commit and its answer, and to hold a listing until released.
 type trickyMaster struct {
 	master.Store
-	// removeCommitsThenFails makes the next RemoveTenant commit and then
+	// removeCommitsThenFails makes the next DeleteTenant commit and then
 	// return Unavailable, as a master whose answer is lost does.
 	removeCommitsThenFails atomic.Bool
 	// createCommitsThenFails does the same for the next CreateTenant.
@@ -707,9 +707,9 @@ type trickyMaster struct {
 // lostAnswer is the error of a call whose commit the caller did not hear of.
 var lostAnswer = fault.New(fault.Unavailable, "the master database did not answer in time")
 
-// RemoveTenant commits, then fails when asked to.
-func (m *trickyMaster) RemoveTenant(ctx context.Context, id string, a master.AuditEntry, by master.Actor) error {
-	err := m.Store.RemoveTenant(ctx, id, a, by)
+// DeleteTenant commits, then fails when asked to.
+func (m *trickyMaster) DeleteTenant(ctx context.Context, id string, a master.AuditEntry, by master.Actor) error {
+	err := m.Store.DeleteTenant(ctx, id, a, by)
 	if err == nil && m.removeCommitsThenFails.CompareAndSwap(true, false) {
 		return lostAnswer
 	}

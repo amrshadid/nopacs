@@ -11,7 +11,7 @@ import (
 // units for the first job the fake makes, and a DICOM receiver beside it.
 func importSetup(f *fakeserver.Server) {
 	addPeers(f)
-	f.AddReceiver("lab1", &v1.Receiver{Name: "old-tree", Storage: "main", Enabled: true,
+	f.CreateReceiver("lab1", &v1.Receiver{Name: "old-tree", Storage: "main", Enabled: true,
 		Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{Root: "archive-a", Layout: v1.ImportLayout_IMPORT_LAYOUT_PLAIN}}})
 	f.AddImportFile("lab1", "job_1", &v1.ImportFile{Path: "proj1/notes.txt", Kind: v1.ImportFileKind_IMPORT_FILE_KIND_SKIPPED,
 		SkipCode: v1.ImportSkipCode_IMPORT_SKIP_CODE_NOT_PART10, Unit: "unit_1", SizeBytes: 120, Time: timestamp(-1)})

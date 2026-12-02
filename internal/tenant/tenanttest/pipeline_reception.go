@@ -19,8 +19,8 @@ import (
 // new arrival; arrivals are numbered across the tenant's receivers, in
 // order; a receiver the tenant does not have is a precondition.
 func testOpenReception(e *penv) {
-	e.addReceiver("a", "store", 11112)
-	e.addReceiver("b", "store", 11113)
+	e.createReceiver("a", "store", 11112)
+	e.createReceiver("b", "store", 11113)
 	study := uidOf(1, 1)
 	first, opened, err := e.p.OpenReception(e.ctx, "a", study, "rc-1", at(1))
 	e.ok("OpenReception", err)
@@ -74,8 +74,8 @@ func testOpenReception(e *penv) {
 // precondition failure even while a reception of it is open. Both drivers
 // must answer alike.
 func testOpenReceptionSameID(e *penv) {
-	e.addReceiver("a", "store", 11112)
-	e.addReceiver("b", "store", 11113)
+	e.createReceiver("a", "store", 11112)
+	e.createReceiver("b", "store", 11113)
 	study := uidOf(1, 3)
 	first, opened, err := e.p.OpenReception(e.ctx, "a", study, "same-1", at(1))
 	e.ok("OpenReception", err)
@@ -112,8 +112,8 @@ func testOpenReceptionSameID(e *penv) {
 	e.wantKind("OpenReception with the id of a reception that ended", err, fault.Conflict)
 	gone, _, err := e.p.OpenReception(e.ctx, "b", study, "same-3", at(5))
 	e.ok("OpenReception", err)
-	_, err = e.p.RemoveReceiver(e.ctx, "b", e.audit(), nil)
-	e.ok("RemoveReceiver", err)
+	_, err = e.p.DeleteReceiver(e.ctx, "b", e.audit(), nil)
+	e.ok("DeleteReceiver", err)
 	_, _, err = e.p.OpenReception(e.ctx, "b", study, gone.ID, at(6))
 	e.wantPrecondition("OpenReception at a removed receiver whose reception is open", err)
 	list, _, err := e.p.ListReceptions(e.ctx, tenant.ReceptionFilter{}, master.Page{Limit: 100})
@@ -127,7 +127,7 @@ func testOpenReceptionSameID(e *penv) {
 // receiver made at once open one reception, whatever the order they reach
 // the database in.
 func testOpenReceptionConcurrent(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	const n = 16
 	ids := make([]string, n)
 	errs := make([]error, n)
@@ -161,7 +161,7 @@ func testOpenReceptionConcurrent(e *penv) {
 // scan's commit adds, and the end time at the end; the counts a step does
 // not decide are kept.
 func testReceptionSteps(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{file(r, 1, 1), file(r, 1, 2)}, at(2), nil)
 	e.ok("AddReceivedFiles", err)
@@ -202,7 +202,7 @@ func testReceptionSteps(e *penv) {
 // Refusal, with Already for a step taken; a step under a lease lost changes
 // nothing; a file is never a step.
 func testReceptionStepRefusals(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{file(r, 1, 1)}, at(5), nil)
 	e.ok("AddReceivedFiles", err)
@@ -251,7 +251,7 @@ func testReceptionStepRefusals(e *penv) {
 // while it runs, and an error from it undoes the step and comes back as it
 // is.
 func testStepHook(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	boom := fault.New(fault.Unavailable, "the event cannot be written")
 	var calls int
@@ -291,8 +291,8 @@ func testStepHook(e *penv) {
 // then id, each filter and their combination, "in progress" counting every
 // state that has not ended, and a cursor bound to its filter.
 func testReceptionList(e *penv) {
-	e.addReceiver("a", "store", 11112)
-	e.addReceiver("b", "store", 11113)
+	e.createReceiver("a", "store", 11112)
+	e.createReceiver("b", "store", 11113)
 	var all []tenant.Reception
 	for i := range 12 {
 		recv := "a"
@@ -373,7 +373,7 @@ func testReceptionList(e *penv) {
 // receptions opened while it is paged, newer and older than the position
 // reached: each present throughout comes back exactly once.
 func testReceptionPagingWithInserts(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	for i := range 20 {
 		e.openReception("a", i, at(100+i))
 	}
@@ -411,8 +411,8 @@ func testReceptionPagingWithInserts(e *penv) {
 // and makes nothing; the contract's preconditions; the id of the reception
 // that runs the files in the audit entry.
 func testRetryReception(e *penv) {
-	e.addReceiver("a", "store", 11112)
-	e.addReceiver("b", "store", 11113)
+	e.createReceiver("a", "store", 11112)
+	e.createReceiver("b", "store", 11113)
 	r := e.openReception("a", 1, at(1))
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{file(r, 1, 1), file(r, 1, 2)}, at(2), nil)
 	e.ok("AddReceivedFiles", err)
@@ -445,8 +445,8 @@ func testRetryReception(e *penv) {
 	_, _, err = e.p.RetryReception(e.ctx, "retry-1", "retry-3", "", at(600), e.audit(), nil)
 	e.wantPrecondition("RetryReception of a reception that has not failed", err)
 	gone := e.failReception(e.openReception("b", 2, at(10)))
-	_, err = e.p.RemoveReceiver(e.ctx, "b", e.audit(), nil)
-	e.ok("RemoveReceiver", err)
+	_, err = e.p.DeleteReceiver(e.ctx, "b", e.audit(), nil)
+	e.ok("DeleteReceiver", err)
 	refused := e.audit()
 	_, _, err = e.p.RetryReception(e.ctx, gone.ID, "retry-4", "", at(600), refused, nil)
 	e.wantPrecondition("RetryReception of a removed receiver's reception, naming none", err)
@@ -466,16 +466,16 @@ func testRetryReception(e *penv) {
 	// reception made then, even once its receiver is removed and none is
 	// named: the removed receiver is a precondition only for a reception
 	// not yet retried.
-	_, err = e.p.RemoveReceiver(e.ctx, "a", e.audit(), nil)
-	e.ok("RemoveReceiver of the retried reception's receiver", err)
+	_, err = e.p.DeleteReceiver(e.ctx, "a", e.audit(), nil)
+	e.ok("DeleteReceiver of the retried reception's receiver", err)
 	_, stands, err := e.p.RetryReception(e.ctx, r.ID, "retry-x", "", at(650), e.audit(), nil)
 	e.ok("RetryReception of a reception retried before its receiver was removed", err)
 	if stands.ID != "retry-1" {
 		e.Errorf("a retried reception whose receiver is gone answered %s, want retry-1", stands.ID)
 	}
-	_, err = e.p.AddReceiver(e.ctx, receiverOf("a", "store", 11112), at(651), e.audit(), nil)
-	e.wantKind("AddReceiver with the name its receptions still hold", err, fault.Conflict)
-	e.addReceiver("c", "store", 11114)
+	_, err = e.p.CreateReceiver(e.ctx, receiverOf("a", "store", 11112), at(651), e.audit(), nil)
+	e.wantKind("CreateReceiver with the name its receptions still hold", err, fault.Conflict)
+	e.createReceiver("c", "store", 11114)
 	_, _, err = e.p.RetryReception(e.ctx, gone.ID, "retry-4", "nobody", at(600), e.audit(), nil)
 	e.wantPrecondition("RetryReception through a receiver not there", err)
 	_, retry, err = e.p.RetryReception(e.ctx, gone.ID, "retry-4", "c", at(600), e.audit(), nil)
@@ -494,7 +494,7 @@ func testRetryReception(e *penv) {
 // reason and time kept, a repeat answering the first reason, the
 // contract's preconditions, and the files and bytes in the audit entry.
 func testDiscardReception(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{file(r, 1, 1), file(r, 1, 2)}, at(2), nil)
 	e.ok("AddReceivedFiles", err)

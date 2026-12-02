@@ -22,7 +22,7 @@ newest sessions (the setting deid.change-trial-sessions says how many), as
 "deid rerun --preview" runs it, which changes nothing. The answer says how many
 files the version would change, leave and hold, which elements it changes with
 its action and in how many files, and why files would be held; it holds no
-value of any file. The result is recorded: "receiver set --profile" then points
+value of any file. The result is recorded: "receiver update --profile" then points
 the receiver at the version only when it was tried and none of its files would
 be held, or with --force and a reason. It needs the admin role, never a masked key.`,
 		Example: `  nopacs receiver try-profile lab1 scanner1 --profile research@5

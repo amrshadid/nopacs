@@ -18,30 +18,30 @@ import (
 func (e *penv) parts() tenant.PipelineParts { return e.p }
 
 // testStorageSecret guards that an S3 storage's sealed secret comes back
-// exactly as AddStorage or SetStorage was given it, kept through a change
+// exactly as CreateStorage or UpdateStorage was given it, kept through a change
 // that does not name it, while Storage still never answers it; a storage
 // not there, or not of type S3, is NotFound.
 func testStorageSecret(e *penv) {
 	pp := e.parts()
-	_, err := e.p.AddStorage(e.ctx, s3Storage("bucket", "p/"), at(1), e.audit(), nil)
-	e.ok("AddStorage", err)
+	_, err := e.p.CreateStorage(e.ctx, s3Storage("bucket", "p/"), at(1), e.audit(), nil)
+	e.ok("CreateStorage", err)
 	got, err := pp.StorageSecret(e.ctx, "bucket")
 	e.ok("StorageSecret", err)
 	if string(got) != "sealed-secret-bytes" {
 		e.Errorf("StorageSecret = %q, want the sealed bytes given", got)
 	}
-	_, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "bucket", S3: tenant.S3Storage{AccessKeyID: "NEWKEY", SealedSecret: []byte("new-sealed")}},
+	_, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "bucket", S3: tenant.S3Storage{AccessKeyID: "NEWKEY", SealedSecret: []byte("new-sealed")}},
 		[]tenant.StorageField{tenant.FieldS3AccessKeyID, tenant.FieldS3SecretKey}, at(2), e.audit(), nil)
-	e.ok("SetStorage credentials", err)
-	_, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "bucket", CapacityBytes: 10}, []tenant.StorageField{tenant.FieldCapacityBytes}, at(3), e.audit(), nil)
-	e.ok("SetStorage capacity", err)
+	e.ok("UpdateStorage credentials", err)
+	_, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "bucket", CapacityBytes: 10}, []tenant.StorageField{tenant.FieldCapacityBytes}, at(3), e.audit(), nil)
+	e.ok("UpdateStorage capacity", err)
 	if got, err = pp.StorageSecret(e.ctx, "bucket"); err != nil || string(got) != "new-sealed" {
 		e.Errorf("StorageSecret after a change of credentials and one of capacity = %q, %v; want the new sealed bytes", got, err)
 	}
 	if s, _ := e.p.Storage(e.ctx, "bucket"); s.S3.SealedSecret != nil {
 		e.Error("Storage answered the sealed secret")
 	}
-	e.addStorage("disk")
+	e.createStorage("disk")
 	_, err = pp.StorageSecret(e.ctx, "disk")
 	e.wantKind("StorageSecret of a directory storage", err, fault.NotFound)
 	_, err = pp.StorageSecret(e.ctx, "missing")
@@ -113,7 +113,7 @@ func testTenantSecrets(e *penv) {
 // is answered as it stands.
 func testReleaseReason(e *penv) {
 	pp := e.parts()
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	joins, alone, plain := e.differentFile("a", r.ID, 7), e.heldFile("a", 40, 2), e.heldFile("a", 41, 3)
 	_, err := e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{joins, alone, plain}, nil)
@@ -177,7 +177,7 @@ func testReleaseReason(e *penv) {
 // ErrLeaseLost, even with an empty batch; the worker that holds the lease
 // records both; a nil fence writes under no lease, as a file's arrival does.
 func testFencedFiles(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	e.enqueue("w1", at(0))
 	first, err := e.p.ClaimWork(e.ctx, "reception", "worker-1", at(0), time.Minute)
@@ -216,7 +216,7 @@ func testFencedFiles(e *penv) {
 // held quarantine record keeps is named, a path nothing keeps is not, and a
 // record whose bytes were let go by its rejection no longer names its place.
 func testIncomingNamed(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	f := file(r, 1, 1)
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{f}, at(2), nil)
@@ -249,7 +249,7 @@ func testIncomingNamed(e *penv) {
 // them.
 func testClaimNextWork(e *penv) {
 	pp := e.parts()
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r, _ := e.identified("a", 1, 1)
 	ended := e.stepTo(e.openReception("a", 2, at(1)), reception.Done, "store")
 	for _, w := range []tenant.Work{
@@ -297,7 +297,7 @@ func testClaimNextWork(e *penv) {
 // claim not confirmed is not listed; a series with no scan lists nothing.
 func testScanInstances(e *penv) {
 	pp := e.parts()
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	first, files := e.identified("a", 1, 3, 1, 2)
 	e.commit(first, files...)
 	second, more := e.identified("a", 1, 4)
@@ -349,7 +349,7 @@ func testScanInstances(e *penv) {
 // large is kept, with its bound, so a person can release or reject it; a
 // lost copy has no bytes to keep; each read back as held.
 func testNewQuarantineReasons(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	header := e.heldFile("a", 70000, 1)
 	header.Reason, header.Details = tenant.QuarantineHeaderTooLarge, map[string]string{"limit": "65536"}
 	lost := tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineIncomingLost, Receiver: "a", Size: 900, SHA256: sum(5),

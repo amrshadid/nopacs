@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/node.proto.
  */
 export const file_nopacs_v1_node: GenFile = /*@__PURE__*/
-  fileDesc("ChRub3BhY3MvdjEvbm9kZS5wcm90bxIJbm9wYWNzLnYxIoEDCgROb2RlEgwKBG5hbWUYASABKAkSJQoFZGltc2UYAiABKAsyFC5ub3BhY3MudjEuRGltc2VOb2RlSAASKwoIZGljb213ZWIYAyABKAsyFy5ub3BhY3MudjEuRGljb213ZWJOb2RlSAASEAoIcmVjZWl2ZXIYBCABKAkSGAoQbWF4X2Fzc29jaWF0aW9ucxgFIAEoBRIyCg9jb25uZWN0X3RpbWVvdXQYBiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SMwoQcmVzcG9uc2VfdGltZW91dBgHIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIvCgtjcmVhdGVfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhgKEGFsbG93X2lkZW50aWZpZWQYCiABKAhCBgoEdHlwZSLpAQoJRGltc2VOb2RlEgwKBGhvc3QYASABKAkSDAoEcG9ydBgCIAEoBRIXCg9jYWxsZWRfYWVfdGl0bGUYAyABKAkSGAoQY2FsbGluZ19hZV90aXRsZRgEIAEoCRIhCgN0bHMYBSABKAsyFC5ub3BhY3MudjEuU2VuZGVyVGxzEiMKBW1vZGVsGAYgASgOMhQubm9wYWNzLnYxLk5vZGVNb2RlbBItCgZtZXRob2QYByABKA4yHS5ub3BhY3MudjEuTm9kZVJldHJpZXZlTWV0aG9kEhYKDnN0b3JlX2FlX3RpdGxlGAggASgJIs0BCgxEaWNvbXdlYk5vZGUSCwoDdXJsGAEgASgJEjUKDmF1dGhlbnRpY2F0aW9uGAIgASgOMh0ubm9wYWNzLnYxLlN0b3dBdXRoZW50aWNhdGlvbhIQCgh1c2VybmFtZRgDIAEoCRITCgtoZWFkZXJfbmFtZRgEIAEoCRIXCgpjcmVkZW50aWFsGAUgASgJQgOAAQESFgoOY3JlZGVudGlhbF9zZXQYBiABKAgSIQoDdGxzGAcgASgLMhQubm9wYWNzLnYxLlNlbmRlclRscyJCChFDcmVhdGVOb2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSHQoEbm9kZRgCIAEoCzIPLm5vcGFjcy52MS5Ob2RlIkUKEkNyZWF0ZU5vZGVSZXNwb25zZRIdCgRub2RlGAEgASgLMg8ubm9wYWNzLnYxLk5vZGUSEAoId2FybmluZ3MYAiADKAkiLgoOR2V0Tm9kZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiMAoPR2V0Tm9kZVJlc3BvbnNlEh0KBG5vZGUYASABKAsyDy5ub3BhY3MudjEuTm9kZSJJChBMaXN0Tm9kZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJMChFMaXN0Tm9kZXNSZXNwb25zZRIeCgVub2RlcxgBIAMoCzIPLm5vcGFjcy52MS5Ob2RlEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJzChFVcGRhdGVOb2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSHQoEbm9kZRgCIAEoCzIPLm5vcGFjcy52MS5Ob2RlEi8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayJFChJVcGRhdGVOb2RlUmVzcG9uc2USHQoEbm9kZRgBIAEoCzIPLm5vcGFjcy52MS5Ob2RlEhAKCHdhcm5pbmdzGAIgAygJIjEKEURlbGV0ZU5vZGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIjMKEkRlbGV0ZU5vZGVSZXNwb25zZRIdCgRub2RlGAEgASgLMg8ubm9wYWNzLnYxLk5vZGUiLwoPRWNob05vZGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJImAKEEVjaG9Ob2RlUmVzcG9uc2USEAoIYW5zd2VyZWQYASABKAgSDgoGcGhyYXNlGAIgASgJEioKB2VsYXBzZWQYAyABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24iiQEKDFF1ZXJ5UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbm9kZRgCIAEoCRIWCgljb25kaXRpb24YAyABKAlCA4ABARIkCgVsZXZlbBgEIAEoDjIVLm5vcGFjcy52MS5RdWVyeUxldmVsEg4KBmZpZWxkcxgFIAMoCRINCgVsaW1pdBgGIAEoBSJCCg5RdWVyeUF0dHJpYnV0ZRILCgN0YWcYASABKAkSDwoHa2V5d29yZBgCIAEoCRISCgV2YWx1ZRgDIAEoCUIDgAEBIjsKClF1ZXJ5TWF0Y2gSLQoKYXR0cmlidXRlcxgBIAMoCzIZLm5vcGFjcy52MS5RdWVyeUF0dHJpYnV0ZSKDAQoNUXVlcnlSZXNwb25zZRImCgdtYXRjaGVzGAEgAygLMhUubm9wYWNzLnYxLlF1ZXJ5TWF0Y2gSDAoEbGFzdBgCIAEoCBINCgV0b3RhbBgDIAEoAxIRCgl0cnVuY2F0ZWQYBCABKAgSGgoSa2V5c19ub3Rfc3VwcG9ydGVkGAUgASgIIqcBCg9SZXRyaWV2ZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5vZGUYAiABKAkSIAoTc3R1ZHlfaW5zdGFuY2VfdWlkcxgDIAMoCUIDgAEBEhYKCWNvbmRpdGlvbhgEIAEoCUIDgAEBEhgKEHZlcmlmeV9pbnN0YW5jZXMYBSABKAgSDgoGcmVhc29uGAYgASgJEhIKCnJlcXVlc3RfaWQYByABKAkiQAoQUmV0cmlldmVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iEg8KB3N0dWRpZXMYAiABKAMqXwoJTm9kZU1vZGVsEhoKFk5PREVfTU9ERUxfVU5TUEVDSUZJRUQQABIZChVOT0RFX01PREVMX1NUVURZX1JPT1QQARIbChdOT0RFX01PREVMX1BBVElFTlRfUk9PVBACKm8KClF1ZXJ5TGV2ZWwSGwoXUVVFUllfTEVWRUxfVU5TUEVDSUZJRUQQABIVChFRVUVSWV9MRVZFTF9TVFVEWRABEhYKElFVRVJZX0xFVkVMX1NFUklFUxACEhUKEVFVRVJZX0xFVkVMX0lNQUdFEAMy3gQKC05vZGVTZXJ2aWNlEkkKCkNyZWF0ZU5vZGUSHC5ub3BhY3MudjEuQ3JlYXRlTm9kZVJlcXVlc3QaHS5ub3BhY3MudjEuQ3JlYXRlTm9kZVJlc3BvbnNlEkUKB0dldE5vZGUSGS5ub3BhY3MudjEuR2V0Tm9kZVJlcXVlc3QaGi5ub3BhY3MudjEuR2V0Tm9kZVJlc3BvbnNlIgOQAgESSwoJTGlzdE5vZGVzEhsubm9wYWNzLnYxLkxpc3ROb2Rlc1JlcXVlc3QaHC5ub3BhY3MudjEuTGlzdE5vZGVzUmVzcG9uc2UiA5ACARJOCgpVcGRhdGVOb2RlEhwubm9wYWNzLnYxLlVwZGF0ZU5vZGVSZXF1ZXN0Gh0ubm9wYWNzLnYxLlVwZGF0ZU5vZGVSZXNwb25zZSIDkAICEk4KCkRlbGV0ZU5vZGUSHC5ub3BhY3MudjEuRGVsZXRlTm9kZVJlcXVlc3QaHS5ub3BhY3MudjEuRGVsZXRlTm9kZVJlc3BvbnNlIgOQAgISSAoIRWNob05vZGUSGi5ub3BhY3MudjEuRWNob05vZGVSZXF1ZXN0Ghsubm9wYWNzLnYxLkVjaG9Ob2RlUmVzcG9uc2UiA5ACAhJBCgVRdWVyeRIXLm5vcGFjcy52MS5RdWVyeVJlcXVlc3QaGC5ub3BhY3MudjEuUXVlcnlSZXNwb25zZSIDkAIBMAESQwoIUmV0cmlldmUSGi5ub3BhY3MudjEuUmV0cmlldmVSZXF1ZXN0Ghsubm9wYWNzLnYxLlJldHJpZXZlUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_job, file_nopacs_v1_sender]);
+  fileDesc("ChRub3BhY3MvdjEvbm9kZS5wcm90bxIJbm9wYWNzLnYxIo8DCgROb2RlEgwKBG5hbWUYASABKAkSJQoFZGltc2UYAiABKAsyFC5ub3BhY3MudjEuRGltc2VOb2RlSAASKwoIZGljb213ZWIYAyABKAsyFy5ub3BhY3MudjEuRGljb213ZWJOb2RlSAASEAoIcmVjZWl2ZXIYBCABKAkSGAoQbWF4X2Fzc29jaWF0aW9ucxgFIAEoBRIyCg9jb25uZWN0X3RpbWVvdXQYBiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SMwoQcmVzcG9uc2VfdGltZW91dBgHIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIvCgtjcmVhdGVfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGV0YWcYCyABKAkSGAoQYWxsb3dfaWRlbnRpZmllZBgKIAEoCEIGCgR0eXBlIukBCglEaW1zZU5vZGUSDAoEaG9zdBgBIAEoCRIMCgRwb3J0GAIgASgFEhcKD2NhbGxlZF9hZV90aXRsZRgDIAEoCRIYChBjYWxsaW5nX2FlX3RpdGxlGAQgASgJEiEKA3RscxgFIAEoCzIULm5vcGFjcy52MS5TZW5kZXJUbHMSIwoFbW9kZWwYBiABKA4yFC5ub3BhY3MudjEuTm9kZU1vZGVsEi0KBm1ldGhvZBgHIAEoDjIdLm5vcGFjcy52MS5Ob2RlUmV0cmlldmVNZXRob2QSFgoOc3RvcmVfYWVfdGl0bGUYCCABKAki4wEKDERpY29td2ViTm9kZRILCgN1cmwYASABKAkSNQoOYXV0aGVudGljYXRpb24YAiABKA4yHS5ub3BhY3MudjEuU3Rvd0F1dGhlbnRpY2F0aW9uEhAKCHVzZXJuYW1lGAMgASgJEhMKC2hlYWRlcl9uYW1lGAQgASgJEhcKCmNyZWRlbnRpYWwYBSABKAlCA4ABARIWCg5jcmVkZW50aWFsX3NldBgGIAEoCBIhCgN0bHMYByABKAsyFC5ub3BhY3MudjEuU2VuZGVyVGxzEhQKDHVybF93aXRoaGVsZBgIIAEoCCJyChFDcmVhdGVOb2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSHQoEbm9kZRgCIAEoCzIPLm5vcGFjcy52MS5Ob2RlEhUKDXZhbGlkYXRlX29ubHkYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJImgKEkNyZWF0ZU5vZGVSZXNwb25zZRIdCgRub2RlGAEgASgLMg8ubm9wYWNzLnYxLk5vZGUSEAoId2FybmluZ3MYAiADKAkSIQoEdGVzdBgDIAEoCzITLm5vcGFjcy52MS5Ob2RlVGVzdCKgAQoOTm9kZVRlc3RSZXN1bHQSJQoEc3RlcBgBIAEoDjIXLm5vcGFjcy52MS5Ob2RlVGVzdFN0ZXASKwoHb3V0Y29tZRgCIAEoDjIaLm5vcGFjcy52MS5Ob2RlVGVzdE91dGNvbWUSDgoGcGhyYXNlGAMgASgJEioKB2VsYXBzZWQYBCABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24iRgoITm9kZVRlc3QSDgoGcGFzc2VkGAEgASgIEioKB3Jlc3VsdHMYAiADKAsyGS5ub3BhY3MudjEuTm9kZVRlc3RSZXN1bHQiLgoOR2V0Tm9kZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiMAoPR2V0Tm9kZVJlc3BvbnNlEh0KBG5vZGUYASABKAsyDy5ub3BhY3MudjEuTm9kZSJJChBMaXN0Tm9kZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJMChFMaXN0Tm9kZXNSZXNwb25zZRIeCgVub2RlcxgBIAMoCzIPLm5vcGFjcy52MS5Ob2RlEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSKYAQoRVXBkYXRlTm9kZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEh0KBG5vZGUYAiABKAsyDy5ub3BhY3MudjEuTm9kZRIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSFQoNdmFsaWRhdGVfb25seRgEIAEoCBIMCgRldGFnGAUgASgJImgKElVwZGF0ZU5vZGVSZXNwb25zZRIdCgRub2RlGAEgASgLMg8ubm9wYWNzLnYxLk5vZGUSEAoId2FybmluZ3MYAiADKAkSIQoEdGVzdBgDIAEoCzITLm5vcGFjcy52MS5Ob2RlVGVzdCIxChFEZWxldGVOb2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSIzChJEZWxldGVOb2RlUmVzcG9uc2USHQoEbm9kZRgBIAEoCzIPLm5vcGFjcy52MS5Ob2RlIi8KD0VjaG9Ob2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJgChBFY2hvTm9kZVJlc3BvbnNlEhAKCGFuc3dlcmVkGAEgASgIEg4KBnBocmFzZRgCIAEoCRIqCgdlbGFwc2VkGAMgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uIokBCgxRdWVyeVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5vZGUYAiABKAkSFgoJY29uZGl0aW9uGAMgASgJQgOAAQESJAoFbGV2ZWwYBCABKA4yFS5ub3BhY3MudjEuUXVlcnlMZXZlbBIOCgZmaWVsZHMYBSADKAkSDQoFbGltaXQYBiABKAUiQgoOUXVlcnlBdHRyaWJ1dGUSCwoDdGFnGAEgASgJEg8KB2tleXdvcmQYAiABKAkSEgoFdmFsdWUYAyABKAlCA4ABASI7CgpRdWVyeU1hdGNoEi0KCmF0dHJpYnV0ZXMYASADKAsyGS5ub3BhY3MudjEuUXVlcnlBdHRyaWJ1dGUigwEKDVF1ZXJ5UmVzcG9uc2USJgoHbWF0Y2hlcxgBIAMoCzIVLm5vcGFjcy52MS5RdWVyeU1hdGNoEgwKBGxhc3QYAiABKAgSDQoFdG90YWwYAyABKAMSEQoJdHJ1bmNhdGVkGAQgASgIEhoKEmtleXNfbm90X3N1cHBvcnRlZBgFIAEoCCKsAQoPUmV0cmlldmVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRub2RlGAIgASgJEiAKE3N0dWR5X2luc3RhbmNlX3VpZHMYAyADKAlCA4ABARIWCgljb25kaXRpb24YBCABKAlCA4ABARIYChB2ZXJpZnlfaW5zdGFuY2VzGAUgASgIEg4KBnJlYXNvbhgGIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYByABKAkiQAoQUmV0cmlldmVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iEg8KB3N0dWRpZXMYAiABKAMqXwoJTm9kZU1vZGVsEhoKFk5PREVfTU9ERUxfVU5TUEVDSUZJRUQQABIZChVOT0RFX01PREVMX1NUVURZX1JPT1QQARIbChdOT0RFX01PREVMX1BBVElFTlRfUk9PVBACKmAKDE5vZGVUZXN0U3RlcBIeChpOT0RFX1RFU1RfU1RFUF9VTlNQRUNJRklFRBAAEhcKE05PREVfVEVTVF9TVEVQX0VDSE8QARIXChNOT0RFX1RFU1RfU1RFUF9GSU5EEAIqjwEKD05vZGVUZXN0T3V0Y29tZRIhCh1OT0RFX1RFU1RfT1VUQ09NRV9VTlNQRUNJRklFRBAAEhwKGE5PREVfVEVTVF9PVVRDT01FX1BBU1NFRBABEhwKGE5PREVfVEVTVF9PVVRDT01FX0ZBSUxFRBACEh0KGU5PREVfVEVTVF9PVVRDT01FX1NLSVBQRUQQAypvCgpRdWVyeUxldmVsEhsKF1FVRVJZX0xFVkVMX1VOU1BFQ0lGSUVEEAASFQoRUVVFUllfTEVWRUxfU1RVRFkQARIWChJRVUVSWV9MRVZFTF9TRVJJRVMQAhIVChFRVUVSWV9MRVZFTF9JTUFHRRADMt4ECgtOb2RlU2VydmljZRJJCgpDcmVhdGVOb2RlEhwubm9wYWNzLnYxLkNyZWF0ZU5vZGVSZXF1ZXN0Gh0ubm9wYWNzLnYxLkNyZWF0ZU5vZGVSZXNwb25zZRJFCgdHZXROb2RlEhkubm9wYWNzLnYxLkdldE5vZGVSZXF1ZXN0Ghoubm9wYWNzLnYxLkdldE5vZGVSZXNwb25zZSIDkAIBEksKCUxpc3ROb2RlcxIbLm5vcGFjcy52MS5MaXN0Tm9kZXNSZXF1ZXN0Ghwubm9wYWNzLnYxLkxpc3ROb2Rlc1Jlc3BvbnNlIgOQAgESTgoKVXBkYXRlTm9kZRIcLm5vcGFjcy52MS5VcGRhdGVOb2RlUmVxdWVzdBodLm5vcGFjcy52MS5VcGRhdGVOb2RlUmVzcG9uc2UiA5ACAhJOCgpEZWxldGVOb2RlEhwubm9wYWNzLnYxLkRlbGV0ZU5vZGVSZXF1ZXN0Gh0ubm9wYWNzLnYxLkRlbGV0ZU5vZGVSZXNwb25zZSIDkAICEkgKCEVjaG9Ob2RlEhoubm9wYWNzLnYxLkVjaG9Ob2RlUmVxdWVzdBobLm5vcGFjcy52MS5FY2hvTm9kZVJlc3BvbnNlIgOQAgISQQoFUXVlcnkSFy5ub3BhY3MudjEuUXVlcnlSZXF1ZXN0Ghgubm9wYWNzLnYxLlF1ZXJ5UmVzcG9uc2UiA5ACATABEkMKCFJldHJpZXZlEhoubm9wYWNzLnYxLlJldHJpZXZlUmVxdWVzdBobLm5vcGFjcy52MS5SZXRyaWV2ZVJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_job, file_nopacs_v1_sender]);
 
 /**
  * Node is one archive a tenant queries and pulls studies in from. It never
@@ -110,6 +110,16 @@ export type Node = Message<"nopacs.v1.Node"> & {
    * @generated from field: google.protobuf.Timestamp update_time = 9;
    */
   updateTime?: Timestamp | undefined;
+
+  /**
+   * The etag of the node as stored (AIP-154): it changes with every change
+   * of the node and stays the same while nothing changes it. Give it to
+   * UpdateNode as etag, and the change is made only on the node as it was
+   * read. Output only.
+   *
+   * @generated from field: string etag = 11;
+   */
+  etag: string;
 
   /**
    * Whether the node may land its files through a receiver that archives
@@ -272,6 +282,17 @@ export type DicomwebNode = Message<"nopacs.v1.DicomwebNode"> & {
    * @generated from field: nopacs.v1.SenderTls tls = 7;
    */
   tls?: SenderTls | undefined;
+
+  /**
+   * Whether url is answered shortened to its origin (scheme, host and
+   * port): true when the caller may not read the whole URL, which may carry
+   * a token in its path, and the URL has more than its origin; false for an
+   * admin on the installation or the tenant whose key is not masked, who is answered it
+   * whole. Answered by the server; ignored in a request.
+   *
+   * @generated from field: bool url_withheld = 8;
+   */
+  urlWithheld: boolean;
 };
 
 /**
@@ -300,6 +321,28 @@ export type CreateNodeRequest = Message<"nopacs.v1.CreateNodeRequest"> & {
    * @generated from field: nopacs.v1.Node node = 2;
    */
   node?: Node | undefined;
+
+  /**
+   * Check and try the node, and save nothing (AIP-163).
+   *
+   * @generated from field: bool validate_only = 3;
+   */
+  validateOnly: boolean;
+
+  /**
+   * A key the caller chooses for the request so it may send it again after a
+   * lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+   * ":" and "-"; empty for none. The same key from the same caller within 24
+   * hours answers the node the first request made instead of making it again;
+   * a validate_only request claims nothing. The key is kept with the audit
+   * entry, so it is never a value a patient could be known by. The same key
+   * with another request (one whose fields, the key aside, differ) is refused
+   * as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED; two
+   * requests with the key at once are each answered what the first made.
+   *
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
 };
 
 /**
@@ -316,7 +359,8 @@ export const CreateNodeRequestSchema: GenMessage<CreateNodeRequest> = /*@__PURE_
  */
 export type CreateNodeResponse = Message<"nopacs.v1.CreateNodeResponse"> & {
   /**
-   * The node as stored.
+   * The node as stored; with validate_only, as it would be stored, without
+   * create_time and update_time.
    *
    * @generated from field: nopacs.v1.Node node = 1;
    */
@@ -330,6 +374,13 @@ export type CreateNodeResponse = Message<"nopacs.v1.CreateNodeResponse"> & {
    * @generated from field: repeated string warnings = 2;
    */
   warnings: string[];
+
+  /**
+   * With validate_only, the steps of the try; absent otherwise.
+   *
+   * @generated from field: nopacs.v1.NodeTest test = 3;
+   */
+  test?: NodeTest | undefined;
 };
 
 /**
@@ -338,6 +389,78 @@ export type CreateNodeResponse = Message<"nopacs.v1.CreateNodeResponse"> & {
  */
 export const CreateNodeResponseSchema: GenMessage<CreateNodeResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_node, 4);
+
+/**
+ * NodeTestResult is the outcome of one step of a node's try.
+ *
+ * @generated from message nopacs.v1.NodeTestResult
+ */
+export type NodeTestResult = Message<"nopacs.v1.NodeTestResult"> & {
+  /**
+   * The step.
+   *
+   * @generated from field: nopacs.v1.NodeTestStep step = 1;
+   */
+  step: NodeTestStep;
+
+  /**
+   * How it ended.
+   *
+   * @generated from field: nopacs.v1.NodeTestOutcome outcome = 2;
+   */
+  outcome: NodeTestOutcome;
+
+  /**
+   * The server's fixed words for a failed step, with the peer's status in
+   * hexadecimal when it answered one, as EchoNodeResponse.phrase; empty
+   * otherwise. Never the node's own words.
+   *
+   * @generated from field: string phrase = 3;
+   */
+  phrase: string;
+
+  /**
+   * How long it took. Absent for a skipped step.
+   *
+   * @generated from field: google.protobuf.Duration elapsed = 4;
+   */
+  elapsed?: Duration | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.NodeTestResult.
+ * Use `create(NodeTestResultSchema)` to create a new message.
+ */
+export const NodeTestResultSchema: GenMessage<NodeTestResult> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_node, 5);
+
+/**
+ * NodeTest is a node's try before it is saved.
+ *
+ * @generated from message nopacs.v1.NodeTest
+ */
+export type NodeTest = Message<"nopacs.v1.NodeTest"> & {
+  /**
+   * Whether every step that applies to the node passed.
+   *
+   * @generated from field: bool passed = 1;
+   */
+  passed: boolean;
+
+  /**
+   * One result per step, in the order they ran: echo, find.
+   *
+   * @generated from field: repeated nopacs.v1.NodeTestResult results = 2;
+   */
+  results: NodeTestResult[];
+};
+
+/**
+ * Describes the message nopacs.v1.NodeTest.
+ * Use `create(NodeTestSchema)` to create a new message.
+ */
+export const NodeTestSchema: GenMessage<NodeTest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_node, 6);
 
 /**
  * GetNodeRequest names a node.
@@ -365,7 +488,7 @@ export type GetNodeRequest = Message<"nopacs.v1.GetNodeRequest"> & {
  * Use `create(GetNodeRequestSchema)` to create a new message.
  */
 export const GetNodeRequestSchema: GenMessage<GetNodeRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 5);
+  messageDesc(file_nopacs_v1_node, 7);
 
 /**
  * GetNodeResponse answers one node.
@@ -386,7 +509,7 @@ export type GetNodeResponse = Message<"nopacs.v1.GetNodeResponse"> & {
  * Use `create(GetNodeResponseSchema)` to create a new message.
  */
 export const GetNodeResponseSchema: GenMessage<GetNodeResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 6);
+  messageDesc(file_nopacs_v1_node, 8);
 
 /**
  * ListNodesRequest asks for a page of nodes.
@@ -421,7 +544,7 @@ export type ListNodesRequest = Message<"nopacs.v1.ListNodesRequest"> & {
  * Use `create(ListNodesRequestSchema)` to create a new message.
  */
 export const ListNodesRequestSchema: GenMessage<ListNodesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 7);
+  messageDesc(file_nopacs_v1_node, 9);
 
 /**
  * ListNodesResponse answers a page of nodes.
@@ -449,7 +572,7 @@ export type ListNodesResponse = Message<"nopacs.v1.ListNodesResponse"> & {
  * Use `create(ListNodesResponseSchema)` to create a new message.
  */
 export const ListNodesResponseSchema: GenMessage<ListNodesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 8);
+  messageDesc(file_nopacs_v1_node, 10);
 
 /**
  * UpdateNodeRequest changes a node.
@@ -485,6 +608,25 @@ export type UpdateNodeRequest = Message<"nopacs.v1.UpdateNodeRequest"> & {
    * @generated from field: google.protobuf.FieldMask update_mask = 3;
    */
   updateMask?: FieldMask | undefined;
+
+  /**
+   * Check the change and try the node as it would leave it, and save
+   * nothing (AIP-163).
+   *
+   * @generated from field: bool validate_only = 4;
+   */
+  validateOnly: boolean;
+
+  /**
+   * When set, the node's etag as the caller read it: the change is made only
+   * while the stored node still has it, and is otherwise refused as ABORTED
+   * with the reason STALE_ETAG, so a caller that reads the node, changes a
+   * part of it and writes it back loses no change another made meanwhile.
+   * Empty changes whatever is stored.
+   *
+   * @generated from field: string etag = 5;
+   */
+  etag: string;
 };
 
 /**
@@ -492,7 +634,7 @@ export type UpdateNodeRequest = Message<"nopacs.v1.UpdateNodeRequest"> & {
  * Use `create(UpdateNodeRequestSchema)` to create a new message.
  */
 export const UpdateNodeRequestSchema: GenMessage<UpdateNodeRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 9);
+  messageDesc(file_nopacs_v1_node, 11);
 
 /**
  * UpdateNodeResponse answers the node changed.
@@ -501,7 +643,7 @@ export const UpdateNodeRequestSchema: GenMessage<UpdateNodeRequest> = /*@__PURE_
  */
 export type UpdateNodeResponse = Message<"nopacs.v1.UpdateNodeResponse"> & {
   /**
-   * The node as stored.
+   * The node as stored; with validate_only, as the change would leave it.
    *
    * @generated from field: nopacs.v1.Node node = 1;
    */
@@ -513,6 +655,13 @@ export type UpdateNodeResponse = Message<"nopacs.v1.UpdateNodeResponse"> & {
    * @generated from field: repeated string warnings = 2;
    */
   warnings: string[];
+
+  /**
+   * With validate_only, the steps of the try; absent otherwise.
+   *
+   * @generated from field: nopacs.v1.NodeTest test = 3;
+   */
+  test?: NodeTest | undefined;
 };
 
 /**
@@ -520,7 +669,7 @@ export type UpdateNodeResponse = Message<"nopacs.v1.UpdateNodeResponse"> & {
  * Use `create(UpdateNodeResponseSchema)` to create a new message.
  */
 export const UpdateNodeResponseSchema: GenMessage<UpdateNodeResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 10);
+  messageDesc(file_nopacs_v1_node, 12);
 
 /**
  * DeleteNodeRequest names the node to remove.
@@ -548,7 +697,7 @@ export type DeleteNodeRequest = Message<"nopacs.v1.DeleteNodeRequest"> & {
  * Use `create(DeleteNodeRequestSchema)` to create a new message.
  */
 export const DeleteNodeRequestSchema: GenMessage<DeleteNodeRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 11);
+  messageDesc(file_nopacs_v1_node, 13);
 
 /**
  * DeleteNodeResponse answers the node removed.
@@ -569,7 +718,7 @@ export type DeleteNodeResponse = Message<"nopacs.v1.DeleteNodeResponse"> & {
  * Use `create(DeleteNodeResponseSchema)` to create a new message.
  */
 export const DeleteNodeResponseSchema: GenMessage<DeleteNodeResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 12);
+  messageDesc(file_nopacs_v1_node, 14);
 
 /**
  * EchoNodeRequest names the node to try.
@@ -597,7 +746,7 @@ export type EchoNodeRequest = Message<"nopacs.v1.EchoNodeRequest"> & {
  * Use `create(EchoNodeRequestSchema)` to create a new message.
  */
 export const EchoNodeRequestSchema: GenMessage<EchoNodeRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 13);
+  messageDesc(file_nopacs_v1_node, 15);
 
 /**
  * EchoNodeResponse is what trying the node found.
@@ -635,7 +784,7 @@ export type EchoNodeResponse = Message<"nopacs.v1.EchoNodeResponse"> & {
  * Use `create(EchoNodeResponseSchema)` to create a new message.
  */
 export const EchoNodeResponseSchema: GenMessage<EchoNodeResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 14);
+  messageDesc(file_nopacs_v1_node, 16);
 
 /**
  * QueryRequest asks a node which studies, series or instances match.
@@ -699,7 +848,7 @@ export type QueryRequest = Message<"nopacs.v1.QueryRequest"> & {
  * Use `create(QueryRequestSchema)` to create a new message.
  */
 export const QueryRequestSchema: GenMessage<QueryRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 15);
+  messageDesc(file_nopacs_v1_node, 17);
 
 /**
  * QueryAttribute is one attribute of a match, as the node answered it.
@@ -737,7 +886,7 @@ export type QueryAttribute = Message<"nopacs.v1.QueryAttribute"> & {
  * Use `create(QueryAttributeSchema)` to create a new message.
  */
 export const QueryAttributeSchema: GenMessage<QueryAttribute> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 16);
+  messageDesc(file_nopacs_v1_node, 18);
 
 /**
  * QueryMatch is one match.
@@ -758,7 +907,7 @@ export type QueryMatch = Message<"nopacs.v1.QueryMatch"> & {
  * Use `create(QueryMatchSchema)` to create a new message.
  */
 export const QueryMatchSchema: GenMessage<QueryMatch> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 17);
+  messageDesc(file_nopacs_v1_node, 19);
 
 /**
  * QueryResponse is part of a node's answer.
@@ -808,7 +957,7 @@ export type QueryResponse = Message<"nopacs.v1.QueryResponse"> & {
  * Use `create(QueryResponseSchema)` to create a new message.
  */
 export const QueryResponseSchema: GenMessage<QueryResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 18);
+  messageDesc(file_nopacs_v1_node, 20);
 
 /**
  * RetrieveRequest asks for studies of a node to be pulled in.
@@ -864,15 +1013,18 @@ export type RetrieveRequest = Message<"nopacs.v1.RetrieveRequest"> & {
   reason: string;
 
   /**
-   * An id the caller gives the request so it may send it again after a lost
-   * answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for none.
-   * The same id from the same key within 24 hours answers the job the
-   * first request made instead of making a second; the id is kept with the
-   * audit entry.
+   * A key the caller chooses for the request so it may send it again after a
+   * lost answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for
+   * none. The same key from the same key within 24 hours answers the job the
+   * first request made instead of making a second; the key is kept with the
+   * audit entry. The same key with another request (one whose fields, the key
+   * aside, differ) is refused as FAILED_PRECONDITION with the reason
+   * IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+   * answered what the first made.
    *
-   * @generated from field: string request_id = 7;
+   * @generated from field: string idempotency_key = 7;
    */
-  requestId: string;
+  idempotencyKey: string;
 };
 
 /**
@@ -880,7 +1032,7 @@ export type RetrieveRequest = Message<"nopacs.v1.RetrieveRequest"> & {
  * Use `create(RetrieveRequestSchema)` to create a new message.
  */
 export const RetrieveRequestSchema: GenMessage<RetrieveRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 19);
+  messageDesc(file_nopacs_v1_node, 21);
 
 /**
  * RetrieveResponse answers the job made.
@@ -908,7 +1060,7 @@ export type RetrieveResponse = Message<"nopacs.v1.RetrieveResponse"> & {
  * Use `create(RetrieveResponseSchema)` to create a new message.
  */
 export const RetrieveResponseSchema: GenMessage<RetrieveResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 20);
+  messageDesc(file_nopacs_v1_node, 22);
 
 /**
  * NodeModel is the query/retrieve information model a DIMSE node is asked
@@ -945,6 +1097,84 @@ export enum NodeModel {
  */
 export const NodeModelSchema: GenEnum<NodeModel> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_node, 0);
+
+/**
+ * NodeTestStep is one step of a node's try before it is saved.
+ *
+ * @generated from enum nopacs.v1.NodeTestStep
+ */
+export enum NodeTestStep {
+  /**
+   * Not used.
+   *
+   * @generated from enum value: NODE_TEST_STEP_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * EchoNode's try: a C-ECHO (PS3.4 A.4), or a DICOMweb node's QIDO-RS
+   * search for one study.
+   *
+   * @generated from enum value: NODE_TEST_STEP_ECHO = 1;
+   */
+  ECHO = 1,
+
+  /**
+   * A DIMSE node's C-FIND in its information model that matches nothing
+   * (CreateNode's validate_only says which keys it sends).
+   *
+   * @generated from enum value: NODE_TEST_STEP_FIND = 2;
+   */
+  FIND = 2,
+}
+
+/**
+ * Describes the enum nopacs.v1.NodeTestStep.
+ */
+export const NodeTestStepSchema: GenEnum<NodeTestStep> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_node, 1);
+
+/**
+ * NodeTestOutcome is how one step of a node's try ended.
+ *
+ * @generated from enum nopacs.v1.NodeTestOutcome
+ */
+export enum NodeTestOutcome {
+  /**
+   * Not used.
+   *
+   * @generated from enum value: NODE_TEST_OUTCOME_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The node answered with success.
+   *
+   * @generated from enum value: NODE_TEST_OUTCOME_PASSED = 1;
+   */
+  PASSED = 1,
+
+  /**
+   * The step failed; the phrase says why.
+   *
+   * @generated from enum value: NODE_TEST_OUTCOME_FAILED = 2;
+   */
+  FAILED = 2,
+
+  /**
+   * The step was not tried: one before it failed, or it does not apply to
+   * the node's type.
+   *
+   * @generated from enum value: NODE_TEST_OUTCOME_SKIPPED = 3;
+   */
+  SKIPPED = 3,
+}
+
+/**
+ * Describes the enum nopacs.v1.NodeTestOutcome.
+ */
+export const NodeTestOutcomeSchema: GenEnum<NodeTestOutcome> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_node, 2);
 
 /**
  * QueryLevel is the level a node is asked at (PS3.4 C.6).
@@ -985,7 +1215,7 @@ export enum QueryLevel {
  * Describes the enum nopacs.v1.QueryLevel.
  */
 export const QueryLevelSchema: GenEnum<QueryLevel> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_node, 1);
+  enumDesc(file_nopacs_v1_node, 3);
 
 /**
  * NodeService keeps a tenant's nodes, the other archives it queries and
@@ -1036,15 +1266,32 @@ export const NodeService: GenService<{
    * object and its type and destination (host and port, or the URL's host)
    * in details; never the credential.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
-   * does not exist, for a caller who may not list every tenant; also a
-   * masked key), invalid (a field outside its rule; both or neither of
-   * dimse and dicomweb), not found (a tenant that does not exist, for a
-   * caller who may list every tenant), conflict (the tenant has a node with
-   * that name), precondition (a host or port sender.destinations does not
-   * allow; an http URL while sender.allow-plain-http is false; a receiver
-   * the tenant does not have, or of the wrong type for the node's retrieve
-   * method), unavailable (the tenant's database does not answer, or the
-   * tenant is not ready).
+   * does not exist, for a caller who may not list every tenant; also a masked
+   * key), invalid (a field outside its rule; both or neither of dimse and
+   * dicomweb), not found (a tenant that does not exist, for a caller who may
+   * list every tenant), conflict (the tenant has a node with that name),
+   * precondition (a host or port sender.destinations does not allow; an http
+   * URL while sender.allow-plain-http is false; a receiver the tenant does
+   * not have, or of the wrong type for the node's retrieve method),
+   * precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
+   * with another request within the last day), unavailable (the tenant's
+   * database does not answer, or the tenant is not ready).
+   *
+   * With validate_only (AIP-163) it makes every check the add makes, the
+   * same errors for the same faults, then tries the node as given and
+   * answers each step in test, saving nothing: no row and no sealed
+   * credential kept. The steps are EchoNode's try, then, for a DIMSE node,
+   * a C-FIND in its information model (PS3.4 C.4.1) that matches nothing:
+   * on Study Root at the STUDY level for a Study Instance UID made for the
+   * test alone, on Patient Root at the PATIENT level for a Patient ID made
+   * for the test alone (a STUDY query there breaks the model's hierarchy),
+   * so no value of a patient is asked for or answered; a match a node
+   * answers anyway is dropped, never answered or logged. A node that fails a step is a
+   * result, not an error. Allowed to whoever the add itself is allowed
+   * to, and refused to a masked key as the add is.
+   * Audit, with validate_only: one entry in the tenant's log, with the
+   * node's name as its object, and validate_only "true" and whether every
+   * step passed in details.
    *
    * @generated from rpc nopacs.v1.NodeService.CreateNode
    */
@@ -1101,9 +1348,26 @@ export const NodeService: GenService<{
    * Role: admin on the tenant.
    * Audit: one entry in the tenant's log, with the node's name as its
    * object and the mask's paths in details; never the credential.
-   * Errors: as CreateNode's, and invalid (an empty mask, a path the node
-   * does not have or of the other type), not found (the tenant has no node
-   * with that name); never conflict.
+   * Errors: unauthenticated, permission denied (no grant; also a tenant that
+   * does not exist, for a caller who may not list every tenant; also a masked
+   * key), invalid (a field outside its rule; both or neither of dimse and
+   * dicomweb; an empty mask, a path the node does not have or of the other
+   * type; an etag that is not one this archive gave), not found (the tenant
+   * has no node with that name; a tenant that does not exist, for a caller
+   * who may list every tenant), precondition (a host or port
+   * sender.destinations does not allow; an http URL while
+   * sender.allow-plain-http is false; a receiver the tenant does not have, or
+   * of the wrong type for the node's retrieve method), aborted (STALE_ETAG:
+   * etag is not the node's), unavailable (the tenant's database does not
+   * answer, or the tenant is not ready). Never conflict.
+   *
+   * With validate_only (AIP-163) it makes every check the change makes,
+   * then tries the node as the change would leave it, as CreateNode's
+   * validate_only does, and answers each step in test, saving nothing.
+   * Allowed and refused as the change itself.
+   * Audit, with validate_only: one entry in the tenant's log, with the
+   * node's name as its object, and the mask's paths, validate_only "true"
+   * and whether every step passed in details.
    *
    * @generated from rpc nopacs.v1.NodeService.UpdateNode
    */
@@ -1231,17 +1495,18 @@ export const NodeService: GenService<{
    * and the node, the count of studies, verify_instances and the reason in
    * details; never a UID.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
-   * does not exist, for a caller who may not list every tenant; also a
-   * masked key, since the selection is made of original identifiers),
-   * invalid (neither or both of study_instance_uids and condition, a UID
-   * that is not one, more than 1000 studies, a missing or too long reason,
-   * a condition Query refuses), not found (the tenant has no node with that
-   * name), failed precondition (the node's receiver is gone, disabled or of
-   * the wrong type; the query matched no study; the node refused the query;
-   * a tenant moved or fenced, with ErrorInfo reason TENANT_MOVED or
-   * TENANT_FENCED), unavailable (the tenant's database does not answer, the
-   * tenant is not ready, the node cannot be reached for the query, or the
-   * server reaches no nodes yet).
+   * does not exist, for a caller who may not list every tenant; also a masked
+   * key, since the selection is made of original identifiers), invalid
+   * (neither or both of study_instance_uids and condition, a UID that is not
+   * one, more than 1000 studies, a missing or too long reason, a condition
+   * Query refuses), not found (the tenant has no node with that name), failed
+   * precondition (the node's receiver is gone, disabled or of the wrong type;
+   * the query matched no study; the node refused the query; a tenant moved or
+   * fenced, with ErrorInfo reason TENANT_MOVED or TENANT_FENCED),
+   * precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
+   * with another request within the last day), unavailable (the tenant's
+   * database does not answer, the tenant is not ready, the node cannot be
+   * reached for the query, or the server reaches no nodes yet).
    *
    * @generated from rpc nopacs.v1.NodeService.Retrieve
    */

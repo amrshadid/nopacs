@@ -81,11 +81,21 @@ type Store interface {
 	// The audit entry's details get the state before and after, read inside
 	// the change (AuditEntry.WithStateChange).
 	SetTenantState(ctx context.Context, id string, state TenantState, reason string, audit AuditEntry, by Actor) error
-	// RemoveTenant removes a tenant and every grant on it, or is NotFound.
-	RemoveTenant(ctx context.Context, id string, audit AuditEntry, by Actor) error
+	// DeleteTenant removes a tenant and every grant on it, or is NotFound.
+	DeleteTenant(ctx context.Context, id string, audit AuditEntry, by Actor) error
 
 	// CreateKey adds a key. An id already taken is Conflict.
 	CreateKey(ctx context.Context, k Key, audit AuditEntry, by Actor) error
+	// CreateKeyWithGrants adds a key and its grants in one transaction, so
+	// a key never exists without the roles it was made with: the key as
+	// CreateKey adds it, then each grant as SetGrant writes one (its
+	// tenant there, under CheckGrantChange, judged with the grants before
+	// it in the list), each with its grant_changed event (Grant.TenantName
+	// names its tenant in it), and the one audit entry. grants is a list
+	// ValidateKeyGrants accepts. Any refusal writes nothing: an id taken
+	// is Conflict, a tenant that does not exist NotFound, a grant by may
+	// not give Denied.
+	CreateKeyWithGrants(ctx context.Context, k Key, grants []Grant, audit AuditEntry, by Actor) error
 	// Key returns the key with this id, revoked or expired or not, or
 	// NotFound. It is on the path of every API request: one read of the
 	// primary key.
@@ -193,12 +203,12 @@ type Store interface {
 	// which a change's own check leaves no room for. A zero Actor is
 	// Invalid. It is one statement of point lookups.
 	CheckActor(ctx context.Context, by Actor) error
-	// RemoveGrant removes a key's grant on a scope and returns the role it
+	// UnsetGrant removes a key's grant on a scope and returns the role it
 	// had, or the empty Role when there was none: removing a grant the key
 	// does not hold changes nothing and succeeds (the API contract). The
 	// audit entry it writes has the old role in its details and "none" as
 	// the new. An unknown key or tenant is NotFound.
-	RemoveGrant(ctx context.Context, keyID string, scope Scope, audit AuditEntry, by Actor) (Role, error)
+	UnsetGrant(ctx context.Context, keyID string, scope Scope, audit AuditEntry, by Actor) (Role, error)
 
 	// Setting returns a setting's value, or NotFound.
 	Setting(ctx context.Context, name string) (string, error)

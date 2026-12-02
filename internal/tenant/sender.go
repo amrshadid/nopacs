@@ -117,6 +117,11 @@ type Sender struct {
 	ResponseTimeout time.Duration
 	// Created and Updated are when it was added and last changed.
 	Created, Updated time.Time
+	// IfUpdated, in a change given to ApplySender, when not zero, is the
+	// update time its etag named (ETag): the change is made only while the
+	// stored sender still has it. A field of its own, never Updated, so a
+	// caller that changes a sender it read is not held to that read unasked.
+	IfUpdated time.Time
 }
 
 // DIMSESender is a DICOM peer reached by C-STORE.
@@ -243,7 +248,7 @@ func ValidateSenderName(name string) error {
 }
 
 // Normalize returns s as a store keeps it: each zero bound given its
-// default (the contract's "zero in AddSender means the default"), AE
+// default (the contract's "zero in CreateSender means the default"), AE
 // titles without their leading and trailing spaces, which are not
 // significant (PS3.5 6.2), and a host name in lowercase. It does not
 // validate.
@@ -503,6 +508,9 @@ func ApplySender(stored, change Sender, fields []SenderField) (out Sender, desti
 	}
 	if len(fields) > maxSenderFieldCount {
 		return stored, false, false, invalid("a change of a sender names each field once")
+	}
+	if err := CheckUpdated("sender", change.IfUpdated, stored.Updated); err != nil {
+		return stored, false, false, err
 	}
 	out = stored
 	out.STOW.SealedCredential = nil

@@ -882,7 +882,18 @@ type QuarantinedFile struct {
 	// source. It can hold what identifies a person (a folder named after a
 	// patient): answered only to an operator or more on the tenant, empty to
 	// a reader, and never written to a log, an event or an audit entry.
-	ImportPath    string `protobuf:"bytes,28,opt,name=import_path,json=importPath,proto3" json:"import_path,omitempty"`
+	ImportPath string `protobuf:"bytes,28,opt,name=import_path,json=importPath,proto3" json:"import_path,omitempty"`
+	// The device that made the file, as its header named it when the server
+	// held it: Manufacturer (0008,0070), case folded and its padding removed
+	// as a pixel template's key is. Empty when the header was not read where
+	// the file was held (a file not DICOM, a size refused) or names none,
+	// and to a masked key: a device's value, not a patient's, but the file's
+	// as received. No other value of the file is kept on the record.
+	DeviceManufacturer string `protobuf:"bytes,29,opt,name=device_manufacturer,json=deviceManufacturer,proto3" json:"device_manufacturer,omitempty"`
+	// Manufacturer's Model Name (0008,1090), as device_manufacturer.
+	DeviceModel string `protobuf:"bytes,30,opt,name=device_model,json=deviceModel,proto3" json:"device_model,omitempty"`
+	// Station Name (0008,1010), as device_manufacturer.
+	DeviceStation string `protobuf:"bytes,31,opt,name=device_station,json=deviceStation,proto3" json:"device_station,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1113,6 +1124,27 @@ func (x *QuarantinedFile) GetImportPath() string {
 	return ""
 }
 
+func (x *QuarantinedFile) GetDeviceManufacturer() string {
+	if x != nil {
+		return x.DeviceManufacturer
+	}
+	return ""
+}
+
+func (x *QuarantinedFile) GetDeviceModel() string {
+	if x != nil {
+		return x.DeviceModel
+	}
+	return ""
+}
+
+func (x *QuarantinedFile) GetDeviceStation() string {
+	if x != nil {
+		return x.DeviceStation
+	}
+	return ""
+}
+
 // ListQuarantinedFilesRequest asks for a page of a tenant's quarantined
 // files. Every filter given must hold for a file to be listed.
 type ListQuarantinedFilesRequest struct {
@@ -1150,8 +1182,22 @@ type ListQuarantinedFilesRequest struct {
 	// Only the files of this SOP Instance UID, as received. Empty for every
 	// instance. Needs operator on the tenant.
 	SopInstanceUid string `protobuf:"bytes,11,opt,name=sop_instance_uid,json=sopInstanceUid,proto3" json:"sop_instance_uid,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Only the files whose fixed cause (the "cause" detail) is this one, such
+	// as "no_pixel_template": 1 to 64 of a-z, 0-9 and _. Empty for every
+	// cause.
+	Cause string `protobuf:"bytes,12,opt,name=cause,proto3" json:"cause,omitempty"`
+	// Only the files of this device's manufacturer (0008,0070), compared as a
+	// pixel template's is: case folded, padding removed. Empty for every
+	// manufacturer. Refused to a masked key, as the other device filters.
+	DeviceManufacturer string `protobuf:"bytes,13,opt,name=device_manufacturer,json=deviceManufacturer,proto3" json:"device_manufacturer,omitempty"`
+	// Only the files of this Manufacturer's Model Name (0008,1090), compared
+	// as device_manufacturer is. Empty for every model.
+	DeviceModel string `protobuf:"bytes,14,opt,name=device_model,json=deviceModel,proto3" json:"device_model,omitempty"`
+	// Only the files of this Station Name (0008,1010), compared as
+	// device_manufacturer is. Empty for every station.
+	DeviceStation string `protobuf:"bytes,15,opt,name=device_station,json=deviceStation,proto3" json:"device_station,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListQuarantinedFilesRequest) Reset() {
@@ -1257,6 +1303,34 @@ func (x *ListQuarantinedFilesRequest) GetStudyInstanceUid() string {
 func (x *ListQuarantinedFilesRequest) GetSopInstanceUid() string {
 	if x != nil {
 		return x.SopInstanceUid
+	}
+	return ""
+}
+
+func (x *ListQuarantinedFilesRequest) GetCause() string {
+	if x != nil {
+		return x.Cause
+	}
+	return ""
+}
+
+func (x *ListQuarantinedFilesRequest) GetDeviceManufacturer() string {
+	if x != nil {
+		return x.DeviceManufacturer
+	}
+	return ""
+}
+
+func (x *ListQuarantinedFilesRequest) GetDeviceModel() string {
+	if x != nil {
+		return x.DeviceModel
+	}
+	return ""
+}
+
+func (x *ListQuarantinedFilesRequest) GetDeviceStation() string {
+	if x != nil {
+		return x.DeviceStation
 	}
 	return ""
 }
@@ -1783,7 +1857,8 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"\x06Caller\x12(\n" +
 	"\x10calling_ae_title\x18\x01 \x01(\tR\x0ecallingAeTitle\x12&\n" +
 	"\x0fcalled_ae_title\x18\x02 \x01(\tR\rcalledAeTitle\x12\x18\n" +
-	"\aaddress\x18\x03 \x01(\tR\aaddress\"\xfe\t\n" +
+	"\aaddress\x18\x03 \x01(\tR\aaddress\"\xf9\n" +
+	"\n" +
 	"\x0fQuarantinedFile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x123\n" +
 	"\x06reason\x18\x02 \x01(\x0e2\x1b.nopacs.v1.QuarantineReasonR\x06reason\x12A\n" +
@@ -1818,10 +1893,13 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"\n" +
 	"import_job\x18\x1b \x01(\tR\timportJob\x12$\n" +
 	"\vimport_path\x18\x1c \x01(\tB\x03\x80\x01\x01R\n" +
-	"importPath\x1a:\n" +
+	"importPath\x12/\n" +
+	"\x13device_manufacturer\x18\x1d \x01(\tR\x12deviceManufacturer\x12!\n" +
+	"\fdevice_model\x18\x1e \x01(\tR\vdeviceModel\x12%\n" +
+	"\x0edevice_station\x18\x1f \x01(\tR\rdeviceStation\x1a:\n" +
 	"\fDetailsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xdc\x03\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xed\x04\n" +
 	"\x1bListQuarantinedFilesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x120\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1a.nopacs.v1.QuarantineStateR\x05state\x123\n" +
@@ -1836,7 +1914,11 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"page_token\x18\t \x01(\tR\tpageToken\x12,\n" +
 	"\x12study_instance_uid\x18\n" +
 	" \x01(\tR\x10studyInstanceUid\x12(\n" +
-	"\x10sop_instance_uid\x18\v \x01(\tR\x0esopInstanceUid\"x\n" +
+	"\x10sop_instance_uid\x18\v \x01(\tR\x0esopInstanceUid\x12\x14\n" +
+	"\x05cause\x18\f \x01(\tR\x05cause\x12/\n" +
+	"\x13device_manufacturer\x18\r \x01(\tR\x12deviceManufacturer\x12!\n" +
+	"\fdevice_model\x18\x0e \x01(\tR\vdeviceModel\x12%\n" +
+	"\x0edevice_station\x18\x0f \x01(\tR\rdeviceStation\"x\n" +
 	"\x1cListQuarantinedFilesResponse\x120\n" +
 	"\x05files\x18\x01 \x03(\v2\x1a.nopacs.v1.QuarantinedFileR\x05files\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x8b\x01\n" +

@@ -202,6 +202,10 @@ func recordFor(d access.Decision, f tenant.QuarantinedFile) *v1.QuarantinedFile 
 // object and an encoding, never a person, and stay.
 func maskRecord(m *v1.QuarantinedFile) {
 	m.StudyInstanceUid, m.SeriesInstanceUid, m.SopInstanceUid = "", "", ""
+	// The device's values are the file's as received, which a profile may
+	// remove (Station Name among PS3.15 Annex E's), so not in their
+	// archived form.
+	m.DeviceManufacturer, m.DeviceModel, m.DeviceStation = "", "", ""
 	for k := range m.Details {
 		if strings.HasSuffix(k, "_instance_uid") {
 			delete(m.Details, k)

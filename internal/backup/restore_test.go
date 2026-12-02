@@ -137,7 +137,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 		}
 		// A sender whose TLS files are in the data directory, which a backup
 		// does not hold.
-		if _, err := r.st.(tenant.Sending).AddSender(ctx, tlsSender("peer"), time.Now(), r.audit(), nil); err != nil {
+		if _, err := r.st.(tenant.Sending).CreateSender(ctx, tlsSender("peer"), time.Now(), r.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
 		tlsDir := server.TLSDir(r.dataDir, "lab")

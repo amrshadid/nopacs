@@ -500,8 +500,18 @@ type CreateTenantRequest struct {
 	// debug_redact mark is read by the server's redactor; the protobuf library
 	// itself still prints the field.
 	DatabaseAddress string `protobuf:"bytes,3,opt,name=database_address,json=databaseAddress,proto3" json:"database_address,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+	// ":" and "-"; empty for none. The same key from the same caller within 24
+	// hours answers the tenant the first request made instead of making it
+	// again. The key is kept with the audit entry, so it is never a value a
+	// patient could be known by. The same key with another request (one whose
+	// fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+	// reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+	// answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateTenantRequest) Reset() {
@@ -551,6 +561,13 @@ func (x *CreateTenantRequest) GetDatabaseType() DatabaseType {
 func (x *CreateTenantRequest) GetDatabaseAddress() string {
 	if x != nil {
 		return x.DatabaseAddress
+	}
+	return ""
+}
+
+func (x *CreateTenantRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
 	}
 	return ""
 }
@@ -805,8 +822,8 @@ func (x *ListTenantsResponse) GetNextPageToken() string {
 	return ""
 }
 
-// RemoveTenantRequest names the tenant to remove, twice.
-type RemoveTenantRequest struct {
+// DeleteTenantRequest names the tenant to remove, twice.
+type DeleteTenantRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant's name. Required.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -817,20 +834,20 @@ type RemoveTenantRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RemoveTenantRequest) Reset() {
-	*x = RemoveTenantRequest{}
+func (x *DeleteTenantRequest) Reset() {
+	*x = DeleteTenantRequest{}
 	mi := &file_nopacs_v1_tenant_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RemoveTenantRequest) String() string {
+func (x *DeleteTenantRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RemoveTenantRequest) ProtoMessage() {}
+func (*DeleteTenantRequest) ProtoMessage() {}
 
-func (x *RemoveTenantRequest) ProtoReflect() protoreflect.Message {
+func (x *DeleteTenantRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_tenant_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -842,28 +859,28 @@ func (x *RemoveTenantRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveTenantRequest.ProtoReflect.Descriptor instead.
-func (*RemoveTenantRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use DeleteTenantRequest.ProtoReflect.Descriptor instead.
+func (*DeleteTenantRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_tenant_proto_rawDescGZIP(), []int{8}
 }
 
-func (x *RemoveTenantRequest) GetName() string {
+func (x *DeleteTenantRequest) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *RemoveTenantRequest) GetConfirmName() string {
+func (x *DeleteTenantRequest) GetConfirmName() string {
 	if x != nil {
 		return x.ConfirmName
 	}
 	return ""
 }
 
-// RemoveTenantResponse says where the removed tenant's data was left, so a
+// DeleteTenantResponse says where the removed tenant's data was left, so a
 // person can keep it, move it or delete it by hand.
-type RemoveTenantResponse struct {
+type DeleteTenantResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The kind of database the data is in.
 	DatabaseType DatabaseType `protobuf:"varint,1,opt,name=database_type,json=databaseType,proto3,enum=nopacs.v1.DatabaseType" json:"database_type,omitempty"`
@@ -874,20 +891,20 @@ type RemoveTenantResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RemoveTenantResponse) Reset() {
-	*x = RemoveTenantResponse{}
+func (x *DeleteTenantResponse) Reset() {
+	*x = DeleteTenantResponse{}
 	mi := &file_nopacs_v1_tenant_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RemoveTenantResponse) String() string {
+func (x *DeleteTenantResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RemoveTenantResponse) ProtoMessage() {}
+func (*DeleteTenantResponse) ProtoMessage() {}
 
-func (x *RemoveTenantResponse) ProtoReflect() protoreflect.Message {
+func (x *DeleteTenantResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_tenant_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -899,19 +916,19 @@ func (x *RemoveTenantResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveTenantResponse.ProtoReflect.Descriptor instead.
-func (*RemoveTenantResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use DeleteTenantResponse.ProtoReflect.Descriptor instead.
+func (*DeleteTenantResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_tenant_proto_rawDescGZIP(), []int{9}
 }
 
-func (x *RemoveTenantResponse) GetDatabaseType() DatabaseType {
+func (x *DeleteTenantResponse) GetDatabaseType() DatabaseType {
 	if x != nil {
 		return x.DatabaseType
 	}
 	return DatabaseType_DATABASE_TYPE_UNSPECIFIED
 }
 
-func (x *RemoveTenantResponse) GetDataLocation() string {
+func (x *DeleteTenantResponse) GetDataLocation() string {
 	if x != nil {
 		return x.DataLocation
 	}
@@ -1037,11 +1054,12 @@ const file_nopacs_v1_tenant_proto_rawDesc = "" +
 	"\x05state\x18\x06 \x01(\x0e2\x15.nopacs.v1.QuotaStateR\x05state\x12\x1f\n" +
 	"\vpurge_bytes\x18\a \x01(\x03R\n" +
 	"purgeBytes\x12'\n" +
-	"\x0fpurge_instances\x18\b \x01(\x03R\x0epurgeInstances\"\x97\x01\n" +
+	"\x0fpurge_instances\x18\b \x01(\x03R\x0epurgeInstances\"\xc0\x01\n" +
 	"\x13CreateTenantRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12<\n" +
 	"\rdatabase_type\x18\x02 \x01(\x0e2\x17.nopacs.v1.DatabaseTypeR\fdatabaseType\x12.\n" +
-	"\x10database_address\x18\x03 \x01(\tB\x03\x80\x01\x01R\x0fdatabaseAddress\"A\n" +
+	"\x10database_address\x18\x03 \x01(\tB\x03\x80\x01\x01R\x0fdatabaseAddress\x12'\n" +
+	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\"A\n" +
 	"\x14CreateTenantResponse\x12)\n" +
 	"\x06tenant\x18\x01 \x01(\v2\x11.nopacs.v1.TenantR\x06tenant\"&\n" +
 	"\x10GetTenantRequest\x12\x12\n" +
@@ -1055,10 +1073,10 @@ const file_nopacs_v1_tenant_proto_rawDesc = "" +
 	"\x13ListTenantsResponse\x12+\n" +
 	"\atenants\x18\x01 \x03(\v2\x11.nopacs.v1.TenantR\atenants\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"L\n" +
-	"\x13RemoveTenantRequest\x12\x12\n" +
+	"\x13DeleteTenantRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
 	"\fconfirm_name\x18\x02 \x01(\tR\vconfirmName\"y\n" +
-	"\x14RemoveTenantResponse\x12<\n" +
+	"\x14DeleteTenantResponse\x12<\n" +
 	"\rdatabase_type\x18\x01 \x01(\x0e2\x17.nopacs.v1.DatabaseTypeR\fdatabaseType\x12#\n" +
 	"\rdata_location\x18\x02 \x01(\tR\fdataLocation\"*\n" +
 	"\x14ReclaimTenantRequest\x12\x12\n" +
@@ -1088,7 +1106,7 @@ const file_nopacs_v1_tenant_proto_rawDesc = "" +
 	"\fCreateTenant\x12\x1e.nopacs.v1.CreateTenantRequest\x1a\x1f.nopacs.v1.CreateTenantResponse\x12K\n" +
 	"\tGetTenant\x12\x1b.nopacs.v1.GetTenantRequest\x1a\x1c.nopacs.v1.GetTenantResponse\"\x03\x90\x02\x01\x12Q\n" +
 	"\vListTenants\x12\x1d.nopacs.v1.ListTenantsRequest\x1a\x1e.nopacs.v1.ListTenantsResponse\"\x03\x90\x02\x01\x12T\n" +
-	"\fRemoveTenant\x12\x1e.nopacs.v1.RemoveTenantRequest\x1a\x1f.nopacs.v1.RemoveTenantResponse\"\x03\x90\x02\x02\x12W\n" +
+	"\fDeleteTenant\x12\x1e.nopacs.v1.DeleteTenantRequest\x1a\x1f.nopacs.v1.DeleteTenantResponse\"\x03\x90\x02\x02\x12W\n" +
 	"\rReclaimTenant\x12\x1f.nopacs.v1.ReclaimTenantRequest\x1a .nopacs.v1.ReclaimTenantResponse\"\x03\x90\x02\x02B\x95\x01\n" +
 	"\rcom.nopacs.v1B\vTenantProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
@@ -1119,8 +1137,8 @@ var file_nopacs_v1_tenant_proto_goTypes = []any{
 	(*GetTenantResponse)(nil),     // 8: nopacs.v1.GetTenantResponse
 	(*ListTenantsRequest)(nil),    // 9: nopacs.v1.ListTenantsRequest
 	(*ListTenantsResponse)(nil),   // 10: nopacs.v1.ListTenantsResponse
-	(*RemoveTenantRequest)(nil),   // 11: nopacs.v1.RemoveTenantRequest
-	(*RemoveTenantResponse)(nil),  // 12: nopacs.v1.RemoveTenantResponse
+	(*DeleteTenantRequest)(nil),   // 11: nopacs.v1.DeleteTenantRequest
+	(*DeleteTenantResponse)(nil),  // 12: nopacs.v1.DeleteTenantResponse
 	(*ReclaimTenantRequest)(nil),  // 13: nopacs.v1.ReclaimTenantRequest
 	(*ReclaimTenantResponse)(nil), // 14: nopacs.v1.ReclaimTenantResponse
 	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
@@ -1136,17 +1154,17 @@ var file_nopacs_v1_tenant_proto_depIdxs = []int32{
 	3,  // 7: nopacs.v1.CreateTenantResponse.tenant:type_name -> nopacs.v1.Tenant
 	3,  // 8: nopacs.v1.GetTenantResponse.tenant:type_name -> nopacs.v1.Tenant
 	3,  // 9: nopacs.v1.ListTenantsResponse.tenants:type_name -> nopacs.v1.Tenant
-	1,  // 10: nopacs.v1.RemoveTenantResponse.database_type:type_name -> nopacs.v1.DatabaseType
+	1,  // 10: nopacs.v1.DeleteTenantResponse.database_type:type_name -> nopacs.v1.DatabaseType
 	3,  // 11: nopacs.v1.ReclaimTenantResponse.tenant:type_name -> nopacs.v1.Tenant
 	5,  // 12: nopacs.v1.TenantService.CreateTenant:input_type -> nopacs.v1.CreateTenantRequest
 	7,  // 13: nopacs.v1.TenantService.GetTenant:input_type -> nopacs.v1.GetTenantRequest
 	9,  // 14: nopacs.v1.TenantService.ListTenants:input_type -> nopacs.v1.ListTenantsRequest
-	11, // 15: nopacs.v1.TenantService.RemoveTenant:input_type -> nopacs.v1.RemoveTenantRequest
+	11, // 15: nopacs.v1.TenantService.DeleteTenant:input_type -> nopacs.v1.DeleteTenantRequest
 	13, // 16: nopacs.v1.TenantService.ReclaimTenant:input_type -> nopacs.v1.ReclaimTenantRequest
 	6,  // 17: nopacs.v1.TenantService.CreateTenant:output_type -> nopacs.v1.CreateTenantResponse
 	8,  // 18: nopacs.v1.TenantService.GetTenant:output_type -> nopacs.v1.GetTenantResponse
 	10, // 19: nopacs.v1.TenantService.ListTenants:output_type -> nopacs.v1.ListTenantsResponse
-	12, // 20: nopacs.v1.TenantService.RemoveTenant:output_type -> nopacs.v1.RemoveTenantResponse
+	12, // 20: nopacs.v1.TenantService.DeleteTenant:output_type -> nopacs.v1.DeleteTenantResponse
 	14, // 21: nopacs.v1.TenantService.ReclaimTenant:output_type -> nopacs.v1.ReclaimTenantResponse
 	17, // [17:22] is the sub-list for method output_type
 	12, // [12:17] is the sub-list for method input_type

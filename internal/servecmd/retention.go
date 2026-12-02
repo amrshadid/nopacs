@@ -19,12 +19,14 @@ const (
 	// retentionCheckInterval is how often a tenant's retention clock is
 	// checked (tenant.Retention.CheckRetentionClock): at least hourly, so a
 	// clock that jumped pauses retention, and with it every purge started by
-	// its time (tenant.Corrections.CheckPurgeClock), within the hour.
-	retentionCheckInterval = time.Hour
+	// its time (tenant.Corrections.CheckPurgeClock), within the hour. The
+	// port holds the value, so the next pass the API answers
+	// (tenant.RetentionClock.NextPass) is the one this loop makes.
+	retentionCheckInterval = tenant.RetentionCheckInterval
 	// retentionPassInterval is how often the check is the daily pass, which
 	// queues a dispose job for each delete rule with sessions due and works
 	// the dispose jobs not ended.
-	retentionPassInterval = 24 * time.Hour
+	retentionPassInterval = tenant.RetentionPassInterval
 	// disposeMethod is the method of the audit entry of a disposal the
 	// daily pass queues, and of each delete it makes.
 	disposeMethod = "retention.dispose"

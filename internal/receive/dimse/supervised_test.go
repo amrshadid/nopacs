@@ -53,7 +53,7 @@ func TestTheSupervisorRunsRealListeners(t *testing.T) {
 	port := freePort(t)
 	r := row(func(r *tenant.Receiver) { r.DIMSE.Port = port; r.DIMSE.BindAddress = "127.0.0.1" })
 	a := newArchive(t, r)
-	blocked, err := a.store.AddReceiver(a.ctx, row(func(r *tenant.Receiver) {
+	blocked, err := a.store.CreateReceiver(a.ctx, row(func(r *tenant.Receiver) {
 		r.Name = "blocked"
 		r.DIMSE.Port = held.Addr().(*net.TCPAddr).Port
 		r.DIMSE.BindAddress = "127.0.0.1"
@@ -109,7 +109,7 @@ func TestTheSupervisorRunsRealListeners(t *testing.T) {
 		t.Fatalf("reception %+v", rs[0])
 	}
 
-	changed, err := a.store.SetReceiver(a.ctx, tenant.Receiver{Name: "dimse", DIMSE: tenant.DIMSEReceiver{AETitle: "RENAMED"}},
+	changed, err := a.store.UpdateReceiver(a.ctx, tenant.Receiver{Name: "dimse", DIMSE: tenant.DIMSEReceiver{AETitle: "RENAMED"}},
 		[]tenant.ReceiverField{tenant.FieldDIMSEAETitle}, t0.Add(time.Minute), a.audit("c"), nil)
 	if err != nil {
 		t.Fatal(err)

@@ -289,7 +289,7 @@ func testFailuresWriteNoAudit(e *env) {
 		{"SetTenantState, invalid", fault.Invalid, func(a master.AuditEntry) error {
 			return e.s.SetTenantState(e.ctx, t.ID, "gone", "", a, master.LocalOperator())
 		}},
-		{"RemoveTenant, unknown", fault.NotFound, func(a master.AuditEntry) error { return e.s.RemoveTenant(e.ctx, "nope", a, master.LocalOperator()) }},
+		{"DeleteTenant, unknown", fault.NotFound, func(a master.AuditEntry) error { return e.s.DeleteTenant(e.ctx, "nope", a, master.LocalOperator()) }},
 		{"CreateKey, id taken", fault.Conflict, func(a master.AuditEntry) error { return e.s.CreateKey(e.ctx, dupKey, a, master.LocalOperator()) }},
 		{"RevokeKey, unknown", fault.NotFound, func(a master.AuditEntry) error {
 			_, err := e.s.RevokeKey(e.ctx, "nope", T0, a, master.LocalOperator())
@@ -307,12 +307,12 @@ func testFailuresWriteNoAudit(e *env) {
 			_, err := e.s.SetGrant(e.ctx, master.Grant{KeyID: gone.ID, Scope: master.Installation, Role: master.RoleReader}, a, master.LocalOperator())
 			return err
 		}},
-		{"RemoveGrant, unknown key", fault.NotFound, func(a master.AuditEntry) error {
-			_, err := e.s.RemoveGrant(e.ctx, "nope", master.Installation, a, master.LocalOperator())
+		{"UnsetGrant, unknown key", fault.NotFound, func(a master.AuditEntry) error {
+			_, err := e.s.UnsetGrant(e.ctx, "nope", master.Installation, a, master.LocalOperator())
 			return err
 		}},
-		{"RemoveGrant, unknown tenant", fault.NotFound, func(a master.AuditEntry) error {
-			_, err := e.s.RemoveGrant(e.ctx, k.ID, master.TenantScope("nope"), a, master.LocalOperator())
+		{"UnsetGrant, unknown tenant", fault.NotFound, func(a master.AuditEntry) error {
+			_, err := e.s.UnsetGrant(e.ctx, k.ID, master.TenantScope("nope"), a, master.LocalOperator())
 			return err
 		}},
 		{"SetSetting, invalid", fault.Invalid, func(a master.AuditEntry) error {

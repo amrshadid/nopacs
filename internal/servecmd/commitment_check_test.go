@@ -34,11 +34,13 @@ var (
 
 // commitAnswer is what scripts/check/commitment-scu.py prints of one request.
 type commitAnswer struct {
-	Status     *int       `json:"status"`
-	Refused    *string    `json:"refused"`
-	References [][]string `json:"references"`
-	Report     *struct {
+	Status          *int       `json:"status"`
+	Refused         *string    `json:"refused"`
+	References      [][]string `json:"references"`
+	ResponseSeconds float64    `json:"response_seconds"`
+	Report          *struct {
 		Came               string  `json:"came"`
+		Seconds            float64 `json:"seconds"`
 		EventType          int     `json:"event_type"`
 		TransactionMatches bool    `json:"transaction_matches"`
 		Committed          [][]any `json:"committed"`
@@ -56,7 +58,9 @@ type commitAnswer struct {
 // received is reported after commitment.timeout with that UID failed
 // (0112H) and the others committed (event type 2); a receiver that
 // de-identifies answers on the request's own association within its wait,
-// naming each instance by the UID the requestor sent, and afterwards no
+// naming each instance by the UID the requestor sent, and a request there
+// its wait does not decide is acknowledged at once and reported on the
+// same association when the wait ends; afterwards no
 // file of the data directory, the storage or the server's log holds any of
 // those UIDs; a caller not listed is refused its association, and a caller
 // admitted only to store is refused the class. Every request and report
@@ -136,14 +140,14 @@ func checkCommitment(t *testing.T, python, corpus, tenantFields string, grep boo
 	setting("receiver.ports", strconv.Itoa(ports[0])+","+strconv.Itoa(ports[1]))
 	setting("receiver.allow-as-received", "true")
 	setting("commitment.timeout", "1m")
-	post(t, hc, "/nopacs.v1.StorageService/AddStorage", `{"tenant":"`+tenantName+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
+	post(t, hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+tenantName+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
 	post(t, hc, "/nopacs.v1.ProfileService/CreateProfileVersion", `{"tenant":"`+tenantName+`","name":"research","document":{"bases":["annex-e/basic:2026d"]}}`)
-	post(t, hc, "/nopacs.v1.SenderService/AddSender", `{"tenant":"`+tenantName+`","sender":{"name":"modality","enabled":true,`+
+	post(t, hc, "/nopacs.v1.SenderService/CreateSender", `{"tenant":"`+tenantName+`","sender":{"name":"modality","enabled":true,`+
 		`"dimse":{"host":"127.0.0.1","port":`+strconv.Itoa(reportPort)+`,"calledAeTitle":"MODALITY","callingAeTitle":"ARCHIVE"}}}`)
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"plain","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"plain","enabled":true,"storage":"main",`+
 		`"quietPeriod":"5s","asReceived":{},"dimse":{"port":`+strconv.Itoa(plainPort)+`,"aeTitle":"ARCHIVE","allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]},`+
 		`"commitment":{"callers":[{"callingAeTitle":"MODALITY","addressRange":"127.0.0.1/32"}],"destinations":["modality"]}}}}`)
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"deid","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"deid","enabled":true,"storage":"main",`+
 		`"quietPeriod":"5s","profile":{"name":"research","version":1},"dimse":{"port":`+strconv.Itoa(deidPort)+`,"aeTitle":"ARCHIVE",`+
 		`"allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]},`+
 		`"commitment":{"callers":[{"callingAeTitle":"SCANNER2","addressRange":"127.0.0.1/32"}],"wait":"30s"}}}}`)
@@ -171,7 +175,8 @@ func checkCommitment(t *testing.T, python, corpus, tenantFields string, grep boo
 		"storer":   map[string]any{"calling": "STORESCU", "on": "association", "references": commitPlain[:1], "wait": 5},
 	})
 	deidSpec := specFor("deid", deidPort, deidFiles, map[string]any{
-		"own": map[string]any{"calling": "SCANNER2", "on": "association", "references": commitDeid, "wait": 45},
+		"own":  map[string]any{"calling": "SCANNER2", "on": "association", "references": commitDeid, "wait": 45},
+		"late": map[string]any{"calling": "SCANNER2", "on": "association", "references": commitDeid[:1], "missing": []string{missing}, "wait": 60},
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
@@ -223,6 +228,22 @@ func checkCommitment(t *testing.T, python, corpus, tenantFields string, grep boo
 			own.Report.Came, own.Report.EventType, len(own.Report.Failed))
 	case !reflect.DeepEqual(refs(own.Report.Committed), own.References):
 		t.Errorf("committed %v, want the requestor's own UIDs %v", own.Report.Committed, own.References)
+	}
+
+	// A request the block's wait does not decide at once is acknowledged at
+	// once, and its report follows on the same association when the wait
+	// ends, the UID never received failed: the requestor is not left
+	// waiting for its N-ACTION's response.
+	late := ask(deidSpec, "late")
+	switch {
+	case late.Status == nil || *late.Status != 0 || late.Report == nil:
+		t.Fatalf("the request decided at the wait's end was not acknowledged and reported: %+v", late)
+	case late.ResponseSeconds > 2:
+		t.Errorf("the N-ACTION's response came after %.1f s, want at once", late.ResponseSeconds)
+	case late.Report.Came != "association" || late.Report.Seconds < 25:
+		t.Errorf("the report came %q after %.1f s, want the association, at the 30 s wait's end", late.Report.Came, late.Report.Seconds)
+	case late.Report.EventType != 2 || len(late.Report.Failed) != 1 || late.Report.Failed[0][1] != missing || late.Report.Failed[0][2] != float64(0x0112):
+		t.Errorf("the report decided at the wait's end: event type %d, failed %v; want 2 and %s failed 0112H", late.Report.EventType, late.Report.Failed, missing)
 	}
 
 	if a := ask(plainSpec, "stranger"); a.Refused == nil || *a.Refused != "association" {
@@ -314,7 +335,7 @@ func checkCommitmentAudit(t *testing.T, hc *http.Client, tenantName string) {
 			}
 		}
 	}
-	if counts["dimse.NAction AUDIT_OUTCOME_DONE"] != 3 || counts["dimse.NEventReport AUDIT_OUTCOME_DONE"] != 3 {
-		t.Errorf("audit entries of requests and reports: %v; want three of each done", counts)
+	if counts["dimse.NAction AUDIT_OUTCOME_DONE"] != 4 || counts["dimse.NEventReport AUDIT_OUTCOME_DONE"] != 4 {
+		t.Errorf("audit entries of requests and reports: %v; want four of each done", counts)
 	}
 }

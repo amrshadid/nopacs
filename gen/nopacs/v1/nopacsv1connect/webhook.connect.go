@@ -158,22 +158,39 @@ type WebhookServiceClient interface {
 	// object, and its URL, event types, format, mode and whether it holds a
 	// credential in details; never the secret or the credential.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant; also a
-	// masked key), invalid (a name, a URL that is not absolute http or https
-	// with a host, or that holds a user name, a password or a fragment, an
-	// event type unspecified or named twice, more than 16 types; a format or
-	// mode this version does not know, the FHIR server mode without the FHIR
-	// format or with a URL that has a query, the FHIR format with an event
-	// type other than session_settled and session_completed, a credential
-	// without the FHIR server mode or longer than 4096 bytes, a format other
-	// than event JSON, or allow_identified, for the installation's webhooks),
-	// permission denied also for allow_identified from a caller who is not an
-	// admin on the installation (recorded in the installation's log), not found
-	// (a tenant that does not exist, for a caller who may list every tenant),
-	// conflict (the tenant has a webhook with that name), precondition (a host
-	// or port webhook.destinations does not allow; an http URL while
-	// webhook.allow-plain-http is false), unavailable (the tenant's database
-	// does not answer, or the tenant is not ready).
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key), invalid (a name, a URL that is not absolute http or https with a
+	// host, or that holds a user name, a password or a fragment, an event type
+	// unspecified or named twice, more than 16 types; a format or mode this
+	// version does not know, the FHIR server mode without the FHIR format or
+	// with a URL that has a query, the FHIR format with an event type other
+	// than session_settled and session_completed, a credential without the FHIR
+	// server mode or longer than 4096 bytes, a format other than event JSON, or
+	// allow_identified, for the installation's webhooks), permission denied
+	// also for allow_identified from a caller who is not an admin on the
+	// installation (recorded in the installation's log), not found (a tenant
+	// that does not exist, for a caller who may list every tenant), conflict
+	// (the tenant has a webhook with that name), precondition (a host or port
+	// webhook.destinations does not allow; an http URL while
+	// webhook.allow-plain-http is false), precondition (also
+	// IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+	// request within the last day), unavailable (the tenant's database does not
+	// answer, or the tenant is not ready).
+	//
+	// With validate_only (AIP-163) it makes every check the add makes, the
+	// same errors for the same faults (allow_identified's role among them),
+	// then makes one test delivery to the URL given, as TestWebhook does: the
+	// fixed body of type "nopacs.webhook_test", checked against
+	// webhook.destinations, bounded and sent as a delivery would be, and
+	// answers what the endpoint said in test. Nothing is saved and no secret
+	// is answered: the delivery is signed with a secret made for it alone
+	// and dropped, so an endpoint that verifies signatures answers it as one
+	// it cannot verify. An endpoint that fails is a result, not an error.
+	// Allowed to whoever the add itself is allowed to, and refused to a
+	// masked key as the add is.
+	// Audit, with validate_only: one entry in the tenant's log, with
+	// validate_only "true" and whether the delivery was answered 2xx in
+	// details.
 	CreateWebhook(context.Context, *v1.CreateWebhookRequest) (*v1.CreateWebhookResponse, error)
 	// GetWebhook answers one webhook of a tenant, with where its delivery
 	// stands; never its secret.
@@ -214,9 +231,35 @@ type WebhookServiceClient interface {
 	// Audit: one entry in the tenant's log, with the webhook's name as its
 	// object, and its URL, event types, format, mode and whether it holds a
 	// credential after the change in details.
-	// Errors: as CreateWebhook's, and invalid (an empty mask, a path that is
-	// not one of those; a URL changed without the credential it holds), not
-	// found (the tenant has no webhook with that name); never conflict.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key), invalid (a name, a URL that is not absolute http or https with a
+	// host, or that holds a user name, a password or a fragment, an event type
+	// unspecified or named twice, more than 16 types; a format or mode this
+	// version does not know, the FHIR server mode without the FHIR format or
+	// with a URL that has a query, the FHIR format with an event type other
+	// than session_settled and session_completed, a credential without the FHIR
+	// server mode or longer than 4096 bytes, a format other than event JSON, or
+	// allow_identified, for the installation's webhooks; an empty mask, a path
+	// that is not one of those; a URL changed without the credential it holds;
+	// an etag that is not one this archive gave), permission denied also for
+	// allow_identified from a caller who is not an admin on the installation
+	// (recorded in the installation's log), not found (the tenant has no
+	// webhook with that name; a tenant that does not exist, for a caller who
+	// may list every tenant), precondition (a host or port webhook.destinations
+	// does not allow; an http URL while webhook.allow-plain-http is false),
+	// aborted (STALE_ETAG: etag is not the webhook's), unavailable (the
+	// tenant's database does not answer, or the tenant is not ready). Never
+	// conflict.
+	//
+	// With validate_only (AIP-163) it makes every check the change makes,
+	// then makes one test delivery to the webhook as the change would leave
+	// it (its URL, mode and credential), signed with its own secrets as
+	// TestWebhook's is, and answers it in test, saving nothing. Allowed and
+	// refused as the change itself.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// mask's paths, validate_only "true" and whether the delivery was
+	// answered 2xx in details.
 	UpdateWebhook(context.Context, *v1.UpdateWebhookRequest) (*v1.UpdateWebhookResponse, error)
 	// DeleteWebhook removes a webhook and its secrets; a delivery in flight
 	// finishes, and nothing is delivered after it. A repeated call is
@@ -347,22 +390,39 @@ type WebhookServiceHandler interface {
 	// object, and its URL, event types, format, mode and whether it holds a
 	// credential in details; never the secret or the credential.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant; also a
-	// masked key), invalid (a name, a URL that is not absolute http or https
-	// with a host, or that holds a user name, a password or a fragment, an
-	// event type unspecified or named twice, more than 16 types; a format or
-	// mode this version does not know, the FHIR server mode without the FHIR
-	// format or with a URL that has a query, the FHIR format with an event
-	// type other than session_settled and session_completed, a credential
-	// without the FHIR server mode or longer than 4096 bytes, a format other
-	// than event JSON, or allow_identified, for the installation's webhooks),
-	// permission denied also for allow_identified from a caller who is not an
-	// admin on the installation (recorded in the installation's log), not found
-	// (a tenant that does not exist, for a caller who may list every tenant),
-	// conflict (the tenant has a webhook with that name), precondition (a host
-	// or port webhook.destinations does not allow; an http URL while
-	// webhook.allow-plain-http is false), unavailable (the tenant's database
-	// does not answer, or the tenant is not ready).
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key), invalid (a name, a URL that is not absolute http or https with a
+	// host, or that holds a user name, a password or a fragment, an event type
+	// unspecified or named twice, more than 16 types; a format or mode this
+	// version does not know, the FHIR server mode without the FHIR format or
+	// with a URL that has a query, the FHIR format with an event type other
+	// than session_settled and session_completed, a credential without the FHIR
+	// server mode or longer than 4096 bytes, a format other than event JSON, or
+	// allow_identified, for the installation's webhooks), permission denied
+	// also for allow_identified from a caller who is not an admin on the
+	// installation (recorded in the installation's log), not found (a tenant
+	// that does not exist, for a caller who may list every tenant), conflict
+	// (the tenant has a webhook with that name), precondition (a host or port
+	// webhook.destinations does not allow; an http URL while
+	// webhook.allow-plain-http is false), precondition (also
+	// IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+	// request within the last day), unavailable (the tenant's database does not
+	// answer, or the tenant is not ready).
+	//
+	// With validate_only (AIP-163) it makes every check the add makes, the
+	// same errors for the same faults (allow_identified's role among them),
+	// then makes one test delivery to the URL given, as TestWebhook does: the
+	// fixed body of type "nopacs.webhook_test", checked against
+	// webhook.destinations, bounded and sent as a delivery would be, and
+	// answers what the endpoint said in test. Nothing is saved and no secret
+	// is answered: the delivery is signed with a secret made for it alone
+	// and dropped, so an endpoint that verifies signatures answers it as one
+	// it cannot verify. An endpoint that fails is a result, not an error.
+	// Allowed to whoever the add itself is allowed to, and refused to a
+	// masked key as the add is.
+	// Audit, with validate_only: one entry in the tenant's log, with
+	// validate_only "true" and whether the delivery was answered 2xx in
+	// details.
 	CreateWebhook(context.Context, *v1.CreateWebhookRequest) (*v1.CreateWebhookResponse, error)
 	// GetWebhook answers one webhook of a tenant, with where its delivery
 	// stands; never its secret.
@@ -403,9 +463,35 @@ type WebhookServiceHandler interface {
 	// Audit: one entry in the tenant's log, with the webhook's name as its
 	// object, and its URL, event types, format, mode and whether it holds a
 	// credential after the change in details.
-	// Errors: as CreateWebhook's, and invalid (an empty mask, a path that is
-	// not one of those; a URL changed without the credential it holds), not
-	// found (the tenant has no webhook with that name); never conflict.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key), invalid (a name, a URL that is not absolute http or https with a
+	// host, or that holds a user name, a password or a fragment, an event type
+	// unspecified or named twice, more than 16 types; a format or mode this
+	// version does not know, the FHIR server mode without the FHIR format or
+	// with a URL that has a query, the FHIR format with an event type other
+	// than session_settled and session_completed, a credential without the FHIR
+	// server mode or longer than 4096 bytes, a format other than event JSON, or
+	// allow_identified, for the installation's webhooks; an empty mask, a path
+	// that is not one of those; a URL changed without the credential it holds;
+	// an etag that is not one this archive gave), permission denied also for
+	// allow_identified from a caller who is not an admin on the installation
+	// (recorded in the installation's log), not found (the tenant has no
+	// webhook with that name; a tenant that does not exist, for a caller who
+	// may list every tenant), precondition (a host or port webhook.destinations
+	// does not allow; an http URL while webhook.allow-plain-http is false),
+	// aborted (STALE_ETAG: etag is not the webhook's), unavailable (the
+	// tenant's database does not answer, or the tenant is not ready). Never
+	// conflict.
+	//
+	// With validate_only (AIP-163) it makes every check the change makes,
+	// then makes one test delivery to the webhook as the change would leave
+	// it (its URL, mode and credential), signed with its own secrets as
+	// TestWebhook's is, and answers it in test, saving nothing. Allowed and
+	// refused as the change itself.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// mask's paths, validate_only "true" and whether the delivery was
+	// answered 2xx in details.
 	UpdateWebhook(context.Context, *v1.UpdateWebhookRequest) (*v1.UpdateWebhookResponse, error)
 	// DeleteWebhook removes a webhook and its secrets; a delivery in flight
 	// finishes, and nothing is delivered after it. A repeated call is

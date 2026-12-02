@@ -64,8 +64,8 @@ func attachReplica(c *ctx, owner int, tenant, replica, primary string, st *v1.St
 		}
 		stored := res.GetStorage()
 		if st != nil {
-			set, err := client.Call(ctx, cl, "storage set", func(ctx context.Context) (*v1.SetStorageResponse, error) {
-				return cl.Storages.SetStorage(ctx, &v1.SetStorageRequest{Tenant: tenant, Storage: st, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
+			set, err := client.Call(ctx, cl, "storage update", func(ctx context.Context) (*v1.UpdateStorageResponse, error) {
+				return cl.Storages.UpdateStorage(ctx, &v1.UpdateStorageRequest{Tenant: tenant, Storage: st, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
 			})
 			if err != nil {
 				return failMsg{fault.New(fault.KindOf(err), "storage "+replica+" is now a replica of "+primary+" (and its copy job "+res.GetBackfill().GetId()+

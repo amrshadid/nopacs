@@ -117,29 +117,37 @@ while what moves is unchanged.`,
 			if err := checkReason(reason); err != nil {
 				return err
 			}
-			ref, err := splitRef(args[1], 2, 2, "a session: use <subject>/<session>")
-			if err != nil {
-				return err
+			id, ref := refID(args[1], "session"), []string{"", ""}
+			what := args[1]
+			if id == "" {
+				var err error
+				if ref, err = splitRef(args[1], 2, 2, "a session: use <subject>/<session>, or its id"); err != nil {
+					return err
+				}
+				for _, p := range ref {
+					if _, err := subjectLabel(p, "the label"); err != nil {
+						return err
+					}
+				}
+				what = ref[0] + "/" + ref[1]
 			}
-			for _, p := range ref {
-				if _, err := subjectLabel(p, "the label"); err != nil {
+			toID, dest := refID(to, "subject"), ""
+			if toID == "" {
+				var err error
+				if dest, err = subjectLabel(to, "--to"); err != nil {
 					return err
 				}
 			}
-			dest, err := subjectLabel(to, "--to")
-			if err != nil {
-				return err
-			}
-			return a.runMove(ctx, cmd, moveRun{tenant: args[0], what: ref[0] + "/" + ref[1], to: dest, preview: preview,
+			return a.runMove(ctx, cmd, moveRun{tenant: args[0], what: what, to: to, preview: preview,
 				ask: func(ctx context.Context, c *client.Client, confirm string) (*v1.MovePreview, *v1.Correction, error) {
 					req := &v1.MoveRequest{Tenant: args[0], SubjectLabel: ref[0], SessionLabel: ref[1], ToSubjectLabel: dest, Reason: reason,
-						ValidateOnly: confirm == "", Confirm: confirm, RewriteIdentity: rewrite}
+						ValidateOnly: confirm == "", Confirm: confirm, RewriteIdentity: rewrite, Id: id, ToSubjectId: toID}
 					res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.MoveResponse, error) { return c.Corrections.Move(ctx, req) })
 					return res.GetPreview(), res.GetCorrection(), err
 				}})
 		}),
 	}
-	cmd.Flags().StringVar(&to, "to", "", "the label of the subject the session goes under (required)")
+	cmd.Flags().StringVar(&to, "to", "", "the label or id of the subject the session goes under (required)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the correction (required)")
 	cmd.Flags().BoolVar(&preview, "preview", false, "show what the move would do, and change nothing")
 	cmd.Flags().BoolVar(&rewrite, "rewrite-identity", false, "give the moved instances the other subject's archived Patient ID and issuer")
@@ -172,24 +180,30 @@ progress, and a masked key. --rewrite-identity and --preview are a move's.`,
 			if err := checkReason(reason); err != nil {
 				return err
 			}
-			from, err := subjectLabel(args[1], "the subject")
-			if err != nil {
-				return err
+			id, from := refID(args[1], "subject"), ""
+			if id == "" {
+				var err error
+				if from, err = subjectLabel(args[1], "the subject"); err != nil {
+					return err
+				}
 			}
-			dest, err := subjectLabel(into, "--into")
-			if err != nil {
-				return err
+			intoID, dest := refID(into, "subject"), ""
+			if intoID == "" {
+				var err error
+				if dest, err = subjectLabel(into, "--into"); err != nil {
+					return err
+				}
 			}
-			return a.runMove(ctx, cmd, moveRun{tenant: args[0], what: from, to: dest, preview: preview,
+			return a.runMove(ctx, cmd, moveRun{tenant: args[0], what: args[1], to: into, preview: preview,
 				ask: func(ctx context.Context, c *client.Client, confirm string) (*v1.MovePreview, *v1.Correction, error) {
 					req := &v1.MergeRequest{Tenant: args[0], SubjectLabel: from, IntoSubjectLabel: dest, Reason: reason,
-						ValidateOnly: confirm == "", Confirm: confirm, RewriteIdentity: rewrite}
+						ValidateOnly: confirm == "", Confirm: confirm, RewriteIdentity: rewrite, Id: id, IntoSubjectId: intoID}
 					res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.MergeResponse, error) { return c.Corrections.Merge(ctx, req) })
 					return res.GetPreview(), res.GetCorrection(), err
 				}})
 		}),
 	}
-	cmd.Flags().StringVar(&into, "into", "", "the label of the subject it merges into (required)")
+	cmd.Flags().StringVar(&into, "into", "", "the label or id of the subject it merges into (required)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the correction (required)")
 	cmd.Flags().BoolVar(&preview, "preview", false, "show what the merge would do, and change nothing")
 	cmd.Flags().BoolVar(&rewrite, "rewrite-identity", false, "give the moved instances the other subject's archived Patient ID and issuer")

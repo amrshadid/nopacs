@@ -206,7 +206,16 @@ type senderTests struct{ s *send.Supervisor }
 
 // TestSender runs the steps and gives them in the API's terms.
 func (t senderTests) TestSender(ctx context.Context, tenantName string, s tenant.Sender) ([]api.SenderTestResult, error) {
-	steps, err := t.s.TestSender(ctx, tenantName, s)
+	return apiSteps(t.s.TestSender(ctx, tenantName, s))
+}
+
+// TestCandidate runs the steps for a sender not saved.
+func (t senderTests) TestCandidate(ctx context.Context, tenantName string, s tenant.Sender) ([]api.SenderTestResult, error) {
+	return apiSteps(t.s.TestCandidate(ctx, tenantName, s))
+}
+
+// apiSteps gives a test's steps in the API's terms.
+func apiSteps(steps []send.TestStep, err error) ([]api.SenderTestResult, error) {
 	if err != nil {
 		return nil, err
 	}

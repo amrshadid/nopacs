@@ -106,7 +106,7 @@ func SharesBucket(a, b Storage) bool {
 }
 
 // AttachFacts is what a store reads, in the transaction of an attach (or of
-// an AddStorage with ReplicaOf), for CheckAttach.
+// an CreateStorage with ReplicaOf), for CheckAttach.
 type AttachFacts struct {
 	// Replica is the storage that becomes a replica, as stored (or as it is
 	// added); Primary its primary, as stored.

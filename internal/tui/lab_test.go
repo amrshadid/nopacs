@@ -25,8 +25,8 @@ func mrInstance(scan string, n int) *fakeserver.Instance {
 func addLab(f *fakeserver.Server) {
 	f.AddTenant(&v1.Tenant{Name: "lab1", DatabaseType: v1.DatabaseType_DATABASE_TYPE_SQLITE,
 		State: v1.TenantState_TENANT_STATE_READY, CreateTime: timestamp(-24 * 30)})
-	f.AddStorage("lab1", &v1.Storage{Name: "main", CapacityBytes: 100 << 30})
-	f.AddReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true,
+	f.CreateStorage("lab1", &v1.Storage{Name: "main", CapacityBytes: 100 << 30})
+	f.CreateReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true,
 		Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11199, AeTitle: "NOPACS"}}})
 	f.SetStatusCounts("lab1", &v1.TenantCounts{Subjects: 2, Sessions: 3, Scans: 5, Instances: 12345, QuarantinedFiles: 1, QuarantinedBytes: 4096})
 	f.AddSubject("lab1", &v1.Subject{Label: "sub-u7ltdkd4", SessionCount: 2, InstanceCount: 9000, SizeBytes: 3 << 30, ArchiveTime: timestamp(-48), UpdateTime: timestamp(-2)})

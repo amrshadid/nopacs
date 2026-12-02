@@ -122,15 +122,32 @@ type NodeServiceClient interface {
 	// object and its type and destination (host and port, or the URL's host)
 	// in details; never the credential.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant; also a
-	// masked key), invalid (a field outside its rule; both or neither of
-	// dimse and dicomweb), not found (a tenant that does not exist, for a
-	// caller who may list every tenant), conflict (the tenant has a node with
-	// that name), precondition (a host or port sender.destinations does not
-	// allow; an http URL while sender.allow-plain-http is false; a receiver
-	// the tenant does not have, or of the wrong type for the node's retrieve
-	// method), unavailable (the tenant's database does not answer, or the
-	// tenant is not ready).
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key), invalid (a field outside its rule; both or neither of dimse and
+	// dicomweb), not found (a tenant that does not exist, for a caller who may
+	// list every tenant), conflict (the tenant has a node with that name),
+	// precondition (a host or port sender.destinations does not allow; an http
+	// URL while sender.allow-plain-http is false; a receiver the tenant does
+	// not have, or of the wrong type for the node's retrieve method),
+	// precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
+	// with another request within the last day), unavailable (the tenant's
+	// database does not answer, or the tenant is not ready).
+	//
+	// With validate_only (AIP-163) it makes every check the add makes, the
+	// same errors for the same faults, then tries the node as given and
+	// answers each step in test, saving nothing: no row and no sealed
+	// credential kept. The steps are EchoNode's try, then, for a DIMSE node,
+	// a C-FIND in its information model (PS3.4 C.4.1) that matches nothing:
+	// on Study Root at the STUDY level for a Study Instance UID made for the
+	// test alone, on Patient Root at the PATIENT level for a Patient ID made
+	// for the test alone (a STUDY query there breaks the model's hierarchy),
+	// so no value of a patient is asked for or answered; a match a node
+	// answers anyway is dropped, never answered or logged. A node that fails a step is a
+	// result, not an error. Allowed to whoever the add itself is allowed
+	// to, and refused to a masked key as the add is.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// node's name as its object, and validate_only "true" and whether every
+	// step passed in details.
 	CreateNode(context.Context, *v1.CreateNodeRequest) (*v1.CreateNodeResponse, error)
 	// GetNode answers one node of the tenant; never its credential.
 	//
@@ -163,9 +180,26 @@ type NodeServiceClient interface {
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the node's name as its
 	// object and the mask's paths in details; never the credential.
-	// Errors: as CreateNode's, and invalid (an empty mask, a path the node
-	// does not have or of the other type), not found (the tenant has no node
-	// with that name); never conflict.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key), invalid (a field outside its rule; both or neither of dimse and
+	// dicomweb; an empty mask, a path the node does not have or of the other
+	// type; an etag that is not one this archive gave), not found (the tenant
+	// has no node with that name; a tenant that does not exist, for a caller
+	// who may list every tenant), precondition (a host or port
+	// sender.destinations does not allow; an http URL while
+	// sender.allow-plain-http is false; a receiver the tenant does not have, or
+	// of the wrong type for the node's retrieve method), aborted (STALE_ETAG:
+	// etag is not the node's), unavailable (the tenant's database does not
+	// answer, or the tenant is not ready). Never conflict.
+	//
+	// With validate_only (AIP-163) it makes every check the change makes,
+	// then tries the node as the change would leave it, as CreateNode's
+	// validate_only does, and answers each step in test, saving nothing.
+	// Allowed and refused as the change itself.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// node's name as its object, and the mask's paths, validate_only "true"
+	// and whether every step passed in details.
 	UpdateNode(context.Context, *v1.UpdateNodeRequest) (*v1.UpdateNodeResponse, error)
 	// DeleteNode removes a node. A retrieve job of it not ended is a
 	// precondition failure: cancel it first.
@@ -261,17 +295,18 @@ type NodeServiceClient interface {
 	// and the node, the count of studies, verify_instances and the reason in
 	// details; never a UID.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant; also a
-	// masked key, since the selection is made of original identifiers),
-	// invalid (neither or both of study_instance_uids and condition, a UID
-	// that is not one, more than 1000 studies, a missing or too long reason,
-	// a condition Query refuses), not found (the tenant has no node with that
-	// name), failed precondition (the node's receiver is gone, disabled or of
-	// the wrong type; the query matched no study; the node refused the query;
-	// a tenant moved or fenced, with ErrorInfo reason TENANT_MOVED or
-	// TENANT_FENCED), unavailable (the tenant's database does not answer, the
-	// tenant is not ready, the node cannot be reached for the query, or the
-	// server reaches no nodes yet).
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key, since the selection is made of original identifiers), invalid
+	// (neither or both of study_instance_uids and condition, a UID that is not
+	// one, more than 1000 studies, a missing or too long reason, a condition
+	// Query refuses), not found (the tenant has no node with that name), failed
+	// precondition (the node's receiver is gone, disabled or of the wrong type;
+	// the query matched no study; the node refused the query; a tenant moved or
+	// fenced, with ErrorInfo reason TENANT_MOVED or TENANT_FENCED),
+	// precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
+	// with another request within the last day), unavailable (the tenant's
+	// database does not answer, the tenant is not ready, the node cannot be
+	// reached for the query, or the server reaches no nodes yet).
 	Retrieve(context.Context, *v1.RetrieveRequest) (*v1.RetrieveResponse, error)
 }
 
@@ -313,15 +348,32 @@ type NodeServiceHandler interface {
 	// object and its type and destination (host and port, or the URL's host)
 	// in details; never the credential.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant; also a
-	// masked key), invalid (a field outside its rule; both or neither of
-	// dimse and dicomweb), not found (a tenant that does not exist, for a
-	// caller who may list every tenant), conflict (the tenant has a node with
-	// that name), precondition (a host or port sender.destinations does not
-	// allow; an http URL while sender.allow-plain-http is false; a receiver
-	// the tenant does not have, or of the wrong type for the node's retrieve
-	// method), unavailable (the tenant's database does not answer, or the
-	// tenant is not ready).
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key), invalid (a field outside its rule; both or neither of dimse and
+	// dicomweb), not found (a tenant that does not exist, for a caller who may
+	// list every tenant), conflict (the tenant has a node with that name),
+	// precondition (a host or port sender.destinations does not allow; an http
+	// URL while sender.allow-plain-http is false; a receiver the tenant does
+	// not have, or of the wrong type for the node's retrieve method),
+	// precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
+	// with another request within the last day), unavailable (the tenant's
+	// database does not answer, or the tenant is not ready).
+	//
+	// With validate_only (AIP-163) it makes every check the add makes, the
+	// same errors for the same faults, then tries the node as given and
+	// answers each step in test, saving nothing: no row and no sealed
+	// credential kept. The steps are EchoNode's try, then, for a DIMSE node,
+	// a C-FIND in its information model (PS3.4 C.4.1) that matches nothing:
+	// on Study Root at the STUDY level for a Study Instance UID made for the
+	// test alone, on Patient Root at the PATIENT level for a Patient ID made
+	// for the test alone (a STUDY query there breaks the model's hierarchy),
+	// so no value of a patient is asked for or answered; a match a node
+	// answers anyway is dropped, never answered or logged. A node that fails a step is a
+	// result, not an error. Allowed to whoever the add itself is allowed
+	// to, and refused to a masked key as the add is.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// node's name as its object, and validate_only "true" and whether every
+	// step passed in details.
 	CreateNode(context.Context, *v1.CreateNodeRequest) (*v1.CreateNodeResponse, error)
 	// GetNode answers one node of the tenant; never its credential.
 	//
@@ -354,9 +406,26 @@ type NodeServiceHandler interface {
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the node's name as its
 	// object and the mask's paths in details; never the credential.
-	// Errors: as CreateNode's, and invalid (an empty mask, a path the node
-	// does not have or of the other type), not found (the tenant has no node
-	// with that name); never conflict.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key), invalid (a field outside its rule; both or neither of dimse and
+	// dicomweb; an empty mask, a path the node does not have or of the other
+	// type; an etag that is not one this archive gave), not found (the tenant
+	// has no node with that name; a tenant that does not exist, for a caller
+	// who may list every tenant), precondition (a host or port
+	// sender.destinations does not allow; an http URL while
+	// sender.allow-plain-http is false; a receiver the tenant does not have, or
+	// of the wrong type for the node's retrieve method), aborted (STALE_ETAG:
+	// etag is not the node's), unavailable (the tenant's database does not
+	// answer, or the tenant is not ready). Never conflict.
+	//
+	// With validate_only (AIP-163) it makes every check the change makes,
+	// then tries the node as the change would leave it, as CreateNode's
+	// validate_only does, and answers each step in test, saving nothing.
+	// Allowed and refused as the change itself.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// node's name as its object, and the mask's paths, validate_only "true"
+	// and whether every step passed in details.
 	UpdateNode(context.Context, *v1.UpdateNodeRequest) (*v1.UpdateNodeResponse, error)
 	// DeleteNode removes a node. A retrieve job of it not ended is a
 	// precondition failure: cancel it first.
@@ -452,17 +521,18 @@ type NodeServiceHandler interface {
 	// and the node, the count of studies, verify_instances and the reason in
 	// details; never a UID.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant; also a
-	// masked key, since the selection is made of original identifiers),
-	// invalid (neither or both of study_instance_uids and condition, a UID
-	// that is not one, more than 1000 studies, a missing or too long reason,
-	// a condition Query refuses), not found (the tenant has no node with that
-	// name), failed precondition (the node's receiver is gone, disabled or of
-	// the wrong type; the query matched no study; the node refused the query;
-	// a tenant moved or fenced, with ErrorInfo reason TENANT_MOVED or
-	// TENANT_FENCED), unavailable (the tenant's database does not answer, the
-	// tenant is not ready, the node cannot be reached for the query, or the
-	// server reaches no nodes yet).
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key, since the selection is made of original identifiers), invalid
+	// (neither or both of study_instance_uids and condition, a UID that is not
+	// one, more than 1000 studies, a missing or too long reason, a condition
+	// Query refuses), not found (the tenant has no node with that name), failed
+	// precondition (the node's receiver is gone, disabled or of the wrong type;
+	// the query matched no study; the node refused the query; a tenant moved or
+	// fenced, with ErrorInfo reason TENANT_MOVED or TENANT_FENCED),
+	// precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
+	// with another request within the last day), unavailable (the tenant's
+	// database does not answer, the tenant is not ready, the node cannot be
+	// reached for the query, or the server reaches no nodes yet).
 	Retrieve(context.Context, *v1.RetrieveRequest) (*v1.RetrieveResponse, error)
 }
 

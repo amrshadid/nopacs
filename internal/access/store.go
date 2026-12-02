@@ -37,6 +37,10 @@ type Store interface {
 	CheckActor(ctx context.Context, by master.Actor) error
 	// CreateKey adds a key with its audit entry, if by is still allowed to.
 	CreateKey(ctx context.Context, k master.Key, audit master.AuditEntry, by master.Actor) error
+	// CreateKeyWithGrants adds a key and its grants in one transaction,
+	// with its audit entry, if by is still allowed to; any refusal writes
+	// nothing.
+	CreateKeyWithGrants(ctx context.Context, k master.Key, grants []master.Grant, audit master.AuditEntry, by master.Actor) error
 	// ListKeys returns a page of keys.
 	ListKeys(ctx context.Context, page master.Page) ([]master.Key, string, error)
 	// RevokeKey revokes a key with its audit entry, if by is still allowed
@@ -54,9 +58,9 @@ type Store interface {
 	// SetGrant sets a key's role on a scope with its audit entry, if by is
 	// still allowed to, and returns the role it replaced.
 	SetGrant(ctx context.Context, g master.Grant, audit master.AuditEntry, by master.Actor) (master.Role, error)
-	// RemoveGrant removes a key's grant on a scope with its audit entry, if
+	// UnsetGrant removes a key's grant on a scope with its audit entry, if
 	// by is still allowed to, and returns the role it had.
-	RemoveGrant(ctx context.Context, keyID string, scope master.Scope, audit master.AuditEntry, by master.Actor) (master.Role, error)
+	UnsetGrant(ctx context.Context, keyID string, scope master.Scope, audit master.AuditEntry, by master.Actor) (master.Role, error)
 	// ReinstateKeys clears the suspension of keys, by id or all, with an
 	// audit entry per key reinstated, if by is the local operator.
 	ReinstateKeys(ctx context.Context, ids []string, all bool, audit master.AuditEntry, by master.Actor) ([]master.Key, int64, error)

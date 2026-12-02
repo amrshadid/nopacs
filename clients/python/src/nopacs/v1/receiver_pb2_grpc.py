@@ -148,10 +148,10 @@ class ReceiverServiceStub:
         Args:
             channel: A grpc.Channel.
         """
-        self.AddReceiver = channel.unary_unary(
-                '/nopacs.v1.ReceiverService/AddReceiver',
-                request_serializer=nopacs_dot_v1_dot_receiver__pb2.AddReceiverRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_receiver__pb2.AddReceiverResponse.FromString,
+        self.CreateReceiver = channel.unary_unary(
+                '/nopacs.v1.ReceiverService/CreateReceiver',
+                request_serializer=nopacs_dot_v1_dot_receiver__pb2.CreateReceiverRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_receiver__pb2.CreateReceiverResponse.FromString,
                 _registered_method=True)
         self.GetReceiver = channel.unary_unary(
                 '/nopacs.v1.ReceiverService/GetReceiver',
@@ -163,15 +163,15 @@ class ReceiverServiceStub:
                 request_serializer=nopacs_dot_v1_dot_receiver__pb2.ListReceiversRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_receiver__pb2.ListReceiversResponse.FromString,
                 _registered_method=True)
-        self.SetReceiver = channel.unary_unary(
-                '/nopacs.v1.ReceiverService/SetReceiver',
-                request_serializer=nopacs_dot_v1_dot_receiver__pb2.SetReceiverRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_receiver__pb2.SetReceiverResponse.FromString,
+        self.UpdateReceiver = channel.unary_unary(
+                '/nopacs.v1.ReceiverService/UpdateReceiver',
+                request_serializer=nopacs_dot_v1_dot_receiver__pb2.UpdateReceiverRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_receiver__pb2.UpdateReceiverResponse.FromString,
                 _registered_method=True)
-        self.RemoveReceiver = channel.unary_unary(
-                '/nopacs.v1.ReceiverService/RemoveReceiver',
-                request_serializer=nopacs_dot_v1_dot_receiver__pb2.RemoveReceiverRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_receiver__pb2.RemoveReceiverResponse.FromString,
+        self.DeleteReceiver = channel.unary_unary(
+                '/nopacs.v1.ReceiverService/DeleteReceiver',
+                request_serializer=nopacs_dot_v1_dot_receiver__pb2.DeleteReceiverRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_receiver__pb2.DeleteReceiverResponse.FromString,
                 _registered_method=True)
         self.TryReceiverProfile = channel.unary_unary(
                 '/nopacs.v1.ReceiverService/TryReceiverProfile',
@@ -297,8 +297,8 @@ class ReceiverServiceServicer:
     answer of this service speaks of another tenant.
     """
 
-    def AddReceiver(self, request, context):
-        """AddReceiver adds a receiver to a tenant. It starts listening when it is
+    def CreateReceiver(self, request, context):
+        """CreateReceiver adds a receiver to a tenant. It starts listening when it is
         enabled; its health says whether it could. A receiver that forwards
         (forward_to) is refused to a masked key (Key.masked): where what
         arrives is sent on is a person's choice. Its routing rules are kept by
@@ -310,24 +310,39 @@ class ReceiverServiceServicer:
         import receiver, its root's name and its layout, never a path.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant; also a
-        receiver that forwards, from a masked key), invalid
-        (also, for an import receiver, a naming template that uses a part
-        neither its naming pattern nor its layout or map gives, or a part both
-        would fill; a pattern, a map file or a map configuration that breaks
-        its rule), not found (a tenant that does
-        not exist, for a caller who may list every
-        tenant), conflict (the tenant has a receiver with that name, or a
-        removed receiver of that name is still named by receptions,
-        quarantined files or jobs), precondition (a storage the tenant does not have; a
-        sender in forward_to the tenant does not have; a profile version that
-        cannot de-identify a receiver's files; a port outside the
-        tenant's allotted ports; a bind address the installation does not list;
-        another receiver of the tenant on the same port and an overlapping
-        address; a root import.roots does not name, or one import.allowed-roots
-        does not allot to the tenant; a map key part the layout does not give,
-        or a map_gives part the layout already gives),
-        unavailable (the tenant's database
-        does not answer, or the tenant is not ready).
+        receiver that forwards, from a masked key), invalid (also, for an import
+        receiver, a naming template that uses a part neither its naming pattern
+        nor its layout or map gives, or a part both would fill; a pattern, a map
+        file or a map configuration that breaks its rule), not found (a tenant
+        that does not exist, for a caller who may list every tenant), conflict
+        (the tenant has a receiver with that name, or a removed receiver of that
+        name is still named by receptions, quarantined files or jobs),
+        precondition (a storage the tenant does not have; a sender in forward_to
+        the tenant does not have; a profile version that cannot de-identify a
+        receiver's files; a port outside the tenant's allotted ports; a bind
+        address the installation does not list; another receiver of the tenant on
+        the same port and an overlapping address; a root import.roots does not
+        name, or one import.allowed-roots does not allot to the tenant; a map key
+        part the layout does not give, or a map_gives part the layout already
+        gives), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
+        was given with another request within the last day), unavailable (the
+        tenant's database does not answer, or the tenant is not ready).
+
+        With validate_only (AIP-163) it makes every check the add makes, the
+        same errors for the same faults (a masked key's refusals among them),
+        and the name too (conflict when the tenant has a receiver of that
+        name), then checks what can be checked without listening, each
+        answered in checks: a DIMSE receiver's port bound for a moment on its
+        address and let go (not when the request left the port to the server,
+        which chose one it could bind); its TLS files read from the tenant's
+        TLS directory, the certificate parsed, matched with its key and within
+        its validity, and the client CA parsed; its profile version loaded
+        for a receiver's files. Nothing is saved, nothing listens and no event
+        is written. A check that fails is a result, not an error. Allowed to
+        whoever the add itself is allowed to.
+        Audit, with validate_only: one entry in the tenant's log, with the
+        receiver's details as the add records them, and validate_only "true"
+        and whether every check passed.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -365,8 +380,8 @@ class ReceiverServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def SetReceiver(self, request, context):
-        """SetReceiver changes some fields of a receiver: those its update_mask
+    def UpdateReceiver(self, request, context):
+        """UpdateReceiver changes some fields of a receiver: those its update_mask
         names, and no other. The change and its audit entry are written
         together or not at all. A change of anything in the receiver's type
         (for a DIMSE receiver: port, bind address, AE title, TLS, callers, SOP
@@ -378,7 +393,7 @@ class ReceiverServiceServicer:
         file) cannot change while one of its jobs is queued or running, since
         the job's cursor and counts are read by them (precondition). A change
         that makes the receiver forward (forward_to set to name a sender) is
-        refused to a masked key (Key.masked), as AddReceiver; one that stops
+        refused to a masked key (Key.masked), as CreateReceiver; one that stops
         forwarding is not. A change of the receiver to as_received while the
         rule set it runs has an archive rule naming a profile version is a
         precondition failure.
@@ -391,20 +406,30 @@ class ReceiverServiceServicer:
         change that forwards, from a masked key), invalid
         (also an empty mask, a path that names no field, a read-only field or a
         type's whole message, a path into another type's configuration, and
-        every rule AddReceiver checks on a field), not found (the tenant has no
+        every rule CreateReceiver checks on a field), not found (the tenant has no
         receiver with that name; a tenant that does not exist, for a caller who
-        may list every tenant), precondition (every precondition AddReceiver
-        checks; expected_update_time is not the receiver's update_time, as a
-        stale expected version is everywhere in this API; a field of an import
-        receiver while one of its jobs is queued or running), unavailable (the tenant's database does not answer, or the
-        tenant is not ready).
+        may list every tenant), precondition (every precondition CreateReceiver
+        checks; a field of an import receiver while one of its jobs is queued
+        or running), aborted (STALE_ETAG: etag is not the receiver's),
+        unavailable (the tenant's database does not answer, or the tenant is
+        not ready).
+
+        With validate_only (AIP-163) it makes every check the change makes,
+        then the checks CreateReceiver's validate_only makes, on the receiver as
+        the change would leave it, each answered in checks; the port is bound
+        only when the change gives the receiver another port number (a new bind
+        address on the same port is not tried), since the receiver itself may
+        hold the port it has. Nothing is saved and nothing restarts. Allowed and refused as the change itself.
+        Audit, with validate_only: one entry in the tenant's log, with the
+        mask's paths, validate_only "true" and whether every check passed in
+        details.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def RemoveReceiver(self, request, context):
-        """RemoveReceiver stops a receiver and removes its configuration. The
+    def DeleteReceiver(self, request, context):
+        """DeleteReceiver stops a receiver and removes its configuration. The
         stores in flight are finished, within a bound, before it stops. Its
         receptions stay, and those in progress go on to their end: files
         already received are archived as if the receiver were still there. Its
@@ -439,7 +464,7 @@ class ReceiverServiceServicer:
         version would change, leave and hold, names each element it changes
         with its action and how many files, and why files would be held; it
         holds no value of any file. The result is recorded for the receiver and
-        version, and SetReceiver then points the receiver at the version only
+        version, and UpdateReceiver then points the receiver at the version only
         when it was tried and held no file, or with force and a reason. A
         receiver that received nothing is tried over no file, and the trial
         says so.
@@ -461,10 +486,10 @@ class ReceiverServiceServicer:
 
 def add_ReceiverServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
-            'AddReceiver': grpc.unary_unary_rpc_method_handler(
-                    servicer.AddReceiver,
-                    request_deserializer=nopacs_dot_v1_dot_receiver__pb2.AddReceiverRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_receiver__pb2.AddReceiverResponse.SerializeToString,
+            'CreateReceiver': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreateReceiver,
+                    request_deserializer=nopacs_dot_v1_dot_receiver__pb2.CreateReceiverRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_receiver__pb2.CreateReceiverResponse.SerializeToString,
             ),
             'GetReceiver': grpc.unary_unary_rpc_method_handler(
                     servicer.GetReceiver,
@@ -476,15 +501,15 @@ def add_ReceiverServiceServicer_to_server(servicer, server):
                     request_deserializer=nopacs_dot_v1_dot_receiver__pb2.ListReceiversRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_receiver__pb2.ListReceiversResponse.SerializeToString,
             ),
-            'SetReceiver': grpc.unary_unary_rpc_method_handler(
-                    servicer.SetReceiver,
-                    request_deserializer=nopacs_dot_v1_dot_receiver__pb2.SetReceiverRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_receiver__pb2.SetReceiverResponse.SerializeToString,
+            'UpdateReceiver': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpdateReceiver,
+                    request_deserializer=nopacs_dot_v1_dot_receiver__pb2.UpdateReceiverRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_receiver__pb2.UpdateReceiverResponse.SerializeToString,
             ),
-            'RemoveReceiver': grpc.unary_unary_rpc_method_handler(
-                    servicer.RemoveReceiver,
-                    request_deserializer=nopacs_dot_v1_dot_receiver__pb2.RemoveReceiverRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_receiver__pb2.RemoveReceiverResponse.SerializeToString,
+            'DeleteReceiver': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteReceiver,
+                    request_deserializer=nopacs_dot_v1_dot_receiver__pb2.DeleteReceiverRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_receiver__pb2.DeleteReceiverResponse.SerializeToString,
             ),
             'TryReceiverProfile': grpc.unary_unary_rpc_method_handler(
                     servicer.TryReceiverProfile,
@@ -617,7 +642,7 @@ class ReceiverService:
     """
 
     @staticmethod
-    def AddReceiver(request,
+    def CreateReceiver(request,
             target,
             options=(),
             channel_credentials=None,
@@ -630,9 +655,9 @@ class ReceiverService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.ReceiverService/AddReceiver',
-            nopacs_dot_v1_dot_receiver__pb2.AddReceiverRequest.SerializeToString,
-            nopacs_dot_v1_dot_receiver__pb2.AddReceiverResponse.FromString,
+            '/nopacs.v1.ReceiverService/CreateReceiver',
+            nopacs_dot_v1_dot_receiver__pb2.CreateReceiverRequest.SerializeToString,
+            nopacs_dot_v1_dot_receiver__pb2.CreateReceiverResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -698,7 +723,7 @@ class ReceiverService:
             _registered_method=True)
 
     @staticmethod
-    def SetReceiver(request,
+    def UpdateReceiver(request,
             target,
             options=(),
             channel_credentials=None,
@@ -711,9 +736,9 @@ class ReceiverService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.ReceiverService/SetReceiver',
-            nopacs_dot_v1_dot_receiver__pb2.SetReceiverRequest.SerializeToString,
-            nopacs_dot_v1_dot_receiver__pb2.SetReceiverResponse.FromString,
+            '/nopacs.v1.ReceiverService/UpdateReceiver',
+            nopacs_dot_v1_dot_receiver__pb2.UpdateReceiverRequest.SerializeToString,
+            nopacs_dot_v1_dot_receiver__pb2.UpdateReceiverResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -725,7 +750,7 @@ class ReceiverService:
             _registered_method=True)
 
     @staticmethod
-    def RemoveReceiver(request,
+    def DeleteReceiver(request,
             target,
             options=(),
             channel_credentials=None,
@@ -738,9 +763,9 @@ class ReceiverService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.ReceiverService/RemoveReceiver',
-            nopacs_dot_v1_dot_receiver__pb2.RemoveReceiverRequest.SerializeToString,
-            nopacs_dot_v1_dot_receiver__pb2.RemoveReceiverResponse.FromString,
+            '/nopacs.v1.ReceiverService/DeleteReceiver',
+            nopacs_dot_v1_dot_receiver__pb2.DeleteReceiverRequest.SerializeToString,
+            nopacs_dot_v1_dot_receiver__pb2.DeleteReceiverResponse.FromString,
             options,
             channel_credentials,
             insecure,

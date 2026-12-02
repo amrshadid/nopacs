@@ -71,6 +71,42 @@ receiver that de-identifies. A label can be changed later with
 `nopacs correction move`, and a subject merged into another with
 `nopacs correction merge` ([correcting](../use/correcting.md)).
 
+### Stable ids
+
+A label can change, so every subject, session and scan also has an **id**, given
+when it is first cataloged and never changed:
+
+| Level | Id looks like |
+|---|---|
+| Subject | `sub_7k2qx4m9a3hd5w6e` |
+| Session | `ses_t3n2ga37btqrofyp` |
+| Scan | `scn_4fh2k7x9q3m5w8ze` |
+
+An id is a kind prefix and 16 random characters (a-z and 2-7). It is never made
+from a label, a UID or any value in the files, so it tells nothing about the data
+and every key sees it, a masked key included. It is what a platform built on the
+archive should keep as its reference:
+
+- A relabel, a move and an edit keep it. A scan or session moved to another
+  subject keeps its own id and takes the other subject's id as its `subject_id`.
+- A merge keeps the surviving subject's id. The merged subject's id then answers
+  not found with the reason `MERGED` and the id of the subject that holds its data
+  now (`into_id`), to anyone who may read the tenant; an undo makes it answer again.
+- A delete hides the id with its data (not found); an undo brings it back.
+- Each scan's metadata file on the storage holds its id and its session's and
+  subject's, so a rebuild of the catalog from the storage gives every row its id
+  again.
+
+Every answer that names a row gives the ids beside the labels: the catalog,
+searches, exports, events and webhooks. Every request that names a row takes
+either the labels or the id, never both: `id` (or `subject_id`, `session_id`,
+`to_subject_id`, `into_subject_id`) in the API, and the id in place of
+`<subject>/<session>/<scan>` on the command line (`nopacs scan show lab1
+scn_4fh2k7x9q3m5w8ze`). A label never has an id's shape: a naming rule, a
+relabel or an import that would make one is refused as invalid, so a text of
+that shape always means the id. An old label still gives a reader no pointer to the new
+one; the id is how a platform follows data through corrections.
+
 ## Storage, receiver, sender
 
 - A **storage** is a place bytes live: a directory (a local disk or a mount) or an S3

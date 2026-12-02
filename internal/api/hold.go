@@ -51,17 +51,50 @@ func noSuchHold(err error) error {
 // every primary the target touches, then its row; the active hold with the
 // same target and reason is answered instead.
 func (s retentionService) PlaceHold(ctx context.Context, req *v1.PlaceHoldRequest) (*v1.PlaceHoldResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.servePlaceHold)
+}
+
+// servePlaceHold serves PlaceHold once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s retentionService) servePlaceHold(ctx context.Context, req *v1.PlaceHoldRequest) (*v1.PlaceHoldResponse, error) {
 	c := s.c
 	d, err := c.changing(ctx, nopacsv1connect.RetentionServicePlaceHoldProcedure)
 	if err != nil {
 		return nil, err
 	}
 	facts := access.Facts{Details: map[string]string{detailTarget: holdTargetDetail(req.GetTarget())}}
-	_, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
 	if err != nil {
 		return nil, err
 	}
+	// A request sent again with its idempotency key is answered the hold
+	// the first placed, as it stands now, released or not.
+	var first string
+	if d, first, err = c.keyedCreate(ctx, d, st, req, req.GetIdempotencyKey(), false); err != nil {
+		return nil, c.failWith(d, st, facts, err)
+	} else if first != "" {
+		hs, err := holdsOf(st)
+		if err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
+		h, err := hs.Hold(ctx, first)
+		if err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
+		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+		return &v1.PlaceHoldResponse{Hold: holdMessage(h)}, nil
+	}
 	target := holdTargetOf(req.GetTarget())
+	if id := req.GetTarget().GetId(); id != "" {
+		if target.WholeTenant {
+			return nil, c.failWith(d, st, facts, invalid("target.id", "is empty with whole_tenant"))
+		}
+		path, err := byID(ctx, p, "target.id", id, labelsOf(target.Subject, target.Session, target.Scan), anyLevel...)
+		if err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
+		target.Subject, target.Session, target.Scan = path.Subject, path.Session, path.Scan
+	}
 	switch {
 	case req.GetTarget() == nil:
 		return nil, c.failWith(d, st, facts, invalid("target", "is required"))

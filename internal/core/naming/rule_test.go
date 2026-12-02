@@ -298,6 +298,7 @@ func TestLabelsFaults(t *testing.T) {
 		{"device", "PatientID", "con", "subject", BadLabel},
 		{"leading dot", "PatientID", ".JaneDoe", "subject", BadLabel},
 		{"trailing dot", "PatientID", "JaneDoe.", "subject", BadLabel},
+		{"the shape of a stable id", "PatientID", "sub_aaaaaaaaaaaaaaaa", "subject", BadLabel},
 		{"date empty", "StudyDate", "", "session", Empty},
 		{"bad uid", "StudyInstanceUID", "1.02.3", "session", BadUID},
 		{"uid padded", "SeriesInstanceUID", "1.2.3\x00", "scan", BadCharacter},

@@ -20,8 +20,12 @@ export const Reason = {
   HELD: "HELD",
   /** A delete of data a retention rule keeps until a time to come; metadata `keep_until`. */
   RETENTION_MINIMUM: "RETENTION_MINIMUM",
+  /** A retention disposal that chooses a session not due under its rule now. */
+  NOT_DUE: "NOT_DUE",
   /** A label a relabel moved; metadata `correction` and `to_label`. */
   RELABELED: "RELABELED",
+  /** The stable id of a subject a merge absorbed; metadata `into_id` (the surviving subject's id) and `correction`. */
+  MERGED: "MERGED",
   /** The tenant is being reconciled after a restore; retry with a backoff. */
   TENANT_RESTORING: "TENANT_RESTORING",
   /** The storage holds the object in a tier it cannot read at once; metadata `recall_state`. */
@@ -32,6 +36,10 @@ export const Reason = {
   CURSOR_EXPIRED: "CURSOR_EXPIRED",
   /** An event cursor of another history of the feed, or past its newest event; start over from a status. */
   EVENT_HISTORY_CHANGED: "EVENT_HISTORY_CHANGED",
+  /** An update named an etag the resource no longer has; read it again and make the change on what it holds now. */
+  STALE_ETAG: "STALE_ETAG",
+  /** A create's idempotency key was given with another request within a day; send it with a key of its own. */
+  IDEMPOTENCY_KEY_REUSED: "IDEMPOTENCY_KEY_REUSED",
 } as const;
 
 /** One of the {@link Reason} words. */

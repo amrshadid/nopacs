@@ -84,7 +84,7 @@ func TestReplicaAttachSetsTheTierAfterwards(t *testing.T) {
 	// A directory cannot be of the archive tier: the attach stands, the tier
 	// does not, and the line says both.
 	r.must("storage", "add", "lab1", "dircopy", "--type", "dir", "--root", "slow")
-	r.fake.FailWith(nopacsv1connect.StorageServiceSetStorageProcedure, connect.CodeFailedPrecondition, "a directory storage is always online")
+	r.fake.FailWith(nopacsv1connect.StorageServiceUpdateStorageProcedure, connect.CodeFailedPrecondition, "a directory storage is always online")
 	res = r.run("replica", "attach", "lab1", "dircopy", "--primary", "main", "--tier", "archive")
 	if res.code != 5 || !strings.Contains(res.stderr, "storage dircopy is now a replica of main") || !strings.Contains(res.stderr, "tier settings were refused") {
 		t.Errorf("attach with a refused tier: %+v", res)

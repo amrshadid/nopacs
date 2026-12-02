@@ -129,6 +129,10 @@ func (t *mcpTools) scanMetadata(ctx context.Context, args mcp.Args) (string, err
 			return "", err
 		}
 	}
+	id, err := mcpID(args, "id", "scan")
+	if err != nil {
+		return "", err
+	}
 	names, err := args.Strings("attributes", mcpMaxAttributes, 64)
 	if err != nil {
 		return "", mcpInvalid("%s", err.Error())
@@ -142,7 +146,7 @@ func (t *mcpTools) scanMetadata(ctx context.Context, args mcp.Args) (string, err
 		return "", err
 	}
 	res, err := mcpCall(ctx, t, "scan metadata", func(ctx context.Context) (*v1.GetScanMetadataResponse, error) {
-		return t.c.Metadata.GetScanMetadata(ctx, &v1.GetScanMetadataRequest{Tenant: tenant, SubjectLabel: ref[0], SessionLabel: ref[1], ScanLabel: ref[2], PageSize: size, PageToken: token})
+		return t.c.Metadata.GetScanMetadata(ctx, &v1.GetScanMetadataRequest{Tenant: tenant, SubjectLabel: ref[0], SessionLabel: ref[1], ScanLabel: ref[2], Id: id, PageSize: size, PageToken: token})
 	})
 	if err != nil {
 		return "", err

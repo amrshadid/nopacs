@@ -338,7 +338,7 @@ func testCorrectionCopiesSnapshot(e *renv) {
 		e.Skip("the driver opens no second database")
 	}
 	e.replicaSetup()
-	e.addStorage("copy2")
+	e.createStorage("copy2")
 	e.attach("copy", "store", 10)
 	e.attach("copy2", "store", 11)
 	e.copyAll(20)

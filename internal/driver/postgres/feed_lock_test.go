@@ -16,7 +16,7 @@ import (
 func TestConfigGuardRunsWithoutTheFeedLock(t *testing.T) {
 	e := newCenv(t, 1, 4)
 	a := e.audit()
-	a.Method, a.Object = "/nopacs.v1.StorageService/AddStorage", "probe"
+	a.Method, a.Object = "/nopacs.v1.StorageService/CreateStorage", "probe"
 	var probed error
 	ran := false
 	guard := func(ctx context.Context) error {
@@ -24,9 +24,9 @@ func TestConfigGuardRunsWithoutTheFeedLock(t *testing.T) {
 		_, probed = e.db.Exec(ctx, `SELECT pruned_through FROM event_marks WHERE only_row FOR UPDATE NOWAIT`)
 		return nil
 	}
-	_, err := e.p().AddStorage(e.ctx, tenant.Storage{Name: "probe", Type: tenant.StorageDirectory,
+	_, err := e.p().CreateStorage(e.ctx, tenant.Storage{Name: "probe", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "fast", Path: "probe"}}, cT0, a, guard)
-	e.ok("AddStorage", err)
+	e.ok("CreateStorage", err)
 	if !ran {
 		t.Fatal("the guard did not run")
 	}

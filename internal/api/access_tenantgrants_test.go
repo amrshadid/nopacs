@@ -16,10 +16,10 @@ func setGrantCall(keyID string, scope *v1.Scope, role v1.Role) func(clients) out
 	}
 }
 
-// removeGrantCall is a call of RemoveGrant.
-func removeGrantCall(keyID string, scope *v1.Scope) func(clients) outcome {
+// unsetGrantCall is a call of UnsetGrant.
+func unsetGrantCall(keyID string, scope *v1.Scope) func(clients) outcome {
 	return func(c clients) outcome {
-		return call(c.access.RemoveGrant, &v1.RemoveGrantRequest{KeyId: keyID, Scope: scope})
+		return call(c.access.UnsetGrant, &v1.UnsetGrantRequest{KeyId: keyID, Scope: scope})
 	}
 }
 
@@ -54,7 +54,7 @@ func TestTenantAdminGrants(t *testing.T) {
 		{name: "its own key", as: admin, call: setGrantCall(adminID, lab1, v1.Role_ROLE_READER), code: connect.CodePermissionDenied, msg: "its own key"},
 		{name: "another admin lowered", as: admin, call: setGrantCall(otherAdminID, lab1, v1.Role_ROLE_READER), code: connect.CodePermissionDenied,
 			msg: "admin on the tenant"},
-		{name: "another admin removed", as: admin, call: removeGrantCall(otherAdminID, lab1), code: connect.CodePermissionDenied, msg: "admin on the tenant"},
+		{name: "another admin removed", as: admin, call: unsetGrantCall(otherAdminID, lab1), code: connect.CodePermissionDenied, msg: "admin on the tenant"},
 		{name: "another tenant", as: admin, call: setGrantCall(personID, lab2, v1.Role_ROLE_READER), code: connect.CodePermissionDenied},
 		{name: "the installation", as: admin, call: setGrantCall(personID, installation(), v1.Role_ROLE_READER), code: connect.CodePermissionDenied},
 		{name: "a key's rules", as: admin, call: func(c clients) outcome {
@@ -90,8 +90,8 @@ func TestTenantAdminGrants(t *testing.T) {
 		{name: "a key's grants on every scope", as: admin, call: func(c clients) outcome {
 			return call(c.access.ListGrants, &v1.ListGrantsRequest{Filter: &v1.ListGrantsRequest_KeyId{KeyId: personID}})
 		}, code: connect.CodePermissionDenied},
-		{name: "an operator removed", as: admin, call: removeGrantCall(personID, lab1), check: func(t *testing.T, o outcome) {
-			if r := o.res.(*v1.RemoveGrantResponse); r.GetPreviousRole() != v1.Role_ROLE_OPERATOR {
+		{name: "an operator removed", as: admin, call: unsetGrantCall(personID, lab1), check: func(t *testing.T, o outcome) {
+			if r := o.res.(*v1.UnsetGrantResponse); r.GetPreviousRole() != v1.Role_ROLE_OPERATOR {
 				t.Errorf("answer %v", r)
 			}
 		}},

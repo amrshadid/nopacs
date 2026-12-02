@@ -50,23 +50,23 @@ type mcpChangeTool struct {
 var mcpChangeTools = []mcpChangeTool{
 	{toolSettings, "Settings", "Read and change the installation's and a tenant's settings. setting list --definitions answers every setting with what it means, its default and its bounds; read it before a change.",
 		[]string{"setting"}, true, true},
-	{toolTenants, "Tenants", "Create tenants (needs a masked key that is admin on the installation). Removing one is left to a person.",
+	{toolTenants, "Tenants", "Create tenants (needs a masked key that is admin on the installation). Deleting one is left to a person.",
 		[]string{"tenant"}, false, false},
 	{toolKeys, "Keys", "Extend, revoke and set the network rules of other masked keys (needs admin on the installation); a masked key may also revoke itself. A person's key is refused, and a new or rotated key is never made here: its secret would be answered into this conversation.",
 		[]string{"key"}, true, false},
-	{toolGrants, "Grants", "Set and remove another masked key's role on a tenant or on the installation, within what this key may hand out, never admin. A person's key and this key's own grants are refused.",
+	{toolGrants, "Grants", "Set and unset another masked key's role on a tenant or on the installation, within what this key may hand out, never admin. A person's key and this key's own grants are refused.",
 		[]string{"grant"}, true, true},
-	{toolStorages, "Storages and replicas", "Test and remove storages, detach and verify replicas, repair from a replica, switch a primary, recall from an archive tier. Adding or changing a storage, and attaching or filling a replica, choose where the archive's bytes go and are left to a person.",
+	{toolStorages, "Storages and replicas", "Test and delete storages, detach and verify replicas, repair from a replica, switch a primary, recall from an archive tier. Creating or updating a storage, and attaching or filling a replica, choose where the archive's bytes go and are left to a person.",
 		[]string{"storage", "replica"}, true, false},
-	{toolReceivers, "Receivers", "Add, change and remove a tenant's receivers (DIMSE, STOW-RS, import), their callers, naming, quiet period, limits and TLS.",
+	{toolReceivers, "Receivers", "Create, update and delete a tenant's receivers (DIMSE, STOW-RS, import), their callers, naming, quiet period, limits and TLS.",
 		[]string{"receiver"}, true, false},
-	{toolPeers, "Senders and nodes", "Test the connection to a sender or a node, and remove a sender. Adding or changing a sender or a node names where data goes and is left to a person.",
+	{toolPeers, "Senders and nodes", "Test the connection to a sender or a node, and delete a sender. Creating or updating a sender or a node names where data goes and is left to a person.",
 		[]string{"sender", "node", "webhook"}, true, false},
 	{toolProfiles, "De-identification profiles", "Store a profile version from a document, check a document, describe a profile, compare two versions.",
 		[]string{"profile", "deid"}, false, true},
 	{toolRoutes, "Routing rule sets", "Store a receiver's routing rule set from a document, dry-run it over archived sessions, explain how an archived instance is routed. Activating a version is left to a person, as it may start forwards.",
 		[]string{"route"}, false, false},
-	{toolRetention, "Retention and holds", "Add, change and remove retention rules; dispose of what a rule makes due (--preview first, then --confirm with the server's token); confirm the clock after a jump; place and release holds.",
+	{toolRetention, "Retention and holds", "Create, update and delete retention rules (--test-only first shows what the change would make due, by month, saving nothing); dispose of what a rule makes due, or of exactly the sessions named with --session (--preview first, then --confirm with the server's token); confirm the clock after a jump; place and release holds.",
 		[]string{"retention", "hold"}, true, false},
 	{toolQuarantine, "Quarantine and receptions", "Release or reject a held file, one at a time; retry or discard a failed reception.",
 		[]string{"quarantine", "reception"}, true, false},
@@ -157,7 +157,7 @@ func mcpUsage(cmd *cobra.Command) string {
 }
 
 // mcpStepsText tells the assistant how a changing tool's two calls go.
-const mcpStepsText = `A change takes two calls: the first answers a preview (the exact command line run, what is there now, fields before and after, the server's own preview where there is one) and a confirmToken; show it to the person, and only once they approve call again with the same arguments and confirm_token (single-use, 5 minutes). "Reads only" commands, and calls with --dry-run, --preview or --validate, run at once. The server decides what this masked key may do; a refusal starts with its reason in capitals. Flags and their meanings: command_help.`
+const mcpStepsText = `A change takes two calls: the first answers a preview (the exact command line run, what is there now, fields before and after, the server's own preview where there is one) and a confirmToken; show it to the person, and only once they approve call again with the same arguments and confirm_token (single-use, 5 minutes). "Reads only" commands, and calls with --dry-run, --preview, --validate or --test-only (an add or a change checked and tested by the server, nothing saved), run at once. The server decides what this masked key may do; a refusal starts with its reason in capitals. Flags and their meanings: command_help.`
 
 // mcpFlagMeta is what a tool needs of one flag of a command.
 type mcpFlagMeta struct {
@@ -243,7 +243,7 @@ func (t *mcpTools) changeTools() []mcp.Tool {
 		Name: "command_help", Title: "A command's help",
 		Description: "The full help of a command a manage_ tool runs: its usage, what it does, its examples and every flag with what it means, and the flags the tools do not take. Read it before a first call of a command.",
 		InputSchema: schema([]string{"command"},
-			`"command": {"type": "string", "description": "The command, as an action of a manage_ tool names it. Example: \"receiver set\"."}`),
+			`"command": {"type": "string", "description": "The command, as an action of a manage_ tool names it. Example: \"receiver update\"."}`),
 		Call: t.commandHelp,
 	})
 	return out

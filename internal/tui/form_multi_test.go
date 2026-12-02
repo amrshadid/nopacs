@@ -50,9 +50,9 @@ func TestForwardingIsChosenAmongTheTenantsSenders(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, func(f *fakeserver.Server) {
 			addPeers(f)
-			f.AddSender("lab1", &v1.Sender{Name: "pacs2", Enabled: true, Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{
+			f.CreateSender("lab1", &v1.Sender{Name: "pacs2", Enabled: true, Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{
 				Host: "p2.example.org", Port: 104, CalledAeTitle: "P2", CallingAeTitle: "NOPACS"}}})
-			f.AddReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true, ForwardTo: []string{"pacs1"},
+			f.CreateReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true, ForwardTo: []string{"pacs1"},
 				Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11199, AeTitle: "NOPACS"}}})
 		})
 		r.key("1", "enter", "N", "enter", "c")
@@ -64,8 +64,8 @@ func TestForwardingIsChosenAmongTheTenantsSenders(t *testing.T) {
 		r.expect("2 chosen: pacs1, pacs2")
 		r.submit()
 		r.expect("receiver scanner1 changed: forward_to")
-		var req v1.SetReceiverRequest
-		lastRequest(t, r, "SetReceiver", &req)
+		var req v1.UpdateReceiverRequest
+		lastRequest(t, r, "UpdateReceiver", &req)
 		if strings.Join(req.GetUpdateMask().GetPaths(), ",") != "forward_to" || strings.Join(req.GetReceiver().GetForwardTo(), ",") != "pacs1,pacs2" {
 			t.Errorf("the change is not forward_to alone with both senders: %v", &req)
 		}
@@ -84,7 +84,7 @@ func TestStowKeysAreChosenAmongTheKeysOfTheTenant(t *testing.T) {
 			f.AddKey(&v1.Key{Id: "k00000000101", Holder: "platform"})
 			f.AddGrant("k00000000100", tenantScope("lab1"), v1.Role_ROLE_WRITER)
 			f.AddGrant("k00000000101", tenantScope("lab1"), v1.Role_ROLE_WRITER)
-			f.AddReceiver("lab1", &v1.Receiver{Name: "web", Storage: "main", Enabled: true,
+			f.CreateReceiver("lab1", &v1.Receiver{Name: "web", Storage: "main", Enabled: true,
 				Type: &v1.Receiver_Stow{Stow: &v1.StowReceiver{KeyIds: []string{"k00000000100", "k0000000gone"}}}})
 		})
 		r.key("1", "enter", "N", "down", "enter", "c")
@@ -94,8 +94,8 @@ func TestStowKeysAreChosenAmongTheKeysOfTheTenant(t *testing.T) {
 		r.mark(lblKeys, "k00000000101")
 		r.submit()
 		r.expect("receiver web changed: stow.key_ids")
-		var req v1.SetReceiverRequest
-		lastRequest(t, r, "SetReceiver", &req)
+		var req v1.UpdateReceiverRequest
+		lastRequest(t, r, "UpdateReceiver", &req)
 		if got := strings.Join(req.GetReceiver().GetStow().GetKeyIds(), ","); got != "k00000000100,k00000000101" {
 			t.Errorf("the keys sent are %q, want the two marked", got)
 		}

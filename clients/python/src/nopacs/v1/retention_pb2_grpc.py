@@ -155,10 +155,10 @@ class RetentionServiceStub:
         Args:
             channel: A grpc.Channel.
         """
-        self.AddRetentionRule = channel.unary_unary(
-                '/nopacs.v1.RetentionService/AddRetentionRule',
-                request_serializer=nopacs_dot_v1_dot_retention__pb2.AddRetentionRuleRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_retention__pb2.AddRetentionRuleResponse.FromString,
+        self.CreateRetentionRule = channel.unary_unary(
+                '/nopacs.v1.RetentionService/CreateRetentionRule',
+                request_serializer=nopacs_dot_v1_dot_retention__pb2.CreateRetentionRuleRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_retention__pb2.CreateRetentionRuleResponse.FromString,
                 _registered_method=True)
         self.GetRetentionRule = channel.unary_unary(
                 '/nopacs.v1.RetentionService/GetRetentionRule',
@@ -170,15 +170,15 @@ class RetentionServiceStub:
                 request_serializer=nopacs_dot_v1_dot_retention__pb2.ListRetentionRulesRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_retention__pb2.ListRetentionRulesResponse.FromString,
                 _registered_method=True)
-        self.SetRetentionRule = channel.unary_unary(
-                '/nopacs.v1.RetentionService/SetRetentionRule',
-                request_serializer=nopacs_dot_v1_dot_retention__pb2.SetRetentionRuleRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_retention__pb2.SetRetentionRuleResponse.FromString,
+        self.UpdateRetentionRule = channel.unary_unary(
+                '/nopacs.v1.RetentionService/UpdateRetentionRule',
+                request_serializer=nopacs_dot_v1_dot_retention__pb2.UpdateRetentionRuleRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_retention__pb2.UpdateRetentionRuleResponse.FromString,
                 _registered_method=True)
-        self.RemoveRetentionRule = channel.unary_unary(
-                '/nopacs.v1.RetentionService/RemoveRetentionRule',
-                request_serializer=nopacs_dot_v1_dot_retention__pb2.RemoveRetentionRuleRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_retention__pb2.RemoveRetentionRuleResponse.FromString,
+        self.DeleteRetentionRule = channel.unary_unary(
+                '/nopacs.v1.RetentionService/DeleteRetentionRule',
+                request_serializer=nopacs_dot_v1_dot_retention__pb2.DeleteRetentionRuleRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_retention__pb2.DeleteRetentionRuleResponse.FromString,
                 _registered_method=True)
         self.ListDueSessions = channel.unary_unary(
                 '/nopacs.v1.RetentionService/ListDueSessions',
@@ -341,25 +341,31 @@ class RetentionServiceServicer:
     this service speaks of another tenant.
     """
 
-    def AddRetentionRule(self, request, context):
-        """AddRetentionRule adds a rule to a tenant. What it keeps applies at
+    def CreateRetentionRule(self, request, context):
+        """CreateRetentionRule adds a rule to a tenant. What it keeps applies at
         once; what it makes due is clamped by the notice (the service says
-        how).
+        how). With validate_only it checks the rule as an add would, saves
+        nothing, and answers what the rule would make due (RetentionRulePreview),
+        computed by the same rules and clamp an add applies, so a person sees
+        what a rule removes before it exists.
 
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the rule's name as its
-        object, and its selector, periods and action in details.
+        object, and its selector, periods, action and validate_only in
+        details.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
         (also a name that breaks the rule of a tenant's name; a selector with
         both a receiver and a storage, or a route without a receiver; neither
-        period, a period outside its bounds, or a dispose_after shorter than
-        the keep_at_least), not found (a tenant that does not exist, for a
-        caller who may list every tenant), conflict (the tenant has a rule with
-        that name), precondition (a receiver, a route of it or a storage the
-        tenant does not have; a storage that is a replica; the tenant moved or
-        fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
-        (the tenant's database does not answer, or the tenant is not ready).
+        period, a period outside its bounds, or a dispose_after shorter than the
+        keep_at_least), not found (a tenant that does not exist, for a caller who
+        may list every tenant), conflict (the tenant has a rule with that name),
+        precondition (a receiver, a route of it or a storage the tenant does not
+        have; a storage that is a replica; the tenant moved or fenced, with the
+        reason TENANT_MOVED or TENANT_FENCED), precondition (also
+        IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+        request within the last day), unavailable (the tenant's database does not
+        answer, or the tenant is not ready).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -396,39 +402,45 @@ class RetentionServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def SetRetentionRule(self, request, context):
-        """SetRetentionRule changes some fields of a rule: those its update_mask
+    def UpdateRetentionRule(self, request, context):
+        """UpdateRetentionRule changes some fields of a rule: those its update_mask
         names, and no other. The change applies at once, its due and keep
         times clamped by the notice (the service says how); the change, the
         times it stores again and its audit entry are written together or not
-        at all. The same change made again changes nothing more.
+        at all. The same change made again changes nothing more. With
+        validate_only it checks the change as a set would, saves nothing, and
+        answers what the rule as changed would make due (RetentionRulePreview).
 
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the rule's name as its
-        object, and the mask's paths and the new values in details.
+        object, and the mask's paths, the new values and validate_only in
+        details.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
         (also an empty mask, "*", a path that names no field or a read-only
-        field, and every rule AddRetentionRule checks of the rule as it would
+        field, and every rule CreateRetentionRule checks of the rule as it would
         stand), not found (the tenant has no rule with that name; a tenant that
         does not exist, for a caller who may list every tenant), precondition
-        (every precondition AddRetentionRule checks; the tenant moved or
-        fenced), unavailable (the tenant's database does not answer, or the
+        (every precondition CreateRetentionRule checks; the tenant moved or
+        fenced), aborted (STALE_ETAG: etag is not the rule's), unavailable (the
+        tenant's database does not answer, or the
         tenant is not ready).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def RemoveRetentionRule(self, request, context):
-        """RemoveRetentionRule removes a rule at once; what it kept is kept until
+    def DeleteRetentionRule(self, request, context):
+        """DeleteRetentionRule removes a rule at once; what it kept is kept until
         the notice ends, by the clamp (the service says how). Corrections and
         jobs it made keep its name. A repeated call finds no rule and is
-        answered NOT_FOUND; it removes nothing more.
+        answered NOT_FOUND; it removes nothing more. With validate_only it
+        removes nothing and answers what would stop being due, and what
+        would become due once the notice ends (RetentionRulePreview).
 
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the rule's name as its
-        object.
+        object and validate_only in details.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid,
         not found (the tenant has no rule with that name; a tenant that does
@@ -443,13 +455,14 @@ class RetentionServiceServicer:
     def ListDueSessions(self, request, context):
         """ListDueSessions answers the sessions due now, by rule, oldest due
         first; it changes nothing. Held sessions are left out unless asked
-        for, and then marked.
+        for, and then marked. With due_before it answers the sessions coming
+        due by then instead, those due now among them.
 
         Role: reader on the tenant.
         Audit: one entry in the tenant's log, with the filters in details.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
-        does not exist, for a caller who may not list every tenant), invalid,
-        not found (the tenant has no rule with that name; a tenant that does
+        does not exist, for a caller who may not list every tenant), invalid
+        (also a due_before that is not a valid time), not found (the tenant has no rule with that name; a tenant that does
         not exist, for a caller who may list every tenant), unavailable (the
         tenant's database does not answer, or the tenant is not ready).
         """
@@ -471,19 +484,33 @@ class RetentionServiceServicer:
         a token already used answers the job it made, whatever its state, so a
         client that lost the answer may send the same request again.
 
+        Sessions chosen. With sessions, the disposal takes exactly the
+        sessions named, of the rule's due sessions, and no other: the preview
+        lists those, its token binds that set, and the disposal sends the
+        same sessions with it (a token of a preview of other sessions, or of
+        the whole rule, is refused). A session named that is not due under
+        the rule now, or that a hold covers, refuses the whole request, so a
+        person never disposes of less than they chose without being told.
+
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the rule's name as its
-        object, and validate_only, the sessions, the job's id and the reason
-        in details; and each delete's own entry, as CorrectionService writes
-        it.
+        object, and validate_only, the sessions, the number of sessions
+        chosen, the job's id and the reason in details; and each delete's own
+        entry, as CorrectionService writes it.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
         (also a missing or too long reason; a confirm token with validate_only,
-        or none without it; max_sessions outside 0 to 1000), not found (the
-        tenant has no rule with that name; a tenant that does not exist, for a
+        or none without it; max_sessions outside 0 to 1000; more than 1000
+        sessions, a session named twice, a session by both its id and its
+        labels, a label that breaks the label rule, an id that is not a
+        session's), not found (the tenant has no rule with that name, or no
+        session a chosen id or labels name; a tenant that does not exist, for a
         caller who may list every tenant), precondition (the confirm token does
         not match what the disposal would now delete, or is more than an hour
-        old; nothing is due under the rule; the tenant's retention is paused
+        old; a chosen session not due under the rule now; a chosen session a
+        hold covers, with the reason HELD; more sessions chosen than the
+        tenant's retention.max-per-pass; nothing is due under the rule; the
+        tenant's retention is paused
         for a clock jump; a rebuild of the tenant is running; the tenant moved
         or fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
         (the tenant's database does not answer, or the tenant is not ready).
@@ -540,14 +567,16 @@ class RetentionServiceServicer:
         reason in details.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
-        (also a missing or too long reason; a label that does not pass the
-        label rule; a level named without the one above it; no label and not
+        (also a missing or too long reason; a label that does not pass the label
+        rule; a level named without the one above it; no label and not
         whole_tenant, or labels with whole_tenant), not found (the tenant holds
         no such subject, session or scan, nor one under a committed delete; a
         tenant that does not exist, for a caller who may list every tenant),
         precondition (the target's data is purged already; the tenant moved or
-        fenced), unavailable (the tenant's database or a primary the target
-        touches does not answer, or the tenant is not ready).
+        fenced), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
+        was given with another request within the last day), unavailable (the
+        tenant's database or a primary the target touches does not answer, or the
+        tenant is not ready).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -609,10 +638,10 @@ class RetentionServiceServicer:
 
 def add_RetentionServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
-            'AddRetentionRule': grpc.unary_unary_rpc_method_handler(
-                    servicer.AddRetentionRule,
-                    request_deserializer=nopacs_dot_v1_dot_retention__pb2.AddRetentionRuleRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_retention__pb2.AddRetentionRuleResponse.SerializeToString,
+            'CreateRetentionRule': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreateRetentionRule,
+                    request_deserializer=nopacs_dot_v1_dot_retention__pb2.CreateRetentionRuleRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_retention__pb2.CreateRetentionRuleResponse.SerializeToString,
             ),
             'GetRetentionRule': grpc.unary_unary_rpc_method_handler(
                     servicer.GetRetentionRule,
@@ -624,15 +653,15 @@ def add_RetentionServiceServicer_to_server(servicer, server):
                     request_deserializer=nopacs_dot_v1_dot_retention__pb2.ListRetentionRulesRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_retention__pb2.ListRetentionRulesResponse.SerializeToString,
             ),
-            'SetRetentionRule': grpc.unary_unary_rpc_method_handler(
-                    servicer.SetRetentionRule,
-                    request_deserializer=nopacs_dot_v1_dot_retention__pb2.SetRetentionRuleRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_retention__pb2.SetRetentionRuleResponse.SerializeToString,
+            'UpdateRetentionRule': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpdateRetentionRule,
+                    request_deserializer=nopacs_dot_v1_dot_retention__pb2.UpdateRetentionRuleRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_retention__pb2.UpdateRetentionRuleResponse.SerializeToString,
             ),
-            'RemoveRetentionRule': grpc.unary_unary_rpc_method_handler(
-                    servicer.RemoveRetentionRule,
-                    request_deserializer=nopacs_dot_v1_dot_retention__pb2.RemoveRetentionRuleRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_retention__pb2.RemoveRetentionRuleResponse.SerializeToString,
+            'DeleteRetentionRule': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteRetentionRule,
+                    request_deserializer=nopacs_dot_v1_dot_retention__pb2.DeleteRetentionRuleRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_retention__pb2.DeleteRetentionRuleResponse.SerializeToString,
             ),
             'ListDueSessions': grpc.unary_unary_rpc_method_handler(
                     servicer.ListDueSessions,
@@ -802,7 +831,7 @@ class RetentionService:
     """
 
     @staticmethod
-    def AddRetentionRule(request,
+    def CreateRetentionRule(request,
             target,
             options=(),
             channel_credentials=None,
@@ -815,9 +844,9 @@ class RetentionService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.RetentionService/AddRetentionRule',
-            nopacs_dot_v1_dot_retention__pb2.AddRetentionRuleRequest.SerializeToString,
-            nopacs_dot_v1_dot_retention__pb2.AddRetentionRuleResponse.FromString,
+            '/nopacs.v1.RetentionService/CreateRetentionRule',
+            nopacs_dot_v1_dot_retention__pb2.CreateRetentionRuleRequest.SerializeToString,
+            nopacs_dot_v1_dot_retention__pb2.CreateRetentionRuleResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -883,7 +912,7 @@ class RetentionService:
             _registered_method=True)
 
     @staticmethod
-    def SetRetentionRule(request,
+    def UpdateRetentionRule(request,
             target,
             options=(),
             channel_credentials=None,
@@ -896,9 +925,9 @@ class RetentionService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.RetentionService/SetRetentionRule',
-            nopacs_dot_v1_dot_retention__pb2.SetRetentionRuleRequest.SerializeToString,
-            nopacs_dot_v1_dot_retention__pb2.SetRetentionRuleResponse.FromString,
+            '/nopacs.v1.RetentionService/UpdateRetentionRule',
+            nopacs_dot_v1_dot_retention__pb2.UpdateRetentionRuleRequest.SerializeToString,
+            nopacs_dot_v1_dot_retention__pb2.UpdateRetentionRuleResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -910,7 +939,7 @@ class RetentionService:
             _registered_method=True)
 
     @staticmethod
-    def RemoveRetentionRule(request,
+    def DeleteRetentionRule(request,
             target,
             options=(),
             channel_credentials=None,
@@ -923,9 +952,9 @@ class RetentionService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.RetentionService/RemoveRetentionRule',
-            nopacs_dot_v1_dot_retention__pb2.RemoveRetentionRuleRequest.SerializeToString,
-            nopacs_dot_v1_dot_retention__pb2.RemoveRetentionRuleResponse.FromString,
+            '/nopacs.v1.RetentionService/DeleteRetentionRule',
+            nopacs_dot_v1_dot_retention__pb2.DeleteRetentionRuleRequest.SerializeToString,
+            nopacs_dot_v1_dot_retention__pb2.DeleteRetentionRuleResponse.FromString,
             options,
             channel_credentials,
             insecure,

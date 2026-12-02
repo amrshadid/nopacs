@@ -18,12 +18,14 @@ import (
 // C.6).
 type Level string
 
-// The levels a node is asked at; PATIENT is never asked: a retrieve is of
-// studies, and a query of patients is relational on Study Root.
+// The levels a node is asked at. PATIENT is asked only by a node's test on
+// Patient Root, for a patient no one is (FindOneStudy): a retrieve is of
+// studies, and a person's query of patients is relational on Study Root.
 const (
-	LevelStudy  Level = "STUDY"
-	LevelSeries Level = "SERIES"
-	LevelImage  Level = "IMAGE"
+	LevelPatient Level = "PATIENT"
+	LevelStudy   Level = "STUDY"
+	LevelSeries  Level = "SERIES"
+	LevelImage   Level = "IMAGE"
 )
 
 // The tags this package names.

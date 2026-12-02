@@ -123,10 +123,10 @@ func createJobDetails(r *v1.CreateJobRequest) map[string]string {
 	}
 }
 
-// removeSenderDetails returns the details of a RemoveSender entry: whether
+// deleteSenderDetails returns the details of a DeleteSender entry: whether
 // the request cancels the sender's jobs. The number canceled is the
 // handler's to record.
-func removeSenderDetails(r *v1.RemoveSenderRequest) map[string]string {
+func deleteSenderDetails(r *v1.DeleteSenderRequest) map[string]string {
 	if !r.GetCancelJobs() {
 		return nil
 	}

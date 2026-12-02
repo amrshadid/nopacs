@@ -25,7 +25,7 @@ _sym_db = _symbol_database.Default()
 from nopacs.v1 import profile_pb2 as nopacs_dot_v1_dot_profile__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x18nopacs/v1/metadata.proto\x12\tnopacs.v1\x1a\x17nopacs/v1/profile.proto\"\xfb\x01\n\x10InstanceMetadata\x12\x13\n\x0binstance_id\x18\x01 \x01(\t\x12\x18\n\x10sop_instance_uid\x18\x02 \x01(\t\x12\x12\n\ndicom_json\x18\x03 \x01(\t\x12\x16\n\x0ejson_too_large\x18\x04 \x01(\x08\x12\x1b\n\x13transfer_syntax_uid\x18\x05 \x01(\t\x12\x19\n\x11\x62ulk_data_omitted\x18\x06 \x01(\x08\x12.\n\x07profile\x18\x07 \x01(\x0b\x32\x1d.nopacs.v1.ProfileVersionName\x12\x10\n\x08revision\x18\x08 \x01(\x05\x12\x12\n\nsize_bytes\x18\t \x01(\x03\"\x91\x01\n\x16GetScanMetadataRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x15\n\rsubject_label\x18\x02 \x01(\t\x12\x15\n\rsession_label\x18\x03 \x01(\t\x12\x12\n\nscan_label\x18\x04 \x01(\t\x12\x11\n\tpage_size\x18\x05 \x01(\x05\x12\x12\n\npage_token\x18\x06 \x01(\t\"{\n\x17GetScanMetadataResponse\x12.\n\tinstances\x18\x01 \x03(\x0b\x32\x1b.nopacs.v1.InstanceMetadata\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\x12\x17\n\x0fmanifest_sha256\x18\x03 \x01(\t\"\x83\x01\n\x1aGetInstanceMetadataRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x15\n\rsubject_label\x18\x02 \x01(\t\x12\x15\n\rsession_label\x18\x03 \x01(\t\x12\x12\n\nscan_label\x18\x04 \x01(\t\x12\x13\n\x0binstance_id\x18\x05 \x01(\t\"L\n\x1bGetInstanceMetadataResponse\x12-\n\x08instance\x18\x01 \x01(\x0b\x32\x1b.nopacs.v1.InstanceMetadata2\xdb\x01\n\x0fMetadataService\x12]\n\x0fGetScanMetadata\x12!.nopacs.v1.GetScanMetadataRequest\x1a\".nopacs.v1.GetScanMetadataResponse\"\x03\x90\x02\x01\x12i\n\x13GetInstanceMetadata\x12%.nopacs.v1.GetInstanceMetadataRequest\x1a&.nopacs.v1.GetInstanceMetadataResponse\"\x03\x90\x02\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x18nopacs/v1/metadata.proto\x12\tnopacs.v1\x1a\x17nopacs/v1/profile.proto\"\xfb\x01\n\x10InstanceMetadata\x12\x13\n\x0binstance_id\x18\x01 \x01(\t\x12\x18\n\x10sop_instance_uid\x18\x02 \x01(\t\x12\x12\n\ndicom_json\x18\x03 \x01(\t\x12\x16\n\x0ejson_too_large\x18\x04 \x01(\x08\x12\x1b\n\x13transfer_syntax_uid\x18\x05 \x01(\t\x12\x19\n\x11\x62ulk_data_omitted\x18\x06 \x01(\x08\x12.\n\x07profile\x18\x07 \x01(\x0b\x32\x1d.nopacs.v1.ProfileVersionName\x12\x10\n\x08revision\x18\x08 \x01(\x05\x12\x12\n\nsize_bytes\x18\t \x01(\x03\"\x9d\x01\n\x16GetScanMetadataRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x15\n\rsubject_label\x18\x02 \x01(\t\x12\x15\n\rsession_label\x18\x03 \x01(\t\x12\x12\n\nscan_label\x18\x04 \x01(\t\x12\x11\n\tpage_size\x18\x05 \x01(\x05\x12\x12\n\npage_token\x18\x06 \x01(\t\x12\n\n\x02id\x18\x07 \x01(\t\"{\n\x17GetScanMetadataResponse\x12.\n\tinstances\x18\x01 \x03(\x0b\x32\x1b.nopacs.v1.InstanceMetadata\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\x12\x17\n\x0fmanifest_sha256\x18\x03 \x01(\t\"\x8f\x01\n\x1aGetInstanceMetadataRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x15\n\rsubject_label\x18\x02 \x01(\t\x12\x15\n\rsession_label\x18\x03 \x01(\t\x12\x12\n\nscan_label\x18\x04 \x01(\t\x12\x13\n\x0binstance_id\x18\x05 \x01(\t\x12\n\n\x02id\x18\x06 \x01(\t\"L\n\x1bGetInstanceMetadataResponse\x12-\n\x08instance\x18\x01 \x01(\x0b\x32\x1b.nopacs.v1.InstanceMetadata2\xdb\x01\n\x0fMetadataService\x12]\n\x0fGetScanMetadata\x12!.nopacs.v1.GetScanMetadataRequest\x1a\".nopacs.v1.GetScanMetadataResponse\"\x03\x90\x02\x01\x12i\n\x13GetInstanceMetadata\x12%.nopacs.v1.GetInstanceMetadataRequest\x1a&.nopacs.v1.GetInstanceMetadataResponse\"\x03\x90\x02\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -39,13 +39,13 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_INSTANCEMETADATA']._serialized_start=65
   _globals['_INSTANCEMETADATA']._serialized_end=316
   _globals['_GETSCANMETADATAREQUEST']._serialized_start=319
-  _globals['_GETSCANMETADATAREQUEST']._serialized_end=464
-  _globals['_GETSCANMETADATARESPONSE']._serialized_start=466
-  _globals['_GETSCANMETADATARESPONSE']._serialized_end=589
-  _globals['_GETINSTANCEMETADATAREQUEST']._serialized_start=592
-  _globals['_GETINSTANCEMETADATAREQUEST']._serialized_end=723
-  _globals['_GETINSTANCEMETADATARESPONSE']._serialized_start=725
-  _globals['_GETINSTANCEMETADATARESPONSE']._serialized_end=801
-  _globals['_METADATASERVICE']._serialized_start=804
-  _globals['_METADATASERVICE']._serialized_end=1023
+  _globals['_GETSCANMETADATAREQUEST']._serialized_end=476
+  _globals['_GETSCANMETADATARESPONSE']._serialized_start=478
+  _globals['_GETSCANMETADATARESPONSE']._serialized_end=601
+  _globals['_GETINSTANCEMETADATAREQUEST']._serialized_start=604
+  _globals['_GETINSTANCEMETADATAREQUEST']._serialized_end=747
+  _globals['_GETINSTANCEMETADATARESPONSE']._serialized_start=749
+  _globals['_GETINSTANCEMETADATARESPONSE']._serialized_end=825
+  _globals['_METADATASERVICE']._serialized_start=828
+  _globals['_METADATASERVICE']._serialized_end=1047
 # @@protoc_insertion_point(module_scope)

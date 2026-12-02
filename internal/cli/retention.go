@@ -61,24 +61,36 @@ var dueHeader = []string{"SESSION", "RULE", "ACTION", "DUE", "INSTANCES", "SIZE"
 
 // newRetentionDue builds "retention due".
 func (a *app) newRetentionDue() *cobra.Command {
-	var rule string
+	var rule, before string
 	var held bool
 	var l listFlags
 	cmd := &cobra.Command{
-		Use:   "due <tenant> [--rule NAME] [--held]",
-		Short: "List the sessions that are due now, oldest due first",
+		Use:   "due <tenant> [--rule NAME] [--held] [--before WHEN]",
+		Short: "List the sessions that are due now, or coming due by a date, oldest due first",
 		Long: `List the sessions due now under the tenant's rules, oldest due first, with the
 rule that makes each due, what is done with it, when it fell due and how much it
 holds. It changes nothing. Held sessions are left out unless --held asks for
 them, and then marked; a session a person brought back with an undo is marked
 too, since the daily pass never deletes it again until a person disposes of it
-or the rule changes.`,
+or the rule changes.
+
+--before lists what comes due by then instead, those due now among them: a span
+from now (90d, 1y), a date (2027-01-01, from its first instant in UTC) or a time
+with its offset. It is a forecast from the rules and the catalog as they stand.`,
 		Example: `  nopacs retention due lab1
+  nopacs retention due lab1 --before 90d
   nopacs retention due lab1 --rule seven-years --held --json`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := l.check(); err != nil {
 				return err
+			}
+			var by *timestamppb.Timestamp
+			if before != "" {
+				var err error
+				if by, err = parseDueBefore(before, time.Now()); err != nil {
+					return err
+				}
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -87,7 +99,8 @@ or the rule changes.`,
 			defer closeClient()
 			sessions, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]*v1.DueSession, string, error) {
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListDueSessionsResponse, error) {
-					return c.Retention.ListDueSessions(ctx, &v1.ListDueSessionsRequest{Tenant: args[0], Rule: rule, IncludeHeld: held, PageSize: size, PageToken: token})
+					return c.Retention.ListDueSessions(ctx, &v1.ListDueSessionsRequest{Tenant: args[0], Rule: rule, IncludeHeld: held, PageSize: size, PageToken: token,
+						DueBefore: by})
 				})
 				if err != nil {
 					return nil, "", err
@@ -104,6 +117,7 @@ or the rule changes.`,
 	}
 	cmd.Flags().StringVar(&rule, "rule", "", "only the sessions whose rule has this name")
 	cmd.Flags().BoolVar(&held, "held", false, "list the held sessions too, marked")
+	cmd.Flags().StringVar(&before, "before", "", "list what comes due by then instead: a span from now (90d, 1y), a date or a time with its offset")
 	l.add(cmd)
 	return cmd
 }
@@ -111,10 +125,11 @@ or the rule changes.`,
 // newRetentionDispose builds "retention dispose".
 func (a *app) newRetentionDispose() *cobra.Command {
 	var rule, reason, confirm string
+	var sessions []string
 	var preview, wait bool
 	var max int
 	cmd := &cobra.Command{
-		Use:   "dispose <tenant> --rule NAME --reason TEXT (--preview | --confirm TOKEN) [--max-sessions N] [--wait]",
+		Use:   "dispose <tenant> --rule NAME --reason TEXT (--preview | --confirm TOKEN) [--session SUBJECT/SESSION ...] [--max-sessions N] [--wait]",
 		Short: "Delete the sessions due under a rule, exactly as a preview listed them",
 		Long: `Delete the due sessions of a rule. It is two commands. "--preview" changes
 nothing: it lists the sessions that would be deleted, the oldest due first and
@@ -128,9 +143,16 @@ shown. Typing the token is the confirmation. A command with a token already
 used answers the job it made, so it may be sent again.
 
 --reason is kept with every delete. --max-sessions bounds the preview (the
-server's own bound applies too). --wait follows the job as "job watch" does.`,
+server's own bound applies too). --wait follows the job as "job watch" does.
+
+--session, given once per session, disposes of exactly those of the rule's due
+sessions (SUBJECT/SESSION by labels, or a session's id) and no other. A session
+named that is not due under the rule, or that a hold covers, refuses the whole
+command. The confirmation names the same sessions as its preview: the token
+binds them.`,
 		Example: `  nopacs retention dispose lab1 --rule seven-years --reason "retention period over" --preview
-  nopacs retention dispose lab1 --rule seven-years --reason "retention period over" --confirm dp1_8Hk2mQ4x --wait`,
+  nopacs retention dispose lab1 --rule seven-years --reason "retention period over" --confirm dp1_8Hk2mQ4x --wait
+  nopacs retention dispose lab1 --rule seven-years --reason "withdrawn" --session P001/visit1 --preview`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if preview == (confirm != "") {
@@ -138,6 +160,13 @@ server's own bound applies too). --wait follows the job as "job watch" does.`,
 			}
 			if err := checkReason(reason); err != nil {
 				return err
+			}
+			chosen, err := parseChosenSessions(sessions)
+			if err != nil {
+				return err
+			}
+			if len(chosen) > 0 && max != 0 {
+				return fault.New(fault.Invalid, "--max-sessions bounds the rule's oldest due; with --session the sessions named decide")
 			}
 			if max != 0 {
 				// With 0 the server's own count is used; any other value is
@@ -158,7 +187,8 @@ server's own bound applies too). --wait follows the job as "job watch" does.`,
 				}
 			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DisposeResponse, error) {
-				return c.Retention.Dispose(ctx, &v1.DisposeRequest{Tenant: args[0], Rule: rule, Reason: reason, ValidateOnly: preview, Confirm: confirm, MaxSessions: int32(max)}) // #nosec G115 -- max is 0 or 1..1000, checked above
+				return c.Retention.Dispose(ctx, &v1.DisposeRequest{Tenant: args[0], Rule: rule, Reason: reason, ValidateOnly: preview, Confirm: confirm,
+					MaxSessions: int32(max), Sessions: chosen}) // #nosec G115 -- max is 0 or 1..1000, checked above
 			})
 			if err != nil {
 				return err
@@ -166,10 +196,11 @@ server's own bound applies too). --wait follows the job as "job watch" does.`,
 			if !preview && wait {
 				return a.followJob(ctx, c, cmd, args[0], res.GetJob().GetId(), cursor)
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.disposeText(w, args[0], rule, reason, preview, res) })
+			return messageOut(a, res, func(w io.Writer) error { return a.disposeText(w, args[0], rule, reason, sessions, preview, res) })
 		}),
 	}
 	fl := cmd.Flags()
+	fl.StringArrayVar(&sessions, "session", nil, "dispose of exactly this due session of the rule, SUBJECT/SESSION or its id; give once per session")
 	fl.StringVar(&rule, "rule", "", "the name of the rule whose due sessions to delete (required)")
 	fl.StringVar(&reason, "reason", "", "why, in your own words, kept with every delete (required)")
 	fl.BoolVar(&preview, "preview", false, "list what would be deleted and show the confirm token; delete nothing")
@@ -184,7 +215,7 @@ server's own bound applies too). --wait follows the job as "job watch" does.`,
 }
 
 // disposeText writes a disposal preview, or the job a confirmed one queued.
-func (a *app) disposeText(w io.Writer, tenant, rule, reason string, preview bool, res *v1.DisposeResponse) error {
+func (a *app) disposeText(w io.Writer, tenant, rule, reason string, sessions []string, preview bool, res *v1.DisposeResponse) error {
 	if !preview {
 		return a.startedJob(w, tenant, res.GetJob())
 	}
@@ -209,8 +240,12 @@ func (a *app) disposeText(w io.Writer, tenant, rule, reason string, preview bool
 			return err
 		}
 	}
-	_, err := fmt.Fprintf(w, "\nto delete exactly these: nopacs retention dispose %s --rule %s --reason %q --confirm %s\n",
-		output.Clean(tenant), output.Clean(rule), output.Clean(reason), output.Clean(p.GetConfirm()))
+	chosen := ""
+	for _, s := range sessions {
+		chosen += " --session " + output.Clean(s)
+	}
+	_, err := fmt.Fprintf(w, "\nto delete exactly these: nopacs retention dispose %s --rule %s --reason %q%s --confirm %s\n",
+		output.Clean(tenant), output.Clean(rule), output.Clean(reason), chosen, output.Clean(p.GetConfirm()))
 	return err
 }
 
@@ -292,6 +327,18 @@ from the server, or the check would confirm nothing.`,
 	return cmd
 }
 
+// nextPassText says when the daily pass runs next: its time (the pass
+// runs within the hour after it), or why there is none to say.
+func (a *app) nextPassText(rs *v1.RetentionStatus) string {
+	switch {
+	case rs.GetNextPassTime() != nil:
+		return a.when(rs.GetNextPassTime()) + " (within the hour after)"
+	case rs.GetPaused():
+		return "none while paused"
+	}
+	return "at the next hourly check"
+}
+
 // retentionStatusPairs lists a tenant's retention state as labeled values.
 func (a *app) retentionStatusPairs(rs *v1.RetentionStatus) []output.Pair {
 	paused := "no"
@@ -307,6 +354,7 @@ func (a *app) retentionStatusPairs(rs *v1.RetentionStatus) []output.Pair {
 		{Label: "Sessions due", Value: fmt.Sprintf("%d (%d for review, %d held)", rs.GetSessionsDue(), rs.GetSessionsDueReview(), rs.GetSessionsDueHeld())},
 		{Label: "Next due", Value: a.whenOr(rs.GetNextDueTime(), "-")},
 		{Label: "Last daily pass", Value: a.whenOr(rs.GetLastPassTime(), "-")},
+		{Label: "Next daily pass", Value: a.nextPassText(rs)},
 		{Label: "Paused", Value: paused},
 		{Label: "Clock step seen", Value: step},
 		{Label: "Active holds", Value: strconv.FormatInt(rs.GetActiveHolds(), 10)},

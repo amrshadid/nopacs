@@ -14,6 +14,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // catalogOrderPrefix is what every name of a catalog order starts with.
@@ -183,7 +184,7 @@ func (a *app) newCatalogSessions() *cobra.Command {
 	var f catalogFlags
 	var dateFrom, dateTo, modality, receiver string
 	cmd := &cobra.Command{
-		Use:   "sessions <tenant> [<subject>] [--study-date-from D --study-date-to D] [--modality M] [--receiver R] [--order O] [--limit N | --all]",
+		Use:   "sessions <tenant> [<subject>|<id>] [--study-date-from D --study-date-to D] [--modality M] [--receiver R] [--order O] [--limit N | --all]",
 		Short: "List a tenant's sessions, or one subject's",
 		Long: `List the sessions of a tenant, or of one subject when it is named, with the
 study date, the modalities, the scan and instance counts and the size. A study
@@ -199,9 +200,14 @@ combination it does not serve.`,
 			if err != nil {
 				return err
 			}
-			subject := ""
+			subject, subjectID := "", ""
 			if len(args) == 2 {
 				subject = args[1]
+			}
+			// A subject named by its id (the shape "show" prints) is sent as
+			// one, never as a label.
+			if subjectID = refID(subject, "subject"); subjectID != "" {
+				subject = ""
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -212,7 +218,7 @@ combination it does not serve.`,
 			items, more, err := fetchPages(ctx, f.l, func(ctx context.Context, size int32, token string) ([]*v1.Session, string, error) {
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListSessionsResponse, error) {
 					return c.Catalog.ListSessions(ctx, &v1.ListSessionsRequest{
-						Tenant: args[0], SubjectLabel: subject, LabelPrefix: f.prefix, StudyDateStart: dateFrom, StudyDateEnd: dateTo,
+						Tenant: args[0], SubjectLabel: subject, SubjectId: subjectID, LabelPrefix: f.prefix, StudyDateStart: dateFrom, StudyDateEnd: dateTo,
 						Modality: modality, Receiver: receiver, StartTime: from, EndTime: to, Order: order, PageSize: size, PageToken: token,
 					})
 				})
@@ -254,7 +260,7 @@ func (a *app) newCatalogScans() *cobra.Command {
 	var f catalogFlags
 	var modality, description, receiver string
 	cmd := &cobra.Command{
-		Use:   "scans <tenant> [<subject> [<session>]] [--modality M] [--description-prefix P] [--receiver R] [--order O] [--limit N | --all]",
+		Use:   "scans <tenant> [<subject> [<session>] | <id>] [--modality M] [--description-prefix P] [--receiver R] [--order O] [--limit N | --all]",
 		Short: "List a tenant's scans, a subject's, or a session's",
 		Long: `List scans with their modality, series number and description, instance count
 and size. Name a subject to list its scans, by label unless --order says
@@ -278,8 +284,26 @@ not serve.`,
 			if len(args) > 2 {
 				session = args[2]
 			}
+			// One argument that is a subject's or a session's id names that
+			// row instead of labels.
+			subjectID, sessionID := "", ""
+			if len(args) == 2 {
+				switch level, _ := tenant.CatalogIDLevel(subject); level {
+				case "subject":
+					subjectID, subject = subject, ""
+				case "session":
+					sessionID, subject = subject, ""
+				}
+			}
 			if f.order == "" {
-				order = scansOrder(subject, session, modality, receiver, from != nil || to != nil)
+				orderSubject, orderSession := subject, session
+				if subjectID != "" || sessionID != "" {
+					orderSubject = "id"
+				}
+				if sessionID != "" {
+					orderSession = "id"
+				}
+				order = scansOrder(orderSubject, orderSession, modality, receiver, from != nil || to != nil)
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -290,7 +314,7 @@ not serve.`,
 			items, more, err := fetchPages(ctx, f.l, func(ctx context.Context, size int32, token string) ([]*v1.Scan, string, error) {
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListScansResponse, error) {
 					return c.Catalog.ListScans(ctx, &v1.ListScansRequest{
-						Tenant: args[0], SubjectLabel: subject, SessionLabel: session, LabelPrefix: f.prefix, Modality: modality,
+						Tenant: args[0], SubjectLabel: subject, SessionLabel: session, SubjectId: subjectID, SessionId: sessionID, LabelPrefix: f.prefix, Modality: modality,
 						SeriesDescriptionPrefix: description, Receiver: receiver, StartTime: from, EndTime: to, Order: order, PageSize: size, PageToken: token,
 					})
 				})

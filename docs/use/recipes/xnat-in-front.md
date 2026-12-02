@@ -11,7 +11,7 @@ NoPACs, sends XNAT the same DICOM it receives today.
 The names below are examples: tenant `lab1`, a scanner calling as `PRISMA1`
 from `10.20.0.0/24`, XNAT's DICOM receiver at `xnat.lab.example` port `8104`
 with the AE title `XNAT`. An administrator of the installation runs the
-`setting set` lines and `sender set --allow-identified`; an admin of the
+`setting set` lines and `sender update --allow-identified`; an admin of the
 tenant runs the rest.
 
 ## The tenant, once
@@ -20,7 +20,7 @@ tenant runs the rest.
 nopacs tenant create lab1
 nopacs setting set storage.directory-roots "fast=/srv/nopacs/fast"
 nopacs setting set receiver.ports 11112-11113 --tenant lab1
-nopacs storage add lab1 main --type dir --root fast --path mri
+nopacs storage create lab1 main --type dir --root fast --path mri
 ```
 
 `storage.directory-roots` names the directories on the server that storages
@@ -36,7 +36,7 @@ Profile; see [profiles](../profiles.md)) and a receiver that uses it:
 ```sh
 echo '{"bases": ["annex-e/basic:2026d"]}' > basic.json
 nopacs profile create lab1 basic --document basic.json
-nopacs receiver add lab1 scanner1 --storage main --port 11112 --aet NOPACS \
+nopacs receiver create lab1 scanner1 --storage main --port 11112 --aet NOPACS \
     --allow-aet-from PRISMA1@10.20.0.0/24 --profile basic@1 --enabled
 ```
 
@@ -50,7 +50,7 @@ Then send it a copy, one of two ways:
   C-STORE (a plugin or a site script of yours), point it at the same
   destination, and admit XNAT's calling AE title and address on the receiver
   in place of the scanner's:
-  `nopacs receiver set lab1 scanner1 --allow-aet-from XNAT@192.0.2.10/32`.
+  `nopacs receiver update lab1 scanner1 --allow-aet-from XNAT@192.0.2.10/32`.
 
 Compare what arrives with what XNAT holds: `nopacs catalog sessions lab1`
 lists the sessions, `nopacs session ingest lab1 <subject>/<session>` what each
@@ -69,9 +69,9 @@ identified data ([what a sender may send](../sending.md#what-a-sender-may-send))
 ```sh
 nopacs setting set receiver.allow-as-received true --tenant lab1
 nopacs setting set sender.destinations "xnat.lab.example ports=8104"
-nopacs sender add lab1 xnat --type dimse --host xnat.lab.example --port 8104 \
+nopacs sender create lab1 xnat --type dimse --host xnat.lab.example --port 8104 \
     --called-aet XNAT --calling-aet NOPACS --enabled
-nopacs sender set lab1 xnat --allow-identified
+nopacs sender update lab1 xnat --allow-identified
 nopacs sender test lab1 xnat
 ```
 
@@ -79,7 +79,7 @@ XNAT must admit NoPACs' calling AE title (`NOPACS`) on its receiver.
 `sender test` says in plain words whether XNAT answered. Then the receiver:
 
 ```sh
-nopacs receiver add lab1 front --storage main --port 11113 --aet NOPACS \
+nopacs receiver create lab1 front --storage main --port 11113 --aet NOPACS \
     --allow-aet-from PRISMA1@10.20.0.0/24 --as-received --forward-to xnat \
     --quiet-period 2m --enabled
 ```
@@ -108,12 +108,12 @@ and a routing rule set whose forward rules pick the sender
 study as well.
 
 ```sh
-nopacs sender add lab1 xnat-neuro --type dimse --host xnat.lab.example --port 8104 \
+nopacs sender create lab1 xnat-neuro --type dimse --host xnat.lab.example --port 8104 \
     --called-aet NEURO --calling-aet NOPACS --enabled
-nopacs sender add lab1 xnat-cardio --type dimse --host xnat.lab.example --port 8104 \
+nopacs sender create lab1 xnat-cardio --type dimse --host xnat.lab.example --port 8104 \
     --called-aet CARDIO --calling-aet NOPACS --enabled
-nopacs sender set lab1 xnat-neuro --allow-identified
-nopacs sender set lab1 xnat-cardio --allow-identified
+nopacs sender update lab1 xnat-neuro --allow-identified
+nopacs sender update lab1 xnat-cardio --allow-identified
 cat > projects.json <<'RULES'
 {"forwardRules": [
   {"name": "neuro", "when": "StudyDescription prefix \"NEURO\"", "senders": ["xnat-neuro"]},
@@ -121,7 +121,7 @@ cat > projects.json <<'RULES'
  ],
  "comment": "XNAT projects by study"}
 RULES
-nopacs receiver set lab1 front --forward-to ""
+nopacs receiver update lab1 front --forward-to ""
 nopacs route create lab1 front projects.json --activate
 nopacs route hits lab1 front
 ```
@@ -175,5 +175,5 @@ data enters the archive, and where it goes, stays a person's decision.
 ## Going back
 
 To send straight to XNAT again, point the scanner back at XNAT and stop the
-receiver: `nopacs receiver set lab1 front --enabled=false`. What NoPACs
+receiver: `nopacs receiver update lab1 front --enabled=false`. What NoPACs
 archived stays, and so do the jobs' records.

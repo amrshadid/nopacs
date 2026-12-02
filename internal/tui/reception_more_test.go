@@ -11,7 +11,7 @@ import (
 // session ses-k9w0p4ra.
 func receptionSetup(f *fakeserver.Server) {
 	addPeers(f)
-	f.AddReceiver("lab1", &v1.Receiver{Name: "scanner2", Storage: "main", Enabled: true, Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11198, AeTitle: "N2"}}})
+	f.CreateReceiver("lab1", &v1.Receiver{Name: "scanner2", Storage: "main", Enabled: true, Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11198, AeTitle: "N2"}}})
 	f.AddReception("lab1", &v1.Reception{Id: "rc-fail", Receiver: "scanner1", Step: v1.ReceptionStep_RECEPTION_STEP_FAILED, Arrival: 2,
 		SubjectLabel: "sub-u7ltdkd4", SessionLabel: "ses-k9w0p4ra", Failure: "storage main did not answer",
 		Counts: &v1.ReceptionCounts{FilesReceived: 10, FilesArchived: 4}, StartTime: timestamp(-2)})

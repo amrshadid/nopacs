@@ -61,6 +61,7 @@ recorded in the audit log.` + deidLong,
 			if dj.SubjectLabel, dj.SessionLabel, dj.ScanLabel, err = parseTarget(args[1:]); err != nil {
 				return err
 			}
+			dj.Id = targetID(args[1:])
 			return a.createDeidJob(ctx, cmd, args[0], dj, wait)
 		}),
 	}

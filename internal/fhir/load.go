@@ -121,7 +121,7 @@ func Load(ctx context.Context, cat Catalog, facts Facts, tenantName, subjectLabe
 		}
 		return cmp.Compare(a.Values.SeriesNumber, b.Values.SeriesNumber)
 	})
-	s := Study{Tenant: tenantName, SubjectLabel: subjectLabel, SessionLabel: sessionLabel}
+	s := Study{Tenant: tenantName, SubjectLabel: subjectLabel, SessionLabel: sessionLabel, SessionID: sess.ID}
 	if identified || !sess.AsReceived {
 		s.UID, s.StudyDate = sess.StudyUID, sess.StudyDate
 	}

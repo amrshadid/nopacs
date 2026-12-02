@@ -20,7 +20,6 @@ import (
 // Tags of the redact tests.
 const (
 	tagStudyDescription = 0x00081030 // LO
-	tagStationName      = 0x00081010 // SH
 	tagImageComments    = 0x00204000 // LT
 	tagTextValue        = 0x0040A160 // UT
 	tagRequestedProc    = 0x00321060 // LO, Requested Procedure Description

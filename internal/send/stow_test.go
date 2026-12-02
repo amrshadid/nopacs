@@ -146,7 +146,7 @@ func (f *fixture) addStow(name, url string, mods ...func(*tenant.Sender)) tenant
 	for _, m := range mods {
 		m(&s)
 	}
-	out, err := f.p.AddSender(f.ctx, s, f.clock.Now(), f.audit(), nil)
+	out, err := f.p.CreateSender(f.ctx, s, f.clock.Now(), f.audit(), nil)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -515,7 +515,7 @@ func TestStowCredentialGoesOnlyWithItsURL(t *testing.T) {
 	s := f.start(cfg)
 	waitFor(t, 10*time.Second, "the sender's first reading", func() bool { _, ok := s.Health("lab", "pacs"); return ok })
 	row.STOW.URL, row.STOW.SealedCredential = newURL, []byte("token-new")
-	if _, err := f.p.SetSender(f.ctx, row, []tenant.SenderField{tenant.FieldSTOWURL, tenant.FieldSTOWCredential}, f.clock.Now(), f.audit(), nil); err != nil {
+	if _, err := f.p.UpdateSender(f.ctx, row, []tenant.SenderField{tenant.FieldSTOWURL, tenant.FieldSTOWCredential}, f.clock.Now(), f.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	job := f.createJob("pacs", "ses-1")

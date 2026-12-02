@@ -20,7 +20,7 @@ var ctStudy = []string{"ct2n-6293.dcm", "ct2n-6924.dcm", "ct5n-2062.dcm", "ct5n-
 func routedArchive(t *testing.T, f *placeFixture) *archive {
 	t.Helper()
 	f.receiving(t)
-	if _, err := f.pipelineOf("lab1").AddSender(ctx, tenant.Sender{Name: "pacs", Type: tenant.SenderDIMSE, Enabled: true,
+	if _, err := f.pipelineOf("lab1").CreateSender(ctx, tenant.Sender{Name: "pacs", Type: tenant.SenderDIMSE, Enabled: true,
 		DIMSE: tenant.DIMSESender{Host: "pacs.example", Port: 4242, CalledAETitle: "PACS", CallingAETitle: "NOPACS"}},
 		f.now(), f.setupEntry(), nil); err != nil {
 		t.Fatal(err)

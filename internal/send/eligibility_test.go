@@ -105,7 +105,7 @@ func (f *fixture) startCounting() (*Supervisor, *readCounter) {
 // setMark sets or clears a sender's allow_identified in the store.
 func (f *fixture) setMark(name string, mark bool) {
 	f.t.Helper()
-	if _, err := f.p.SetSender(f.ctx, tenant.Sender{Name: name, AllowIdentified: mark},
+	if _, err := f.p.UpdateSender(f.ctx, tenant.Sender{Name: name, AllowIdentified: mark},
 		[]tenant.SenderField{tenant.FieldSenderAllowIdentified}, f.clock.Now(), f.audit(), nil); err != nil {
 		f.t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestAForwardAppliesTheRule(t *testing.T) {
 	f := newFixture(t)
 	peer := &dimsePeer{}
 	f.addDIMSE("plain", startPeer(t, peer))
-	if _, err := f.p.SetReceiver(f.ctx, tenant.Receiver{Name: "recv", ForwardTo: []string{"plain"}}, []tenant.ReceiverField{tenant.FieldForwardTo},
+	if _, err := f.p.UpdateReceiver(f.ctx, tenant.Receiver{Name: "recv", ForwardTo: []string{"plain"}}, []tenant.ReceiverField{tenant.FieldForwardTo},
 		f.clock.Now(), f.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -67,6 +68,12 @@ func (c *core) newWebhookSecret(d access.Decision, name string, version int) (se
 // CreateWebhook makes a webhook at the feed's place now, toward a URL the
 // installation allows, with a secret sealed for its row and answered once.
 func (s webhookService) CreateWebhook(ctx context.Context, req *v1.CreateWebhookRequest) (*v1.CreateWebhookResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateWebhook)
+}
+
+// serveCreateWebhook serves CreateWebhook once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s webhookService) serveCreateWebhook(ctx context.Context, req *v1.CreateWebhookRequest) (*v1.CreateWebhookResponse, error) {
 	c := s.c
 	d, err := c.changing(ctx, nopacsv1connect.WebhookServiceCreateWebhookProcedure)
 	if err != nil {
@@ -82,6 +89,20 @@ func (s webhookService) CreateWebhook(ctx context.Context, req *v1.CreateWebhook
 		if guard, err = c.webhookMarkGuard(d, req.GetTenant(), messageWebhookMarkNotAdmin); err != nil {
 			return nil, c.webhookMarkRefused(d, st, req.GetTenant(), err)
 		}
+	}
+	// A request sent again with its idempotency key is answered the webhook
+	// the first made, without its secret: that was answered once and is
+	// not kept to be shown again.
+	var first string
+	if d, first, err = c.keyedCreate(ctx, d, st, req, req.GetIdempotencyKey(), req.GetValidateOnly()); err != nil {
+		return nil, c.failIn(d, st, err)
+	} else if first != "" {
+		out, err := lookupWebhook(ctx, p, first)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+		return &v1.CreateWebhookResponse{Webhook: webhookFor(d, out)}, nil
 	}
 	if err := webhookName("name", req.GetName()); err != nil {
 		return nil, c.failIn(d, st, err)
@@ -115,9 +136,13 @@ func (s webhookService) CreateWebhook(ctx context.Context, req *v1.CreateWebhook
 	// webhook.destinations that would take this URL away waits for the
 	// webhook, and then finds it (settings_rules.go).
 	c.places.RLock()
-	defer c.places.RUnlock()
+	release := runlockOnce(&c.places)
+	defer release()
 	if err := c.allowWebhook(ctx, "url", req.GetUrl()); err != nil {
 		return nil, c.failIn(d, st, err)
+	}
+	if req.GetValidateOnly() {
+		return s.validateCreate(ctx, d, p, st, guard, req, types, format, mode, credential, release)
 	}
 	cursor, err := p.EventCursor(ctx)
 	if err != nil {
@@ -135,6 +160,72 @@ func (s webhookService) CreateWebhook(ctx context.Context, req *v1.CreateWebhook
 	}
 	c.webhooks.WebhooksChanged(req.GetTenant())
 	return &v1.CreateWebhookResponse{Webhook: webhookFor(d, out), Secret: sec.Text()}, nil
+}
+
+// validateCreate ends a CreateWebhook asked with validate_only: the store
+// checks the webhook in, as the add would, and undoes it (validating); the
+// installation's webhooks, whose store takes no Guard, are checked for a
+// name held instead. Then one test delivery is made to it, signed with a
+// secret made for it alone, and answered; no secret is.
+func (s webhookService) validateCreate(ctx context.Context, d access.Decision, p webhookHost, st tenant.Store, guard tenant.Guard,
+	req *v1.CreateWebhookRequest, types []tenant.EventType, format tenant.WebhookFormat, mode tenant.WebhookMode, credential []byte,
+	release func()) (*v1.CreateWebhookResponse, error) {
+	c := s.c
+	if guard == nil {
+		if _, err := lookupWebhook(ctx, p, req.GetName()); err == nil {
+			return nil, c.failIn(d, st, fault.New(fault.Conflict, "the installation has a webhook named "+req.GetName()))
+		} else if fault.KindOf(err) != fault.NotFound {
+			return nil, c.failIn(d, st, err)
+		}
+	} else {
+		cursor, err := p.EventCursor(ctx)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		// A secret is sealed for the check alone, as the add seals one; it
+		// is dropped with the undone change and never answered.
+		_, sealed, err := c.newWebhookSecret(d, req.GetName(), 1)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		_, err = p.AddWebhook(ctx, tenant.NewWebhook{Name: req.GetName(), URL: req.GetUrl(), EventTypes: types, Format: format, Mode: mode,
+			SealedCredential: credential, AllowIdentified: req.GetAllowIdentified(), Cursor: cursor, Sealed: sealed, Now: c.now()},
+			changeEntry(d, urlDigestFacts(c.auditURLDigest(req.GetUrl()))), validating(guard))
+		if err = checked(err); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+	}
+	w := tenant.Webhook{Name: req.GetName(), URL: req.GetUrl(), EventTypes: types, Format: format, Mode: mode,
+		SealedCredential: credential, AllowIdentified: req.GetAllowIdentified()}
+	// The endpoint may take the call's deadline to answer: the lock of
+	// where data may go is not held through it.
+	release()
+	test, err := c.testCandidateWebhook(ctx, req.GetTenant(), w, true)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	facts := validatedFacts(c.webhookDestination(req.GetUrl()), test.GetDelivered())
+	facts.Details[detailDelivered] = strconv.FormatBool(test.GetDelivered())
+	c.recordValidated(d, st, facts)
+	return &v1.CreateWebhookResponse{Webhook: webhookFor(d, w), Test: test}, nil
+}
+
+// webhookDestination returns the audit details of a test delivery to url:
+// where it went, as a change records a webhook's URL (its origin and a
+// keyed digest of the rest, auditURL), never a token the URL may hold.
+func (c *core) webhookDestination(url string) map[string]string {
+	return map[string]string{"url": c.auditURL(url)}
+}
+
+// testCandidateWebhook makes one test delivery to a webhook not saved and
+// answers it as TestWebhook does.
+func (c *core) testCandidateWebhook(ctx context.Context, tenantName string, w tenant.Webhook, fresh bool) (*v1.TestWebhookResponse, error) {
+	res, err := c.webhooks.TestCandidate(ctx, tenantName, w, fresh)
+	if err != nil {
+		return nil, err
+	}
+	return &v1.TestWebhookResponse{Delivered: res.Delivered, Code: int32(res.Code), Phrase: res.Phrase, //nolint:gosec // G115: an HTTP status is below 1000.
+		Duration: durationpb.New(res.Duration), WebhookId: res.ID}, nil
 }
 
 // GetWebhook answers one webhook of a tenant, never its secret.
@@ -215,6 +306,11 @@ func (s webhookService) UpdateWebhook(ctx context.Context, req *v1.UpdateWebhook
 		}
 	}
 	change := tenant.WebhookChange{Name: in.GetName(), Now: c.now()}
+	// A change with IfUpdated set is made only while the stored webhook has
+	// it (tenant.WebhookChange.Apply), in the store's transaction.
+	if change.IfUpdated, err = etagTime(req.GetEtag()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	for _, path := range paths {
 		f := tenant.WebhookField(path)
 		change.Fields = append(change.Fields, f)
@@ -245,14 +341,22 @@ func (s webhookService) UpdateWebhook(ctx context.Context, req *v1.UpdateWebhook
 		}
 	}
 	c.places.RLock()
-	defer c.places.RUnlock()
+	releasePlaces := runlockOnce(&c.places)
+	defer releasePlaces()
 	if change.URL != "" {
 		if err := c.allowWebhook(ctx, "webhook.url", change.URL); err != nil {
 			return nil, c.failIn(d, st, err)
 		}
 	}
 	c.before.Lock()
-	defer c.before.Unlock()
+	beforeHeld := true
+	releaseBefore := func() {
+		if beforeHeld {
+			beforeHeld = false
+			c.before.Unlock()
+		}
+	}
+	defer releaseBefore()
 	stored, err := lookupWebhook(ctx, p, in.GetName())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -275,6 +379,30 @@ func (s webhookService) UpdateWebhook(ctx context.Context, req *v1.UpdateWebhook
 	bm, am := webhookMessage(stored), webhookMessage(after)
 	bm.Url, am.Url = c.auditURL(bm.GetUrl()), c.auditURL(am.GetUrl())
 	facts := access.Facts{Details: changeDetails(req.GetUpdateMask().GetPaths(), nil, changesOf(bm, am, in, paths))}
+	if req.GetValidateOnly() {
+		// The store checks the change and undoes it; the installation's
+		// webhooks take no Guard, and their change was checked above.
+		if guard != nil {
+			if _, err := p.SetWebhook(ctx, change, changeEntry(d, facts), validating(guard)); checked(err) != nil {
+				return nil, c.failIn(d, st, fieldOf("webhook", checked(err)))
+			}
+		}
+		// The endpoint may take the call's deadline to answer: neither the
+		// lock of the values before a change nor that of where data may go
+		// is held through it.
+		releaseBefore()
+		releasePlaces()
+		test, err := c.testCandidateWebhook(ctx, req.GetTenant(), after, false)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		details := c.webhookDestination(after.URL)
+		maps.Copy(details, maskDetails(req.GetUpdateMask().GetPaths()))
+		vf := validatedFacts(details, test.GetDelivered())
+		vf.Details[detailDelivered] = strconv.FormatBool(test.GetDelivered())
+		c.recordValidated(d, st, vf)
+		return &v1.UpdateWebhookResponse{Webhook: webhookFor(d, after), Test: test}, nil
+	}
 	out, err := p.SetWebhook(ctx, change, changeEntry(d, facts), guard)
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)

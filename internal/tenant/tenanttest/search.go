@@ -75,7 +75,7 @@ var searchFixture = []fixtureScan{
 // as received. It returns the fixture with its data sets made.
 func (e *penv) searchTenant(profile tenant.ProfileRef) []fixtureScan {
 	e.Helper()
-	e.addReceiver("recv-a", "store", 11112)
+	e.createReceiver("recv-a", "store", 11112)
 	fx := slices.Clone(searchFixture)
 	for i := range fx {
 		fx[i].ds = dataSetOf(e, fx[i].vals)
@@ -394,7 +394,7 @@ var searchValueOf = map[string][2]string{
 // a scan whose header holds a value of the attribute is the only one a
 // search for it finds, each attribute checked by itself.
 func testSearchWritten(e *penv) {
-	e.addReceiver("recv-a", "store", 11112)
+	e.createReceiver("recv-a", "store", 11112)
 	attrs := search.Attributes()
 	study := 1
 	for i, a := range attrs {
@@ -560,7 +560,7 @@ func testSearchCountsAndFacets(e *penv) {
 // reaches them (a "has" or an "every" included), while the scans archived
 // de-identified are found as for any caller.
 func testSearchHidesOriginals(e *penv) {
-	e.addReceiver("recv-a", "store", 11112)
+	e.createReceiver("recv-a", "store", 11112)
 	deid := e.deidProfile()
 	ds := func(m map[string]string) search.Row { return search.Extract(dataSetOf(e, m), "2.25.9") }
 	e.archiveStudy(studySpec{receiver: "recv-a", subject: "sub-a", session: "deid", study: 1, at: 10, date: "20240101", profile: deid,

@@ -164,6 +164,10 @@ func TryFile(ctx context.Context, en *engine.Engine, file []byte, rec engine.Rec
 			t.Undecided = true
 			return t, nil
 		}
+		// What the engine had judged of the pixels when it refused (the
+		// frame's size above all, for a file no pixel template fits), so the
+		// trial answers it beside the hold.
+		t.Pixels = failure.Pixels
 		return held(engineHold(failure))
 	}
 	if err != nil {

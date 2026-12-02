@@ -101,10 +101,10 @@ class StorageServiceStub:
         Args:
             channel: A grpc.Channel.
         """
-        self.AddStorage = channel.unary_unary(
-                '/nopacs.v1.StorageService/AddStorage',
-                request_serializer=nopacs_dot_v1_dot_storage__pb2.AddStorageRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_storage__pb2.AddStorageResponse.FromString,
+        self.CreateStorage = channel.unary_unary(
+                '/nopacs.v1.StorageService/CreateStorage',
+                request_serializer=nopacs_dot_v1_dot_storage__pb2.CreateStorageRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_storage__pb2.CreateStorageResponse.FromString,
                 _registered_method=True)
         self.GetStorage = channel.unary_unary(
                 '/nopacs.v1.StorageService/GetStorage',
@@ -116,15 +116,15 @@ class StorageServiceStub:
                 request_serializer=nopacs_dot_v1_dot_storage__pb2.ListStoragesRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_storage__pb2.ListStoragesResponse.FromString,
                 _registered_method=True)
-        self.SetStorage = channel.unary_unary(
-                '/nopacs.v1.StorageService/SetStorage',
-                request_serializer=nopacs_dot_v1_dot_storage__pb2.SetStorageRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_storage__pb2.SetStorageResponse.FromString,
+        self.UpdateStorage = channel.unary_unary(
+                '/nopacs.v1.StorageService/UpdateStorage',
+                request_serializer=nopacs_dot_v1_dot_storage__pb2.UpdateStorageRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_storage__pb2.UpdateStorageResponse.FromString,
                 _registered_method=True)
-        self.RemoveStorage = channel.unary_unary(
-                '/nopacs.v1.StorageService/RemoveStorage',
-                request_serializer=nopacs_dot_v1_dot_storage__pb2.RemoveStorageRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_storage__pb2.RemoveStorageResponse.FromString,
+        self.DeleteStorage = channel.unary_unary(
+                '/nopacs.v1.StorageService/DeleteStorage',
+                request_serializer=nopacs_dot_v1_dot_storage__pb2.DeleteStorageRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_storage__pb2.DeleteStorageResponse.FromString,
                 _registered_method=True)
         self.TestStorage = channel.unary_unary(
                 '/nopacs.v1.StorageService/TestStorage',
@@ -203,8 +203,8 @@ class StorageServiceServicer:
     answer of this service speaks of another tenant.
     """
 
-    def AddStorage(self, request, context):
-        """AddStorage adds a storage to a tenant. For a directory storage the
+    def CreateStorage(self, request, context):
+        """CreateStorage adds a storage to a tenant. For a directory storage the
         server makes the directory, which must be absent or empty; for an S3
         storage it touches nothing. TestStorage checks that the storage can be
         written to, and GetStatus reports its space. A storage added with
@@ -219,22 +219,32 @@ class StorageServiceServicer:
         Audit: one entry in the tenant's log, with the storage's name as its
         object and its type in details; never its secret.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
-        does not exist, for a caller who may not list every tenant; also a
-        masked key), invalid,
-        not found (a tenant that does not exist, for a caller who may list every
-        tenant), conflict (the tenant has a storage with that name),
-        precondition (a root or an endpoint the installation does not list; a
-        directory that is not empty, has a symbolic link in its path, or
+        does not exist, for a caller who may not list every tenant; also a masked
+        key), invalid, not found (a tenant that does not exist, for a caller who
+        may list every tenant), conflict (the tenant has a storage with that
+        name), precondition (a root or an endpoint the installation does not
+        list; a directory that is not empty, has a symbolic link in its path, or
         overlaps another storage of the tenant; a directory whose path on the
         server would pass 1023 bytes; a root that lies at, inside or around
-        another root once their symbolic links are followed; an S3 location
-        that overlaps another storage of the tenant; an S3 storage that
-        addresses its bucket in the host name at an endpoint whose entry allows
-        private addresses; with replica_of, a primary the tenant does not
-        have, one that is itself a replica, of the archive tier, or that has
-        two replicas already; the archive tier without replica_of),
-        unavailable (the tenant's database does not answer, or the tenant is
-        not ready).
+        another root once their symbolic links are followed; an S3 location that
+        overlaps another storage of the tenant; an S3 storage that addresses its
+        bucket in the host name at an endpoint whose entry allows private
+        addresses; with replica_of, a primary the tenant does not have, one that
+        is itself a replica, of the archive tier, or that has two replicas
+        already; the archive tier without replica_of), precondition (also
+        IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+        request within the last day), unavailable (the tenant's database does not
+        answer, or the tenant is not ready).
+
+        With validate_only (AIP-163) it makes every check the add makes, the
+        same errors for the same faults, then runs TestStorage's steps on the
+        configuration given and answers them in test, saving nothing: no row,
+        no event, and no directory left behind (one it had to make for the
+        test is removed again, empty, before it answers). A storage that fails
+        a step is a result, not an error. It is allowed to whoever the add
+        itself is allowed to, and refused to a masked key as the add is.
+        Audit, with validate_only: one entry in the tenant's log, with
+        validate_only "true" and whether every step passed in details.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -273,8 +283,8 @@ class StorageServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def SetStorage(self, request, context):
-        """SetStorage changes some fields of a storage: those its update_mask
+    def UpdateStorage(self, request, context):
+        """UpdateStorage changes some fields of a storage: those its update_mask
         names, and no other. A secret the mask does not name is kept as it is,
         so a change of the capacity does not need the secret sent again. The
         change and its audit entry are written together or not at all.
@@ -296,7 +306,7 @@ class StorageServiceServicer:
         precondition failure too for a replica and for a storage that has
         replicas, whether or not it holds archived files yet, since a replica
         holds its primary's keys and a switch swaps places. A masked key
-        (Key.masked) is refused it, as AddStorage.
+        (Key.masked) is refused it, as CreateStorage.
 
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the storage's name as its
@@ -307,25 +317,35 @@ class StorageServiceServicer:
         (also an empty mask, a path that names no field, a read-only field or a
         type's whole message, a path into the other type's configuration, one
         of the two credentials without the other, the endpoint without both
-        credentials, and every rule AddStorage checks on a field), not found (the tenant has no storage with that
+        credentials, and every rule CreateStorage checks on a field), not found (the tenant has no storage with that
         name; a tenant that does not exist, for a caller who may list every
         tenant), precondition (a change of where the files are on a storage
         that holds files, is a replica or has replicas; a change of tier to
         archive on a storage that is not a replica; and every precondition
-        AddStorage checks: a directory
+        CreateStorage checks: a directory
         whose path on the server would pass 1023 bytes; a root that lies at,
         inside or around another root once their symbolic links are followed;
         an S3 storage that addresses its bucket in the host name at an endpoint
         whose entry allows private addresses),
-        unavailable (the tenant's database does not answer, or the tenant is
+        aborted (STALE_ETAG: etag is not the storage's), unavailable (the
+        tenant's database does not answer, or the tenant is
         not ready).
+
+        With validate_only (AIP-163) it makes every check the change makes,
+        then runs TestStorage's steps on the storage as the change would leave
+        it (new credentials or a new place included) and answers them in test,
+        saving nothing; a directory it had to make for the test is removed
+        again, empty. Allowed and refused as the change itself.
+        Audit, with validate_only: one entry in the tenant's log, with the
+        mask's paths, validate_only "true" and whether every step passed in
+        details.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def RemoveStorage(self, request, context):
-        """RemoveStorage removes a storage's configuration from a tenant. It never
+    def DeleteStorage(self, request, context):
+        """DeleteStorage removes a storage's configuration from a tenant. It never
         deletes a file: it is refused while the storage holds any archived file
         or while a receiver names it as its storage, so the configuration of a
         storage that holds data is never lost. It is refused too while the
@@ -378,10 +398,10 @@ class StorageServiceServicer:
 
 def add_StorageServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
-            'AddStorage': grpc.unary_unary_rpc_method_handler(
-                    servicer.AddStorage,
-                    request_deserializer=nopacs_dot_v1_dot_storage__pb2.AddStorageRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_storage__pb2.AddStorageResponse.SerializeToString,
+            'CreateStorage': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreateStorage,
+                    request_deserializer=nopacs_dot_v1_dot_storage__pb2.CreateStorageRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_storage__pb2.CreateStorageResponse.SerializeToString,
             ),
             'GetStorage': grpc.unary_unary_rpc_method_handler(
                     servicer.GetStorage,
@@ -393,15 +413,15 @@ def add_StorageServiceServicer_to_server(servicer, server):
                     request_deserializer=nopacs_dot_v1_dot_storage__pb2.ListStoragesRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_storage__pb2.ListStoragesResponse.SerializeToString,
             ),
-            'SetStorage': grpc.unary_unary_rpc_method_handler(
-                    servicer.SetStorage,
-                    request_deserializer=nopacs_dot_v1_dot_storage__pb2.SetStorageRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_storage__pb2.SetStorageResponse.SerializeToString,
+            'UpdateStorage': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpdateStorage,
+                    request_deserializer=nopacs_dot_v1_dot_storage__pb2.UpdateStorageRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_storage__pb2.UpdateStorageResponse.SerializeToString,
             ),
-            'RemoveStorage': grpc.unary_unary_rpc_method_handler(
-                    servicer.RemoveStorage,
-                    request_deserializer=nopacs_dot_v1_dot_storage__pb2.RemoveStorageRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_storage__pb2.RemoveStorageResponse.SerializeToString,
+            'DeleteStorage': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteStorage,
+                    request_deserializer=nopacs_dot_v1_dot_storage__pb2.DeleteStorageRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_storage__pb2.DeleteStorageResponse.SerializeToString,
             ),
             'TestStorage': grpc.unary_unary_rpc_method_handler(
                     servicer.TestStorage,
@@ -487,7 +507,7 @@ class StorageService:
     """
 
     @staticmethod
-    def AddStorage(request,
+    def CreateStorage(request,
             target,
             options=(),
             channel_credentials=None,
@@ -500,9 +520,9 @@ class StorageService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.StorageService/AddStorage',
-            nopacs_dot_v1_dot_storage__pb2.AddStorageRequest.SerializeToString,
-            nopacs_dot_v1_dot_storage__pb2.AddStorageResponse.FromString,
+            '/nopacs.v1.StorageService/CreateStorage',
+            nopacs_dot_v1_dot_storage__pb2.CreateStorageRequest.SerializeToString,
+            nopacs_dot_v1_dot_storage__pb2.CreateStorageResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -568,7 +588,7 @@ class StorageService:
             _registered_method=True)
 
     @staticmethod
-    def SetStorage(request,
+    def UpdateStorage(request,
             target,
             options=(),
             channel_credentials=None,
@@ -581,9 +601,9 @@ class StorageService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.StorageService/SetStorage',
-            nopacs_dot_v1_dot_storage__pb2.SetStorageRequest.SerializeToString,
-            nopacs_dot_v1_dot_storage__pb2.SetStorageResponse.FromString,
+            '/nopacs.v1.StorageService/UpdateStorage',
+            nopacs_dot_v1_dot_storage__pb2.UpdateStorageRequest.SerializeToString,
+            nopacs_dot_v1_dot_storage__pb2.UpdateStorageResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -595,7 +615,7 @@ class StorageService:
             _registered_method=True)
 
     @staticmethod
-    def RemoveStorage(request,
+    def DeleteStorage(request,
             target,
             options=(),
             channel_credentials=None,
@@ -608,9 +628,9 @@ class StorageService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.StorageService/RemoveStorage',
-            nopacs_dot_v1_dot_storage__pb2.RemoveStorageRequest.SerializeToString,
-            nopacs_dot_v1_dot_storage__pb2.RemoveStorageResponse.FromString,
+            '/nopacs.v1.StorageService/DeleteStorage',
+            nopacs_dot_v1_dot_storage__pb2.DeleteStorageRequest.SerializeToString,
+            nopacs_dot_v1_dot_storage__pb2.DeleteStorageResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -20,7 +20,7 @@ describe("Reason", () => {
 
   it("is what the generated reference documents", () => {
     const text = readFileSync(join(inject("repo"), "docs", "reference", "errors.md"), "utf8");
-    const documented = [...text.matchAll(/^\| `([A-Z_]+)` \| (?:precondition|not found|unavailable|out of range) \|/gm)].map((m) => m[1]!);
+    const documented = [...text.matchAll(/^\| `([A-Z_]+)` \| (?:precondition|not found|unavailable|out of range|aborted) \|/gm)].map((m) => m[1]!);
     expect(documented.sort()).toEqual(serverReasons(inject("repo")).sort());
   });
 });

@@ -26,7 +26,7 @@ func transferCall(subject, session, target, receiver, reason string, move, valid
 func moveWithID(subject, id string) func(clients) outcome {
 	return func(c clients) outcome {
 		return call(c.transfers.CreateTransfer, &v1.CreateTransferRequest{Tenant: "lab1", SubjectLabel: subject, TargetTenant: "lab2",
-			Move: true, Reason: "moving a study", RequestId: id})
+			Move: true, Reason: "moving a study", IdempotencyKey: id})
 	}
 }
 
@@ -36,13 +36,13 @@ func moveWithID(subject, id string) func(clients) outcome {
 func (c *correctionArchive) addJobReceiver(t *testing.T, name string) {
 	t.Helper()
 	if _, err := c.pipelineOf("lab2").Storage(context.Background(), "main"); err != nil {
-		mustCall[*v1.AddStorageResponse](t, "add lab2's storage", addStorage("lab2", dirStorage("main", "fast", "lab2"))(c.as(local)))
+		mustCall[*v1.CreateStorageResponse](t, "add lab2's storage", createStorage("lab2", dirStorage("main", "fast", "lab2"))(c.as(local)))
 	}
 	entry := master.AuditEntry{ID: "a-" + name + "-job-receiver", Time: t0, KeyID: "K1234567890a", RemoteAddress: "192.0.2.10:50000", Method: "Test",
 		TenantName: "lab2", Outcome: master.OutcomeDone, RequestID: "r-" + name}
-	if _, err := c.pipelineOf("lab2").AddReceiver(context.Background(), tenant.Receiver{Name: name, Type: tenant.ReceiverJob, Enabled: true, Storage: "main",
+	if _, err := c.pipelineOf("lab2").CreateReceiver(context.Background(), tenant.Receiver{Name: name, Type: tenant.ReceiverJob, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30}, t0, entry, nil); err != nil {
-		t.Fatalf("AddReceiver: %v", err)
+		t.Fatalf("CreateReceiver: %v", err)
 	}
 }
 

@@ -363,7 +363,9 @@ func (p *Pipeline) archiveScan(ctx context.Context, w tenant.Work, r tenant.Rece
 	p.at("archive.before-sidecar")
 	var values tenant.ScanValues
 	var searched search.Row
-	sidecarSum, err := p.putSidecar(ctx, store, metadataKey, cat, g.uid, r, at, puts, func(u string) bool { return !inManifest[u] || ours[u] }, &values, &searched)
+	drop := func(u string) bool { return !inManifest[u] || ours[u] }
+	ids := cat.ids()
+	sidecarSum, err := p.putSidecar(ctx, store, metadataKey, cat, g.uid, r, at, puts, drop, ids, &values, &searched)
 	if err != nil {
 		return res, err
 	}
@@ -374,11 +376,12 @@ func (p *Pipeline) archiveScan(ctx context.Context, w tenant.Work, r tenant.Rece
 	p.at("archive.after-manifest")
 	manifestSum := tenant.SHA256(sha256.Sum256(encoded))
 
+	moved := 0
 	for start := 0; start < len(puts); start += tenant.MaxScanCommit {
 		part := puts[start:min(start+tenant.MaxScanCommit, len(puts))]
 		c := tenant.ScanCommit{
 			ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: g.uid,
-			SubjectLabel: path.Subject, SessionLabel: path.Session, ScanLabel: path.Scan,
+			SubjectLabel: path.Subject, SessionLabel: path.Session, ScanLabel: path.Scan, IDs: ids,
 			Storage: r.Storage, ManifestSHA256: manifestSum, SidecarSHA256: sidecarSum, Values: values, Search: searched, At: at, Fence: &fence,
 		}
 		for _, wr := range part {
@@ -389,6 +392,26 @@ func (p *Pipeline) archiveScan(ctx context.Context, w tenant.Work, r tenant.Rece
 		}
 		p.at("archive.before-commit")
 		_, err := p.store.CommitScan(ctx, c)
+		if errors.Is(err, tenant.ErrCatalogIDsMoved) && start == 0 && moved < maxIDRetries {
+			// Another reception of this process or another made the scan's
+			// subject or session after the catalog was read, with ids of its
+			// own. The catalog is read again under the same lock, and the
+			// metadata written again with the ids it holds, before the commit
+			// is tried again: no metadata file names an id the catalog lacks.
+			moved++
+			if cat, err = p.catalogAt(ctx, path, g.uid, session); err != nil {
+				return res, err
+			}
+			if details := cat.clash(r.StudyUID, g.uid); details != nil {
+				return res, p.holdWritten(ctx, w, r, puts, tenant.QuarantineLabelConflict, details)
+			}
+			ids = cat.ids()
+			if sidecarSum, err = p.putSidecar(ctx, store, metadataKey, cat, g.uid, r, at, puts, drop, ids, &values, &searched); err != nil {
+				return res, err
+			}
+			start -= tenant.MaxScanCommit
+			continue
+		}
 		var lc *tenant.LabelConflict
 		switch {
 		case errors.As(err, &lc):
@@ -527,7 +550,7 @@ func (p *Pipeline) LockScan(storage, manifestKey string) func() {
 // attempt that never committed wrote, and nothing of it is kept, since
 // every line it holds is one the manifest does not list.
 func (p *Pipeline) putSidecar(ctx context.Context, store blob.Store, key string, c scanCatalog, seriesUID string, r tenant.Reception,
-	at time.Time, puts []written, drop func(string) bool, values *tenant.ScanValues, searched *search.Row) (tenant.SHA256, error) {
+	at time.Time, puts []written, drop func(string) bool, ids tenant.CatalogIDs, values *tenant.ScanValues, searched *search.Row) (tenant.SHA256, error) {
 	var old io.Reader
 	if c.hasScan {
 		rc, err := store.Read(ctx, key, 0, -1)
@@ -539,7 +562,7 @@ func (p *Pipeline) putSidecar(ctx context.Context, store blob.Store, key string,
 			return tenant.SHA256{}, storageError(err, "the scan's metadata cannot be read")
 		}
 	}
-	meta := p.sidecarMetaFor(ctx, r, c, seriesUID, at)
+	meta := p.sidecarMetaFor(ctx, r, c, seriesUID, at, ids)
 	first, h, err := p.sidecarLine(ctx, meta, puts[0])
 	if err != nil {
 		return tenant.SHA256{}, err
@@ -702,6 +725,11 @@ func (p *Pipeline) repairHeld(ctx context.Context, r tenant.Reception, f tenant.
 		page.Cursor = next
 	}
 }
+
+// maxIDRetries bounds how many times one scan's commit reads the catalog
+// again after another commit made its subject or session first: each time
+// another reception won a race that is rare, and the rows it made stay.
+const maxIDRetries = 3
 
 // storageError keeps a storage's failure with its kind, and a message for
 // the log and the unit's last error that says which write failed.

@@ -83,7 +83,14 @@ func selectorFacts(ctx context.Context, tx SendingTx, s tenant.RetentionSelector
 // checkRule checks a rule as it would stand against the port's rules and
 // the tenant's receivers and storages.
 func (k Sending) checkRule(ctx context.Context, tx SendingTx, r tenant.RetentionRule) error {
-	f, err := selectorFacts(ctx, tx, r.Selector, k.D.Share)
+	return checkRuleWith(ctx, tx, r, k.D.Share)
+}
+
+// checkRuleWith is checkRule reading what the selector names with lock: a
+// change shares the rows it relies on, a preview in a read transaction
+// takes no lock.
+func checkRuleWith(ctx context.Context, tx SendingTx, r tenant.RetentionRule, lock string) error {
+	f, err := selectorFacts(ctx, tx, r.Selector, lock)
 	if err != nil {
 		return err
 	}
@@ -145,8 +152,8 @@ func (k Sending) restoreAll(ctx context.Context, tx SendingTx, name string, ch t
 	return err
 }
 
-// AddRetentionRule implements tenant.Retention.
-func (k Sending) AddRetentionRule(ctx context.Context, r tenant.RetentionRule, ch tenant.RetentionChange, audit master.AuditEntry,
+// CreateRetentionRule implements tenant.Retention.
+func (k Sending) CreateRetentionRule(ctx context.Context, r tenant.RetentionRule, ch tenant.RetentionChange, audit master.AuditEntry,
 	guard tenant.Guard) (tenant.RetentionRule, error) {
 	if err := r.Validate(); err != nil {
 		return tenant.RetentionRule{}, err
@@ -188,8 +195,8 @@ func (k Sending) AddRetentionRule(ctx context.Context, r tenant.RetentionRule, c
 	return out, err
 }
 
-// SetRetentionRule implements tenant.Retention.
-func (k Sending) SetRetentionRule(ctx context.Context, r tenant.RetentionRule, ch tenant.RetentionChange, audit master.AuditEntry,
+// UpdateRetentionRule implements tenant.Retention.
+func (k Sending) UpdateRetentionRule(ctx context.Context, r tenant.RetentionRule, ch tenant.RetentionChange, audit master.AuditEntry,
 	guard tenant.Guard) (tenant.RetentionRule, error) {
 	if err := r.Validate(); err != nil {
 		return tenant.RetentionRule{}, err
@@ -213,6 +220,11 @@ func (k Sending) SetRetentionRule(ctx context.Context, r tenant.RetentionRule, c
 		if !found {
 			return notFound("the tenant has no retention rule named " + r.Name)
 		}
+		// The etag the change named is held to the rule as this
+		// transaction read it, under the rules' lock.
+		if err := tenant.CheckUpdated("retention rule", r.IfUpdated, old.Updated); err != nil {
+			return err
+		}
 		if !old.SameAs(r) {
 			if err := k.checkRule(ctx, tx, r); err != nil {
 				return err
@@ -220,7 +232,7 @@ func (k Sending) SetRetentionRule(ctx context.Context, r tenant.RetentionRule, c
 			if _, err := tx.Exec(ctx, `UPDATE retention_rules SET receiver = ?, route = ?, storage = ?, keep_years = ?, keep_days = ?,
 				dispose_years = ?, dispose_days = ?, action = ?, updated = ? WHERE name = ?`, r.Selector.Receiver, r.Selector.Route,
 				r.Selector.Storage, r.KeepAtLeast.Years, r.KeepAtLeast.Days, r.DisposeAfter.Years, r.DisposeAfter.Days, string(r.Action),
-				k.D.Time(ch.Now), r.Name); err != nil {
+				k.D.Time(tenant.NextUpdated(old.Updated, ch.Now)), r.Name); err != nil {
 				return err
 			}
 			if err := k.restoreAll(ctx, tx, r.Name, ch); err != nil {
@@ -235,8 +247,8 @@ func (k Sending) SetRetentionRule(ctx context.Context, r tenant.RetentionRule, c
 	return out, err
 }
 
-// RemoveRetentionRule implements tenant.Retention.
-func (k Sending) RemoveRetentionRule(ctx context.Context, name string, ch tenant.RetentionChange, audit master.AuditEntry,
+// DeleteRetentionRule implements tenant.Retention.
+func (k Sending) DeleteRetentionRule(ctx context.Context, name string, ch tenant.RetentionChange, audit master.AuditEntry,
 	guard tenant.Guard) (tenant.RetentionRule, error) {
 	if err := tenant.ValidateName("rule", name); err != nil {
 		return tenant.RetentionRule{}, err
@@ -277,12 +289,7 @@ func (k Sending) ruleWithDue(ctx context.Context, tx SendingTx, name string, now
 	if !found {
 		return r, notFound("the tenant has no retention rule named " + name)
 	}
-	eff, err := effectiveNow(ctx, tx, now)
-	if err != nil {
-		return r, err
-	}
-	_, err = tx.QueryRow(ctx, `SELECT count(*) FROM retention_sessions AS r WHERE r.due_at IS NOT NULL AND r.rule = ? AND r.due_at <= ?
-		AND EXISTS (SELECT 1 FROM sessions AS s WHERE s.study_uid = r.study_uid)`, []any{name, k.D.Time(eff)}, &r.SessionsDue)
+	r.SessionsDue, err = k.dueUnder(ctx, tx, name, now)
 	return r, err
 }
 
@@ -427,7 +434,13 @@ func (k Sending) DueSessions(ctx context.Context, f tenant.DueFilter, page maste
 	if err := page.Validate(); err != nil {
 		return nil, "", err
 	}
-	binding := k.Host.Binding(f.Rule, strconv.FormatBool(f.IncludeHeld))
+	parts := []string{f.Rule, strconv.FormatBool(f.IncludeHeld)}
+	if !f.Before.IsZero() {
+		// Bound only when given, so a cursor of the list of what is due now
+		// keeps the binding it always had.
+		parts = append(parts, MicrosText(f.Before))
+	}
+	binding := k.Host.Binding(parts...)
 	afterDue, afterStudy := dueBefore, ""
 	if page.Cursor != "" {
 		fs, err := DecodeCursor(page.Cursor, ListDueSessions, binding, 2)
@@ -446,6 +459,11 @@ func (k Sending) DueSessions(ctx context.Context, f tenant.DueFilter, page maste
 		eff, err := effectiveNow(ctx, tx, f.Now)
 		if err != nil {
 			return err
+		}
+		if !f.Before.IsZero() {
+			// A forecast reads the due times as stored, not at the time
+			// retention trusts: it says what comes due, never that it is.
+			eff = f.Before
 		}
 		holds, err := activeHolds(ctx, tx)
 		if err != nil {

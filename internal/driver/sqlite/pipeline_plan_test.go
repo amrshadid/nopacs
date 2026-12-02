@@ -43,16 +43,18 @@ func fillPipeline(tb testing.TB, path string) {
 		 INSERT INTO quarantine SELECT 'q' || i, CASE i % 3 WHEN 0 THEN 'not_dicom' WHEN 1 THEN 'bad_uid' ELSE 'different_file' END,
 		   '{}', CASE i % 4 WHEN 0 THEN 'held' WHEN 1 THEN 'released' ELSE 'rejected' END, 'recv' || (i % 200 + 1), 'rc' || i,
 		   '', '', '', 10, NULL, NULL, '', '2.25.3.' || i, '2.25.1.' || (i % 5000 + 1), '', '', '', 0, i * 1000000, NULL,
-		   '', '', '', '', '', '', 0, '', '', '', '' FROM n`,
+		   '', '', '', '', '', '', 0, '', '', '', '', '', '', '', '' FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
-		 INSERT INTO subjects (id, label, folded, created) SELECT i, 'sub-' || i, 'sub-' || i, 0 FROM n`,
+		 INSERT INTO subjects (id, label, folded, created, ref) SELECT i, 'sub-' || i, 'sub-' || i, 0, printf('sub_%016d', i) FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
-		 INSERT INTO sessions (id, study_uid, subject_id, label, folded, storage, created)
-		 SELECT i, '2.25.1.' || i, i % 500 + 1, 'ses-' || i, 'ses-' || i, 'store' || (i % 200 + 1), 0 FROM n`,
+		 INSERT INTO sessions (id, study_uid, subject_id, label, folded, storage, created, ref, subject_ref)
+		 SELECT i, '2.25.1.' || i, i % 500 + 1, 'ses-' || i, 'ses-' || i, 'store' || (i % 200 + 1), 0, printf('ses_%016d', i),
+		   printf('sub_%016d', i % 500 + 1) FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
-		 INSERT INTO scans (id, session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, storage, study_uid)
+		 INSERT INTO scans (id, session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, storage, study_uid,
+		   ref, session_ref, subject_ref)
 		 SELECT i, i % 5000 + 1, '2.25.2.' || i, 'scan-' || i, 'scan-' || i, 5, 5000, NULL, 0, 0, 'store' || (i % 200 + 1),
-		   '2.25.1.' || (i % 5000 + 1) FROM n`,
+		   '2.25.1.' || (i % 5000 + 1), printf('scn_%016d', i), printf('ses_%016d', i % 5000 + 1), printf('sub_%016d', 1) FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
 		 INSERT INTO instances SELECT i % 20000 + 1, '2.25.3.' || i, 'rc' || (i % 10000 + 1), randomblob(32), NULL, '', 0, 1000, 1000, 0, NULL, 0
 		 FROM n WHERE i % 100 <> 0`,
@@ -200,6 +202,8 @@ func TestPipelinePlans(t *testing.T) {
 		{"ListQuarantined by reception", "quarantine_by_reception", tenant.QuarantineFilter{ReceptionID: "rc5"}},
 		{"ListQuarantined by study", "quarantine_by_study", tenant.QuarantineFilter{StudyUID: "2.25.1.5"}},
 		{"ListQuarantined by instance", "quarantine_by_instance", tenant.QuarantineFilter{SOPInstanceUID: "2.25.3.5"}},
+		{"ListQuarantined by cause", "quarantine_by_cause", tenant.QuarantineFilter{Cause: "no_pixel_template"}},
+		{"ListQuarantined by device", "quarantine_by_device", tenant.QuarantineFilter{Device: tenant.Device{Manufacturer: "acme", Model: "scan one"}}},
 	} {
 		q, a := qq(c.f)
 		cases = append(cases, struct {
@@ -283,7 +287,7 @@ func TestPipelineSchemaWithSQLite(t *testing.T) {
 		"receptions_arrival", "receptions_open", "receptions_by_start", "receptions_by_receiver", "receptions_by_study",
 		"receptions_by_state", "receptions_in_progress", "receptions_by_storage", "quarantine_by_time",
 		"quarantine_by_state", "quarantine_by_reason", "quarantine_by_receiver", "quarantine_by_reception",
-		"quarantine_by_study", "quarantine_by_instance", "work_by_key", "work_claimable",
+		"quarantine_by_study", "quarantine_by_instance", "quarantine_by_cause", "quarantine_by_device", "work_by_key", "work_claimable",
 		"receptions_receiver_in_progress", "receptions_by_receiver_state", "receptions_by_study_state",
 		"quarantine_by_state_reason", "quarantine_by_state_receiver", "quarantine_by_receiver_reason",
 		"quarantine_by_state_receiver_reason", "quarantine_kept", "instance_claims_by_reception", "instances_by_uid",

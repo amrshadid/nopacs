@@ -28,19 +28,19 @@ func tlsSender(name string) tenant.Sender {
 func TestMissingCredentials(t *testing.T) {
 	r := newRig(t, false)
 	now := time.Now()
-	if _, err := r.p.AddReceiver(r.ctx, tenant.Receiver{Name: "secure", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
+	if _, err := r.p.CreateReceiver(r.ctx, tenant.Receiver{Name: "secure", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
 		DIMSE: tenant.DIMSEReceiver{Port: 11113, AETitle: "SECURE", AnyCaller: true, TLS: &tenant.ReceiverTLS{CertificateFile: "server.pem",
 			PrivateKeyFile: "server.key"}}}, now, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	sending := r.st.(tenant.Sending)
-	if _, err := sending.AddSender(r.ctx, tlsSender("peer"), now, r.audit(), nil); err != nil {
+	if _, err := sending.CreateSender(r.ctx, tlsSender("peer"), now, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	plain := tlsSender("plain")
 	plain.DIMSE.TLS = nil
-	if _, err := sending.AddSender(r.ctx, plain, now, r.audit(), nil); err != nil {
+	if _, err := sending.CreateSender(r.ctx, plain, now, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	dataDir := t.TempDir()

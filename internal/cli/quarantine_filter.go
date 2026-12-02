@@ -12,6 +12,7 @@ import (
 // three select the same files by the same words.
 type quarantineFilter struct {
 	state, reason, receiver, reception, since, until, study, sop string
+	cause, manufacturer, model, station                          string
 }
 
 // add defines the filter's flags on cmd. reasonFlag and receiverFlag are
@@ -27,6 +28,10 @@ func (f *quarantineFilter) add(cmd *cobra.Command, reasonFlag, receiverFlag stri
 	cmd.Flags().StringVar(&f.until, "until", "", "only files quarantined before this time, written like --since")
 	cmd.Flags().StringVar(&f.study, "study-uid", "", "only the files of this Study Instance UID, as received (needs the operator role)")
 	cmd.Flags().StringVar(&f.sop, "sop-uid", "", "only the files of this SOP Instance UID, as received (needs the operator role)")
+	cmd.Flags().StringVar(&f.cause, "cause", "", "only the files of this fixed cause, such as no_pixel_template")
+	cmd.Flags().StringVar(&f.manufacturer, "manufacturer", "", "only the files of this device manufacturer (Manufacturer, compared in any case, as a pixel template is)")
+	cmd.Flags().StringVar(&f.model, "model", "", "only the files of this device model (Manufacturer's Model Name, compared as --manufacturer)")
+	cmd.Flags().StringVar(&f.station, "station", "", "only the files of this station (Station Name, compared as --manufacturer)")
 	enumCompletion(cmd, "state", v1.QuarantineState_name, quarantineStatePrefix)
 	enumCompletion(cmd, reasonFlag, v1.QuarantineReason_name, quarantineReasonPrefix)
 }
@@ -36,7 +41,7 @@ func (f *quarantineFilter) add(cmd *cobra.Command, reasonFlag, receiverFlag stri
 // An unset state is defaultState.
 func (f *quarantineFilter) request(a *app, tenant string, defaultState v1.QuarantineState) (*v1.ListQuarantinedFilesRequest, error) {
 	req := &v1.ListQuarantinedFilesRequest{Tenant: tenant, State: defaultState, Receiver: f.receiver, Reception: f.reception,
-		StudyInstanceUid: f.study, SopInstanceUid: f.sop}
+		StudyInstanceUid: f.study, SopInstanceUid: f.sop, Cause: f.cause, DeviceManufacturer: f.manufacturer, DeviceModel: f.model, DeviceStation: f.station}
 	var err error
 	if f.state != "" {
 		if req.State, err = parseEnum[v1.QuarantineState]("state", f.state, v1.QuarantineState_name, quarantineStatePrefix); err != nil {
@@ -59,6 +64,7 @@ func quarantinePage(req *v1.ListQuarantinedFilesRequest, size int32, token strin
 	return &v1.ListQuarantinedFilesRequest{
 		Tenant: req.GetTenant(), State: req.GetState(), Reason: req.GetReason(), Receiver: req.GetReceiver(), Reception: req.GetReception(),
 		StartTime: req.GetStartTime(), EndTime: req.GetEndTime(), StudyInstanceUid: req.GetStudyInstanceUid(), SopInstanceUid: req.GetSopInstanceUid(),
+		Cause: req.GetCause(), DeviceManufacturer: req.GetDeviceManufacturer(), DeviceModel: req.GetDeviceModel(), DeviceStation: req.GetDeviceStation(),
 		PageSize: size, PageToken: token,
 	}
 }

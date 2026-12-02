@@ -83,7 +83,12 @@
 //     "correction" (the relabel's id) and "to_label" (the label it has
 //     now), so a client that holds old labels finds the data. A reader is
 //     answered as for a label never used: a relabel may have taken an
-//     identifying label out of use.
+//     identifying label out of use. The stable id of a subject a merge
+//     absorbed (CorrectionService.Merge) is answered so, to any caller who
+//     may read the tenant, with the reason MERGED, its metadata "into_id"
+//     (the id of the subject that holds the data now) and "correction"
+//     (the merge's id): an id is never a value of the data, so it tells
+//     nothing identifying.
 //   - conflict: ALREADY_EXISTS (HTTP 409). The change would collide with what
 //     exists, such as a second tenant with the same name.
 //   - precondition: FAILED_PRECONDITION (HTTP 400). What the request names
@@ -101,7 +106,17 @@
 //     RetentionService); a person's delete of data a retention rule keeps
 //     at least until a time to come carries RETENTION_MINIMUM, its metadata
 //     "keep_until" (that time, RFC 3339, UTC), and succeeds with
-//     override_retention and a reason (CorrectionService.Delete).
+//     override_retention and a reason (CorrectionService.Delete). A
+//     disposal that chooses a session not due under its rule now
+//     (RetentionService.Dispose with sessions) carries the reason NOT_DUE;
+//     the message names the session. A create whose idempotency_key the
+//     same caller gave the same method with another request within 24
+//     hours carries the reason IDEMPOTENCY_KEY_REUSED.
+//   - aborted: ABORTED (HTTP 409). An Update named an etag the resource no
+//     longer has: another change came between the caller's read and its
+//     write. It carries the reason STALE_ETAG. Sending it again unchanged
+//     fails again; the caller reads the resource again and makes its change
+//     on what it holds now.
 //   - unavailable: UNAVAILABLE (HTTP 503). A database the request needs does
 //     not answer, or a tenant is not ready. Sending it again later may
 //     succeed. With the reason TENANT_RESTORING, the tenant is being
@@ -167,6 +182,27 @@
 // client cannot set it: a request header of that name is ignored. The same id
 // is in the server's log and in the request's audit entry.
 //
+// The idempotency key. Every method that makes something (a Create, and
+// PlaceHold, Retrieve) takes idempotency_key, a key the caller chooses so it
+// may send a request again after a lost answer: 1 to 64 of A-Z, a-z, 0-9,
+// ".", "_", ":" and "-". The same request with the same key from the same
+// caller (key or local user) to the same method within 24 hours answers
+// what the first request made instead of making it twice, also when the two
+// are sent at once. The key with another request (one whose fields, the key
+// aside, differ) is refused as FAILED_PRECONDITION with the reason
+// IDEMPOTENCY_KEY_REUSED: answering the first's result would tell the
+// caller a request was made that was not. The server keeps a keyed digest
+// of each request for this, never the request. It is never the request id
+// above, which only the server gives.
+//
+// Concurrent changes. Every resource that has an Update carries an etag
+// (AIP-154), a string that changes with every change of it and stays the
+// same while nothing changes it. An Update that names an etag is made only
+// while the resource still has it, and is otherwise refused as ABORTED with
+// the reason STALE_ETAG: the caller reads the resource again and makes its
+// change on what it holds now, so two writers never undo each other
+// unseen. An Update without one changes whatever is stored.
+//
 // Repeated reads. A caller that reads the same thing again on a timer (a
 // screen that refreshes itself) sends the request header "Nopacs-Refresh: 1".
 // A read so marked that succeeds, identical to one whose entry was written
@@ -182,8 +218,8 @@
 // is marked NO_SIDE_EFFECTS, and the changes that may be repeated safely are
 // marked IDEMPOTENT. A read still writes an audit entry: that entry is the
 // server's record of the call, not a change to anything a read answers, and
-// repeating the read answers the same. CreateTenant, CreateKey, AddStorage,
-// AddReceiver, AddSender, CreateJob and RetentionService.AddRetentionRule
+// repeating the read answers the same. CreateTenant, CreateKey, CreateStorage,
+// CreateReceiver, CreateSender, CreateJob and RetentionService.CreateRetentionRule
 // are neither, as each call makes a new thing. These changes are not
 // repeated plainly, and say what a repeat does: CorrectionService.Delete
 // (a Delete carrying a confirm token already used answers the correction
@@ -223,7 +259,7 @@
 // event's cursor) has an id the server makes.
 //
 // Partial changes. A Set method that changes a configuration of several
-// fields (SetStorage, SetReceiver, SetSender) takes a google.protobuf.FieldMask,
+// fields (UpdateStorage, UpdateReceiver, UpdateSender) takes a google.protobuf.FieldMask,
 // update_mask, naming the fields it changes; every other field keeps its
 // value. The mask is required and must not be empty or "*", so a call
 // changes only what it names. A named field takes the value given, its zero
@@ -233,8 +269,8 @@
 //
 // Secrets cross the API in six fields only,
 // CreateTenantRequest.database_address (in), S3Storage.secret_access_key (in,
-// by AddStorage and SetStorage; always empty in an answer),
-// StowSender.credential (in, by AddSender and SetSender; always empty in an
+// by CreateStorage and UpdateStorage; always empty in an answer),
+// StowSender.credential (in, by CreateSender and UpdateSender; always empty in an
 // answer), CreateKeyResponse.secret, RotateKeyResponse.secret and
 // TenantExportSummary.transfer_key (out, once). All six are marked
 // debug_redact. The mark is metadata, not
@@ -282,7 +318,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/access.proto.
  */
 export const file_nopacs_v1_access: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvYWNjZXNzLnByb3RvEglub3BhY3MudjEivAMKA0tleRIKCgJpZBgBIAEoCRIOCgZob2xkZXIYAiABKAkSLwoLY3JlYXRlX3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2V4cGlyZV90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCg1sYXN0X3VzZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtyZXZva2VfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIbmV0d29ya3MYByADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAggASgJEhgKEGxhc3RfdXNlX2FkZHJlc3MYCSABKAkSFAoMc3VjY2Vzc29yX2lkGAogASgJEhEKCXN1c3BlbmRlZBgLIAEoCBIwCgxzdXNwZW5kX3RpbWUYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBm1hc2tlZBgNIAEoCBIgCgZncmFudHMYDiADKAsyEC5ub3BhY3MudjEuR3JhbnQiVwoFR3JhbnQSDgoGa2V5X2lkGAEgASgJEh8KBXNjb3BlGAIgASgLMhAubm9wYWNzLnYxLlNjb3BlEh0KBHJvbGUYAyABKA4yDy5ub3BhY3MudjEuUm9sZSKKAQoJUHJpbmNpcGFsEh0KA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXlIABIyCg5sb2NhbF9vcGVyYXRvchgCIAEoCzIYLm5vcGFjcy52MS5Mb2NhbE9wZXJhdG9ySAASIAoGZ3JhbnRzGAMgAygLMhAubm9wYWNzLnYxLkdyYW50QggKBmNhbGxlciIgCg1Mb2NhbE9wZXJhdG9yEg8KB3VzZXJfaWQYASABKAkiyQEKEENyZWF0ZUtleVJlcXVlc3QSDgoGaG9sZGVyGAEgASgJEjEKDGV4cGlyZV9hZnRlchgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbkgAEhYKDG5ldmVyX2V4cGlyZRgDIAEoCEgAEhAKCG5ldHdvcmtzGAQgAygJEhoKEmNsaWVudF9jZXJ0X3NoYTI1NhgFIAEoCRIOCgZtYXNrZWQYBiABKAgSEgoKcmVxdWVzdF9pZBgHIAEoCUIICgZleHBpcnkiRQoRQ3JlYXRlS2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleRITCgZzZWNyZXQYAiABKAlCA4ABASIbCg1HZXRLZXlSZXF1ZXN0EgoKAmlkGAEgASgJIi0KDkdldEtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkiSAoPTGlzdEtleXNSZXF1ZXN0EhEKCXBhZ2Vfc2l6ZRgBIAEoBRISCgpwYWdlX3Rva2VuGAIgASgJEg4KBnRlbmFudBgDIAEoCSJJChBMaXN0S2V5c1Jlc3BvbnNlEhwKBGtleXMYASADKAsyDi5ub3BhY3MudjEuS2V5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIeChBSZXZva2VLZXlSZXF1ZXN0EgoKAmlkGAEgASgJIjAKEVJldm9rZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkiYQoPU2V0R3JhbnRSZXF1ZXN0Eg4KBmtleV9pZBgBIAEoCRIfCgVzY29wZRgCIAEoCzIQLm5vcGFjcy52MS5TY29wZRIdCgRyb2xlGAMgASgOMg8ubm9wYWNzLnYxLlJvbGUiWwoQU2V0R3JhbnRSZXNwb25zZRIfCgVncmFudBgBIAEoCzIQLm5vcGFjcy52MS5HcmFudBImCg1wcmV2aW91c19yb2xlGAIgASgOMg8ubm9wYWNzLnYxLlJvbGUieQoRTGlzdEdyYW50c1JlcXVlc3QSEAoGa2V5X2lkGAEgASgJSAASIQoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGVIABIRCglwYWdlX3NpemUYAyABKAUSEgoKcGFnZV90b2tlbhgEIAEoCUIICgZmaWx0ZXIiTwoSTGlzdEdyYW50c1Jlc3BvbnNlEiAKBmdyYW50cxgBIAMoCzIQLm5vcGFjcy52MS5HcmFudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiRQoSUmVtb3ZlR3JhbnRSZXF1ZXN0Eg4KBmtleV9pZBgBIAEoCRIfCgVzY29wZRgCIAEoCzIQLm5vcGFjcy52MS5TY29wZSI9ChNSZW1vdmVHcmFudFJlc3BvbnNlEiYKDXByZXZpb3VzX3JvbGUYASABKA4yDy5ub3BhY3MudjEuUm9sZSIPCg1XaG9BbUlSZXF1ZXN0ImgKDldob0FtSVJlc3BvbnNlEicKCXByaW5jaXBhbBgBIAEoCzIULm5vcGFjcy52MS5QcmluY2lwYWwSFgoOc2VydmVyX3ZlcnNpb24YAiABKAkSFQoNc2VydmVyX2NvbW1pdBgDIAEoCSJKChBSb3RhdGVLZXlSZXF1ZXN0EgoKAmlkGAEgASgJEioKB292ZXJsYXAYAiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24iZgoRUm90YXRlS2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleRITCgZzZWNyZXQYAiABKAlCA4ABARIfCgdyb3RhdGVkGAMgASgLMg4ubm9wYWNzLnYxLktleSJPChBFeHRlbmRLZXlSZXF1ZXN0EgoKAmlkGAEgASgJEi8KC2V4cGlyZV90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIwChFFeHRlbmRLZXlSZXNwb25zZRIbCgNrZXkYASABKAsyDi5ub3BhY3MudjEuS2V5Ik4KElNldEtleVJ1bGVzUmVxdWVzdBIKCgJpZBgBIAEoCRIQCghuZXR3b3JrcxgCIAMoCRIaChJjbGllbnRfY2VydF9zaGEyNTYYAyABKAkiMgoTU2V0S2V5UnVsZXNSZXNwb25zZRIbCgNrZXkYASABKAsyDi5ub3BhY3MudjEuS2V5IjQKFFJlaW5zdGF0ZUtleXNSZXF1ZXN0Eg8KB2tleV9pZHMYASADKAkSCwoDYWxsGAIgASgIIkkKFVJlaW5zdGF0ZUtleXNSZXNwb25zZRIcCgRrZXlzGAEgAygLMg4ubm9wYWNzLnYxLktleRISCgpyZWluc3RhdGVkGAIgASgDKmEKBFJvbGUSFAoQUk9MRV9VTlNQRUNJRklFRBAAEg8KC1JPTEVfUkVBREVSEAESDwoLUk9MRV9XUklURVIQAhIRCg1ST0xFX09QRVJBVE9SEAMSDgoKUk9MRV9BRE1JThAEMp8HCg1BY2Nlc3NTZXJ2aWNlEkYKCUNyZWF0ZUtleRIbLm5vcGFjcy52MS5DcmVhdGVLZXlSZXF1ZXN0Ghwubm9wYWNzLnYxLkNyZWF0ZUtleVJlc3BvbnNlEkIKBkdldEtleRIYLm5vcGFjcy52MS5HZXRLZXlSZXF1ZXN0Ghkubm9wYWNzLnYxLkdldEtleVJlc3BvbnNlIgOQAgESSAoITGlzdEtleXMSGi5ub3BhY3MudjEuTGlzdEtleXNSZXF1ZXN0Ghsubm9wYWNzLnYxLkxpc3RLZXlzUmVzcG9uc2UiA5ACARJLCglSZXZva2VLZXkSGy5ub3BhY3MudjEuUmV2b2tlS2V5UmVxdWVzdBocLm5vcGFjcy52MS5SZXZva2VLZXlSZXNwb25zZSIDkAICEkgKCFNldEdyYW50Ehoubm9wYWNzLnYxLlNldEdyYW50UmVxdWVzdBobLm5vcGFjcy52MS5TZXRHcmFudFJlc3BvbnNlIgOQAgISTgoKTGlzdEdyYW50cxIcLm5vcGFjcy52MS5MaXN0R3JhbnRzUmVxdWVzdBodLm5vcGFjcy52MS5MaXN0R3JhbnRzUmVzcG9uc2UiA5ACARJRCgtSZW1vdmVHcmFudBIdLm5vcGFjcy52MS5SZW1vdmVHcmFudFJlcXVlc3QaHi5ub3BhY3MudjEuUmVtb3ZlR3JhbnRSZXNwb25zZSIDkAICEkIKBldob0FtSRIYLm5vcGFjcy52MS5XaG9BbUlSZXF1ZXN0Ghkubm9wYWNzLnYxLldob0FtSVJlc3BvbnNlIgOQAgESRgoJUm90YXRlS2V5Ehsubm9wYWNzLnYxLlJvdGF0ZUtleVJlcXVlc3QaHC5ub3BhY3MudjEuUm90YXRlS2V5UmVzcG9uc2USRgoJRXh0ZW5kS2V5Ehsubm9wYWNzLnYxLkV4dGVuZEtleVJlcXVlc3QaHC5ub3BhY3MudjEuRXh0ZW5kS2V5UmVzcG9uc2USUQoLU2V0S2V5UnVsZXMSHS5ub3BhY3MudjEuU2V0S2V5UnVsZXNSZXF1ZXN0Gh4ubm9wYWNzLnYxLlNldEtleVJ1bGVzUmVzcG9uc2UiA5ACAhJXCg1SZWluc3RhdGVLZXlzEh8ubm9wYWNzLnYxLlJlaW5zdGF0ZUtleXNSZXF1ZXN0GiAubm9wYWNzLnYxLlJlaW5zdGF0ZUtleXNSZXNwb25zZSIDkAICYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_nopacs_v1_scope]);
+  fileDesc("ChZub3BhY3MvdjEvYWNjZXNzLnByb3RvEglub3BhY3MudjEivAMKA0tleRIKCgJpZBgBIAEoCRIOCgZob2xkZXIYAiABKAkSLwoLY3JlYXRlX3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2V4cGlyZV90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCg1sYXN0X3VzZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtyZXZva2VfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIbmV0d29ya3MYByADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAggASgJEhgKEGxhc3RfdXNlX2FkZHJlc3MYCSABKAkSFAoMc3VjY2Vzc29yX2lkGAogASgJEhEKCXN1c3BlbmRlZBgLIAEoCBIwCgxzdXNwZW5kX3RpbWUYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBm1hc2tlZBgNIAEoCBIgCgZncmFudHMYDiADKAsyEC5ub3BhY3MudjEuR3JhbnQiVwoFR3JhbnQSDgoGa2V5X2lkGAEgASgJEh8KBXNjb3BlGAIgASgLMhAubm9wYWNzLnYxLlNjb3BlEh0KBHJvbGUYAyABKA4yDy5ub3BhY3MudjEuUm9sZSKKAQoJUHJpbmNpcGFsEh0KA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXlIABIyCg5sb2NhbF9vcGVyYXRvchgCIAEoCzIYLm5vcGFjcy52MS5Mb2NhbE9wZXJhdG9ySAASIAoGZ3JhbnRzGAMgAygLMhAubm9wYWNzLnYxLkdyYW50QggKBmNhbGxlciIgCg1Mb2NhbE9wZXJhdG9yEg8KB3VzZXJfaWQYASABKAki8AEKEENyZWF0ZUtleVJlcXVlc3QSDgoGaG9sZGVyGAEgASgJEjEKDGV4cGlyZV9hZnRlchgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbkgAEhYKDG5ldmVyX2V4cGlyZRgDIAEoCEgAEhAKCG5ldHdvcmtzGAQgAygJEhoKEmNsaWVudF9jZXJ0X3NoYTI1NhgFIAEoCRIOCgZtYXNrZWQYBiABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAcgASgJEiAKBmdyYW50cxgIIAMoCzIQLm5vcGFjcy52MS5HcmFudEIICgZleHBpcnkiRQoRQ3JlYXRlS2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleRITCgZzZWNyZXQYAiABKAlCA4ABASIbCg1HZXRLZXlSZXF1ZXN0EgoKAmlkGAEgASgJIi0KDkdldEtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkiSAoPTGlzdEtleXNSZXF1ZXN0EhEKCXBhZ2Vfc2l6ZRgBIAEoBRISCgpwYWdlX3Rva2VuGAIgASgJEg4KBnRlbmFudBgDIAEoCSJJChBMaXN0S2V5c1Jlc3BvbnNlEhwKBGtleXMYASADKAsyDi5ub3BhY3MudjEuS2V5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIeChBSZXZva2VLZXlSZXF1ZXN0EgoKAmlkGAEgASgJIjAKEVJldm9rZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkiYQoPU2V0R3JhbnRSZXF1ZXN0Eg4KBmtleV9pZBgBIAEoCRIfCgVzY29wZRgCIAEoCzIQLm5vcGFjcy52MS5TY29wZRIdCgRyb2xlGAMgASgOMg8ubm9wYWNzLnYxLlJvbGUiWwoQU2V0R3JhbnRSZXNwb25zZRIfCgVncmFudBgBIAEoCzIQLm5vcGFjcy52MS5HcmFudBImCg1wcmV2aW91c19yb2xlGAIgASgOMg8ubm9wYWNzLnYxLlJvbGUieQoRTGlzdEdyYW50c1JlcXVlc3QSEAoGa2V5X2lkGAEgASgJSAASIQoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGVIABIRCglwYWdlX3NpemUYAyABKAUSEgoKcGFnZV90b2tlbhgEIAEoCUIICgZmaWx0ZXIiTwoSTGlzdEdyYW50c1Jlc3BvbnNlEiAKBmdyYW50cxgBIAMoCzIQLm5vcGFjcy52MS5HcmFudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiRAoRVW5zZXRHcmFudFJlcXVlc3QSDgoGa2V5X2lkGAEgASgJEh8KBXNjb3BlGAIgASgLMhAubm9wYWNzLnYxLlNjb3BlIjwKElVuc2V0R3JhbnRSZXNwb25zZRImCg1wcmV2aW91c19yb2xlGAEgASgOMg8ubm9wYWNzLnYxLlJvbGUiDwoNV2hvQW1JUmVxdWVzdCJoCg5XaG9BbUlSZXNwb25zZRInCglwcmluY2lwYWwYASABKAsyFC5ub3BhY3MudjEuUHJpbmNpcGFsEhYKDnNlcnZlcl92ZXJzaW9uGAIgASgJEhUKDXNlcnZlcl9jb21taXQYAyABKAkiSgoQUm90YXRlS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIqCgdvdmVybGFwGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uImYKEVJvdGF0ZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkSEwoGc2VjcmV0GAIgASgJQgOAAQESHwoHcm90YXRlZBgDIAEoCzIOLm5vcGFjcy52MS5LZXkiTwoQRXh0ZW5kS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIvCgtleHBpcmVfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiMAoRRXh0ZW5kS2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSJOChJTZXRLZXlSdWxlc1JlcXVlc3QSCgoCaWQYASABKAkSEAoIbmV0d29ya3MYAiADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAMgASgJIjIKE1NldEtleVJ1bGVzUmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSI0ChRSZWluc3RhdGVLZXlzUmVxdWVzdBIPCgdrZXlfaWRzGAEgAygJEgsKA2FsbBgCIAEoCCJJChVSZWluc3RhdGVLZXlzUmVzcG9uc2USHAoEa2V5cxgBIAMoCzIOLm5vcGFjcy52MS5LZXkSEgoKcmVpbnN0YXRlZBgCIAEoAyphCgRSb2xlEhQKEFJPTEVfVU5TUEVDSUZJRUQQABIPCgtST0xFX1JFQURFUhABEg8KC1JPTEVfV1JJVEVSEAISEQoNUk9MRV9PUEVSQVRPUhADEg4KClJPTEVfQURNSU4QBDKcBwoNQWNjZXNzU2VydmljZRJGCglDcmVhdGVLZXkSGy5ub3BhY3MudjEuQ3JlYXRlS2V5UmVxdWVzdBocLm5vcGFjcy52MS5DcmVhdGVLZXlSZXNwb25zZRJCCgZHZXRLZXkSGC5ub3BhY3MudjEuR2V0S2V5UmVxdWVzdBoZLm5vcGFjcy52MS5HZXRLZXlSZXNwb25zZSIDkAIBEkgKCExpc3RLZXlzEhoubm9wYWNzLnYxLkxpc3RLZXlzUmVxdWVzdBobLm5vcGFjcy52MS5MaXN0S2V5c1Jlc3BvbnNlIgOQAgESSwoJUmV2b2tlS2V5Ehsubm9wYWNzLnYxLlJldm9rZUtleVJlcXVlc3QaHC5ub3BhY3MudjEuUmV2b2tlS2V5UmVzcG9uc2UiA5ACAhJICghTZXRHcmFudBIaLm5vcGFjcy52MS5TZXRHcmFudFJlcXVlc3QaGy5ub3BhY3MudjEuU2V0R3JhbnRSZXNwb25zZSIDkAICEk4KCkxpc3RHcmFudHMSHC5ub3BhY3MudjEuTGlzdEdyYW50c1JlcXVlc3QaHS5ub3BhY3MudjEuTGlzdEdyYW50c1Jlc3BvbnNlIgOQAgESTgoKVW5zZXRHcmFudBIcLm5vcGFjcy52MS5VbnNldEdyYW50UmVxdWVzdBodLm5vcGFjcy52MS5VbnNldEdyYW50UmVzcG9uc2UiA5ACAhJCCgZXaG9BbUkSGC5ub3BhY3MudjEuV2hvQW1JUmVxdWVzdBoZLm5vcGFjcy52MS5XaG9BbUlSZXNwb25zZSIDkAIBEkYKCVJvdGF0ZUtleRIbLm5vcGFjcy52MS5Sb3RhdGVLZXlSZXF1ZXN0Ghwubm9wYWNzLnYxLlJvdGF0ZUtleVJlc3BvbnNlEkYKCUV4dGVuZEtleRIbLm5vcGFjcy52MS5FeHRlbmRLZXlSZXF1ZXN0Ghwubm9wYWNzLnYxLkV4dGVuZEtleVJlc3BvbnNlElEKC1NldEtleVJ1bGVzEh0ubm9wYWNzLnYxLlNldEtleVJ1bGVzUmVxdWVzdBoeLm5vcGFjcy52MS5TZXRLZXlSdWxlc1Jlc3BvbnNlIgOQAgISVwoNUmVpbnN0YXRlS2V5cxIfLm5vcGFjcy52MS5SZWluc3RhdGVLZXlzUmVxdWVzdBogLm5vcGFjcy52MS5SZWluc3RhdGVLZXlzUmVzcG9uc2UiA5ACAmIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_nopacs_v1_scope]);
 
 /**
  * Key is a credential held by a person or a system. It never carries its
@@ -407,9 +443,9 @@ export type Key = Message<"nopacs.v1.Key"> & {
    * The grants the key holds, the installation's first and then by tenant, as
    * ListGrants answers them, at most 100. Answered by ListKeys without a
    * tenant, to an admin on the installation, so a list of keys says what each
-   * may do without a call for each; empty in every other answer, a tenant's
-   * list of keys and GetKey included, where the grants are asked for with
-   * ListGrants.
+   * may do without a call for each, and by CreateKey, the grants the key
+   * was made with; empty in every other answer, a tenant's list of keys and
+   * GetKey included, where the grants are asked for with ListGrants.
    *
    * @generated from field: repeated nopacs.v1.Grant grants = 14;
    */
@@ -596,16 +632,29 @@ export type CreateKeyRequest = Message<"nopacs.v1.CreateKeyRequest"> & {
   masked: boolean;
 
   /**
-   * An id the caller gives the request so it may send it again after a lost
-   * answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for none.
-   * The same id from the same caller within 24 hours makes no second key:
-   * it answers the key the first request made, without its secret, which
-   * is shown once and never kept; a caller that lost the first answer
-   * revokes that key and makes a new one with a new id.
+   * A key the caller chooses for the request so it may send it again after a
+   * lost answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for
+   * none. The same key from the same caller within 24 hours makes no second
+   * key: it answers the key the first request made, with the grants it holds
+   * and without its secret, which is shown once and never kept; a caller that lost the first answer revokes
+   * that key and makes a new one with a new key. The same key with another
+   * request (one whose fields, the key aside, differ) is refused as
+   * FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED; two requests
+   * with the key at once are each answered what the first made.
    *
-   * @generated from field: string request_id = 7;
+   * @generated from field: string idempotency_key = 7;
    */
-  requestId: string;
+  idempotencyKey: string;
+
+  /**
+   * The grants the key is made with, written with it in one transaction:
+   * each its scope and role, its key_id empty (the key is the one made). At
+   * most 64, one per scope. Empty makes a key with no grant, which can do
+   * nothing until SetGrant gives it one.
+   *
+   * @generated from field: repeated nopacs.v1.Grant grants = 8;
+   */
+  grants: Grant[];
 };
 
 /**
@@ -947,11 +996,11 @@ export const ListGrantsResponseSchema: GenMessage<ListGrantsResponse> = /*@__PUR
   messageDesc(file_nopacs_v1_access, 15);
 
 /**
- * RemoveGrantRequest names a grant by its key and its scope.
+ * UnsetGrantRequest names a grant by its key and its scope.
  *
- * @generated from message nopacs.v1.RemoveGrantRequest
+ * @generated from message nopacs.v1.UnsetGrantRequest
  */
-export type RemoveGrantRequest = Message<"nopacs.v1.RemoveGrantRequest"> & {
+export type UnsetGrantRequest = Message<"nopacs.v1.UnsetGrantRequest"> & {
   /**
    * The id of the key that holds the grant. Required.
    *
@@ -968,18 +1017,18 @@ export type RemoveGrantRequest = Message<"nopacs.v1.RemoveGrantRequest"> & {
 };
 
 /**
- * Describes the message nopacs.v1.RemoveGrantRequest.
- * Use `create(RemoveGrantRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.UnsetGrantRequest.
+ * Use `create(UnsetGrantRequestSchema)` to create a new message.
  */
-export const RemoveGrantRequestSchema: GenMessage<RemoveGrantRequest> = /*@__PURE__*/
+export const UnsetGrantRequestSchema: GenMessage<UnsetGrantRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_access, 16);
 
 /**
- * RemoveGrantResponse is what was removed.
+ * UnsetGrantResponse is what was removed.
  *
- * @generated from message nopacs.v1.RemoveGrantResponse
+ * @generated from message nopacs.v1.UnsetGrantResponse
  */
-export type RemoveGrantResponse = Message<"nopacs.v1.RemoveGrantResponse"> & {
+export type UnsetGrantResponse = Message<"nopacs.v1.UnsetGrantResponse"> & {
   /**
    * The role the key held on the scope before this call. ROLE_UNSPECIFIED
    * when it held none and nothing was removed.
@@ -990,10 +1039,10 @@ export type RemoveGrantResponse = Message<"nopacs.v1.RemoveGrantResponse"> & {
 };
 
 /**
- * Describes the message nopacs.v1.RemoveGrantResponse.
- * Use `create(RemoveGrantResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.UnsetGrantResponse.
+ * Use `create(UnsetGrantResponseSchema)` to create a new message.
  */
-export const RemoveGrantResponseSchema: GenMessage<RemoveGrantResponse> = /*@__PURE__*/
+export const UnsetGrantResponseSchema: GenMessage<UnsetGrantResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_access, 17);
 
 /**
@@ -1369,13 +1418,25 @@ export const AccessService: GenService<{
    *
    * A masked key makes only masked keys.
    *
+   * With grants, the key and every grant are written in one transaction, so
+   * a key never exists without the roles it was made with: a grant refused
+   * makes no key at all, and no secret is answered. Each grant is judged as
+   * SetGrant judges one, and a masked caller gives no admin role, as it
+   * sets none with SetGrant.
+   *
    * Role: admin on the installation.
    * Audit: one entry in the installation's log, with the new key's id as its
-   * object and its holder in details, and "key_masked" for a masked key;
-   * never its secret.
+   * object and its holder in details, "key_masked" for a masked key, and
+   * "grants" with each grant's scope and role; never its secret. Each grant
+   * is also an event (EVENT_TYPE_GRANT_CHANGED), written with the key.
    * Errors: unauthenticated, permission denied (also a masked caller asking
-   * for a key that is not masked), invalid, unavailable (the master database
-   * does not answer).
+   * for a key that is not masked, or giving an admin role), invalid (also
+   * more than 64 grants, two on one scope, a grant that names a key id,
+   * writer on the installation), not found (a grant's tenant that does not
+   * exist: a caller who may make keys may list every tenant, so it is told),
+   * precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
+   * with another request within the last day), unavailable (the master
+   * database does not answer).
    *
    * @generated from rpc nopacs.v1.AccessService.CreateKey
    */
@@ -1498,7 +1559,7 @@ export const AccessService: GenService<{
     output: typeof ListGrantsResponseSchema;
   },
   /**
-   * RemoveGrant takes back a key's grant on one scope. Removing a grant the
+   * UnsetGrant takes back a key's grant on one scope. Removing a grant the
    * key does not hold changes nothing and succeeds, so a repeated call does
    * not fail.
    *
@@ -1515,12 +1576,12 @@ export const AccessService: GenService<{
    * check may list every tenant, so it is told), unavailable (the master
    * database does not answer).
    *
-   * @generated from rpc nopacs.v1.AccessService.RemoveGrant
+   * @generated from rpc nopacs.v1.AccessService.UnsetGrant
    */
-  removeGrant: {
+  unsetGrant: {
     methodKind: "unary";
-    input: typeof RemoveGrantRequestSchema;
-    output: typeof RemoveGrantResponseSchema;
+    input: typeof UnsetGrantRequestSchema;
+    output: typeof UnsetGrantResponseSchema;
   },
   /**
    * WhoAmI answers the caller: the key the request carried with that key's

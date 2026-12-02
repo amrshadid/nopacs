@@ -70,11 +70,11 @@ func TestKillDuringReceivedBatches(t *testing.T) {
 	audit := func(id string) master.AuditEntry {
 		return master.AuditEntry{ID: id, Time: now, Method: "Kill", Outcome: master.OutcomeDone}
 	}
-	if _, err := s.AddStorage(ctx, tenant.Storage{Name: "store", Type: tenant.StorageDirectory,
+	if _, err := s.CreateStorage(ctx, tenant.Storage{Name: "store", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "root", Path: "kill"}}, now, audit("a1"), nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AddReceiver(ctx, tenant.Receiver{Name: "recv", Type: tenant.ReceiverDIMSE, Storage: "store",
+	if _, err := s.CreateReceiver(ctx, tenant.Receiver{Name: "recv", Type: tenant.ReceiverDIMSE, Storage: "store",
 		DIMSE:       tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE"},
 		QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes},
 		now, audit("a2"), nil); err != nil {

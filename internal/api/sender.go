@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"maps"
+	"net"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -113,7 +115,7 @@ func (s senderService) message(d access.Decision, tenantName string, in tenant.S
 func senderFor(d access.Decision, s tenant.Sender, h SenderHealth) *v1.Sender {
 	m := senderMessage(s, h)
 	if st := m.GetStow(); st != nil {
-		st.Url = peerURLFor(d, s.STOW.URL)
+		st.Url, st.UrlWithheld = peerURLFor(d, s.STOW.URL)
 	}
 	return m
 }
@@ -205,12 +207,18 @@ func destinationError(hostField, portField string, err error) error {
 	return precondition(field + ": the installation's sender.destinations does not list this host")
 }
 
-// AddSender adds a sender to a tenant toward a destination the installation
+// CreateSender adds a sender to a tenant toward a destination the installation
 // lists, with the contract's defaults filled in and stored and its
 // credential sealed for the sender's row before it reaches the store.
-func (s senderService) AddSender(ctx context.Context, req *v1.AddSenderRequest) (*v1.AddSenderResponse, error) {
+func (s senderService) CreateSender(ctx context.Context, req *v1.CreateSenderRequest) (*v1.CreateSenderResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateSender)
+}
+
+// serveCreateSender serves CreateSender once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s senderService) serveCreateSender(ctx context.Context, req *v1.CreateSenderRequest) (*v1.CreateSenderResponse, error) {
 	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.SenderServiceAddSenderProcedure)
+	d, err := c.changing(ctx, nopacsv1connect.SenderServiceCreateSenderProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -227,17 +235,31 @@ func (s senderService) AddSender(ctx context.Context, req *v1.AddSenderRequest) 
 		}
 		guard = c.markGuard(d)
 	}
+	// A request sent again with its idempotency key is answered the sender
+	// the first made.
+	var first string
+	if d, first, err = c.keyedCreate(ctx, d, st, req, req.GetIdempotencyKey(), req.GetValidateOnly()); err != nil {
+		return nil, c.failIn(d, st, err)
+	} else if first != "" {
+		out, err := lookupSender(ctx, p, first)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+		return &v1.CreateSenderResponse{Sender: s.message(d, req.GetTenant(), out)}, nil
+	}
 	in, credential, err := senderFromRequest("sender", req.GetSender())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	ref, _ := d.Tenant()
 	// The write lock, so the installation's destinations are read, the
-	// sender checked and stored in one step: a SetSender or an AddSender
+	// sender checked and stored in one step: a UpdateSender or an CreateSender
 	// that ran meanwhile would otherwise be checked against a copy that its
 	// own change made stale.
 	c.places.Lock()
-	defer c.places.Unlock()
+	release := unlockOnce(&c.places)
+	defer release()
 	if err := c.allowSender(ctx, in); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -246,12 +268,27 @@ func (s senderService) AddSender(ctx context.Context, req *v1.AddSenderRequest) 
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	out, err := p.AddSender(ctx, in, c.now(), changeEntry(d, urlDigestFacts(c.auditURLDigest(in.STOW.URL))), guard)
+	validate := req.GetValidateOnly()
+	out, err := p.CreateSender(ctx, in, c.now(), changeEntry(d, urlDigestFacts(c.auditURLDigest(in.STOW.URL))), guardFor(guard, validate))
+	if validate {
+		if err = checked(err); err != nil {
+			return nil, c.failIn(d, st, fieldOf("sender", err))
+		}
+		// The peer may take the call's deadline to answer: the lock of
+		// where data may go is not held through it.
+		release()
+		test, err := c.testCandidateSender(ctx, req.GetTenant(), in)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		c.recordValidated(d, st, validatedFacts(c.senderDestination(in), test.GetPassed()))
+		return &v1.CreateSenderResponse{Sender: candidateSender(d, in), Test: test}, nil
+	}
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("sender", err))
 	}
 	c.sendersChanged(req.GetTenant())
-	return &v1.AddSenderResponse{Sender: s.message(d, req.GetTenant(), out)}, nil
+	return &v1.CreateSenderResponse{Sender: s.message(d, req.GetTenant(), out)}, nil
 }
 
 // GetSender answers one sender of a tenant, with its health now and never
@@ -305,12 +342,12 @@ func (s senderService) ListSenders(ctx context.Context, req *v1.ListSendersReque
 	return out, nil
 }
 
-// SetSender changes the fields of a sender its update_mask names, under
-// every rule AddSender applies to them; a credential the mask does not
+// UpdateSender changes the fields of a sender its update_mask names, under
+// every rule CreateSender applies to them; a credential the mask does not
 // name is kept as it is.
-func (s senderService) SetSender(ctx context.Context, req *v1.SetSenderRequest) (*v1.SetSenderResponse, error) {
+func (s senderService) UpdateSender(ctx context.Context, req *v1.UpdateSenderRequest) (*v1.UpdateSenderResponse, error) {
 	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.SenderServiceSetSenderProcedure)
+	d, err := c.changing(ctx, nopacsv1connect.SenderServiceUpdateSenderProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -345,6 +382,11 @@ func (s senderService) SetSender(ctx context.Context, req *v1.SetSenderRequest) 
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	// A change with IfUpdated set is made only while the stored sender has
+	// it (tenant.ApplySender), in the store's transaction.
+	if change.IfUpdated, err = etagTime(req.GetEtag()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	newCredential := false
 	for _, f := range fields {
 		newCredential = newCredential || f == tenant.FieldSTOWCredential
@@ -355,9 +397,10 @@ func (s senderService) SetSender(ctx context.Context, req *v1.SetSenderRequest) 
 		}
 	}
 	ref, _ := d.Tenant()
-	// The write lock, and the stored sender read under it: see AddSender.
+	// The write lock, and the stored sender read under it: see CreateSender.
 	c.places.Lock()
-	defer c.places.Unlock()
+	release := unlockOnce(&c.places)
+	defer release()
 	stored, err := lookupSender(ctx, p, in.GetName())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -365,7 +408,7 @@ func (s senderService) SetSender(ctx context.Context, req *v1.SetSenderRequest) 
 	// A marked sender pointed elsewhere would send identified data where
 	// the installation's admin did not choose: such a change is theirs, as
 	// the mark is. Read under the write lock, so the mark cannot be set
-	// between this read and the change (AddSender, SetSender).
+	// between this read and the change (CreateSender, UpdateSender).
 	if stored.AllowIdentified && slices.ContainsFunc(fields, tenant.RedirectsSender) {
 		if err := mayMark(d, messageRedirectNotAdmin); err != nil {
 			return nil, c.markRefused(d, req.GetTenant(), err)
@@ -393,31 +436,103 @@ func (s senderService) SetSender(ctx context.Context, req *v1.SetSenderRequest) 
 	// other change of a sender, so the values before are the ones replaced.
 	facts := access.Facts{Details: changeDetails(req.GetUpdateMask().GetPaths(), nil,
 		changesOf(c.senderForAudit(stored), c.senderForAudit(result), in, paths))}
-	out, err := p.SetSender(ctx, change, fields, c.now(), changeEntry(d, facts), guard)
+	validate := req.GetValidateOnly()
+	out, err := p.UpdateSender(ctx, change, fields, c.now(), changeEntry(d, facts), guardFor(guard, validate))
+	if validate {
+		if err = checked(err); err != nil {
+			return nil, c.failIn(d, st, fieldOf("sender", err))
+		}
+		// The credential the sender would send: the one given, or the one
+		// it holds, read while the lock keeps the row as it was read.
+		result.STOW.SealedCredential = nil
+		switch {
+		case newCredential:
+			result.STOW.SealedCredential = change.STOW.SealedCredential
+		case result.Type == tenant.SenderSTOW && result.STOW.Authentication != tenant.StowAuthNone && result.STOW.Authentication != "":
+			sealed, err := p.SenderCredential(ctx, result.Name)
+			if err != nil && fault.KindOf(err) != fault.NotFound {
+				return nil, c.failIn(d, st, err)
+			}
+			result.STOW.SealedCredential = sealed
+		}
+		release()
+		test, err := c.testCandidateSender(ctx, req.GetTenant(), result)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		details := c.senderDestination(result)
+		maps.Copy(details, maskDetails(req.GetUpdateMask().GetPaths()))
+		c.recordValidated(d, st, validatedFacts(details, test.GetPassed()))
+		return &v1.UpdateSenderResponse{Sender: candidateSender(d, result), Test: test}, nil
+	}
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("sender", err))
 	}
 	c.sendersChanged(req.GetTenant())
-	return &v1.SetSenderResponse{Sender: s.message(d, req.GetTenant(), out)}, nil
+	return &v1.UpdateSenderResponse{Sender: s.message(d, req.GetTenant(), out)}, nil
 }
 
-// RemoveSender removes a sender's configuration and its sealed credential,
-// and with cancel_jobs cancels its jobs that are queued or running in the
-// same transaction. Its jobs stay, ended, naming it.
-func (s senderService) RemoveSender(ctx context.Context, req *v1.RemoveSenderRequest) (*v1.RemoveSenderResponse, error) {
-	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.SenderServiceRemoveSenderProcedure)
+// senderDestination returns the audit details of a sender's test not
+// saved: its type and where it was reached, a DIMSE peer's host and port or
+// a stow URL's origin and keyed digest (auditURL), never a credential.
+func (c *core) senderDestination(s tenant.Sender) map[string]string {
+	d := map[string]string{detailType: string(s.Type)}
+	if s.Type == tenant.SenderSTOW {
+		d["url"] = c.auditURL(s.STOW.URL)
+	} else {
+		d["destination"] = clip(net.JoinHostPort(s.DIMSE.Host, strconv.Itoa(s.DIMSE.Port)), 256)
+	}
+	return d
+}
+
+// testCandidateSender runs TestSender's steps on a sender not saved, as
+// an add or a change would leave it, and answers them.
+func (c *core) testCandidateSender(ctx context.Context, tenantName string, s tenant.Sender) (*v1.TestSenderResponse, error) {
+	results, err := c.senderTests.TestCandidate(ctx, tenantName, s)
 	if err != nil {
 		return nil, err
 	}
-	p, st, err := c.inTenant(ctx, d, req.GetTenant(), removeSenderDetails(req))
+	return testSenderResponse(results), nil
+}
+
+// testSenderResponse returns a test's results as the contract writes
+// them, passed when no step failed.
+func testSenderResponse(results []SenderTestResult) *v1.TestSenderResponse {
+	passed := true
+	out := &v1.TestSenderResponse{Results: make([]*v1.SenderTestResult, 0, len(results))}
+	for _, r := range results {
+		passed = passed && r.Outcome != TestFailed
+		out.Results = append(out.Results, testResultMessage(r))
+	}
+	out.Passed = passed
+	return out
+}
+
+// candidateSender returns a sender not saved as the contract writes it: as
+// it would be stored, without a health, since nothing runs it.
+func candidateSender(d access.Decision, s tenant.Sender) *v1.Sender {
+	m := senderFor(d, s, SenderHealth{})
+	m.Health = nil
+	return m
+}
+
+// DeleteSender removes a sender's configuration and its sealed credential,
+// and with cancel_jobs cancels its jobs that are queued or running in the
+// same transaction. Its jobs stay, ended, naming it.
+func (s senderService) DeleteSender(ctx context.Context, req *v1.DeleteSenderRequest) (*v1.DeleteSenderResponse, error) {
+	c := s.c
+	d, err := c.changing(ctx, nopacsv1connect.SenderServiceDeleteSenderProcedure)
+	if err != nil {
+		return nil, err
+	}
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), deleteSenderDetails(req))
 	if err != nil {
 		return nil, err
 	}
 	if err := senderName("name", req.GetName()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	out, canceled, err := p.RemoveSender(ctx, req.GetName(), req.GetCancelJobs(), c.now(), changeEntry(d, access.Facts{}), c.adminGuard(d))
+	out, canceled, err := p.DeleteSender(ctx, req.GetName(), req.GetCancelJobs(), c.now(), changeEntry(d, access.Facts{}), c.adminGuard(d))
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoSender)
 	}
@@ -429,7 +544,7 @@ func (s senderService) RemoveSender(ctx context.Context, req *v1.RemoveSenderReq
 	// any peer.
 	m := senderFor(d, out, SenderHealth{})
 	m.Health = nil
-	return &v1.RemoveSenderResponse{Sender: m, JobsCanceled: canceled}, nil
+	return &v1.DeleteSenderResponse{Sender: m, JobsCanceled: canceled}, nil
 }
 
 // TestSender tries the sender's peer through the part of the server that
@@ -455,13 +570,7 @@ func (s senderService) TestSender(ctx context.Context, req *v1.TestSenderRequest
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	passed := true
-	out := &v1.TestSenderResponse{Results: make([]*v1.SenderTestResult, 0, len(results))}
-	for _, r := range results {
-		passed = passed && r.Outcome != TestFailed
-		out.Results = append(out.Results, testResultMessage(r))
-	}
-	out.Passed = passed
-	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: map[string]string{detailPassed: strconv.FormatBool(passed)}})
+	out := testSenderResponse(results)
+	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: map[string]string{detailPassed: strconv.FormatBool(out.GetPassed())}})
 	return out, nil
 }

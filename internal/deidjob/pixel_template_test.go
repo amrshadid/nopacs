@@ -16,7 +16,7 @@ func (f *fixture) addUltrasoundTemplate() {
 	if !ok {
 		f.t.Fatal("the store keeps no pixel templates")
 	}
-	if err := st.AddPixelTemplates(f.ctx, []tenant.PixelTemplate{testkit.SonoSitePixelTemplate()}, f.audit(), nil); err != nil {
+	if err := st.CreatePixelTemplates(f.ctx, []tenant.PixelTemplate{testkit.SonoSitePixelTemplate()}, f.audit(), nil); err != nil {
 		f.t.Fatal(err)
 	}
 }

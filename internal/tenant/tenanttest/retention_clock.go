@@ -23,7 +23,7 @@ func (e *tenv) checkClock(now time.Time, step, drift time.Duration) tenant.Reten
 // from t0; a rule shortened while the clock is still behind gets its whole
 // notice from t0, not a notice that ran out two years ago.
 func testRetentionClockSetBack(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	t0 := at(0)
 	e.checkClock(t0, tenant.DefaultMaxClockStep, 0)
 	yearly := tenant.RetentionRule{Name: "yearly", KeepAtLeast: tenant.RetentionPeriod{Years: 1}, DisposeAfter: tenant.RetentionPeriod{Years: 1},
@@ -47,8 +47,8 @@ func testRetentionClockSetBack(e *tenv) {
 	// Shortened while the clock reads two years back: clamped from the
 	// time trusted.
 	short := tenant.RetentionRule{Name: "yearly", DisposeAfter: tenant.RetentionPeriod{Days: 1}, Action: tenant.RetentionDelete}
-	changed, err := e.p.SetRetentionRule(e.ctx, short, changeAt(back.Add(2*time.Hour)), e.audit(), nil)
-	e.ok("SetRetentionRule", err)
+	changed, err := e.p.UpdateRetentionRule(e.ctx, short, changeAt(back.Add(2*time.Hour)), e.audit(), nil)
+	e.ok("UpdateRetentionRule", err)
 	want := right.Add(notice)
 	if !changed.Updated.Equal(right) || !changed.NoticeUntil.Equal(want) {
 		e.Fatalf("a rule shortened while the clock is behind is %+v, want changed at %v with its notice ending %v", changed, right, want)

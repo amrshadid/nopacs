@@ -45,7 +45,7 @@ func attachReplicaOffline(t *testing.T, dataDir, roots, tenantName string) {
 	if err := os.MkdirAll(filepath.Join(roots, tenantName, "copy"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.AddStorage(ctx, tenant.Storage{Name: "copy", Type: tenant.StorageDirectory, Tier: tenant.TierOnline,
+	if _, err := p.CreateStorage(ctx, tenant.Storage{Name: "copy", Type: tenant.StorageDirectory, Tier: tenant.TierOnline,
 		Directory: tenant.DirectoryStorage{Root: "fast", Path: "copy"}}, time.Now(), audit, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -84,8 +84,8 @@ func TestAReplicaIsFilledThroughServe(t *testing.T) {
 	post(t, hc, "/nopacs.v1.TenantService/CreateTenant", `{"name":"`+tn+`","databaseType":"DATABASE_TYPE_SQLITE"}`)
 	post(t, hc, "/nopacs.v1.SettingsService/SetSetting", `{"setting":{"name":"receiver.ports","scope":{"tenant":"`+tn+`"},"value":"`+strconv.Itoa(port)+`"}}`)
 	post(t, hc, "/nopacs.v1.SettingsService/SetSetting", `{"setting":{"name":"receiver.allow-as-received","scope":{"tenant":"`+tn+`"},"value":"true"}}`)
-	post(t, hc, "/nopacs.v1.StorageService/AddStorage", `{"tenant":"`+tn+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+tn+`","receiver":{"name":"scanner","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+tn+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+tn+`","receiver":{"name":"scanner","enabled":true,"storage":"main",`+
 		`"quietPeriod":"5s","dimse":{"port":`+strconv.Itoa(port)+`,"aeTitle":"ARCHIVE","allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]}}}}`)
 	hc.CloseIdleConnections()
 	stopServer(t, child)

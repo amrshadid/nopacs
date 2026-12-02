@@ -89,7 +89,7 @@ func (e *env) setUpDeid(o *deidOptions) {
 		e.check = o.check
 		return
 	}
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse", Profile: testProfile},
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse", Profile: testProfile},
 		[]tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
 		e.t.Fatal(err)
 	}

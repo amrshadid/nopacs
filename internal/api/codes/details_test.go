@@ -125,7 +125,7 @@ func TestEveryKindCarriesErrorInfo(t *testing.T) {
 		fault.Internal: "INTERNAL", fault.Invalid: "INVALID_ARGUMENT", fault.Unauthenticated: "UNAUTHENTICATED",
 		fault.Denied: "PERMISSION_DENIED", fault.NotFound: "NOT_FOUND", fault.Conflict: "ALREADY_EXISTS",
 		fault.Unavailable: "UNAVAILABLE", fault.Precondition: "FAILED_PRECONDITION", fault.OutOfRange: "OUT_OF_RANGE",
-		fault.Exhausted: "RESOURCE_EXHAUSTED", fault.DataLoss: "DATA_LOSS",
+		fault.Exhausted: "RESOURCE_EXHAUSTED", fault.DataLoss: "DATA_LOSS", fault.Aborted: "ABORTED",
 	}
 	for _, p := range pairs {
 		r, ok := ReasonOfError(ToConnect(fault.New(p.kind, "x")))

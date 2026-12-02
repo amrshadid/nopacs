@@ -217,6 +217,11 @@ type MPPSEvent struct {
 	SubjectLabel string `json:"subject_label"`
 	// SessionLabel is that session's label.
 	SessionLabel string `json:"session_label"`
+	// SubjectID and SessionID are the ids of the subject and the session
+	// the labels name, empty when the catalog holds none when the event is
+	// written (the store fills them, FillEventIDs).
+	SubjectID string `json:"subject_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
 	// Instances and Series count what it names.
 	Instances int64 `json:"instances"`
 	// Series counts the series it names.
@@ -232,6 +237,9 @@ type MPPSEvent struct {
 
 // validate checks an MPPS event's fields.
 func (p *MPPSEvent) validate() error {
+	if err := validateEventIDs(p.SubjectID, p.SessionID, ""); err != nil {
+		return err
+	}
 	if err := validateCommitmentRefs(p.Receiver, "", "", p.Caller); err != nil {
 		return err
 	}
@@ -302,6 +310,11 @@ type SessionCompleted struct {
 	SubjectLabel string `json:"subject_label"`
 	// SessionLabel is the session's label.
 	SessionLabel string `json:"session_label"`
+	// SubjectID and SessionID are the ids of the subject and the session
+	// the labels name, empty when the catalog holds none when the event is
+	// written (the store fills them, FillEventIDs).
+	SubjectID string `json:"subject_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
 	// Expected is how many instances the MPPS names (series, for one that
 	// names series alone).
 	Expected int64 `json:"expected"`
@@ -318,6 +331,9 @@ func (*SessionCompleted) EventType() EventType { return EventSessionCompleted }
 
 // validate implements EventPayload.
 func (p *SessionCompleted) validate() error {
+	if err := validateEventIDs(p.SubjectID, p.SessionID, ""); err != nil {
+		return err
+	}
 	if err := ValidateName("receiver", p.Receiver); err != nil {
 		return err
 	}

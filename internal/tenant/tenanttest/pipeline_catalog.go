@@ -91,9 +91,9 @@ func variant(f tenant.ReceivedFile, checksum int, series string) tenant.Received
 // with several writers is shown by testInstanceClaimsShared, which a
 // Postgres run exercises with true concurrency.
 func testClaims(e *penv) {
-	e.addReceiver("a", "store", 11112)
-	e.addReceiver("b", "store", 11113)
-	e.addReceiver("c", "store", 11114)
+	e.createReceiver("a", "store", 11112)
+	e.createReceiver("b", "store", 11113)
+	e.createReceiver("c", "store", 11114)
 	r1, f := e.identifiedWith("a", 1, func(r tenant.Reception) []tenant.ReceivedFile {
 		twin := file(r, 1, 30)
 		return []tenant.ReceivedFile{file(r, 1, 1), file(r, 1, 2), twin, variant(twin, 31, ""), file(r, 1, 600)}
@@ -176,7 +176,7 @@ func testClaims(e *penv) {
 // are released in the step's transaction, so another reception can claim
 // them.
 func testClaimsOutliveTheirReception(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r, f := e.identified("a", 1, 1, 2)
 	e.claim(r, claimOf(f[0]), claimOf(f[1]))
 	e.confirm(r, f[:1], []tenant.Duplicate{{Kind: tenant.ClaimedBefore}})
@@ -211,8 +211,8 @@ func testClaimsOutliveTheirReception(e *penv) {
 // instance claimed in another series, for a reception that ended, or of an
 // instance no one claims or another reception claims, refused.
 func testCommitScan(e *penv) {
-	e.addReceiver("a", "store", 11112)
-	e.addStorage("other-store")
+	e.createReceiver("a", "store", 11112)
+	e.createStorage("other-store")
 	r, f := e.identifiedWith("a", 1, func(r tenant.Reception) []tenant.ReceivedFile {
 		return []tenant.ReceivedFile{file(r, 1, 1), file(r, 1, 2), file(r, 1, 3), file(r, 1, 50), variant(file(r, 1, 40), 40, uidOf(2, 2)), file(r, 1, 51)}
 	})
@@ -340,7 +340,7 @@ func testCommitScan(e *penv) {
 		c.SessionLabel, c.Storage = "ses-two", "nosuch"
 	}, f2[0].SOPInstanceUID))
 	// Another reception of the same study may not confirm what r claims.
-	e.addReceiver("b", "store", 11113)
+	e.createReceiver("b", "store", 11113)
 	same, _ := e.identified("b", 1)
 	sameStudy := base
 	sameStudy.ReceptionID, sameStudy.SeriesUID, sameStudy.ScanLabel = same.ID, uidOf(2, 2), "scan-x2"
@@ -371,7 +371,7 @@ func labelPath(subject, session, scan string) label.Path {
 // row is there, then a read) gives the same answer for commits made at once,
 // which a Postgres run of testInstanceClaimsShared's kind would show.
 func testCommitSharesSubject(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r1, f1 := e.identified("a", 1, 1)
 	r2, f2 := e.identified("a", 2, 2)
 	e.commit(r1, f1...)
@@ -392,8 +392,8 @@ func testCommitSharesSubject(e *penv) {
 // scan, and leaves the catalog as it was; so an instance is found by its
 // UID alone.
 func testInstanceUIDOncePerTenant(e *penv) {
-	e.addReceiver("a", "store", 11112)
-	e.addReceiver("b", "store", 11113)
+	e.createReceiver("a", "store", 11112)
+	e.createReceiver("b", "store", 11113)
 	r1, f1 := e.identified("a", 1, 7)
 	e.commit(r1, f1...)
 	held := f1[0]

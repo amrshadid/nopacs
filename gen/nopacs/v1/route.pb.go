@@ -521,9 +521,19 @@ type CreateRuleSetRequest struct {
 	Force bool `protobuf:"varint,5,opt,name=force,proto3" json:"force,omitempty"`
 	// Why the change is forced: 1 to 1,000 characters, required with force and
 	// empty without it.
-	ForceReason   string `protobuf:"bytes,6,opt,name=force_reason,json=forceReason,proto3" json:"force_reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ForceReason string `protobuf:"bytes,6,opt,name=force_reason,json=forceReason,proto3" json:"force_reason,omitempty"`
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+	// ":" and "-"; empty for none. The same key from the same caller within 24
+	// hours answers the version the first request made instead of making it
+	// again. The key is kept with the audit entry, so it is never a value a
+	// patient could be known by. The same key with another request (one whose
+	// fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+	// reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+	// answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateRuleSetRequest) Reset() {
@@ -594,6 +604,13 @@ func (x *CreateRuleSetRequest) GetForce() bool {
 func (x *CreateRuleSetRequest) GetForceReason() string {
 	if x != nil {
 		return x.ForceReason
+	}
+	return ""
+}
+
+func (x *CreateRuleSetRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
 	}
 	return ""
 }
@@ -2123,14 +2140,15 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"\x04when\x18\x02 \x01(\tR\x04when\x12\x16\n" +
 	"\x06series\x18\x03 \x01(\tR\x06series\x12\x18\n" +
 	"\asenders\x18\x04 \x03(\tR\asenders\x12M\n" +
-	"\x13destination_profile\x18\x05 \x01(\v2\x1c.nopacs.v1.ProfileVersionRefR\x12destinationProfile\"\xce\x01\n" +
+	"\x13destination_profile\x18\x05 \x01(\v2\x1c.nopacs.v1.ProfileVersionRefR\x12destinationProfile\"\xf7\x01\n" +
 	"\x14CreateRuleSetRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12-\n" +
 	"\brule_set\x18\x03 \x01(\v2\x12.nopacs.v1.RuleSetR\aruleSet\x12\x1a\n" +
 	"\bactivate\x18\x04 \x01(\bR\bactivate\x12\x14\n" +
 	"\x05force\x18\x05 \x01(\bR\x05force\x12!\n" +
-	"\fforce_reason\x18\x06 \x01(\tR\vforceReason\"F\n" +
+	"\fforce_reason\x18\x06 \x01(\tR\vforceReason\x12'\n" +
+	"\x0fidempotency_key\x18\a \x01(\tR\x0eidempotencyKey\"F\n" +
 	"\x15CreateRuleSetResponse\x12-\n" +
 	"\brule_set\x18\x01 \x01(\v2\x12.nopacs.v1.RuleSetR\aruleSet\"a\n" +
 	"\x11GetRuleSetRequest\x12\x16\n" +

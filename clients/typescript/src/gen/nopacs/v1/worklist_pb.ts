@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/worklist.proto.
  */
 export const file_nopacs_v1_worklist: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvd29ya2xpc3QucHJvdG8SCW5vcGFjcy52MSKaAwoMV29ya2xpc3RTdGVwEgoKAmlkGAEgASgJEi0KBnN0YXR1cxgCIAEoDjIdLm5vcGFjcy52MS5Xb3JrbGlzdFN0ZXBTdGF0dXMSEAoIbW9kYWxpdHkYAyABKAkSGQoRc3RhdGlvbl9hZV90aXRsZXMYBCADKAkSLwoLY3JlYXRlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtyZW1vdmVfdGltZRgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHYXJyaXZlZBgIIAEoCBIXCgphdHRyaWJ1dGVzGAkgASgJQgOAAQESHwoSc3R1ZHlfaW5zdGFuY2VfdWlkGAogASgJQgOAAQESIQoUc2NoZWR1bGVkX3N0YXJ0X2RhdGUYCyABKAlCA4ABARIhChRzY2hlZHVsZWRfc3RhcnRfdGltZRgMIAEoCUIDgAEBIjwKEUNyZWF0ZVN0ZXBSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIXCgphdHRyaWJ1dGVzGAIgASgJQgOAAQEiXAoSQ3JlYXRlU3RlcFJlc3BvbnNlEiUKBHN0ZXAYASABKAsyFy5ub3BhY3MudjEuV29ya2xpc3RTdGVwEh8KEnN0dWR5X2luc3RhbmNlX3VpZBgCIAEoCUIDgAEBIkgKEVVwZGF0ZVN0ZXBSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCRIXCgphdHRyaWJ1dGVzGAMgASgJQgOAAQEiOwoSVXBkYXRlU3RlcFJlc3BvbnNlEiUKBHN0ZXAYASABKAsyFy5ub3BhY3MudjEuV29ya2xpc3RTdGVwIi8KEUNhbmNlbFN0ZXBSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSI7ChJDYW5jZWxTdGVwUmVzcG9uc2USJQoEc3RlcBgBIAEoCzIXLm5vcGFjcy52MS5Xb3JrbGlzdFN0ZXAiLAoOR2V0U3RlcFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIjgKD0dldFN0ZXBSZXNwb25zZRIlCgRzdGVwGAEgASgLMhcubm9wYWNzLnYxLldvcmtsaXN0U3RlcCJ4ChBMaXN0U3RlcHNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRItCgZzdGF0dXMYAiABKA4yHS5ub3BhY3MudjEuV29ya2xpc3RTdGVwU3RhdHVzEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIoQBChFMaXN0U3RlcHNSZXNwb25zZRImCgVzdGVwcxgBIAMoCzIXLm5vcGFjcy52MS5Xb3JrbGlzdFN0ZXASFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEi4KBmNvdW50cxgDIAMoCzIeLm5vcGFjcy52MS5Xb3JrbGlzdFN0YXR1c0NvdW50IlMKE1dvcmtsaXN0U3RhdHVzQ291bnQSLQoGc3RhdHVzGAEgASgOMh0ubm9wYWNzLnYxLldvcmtsaXN0U3RlcFN0YXR1cxINCgVzdGVwcxgCIAEoAyryAQoSV29ya2xpc3RTdGVwU3RhdHVzEiQKIFdPUktMSVNUX1NURVBfU1RBVFVTX1VOU1BFQ0lGSUVEEAASIgoeV09SS0xJU1RfU1RFUF9TVEFUVVNfU0NIRURVTEVEEAESJAogV09SS0xJU1RfU1RFUF9TVEFUVVNfSU5fUFJPR1JFU1MQAhIiCh5XT1JLTElTVF9TVEVQX1NUQVRVU19DT01QTEVURUQQAxIlCiFXT1JLTElTVF9TVEVQX1NUQVRVU19ESVNDT05USU5VRUQQBBIhCh1XT1JLTElTVF9TVEVQX1NUQVRVU19DQU5DRUxFRBAFMpADCg9Xb3JrbGlzdFNlcnZpY2USSQoKQ3JlYXRlU3RlcBIcLm5vcGFjcy52MS5DcmVhdGVTdGVwUmVxdWVzdBodLm5vcGFjcy52MS5DcmVhdGVTdGVwUmVzcG9uc2USTgoKVXBkYXRlU3RlcBIcLm5vcGFjcy52MS5VcGRhdGVTdGVwUmVxdWVzdBodLm5vcGFjcy52MS5VcGRhdGVTdGVwUmVzcG9uc2UiA5ACAhJOCgpDYW5jZWxTdGVwEhwubm9wYWNzLnYxLkNhbmNlbFN0ZXBSZXF1ZXN0Gh0ubm9wYWNzLnYxLkNhbmNlbFN0ZXBSZXNwb25zZSIDkAICEkUKB0dldFN0ZXASGS5ub3BhY3MudjEuR2V0U3RlcFJlcXVlc3QaGi5ub3BhY3MudjEuR2V0U3RlcFJlc3BvbnNlIgOQAgESSwoJTGlzdFN0ZXBzEhsubm9wYWNzLnYxLkxpc3RTdGVwc1JlcXVlc3QaHC5ub3BhY3MudjEuTGlzdFN0ZXBzUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("Chhub3BhY3MvdjEvd29ya2xpc3QucHJvdG8SCW5vcGFjcy52MSKoAwoMV29ya2xpc3RTdGVwEgoKAmlkGAEgASgJEi0KBnN0YXR1cxgCIAEoDjIdLm5vcGFjcy52MS5Xb3JrbGlzdFN0ZXBTdGF0dXMSEAoIbW9kYWxpdHkYAyABKAkSGQoRc3RhdGlvbl9hZV90aXRsZXMYBCADKAkSLwoLY3JlYXRlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGA0gASgJEi8KC3JlbW92ZV90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdhcnJpdmVkGAggASgIEhcKCmF0dHJpYnV0ZXMYCSABKAlCA4ABARIfChJzdHVkeV9pbnN0YW5jZV91aWQYCiABKAlCA4ABARIhChRzY2hlZHVsZWRfc3RhcnRfZGF0ZRgLIAEoCUIDgAEBEiEKFHNjaGVkdWxlZF9zdGFydF90aW1lGAwgASgJQgOAAQEiVQoRQ3JlYXRlU3RlcFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhcKCmF0dHJpYnV0ZXMYAiABKAlCA4ABARIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiXAoSQ3JlYXRlU3RlcFJlc3BvbnNlEiUKBHN0ZXAYASABKAsyFy5ub3BhY3MudjEuV29ya2xpc3RTdGVwEh8KEnN0dWR5X2luc3RhbmNlX3VpZBgCIAEoCUIDgAEBIlYKEVVwZGF0ZVN0ZXBSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCRIXCgphdHRyaWJ1dGVzGAMgASgJQgOAAQESDAoEZXRhZxgEIAEoCSI7ChJVcGRhdGVTdGVwUmVzcG9uc2USJQoEc3RlcBgBIAEoCzIXLm5vcGFjcy52MS5Xb3JrbGlzdFN0ZXAiLwoRQ2FuY2VsU3RlcFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIjsKEkNhbmNlbFN0ZXBSZXNwb25zZRIlCgRzdGVwGAEgASgLMhcubm9wYWNzLnYxLldvcmtsaXN0U3RlcCIsCg5HZXRTdGVwUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkiOAoPR2V0U3RlcFJlc3BvbnNlEiUKBHN0ZXAYASABKAsyFy5ub3BhY3MudjEuV29ya2xpc3RTdGVwIngKEExpc3RTdGVwc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEi0KBnN0YXR1cxgCIAEoDjIdLm5vcGFjcy52MS5Xb3JrbGlzdFN0ZXBTdGF0dXMSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAkihAEKEUxpc3RTdGVwc1Jlc3BvbnNlEiYKBXN0ZXBzGAEgAygLMhcubm9wYWNzLnYxLldvcmtsaXN0U3RlcBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSLgoGY291bnRzGAMgAygLMh4ubm9wYWNzLnYxLldvcmtsaXN0U3RhdHVzQ291bnQiUwoTV29ya2xpc3RTdGF0dXNDb3VudBItCgZzdGF0dXMYASABKA4yHS5ub3BhY3MudjEuV29ya2xpc3RTdGVwU3RhdHVzEg0KBXN0ZXBzGAIgASgDKvIBChJXb3JrbGlzdFN0ZXBTdGF0dXMSJAogV09SS0xJU1RfU1RFUF9TVEFUVVNfVU5TUEVDSUZJRUQQABIiCh5XT1JLTElTVF9TVEVQX1NUQVRVU19TQ0hFRFVMRUQQARIkCiBXT1JLTElTVF9TVEVQX1NUQVRVU19JTl9QUk9HUkVTUxACEiIKHldPUktMSVNUX1NURVBfU1RBVFVTX0NPTVBMRVRFRBADEiUKIVdPUktMSVNUX1NURVBfU1RBVFVTX0RJU0NPTlRJTlVFRBAEEiEKHVdPUktMSVNUX1NURVBfU1RBVFVTX0NBTkNFTEVEEAUykAMKD1dvcmtsaXN0U2VydmljZRJJCgpDcmVhdGVTdGVwEhwubm9wYWNzLnYxLkNyZWF0ZVN0ZXBSZXF1ZXN0Gh0ubm9wYWNzLnYxLkNyZWF0ZVN0ZXBSZXNwb25zZRJOCgpVcGRhdGVTdGVwEhwubm9wYWNzLnYxLlVwZGF0ZVN0ZXBSZXF1ZXN0Gh0ubm9wYWNzLnYxLlVwZGF0ZVN0ZXBSZXNwb25zZSIDkAICEk4KCkNhbmNlbFN0ZXASHC5ub3BhY3MudjEuQ2FuY2VsU3RlcFJlcXVlc3QaHS5ub3BhY3MudjEuQ2FuY2VsU3RlcFJlc3BvbnNlIgOQAgISRQoHR2V0U3RlcBIZLm5vcGFjcy52MS5HZXRTdGVwUmVxdWVzdBoaLm5vcGFjcy52MS5HZXRTdGVwUmVzcG9uc2UiA5ACARJLCglMaXN0U3RlcHMSGy5ub3BhY3MudjEuTGlzdFN0ZXBzUmVxdWVzdBocLm5vcGFjcy52MS5MaXN0U3RlcHNSZXNwb25zZSIDkAIBYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * WorklistStep is one scheduled procedure step.
@@ -68,6 +68,16 @@ export type WorklistStep = Message<"nopacs.v1.WorklistStep"> & {
    * @generated from field: google.protobuf.Timestamp update_time = 6;
    */
   updateTime?: Timestamp | undefined;
+
+  /**
+   * The etag of the step as stored (AIP-154): it changes with every change
+   * of the step and stays the same while nothing changes it. Give it to
+   * UpdateStep as etag, and the change is made only on the step as it was
+   * read. Output only.
+   *
+   * @generated from field: string etag = 13;
+   */
+  etag: string;
 
   /**
    * When retention removes it. Answered only to an operator whose key is
@@ -142,6 +152,21 @@ export type CreateStepRequest = Message<"nopacs.v1.CreateStepRequest"> & {
    * @generated from field: string attributes = 2;
    */
   attributes: string;
+
+  /**
+   * A key the caller chooses for the request so it may send it again after a
+   * lost answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for
+   * none. The same key from the same key within 24 hours answers the step the
+   * first request made instead of making a second; the key is kept with the
+   * audit entry. Never a value of the order, such as its accession number: it
+   * is kept in the audit log. The same key with another request (one whose
+   * fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+   * reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+   * answered what the first made.
+   *
+   * @generated from field: string idempotency_key = 3;
+   */
+  idempotencyKey: string;
 };
 
 /**
@@ -206,6 +231,17 @@ export type UpdateStepRequest = Message<"nopacs.v1.UpdateStepRequest"> & {
    * @generated from field: string attributes = 3;
    */
   attributes: string;
+
+  /**
+   * When set, the step's etag as the caller read it: the change is made only
+   * while the stored step still has it, and is otherwise refused as ABORTED
+   * with the reason STALE_ETAG, so a caller that reads the step, changes a
+   * part of it and writes it back loses no change another made meanwhile.
+   * Empty changes whatever is stored.
+   *
+   * @generated from field: string etag = 4;
+   */
+  etag: string;
 };
 
 /**
@@ -530,24 +566,33 @@ export const WorklistStepStatusSchema: GenEnum<WorklistStepStatus> = /*@__PURE__
 export const WorklistService: GenService<{
   /**
    * CreateStep adds a step to the tenant's worklist, scheduled, and answers
-   * it without its values, with its Study Instance UID. A step that names
-   * no Study Instance UID is given one (under 2.25, from a UUID), and one
-   * with no Referenced Study Sequence a reference to it (IHE RAD TF-2 4.5).
-   * A step is answered by every method with its create_time and
-   * remove_time only to an operator whose key is not masked, since either
-   * tells when the patient is seen (WorklistStep).
+   * it without its values, with its Study Instance UID. A step that names no
+   * Study Instance UID is given one (under 2.25, from a UUID), and one with
+   * no Referenced Study Sequence a reference to it (IHE RAD TF-2 4.5). A step
+   * is answered by every method with its create_time and remove_time only to
+   * an operator whose key is not masked, since either tells when the patient
+   * is seen (WorklistStep). An idempotency_key sent again with the same
+   * request by the same caller within 24 hours answers the step the first
+   * request made, as CreateJob's does, so a system that retries a lost answer
+   * makes no second step for one order.
    *
    * Role: writer on the tenant.
    * Audit: one entry in the tenant's log, with the step's id as its object
-   * and its modality in details; never a value of its attributes.
+   * and its modality in details, and the idempotency_key; never a value of its
+   * attributes. A repeat answered with the first step writes its own entry,
+   * naming that step, with repeated in details.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid
    * (attributes that are not DICOM JSON, longer than 32 KiB, or that lack a
    * type 1 key of Table K.6-1: Patient's Name, Patient ID, Requested
    * Procedure ID, and in one SPS item Modality, SPS Start Date and Time and
-   * SPS ID; the attribute named, never its value), not found (a tenant that
-   * does not exist, for a caller who may list every tenant), unavailable
-   * (the tenant's database does not answer, or the tenant is not ready).
+   * SPS ID; the attribute named, never its value; an idempotency_key that
+   * breaks its rule), not found (a tenant that does not exist, for a caller
+   * who may list every tenant; the step a repeated idempotency_key made,
+   * removed since), precondition (also IDEMPOTENCY_KEY_REUSED: the
+   * idempotency_key was given with another request within the last day),
+   * unavailable (the tenant's database does not answer, or the tenant is not
+   * ready).
    *
    * @generated from rpc nopacs.v1.WorklistService.CreateStep
    */
@@ -563,8 +608,15 @@ export const WorklistService: GenService<{
    *
    * Role: writer on the tenant.
    * Audit: one entry in the tenant's log, with the step's id as its object.
-   * Errors: as CreateStep's, and not found (the tenant has no step with
-   * that id), precondition (the step ended).
+   * Errors: unauthenticated, permission denied (no grant; also a tenant that
+   * does not exist, for a caller who may not list every tenant), invalid
+   * (attributes that are not DICOM JSON, longer than 32 KiB, or that lack a
+   * type 1 key of Table K.6-1, as CreateStep's; the attribute named, never
+   * its value; an etag that is not one this archive gave), not found (the
+   * tenant has no step with that id; a tenant that does not exist, for a
+   * caller who may list every tenant), precondition (the step ended), aborted
+   * (STALE_ETAG: etag is not the step's), unavailable (the tenant's database
+   * does not answer, or the tenant is not ready).
    *
    * @generated from rpc nopacs.v1.WorklistService.UpdateStep
    */

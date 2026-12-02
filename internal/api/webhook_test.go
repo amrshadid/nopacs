@@ -32,6 +32,20 @@ type fakeWebhooks struct {
 	changed []string
 	result  api.WebhookTestResult
 	err     error
+	// candidates are the webhooks not saved a test delivery was made to,
+	// and fresh whether each was signed with a secret made for it alone.
+	candidates []tenant.Webhook
+	fresh      []bool
+}
+
+// TestCandidate implements api.WebhookDeliveries: it records the webhook
+// not saved and answers as set.
+func (f *fakeWebhooks) TestCandidate(_ context.Context, _ string, w tenant.Webhook, fresh bool) (api.WebhookTestResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.candidates = append(f.candidates, w)
+	f.fresh = append(f.fresh, fresh)
+	return f.result, f.err
 }
 
 // WebhooksChanged implements api.WebhookDeliveries.

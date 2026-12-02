@@ -49,6 +49,12 @@ type AuditEntry struct {
 	// it would be found by a verify. Read by ListAudit; never written by a
 	// caller.
 	Sealed bool
+	// ClaimFingerprint is the fingerprint of the request whose idempotency
+	// key the entry carries (DetailClientRequestID): a keyed digest of the
+	// request without its key. A store keeps it with the claim, so the key
+	// sent again with another request is told apart, and never writes it
+	// into the log, which leaves the server in an export; empty for none.
+	ClaimFingerprint string
 }
 
 // Validate returns an Invalid error when e cannot be stored.
@@ -194,6 +200,8 @@ func ValidateClientRequestID(id string) error {
 type RequestRepeated struct {
 	// Result is what the first change made, its entry's object.
 	Result string
+	// Fingerprint is the first request's (AuditEntry.ClaimFingerprint).
+	Fingerprint string
 }
 
 // Error says the request was made before.
@@ -204,9 +212,18 @@ func (e *RequestRepeated) Error() string { return "this request id was used for 
 // answers a repeat without making the change; the claim itself, in the
 // change's transaction, holds when two retries race.
 type RequestClaims interface {
-	// RequestClaim returns the result a change of caller (RequestCaller),
+	// RequestClaim returns the claim a change of caller (RequestCaller),
 	// method and id made at or after since; NotFound when none did.
-	RequestClaim(ctx context.Context, caller, method, id string, since time.Time) (string, error)
+	RequestClaim(ctx context.Context, caller, method, id string, since time.Time) (Claim, error)
+}
+
+// Claim is what a claim of a request id keeps.
+type Claim struct {
+	// Result is what the first change made, its entry's object.
+	Result string
+	// Fingerprint is the first request's (AuditEntry.ClaimFingerprint);
+	// empty when it carried none.
+	Fingerprint string
 }
 
 // RequestCaller is who claims a request id: the key, or the local user.

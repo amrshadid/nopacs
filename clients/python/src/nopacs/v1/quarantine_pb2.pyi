@@ -132,7 +132,7 @@ class Caller(_message.Message):
     def __init__(self, calling_ae_title: _Optional[str] = ..., called_ae_title: _Optional[str] = ..., address: _Optional[str] = ...) -> None: ...
 
 class QuarantinedFile(_message.Message):
-    __slots__ = ("id", "reason", "details", "state", "receiver", "reception", "caller", "size_bytes", "sha256", "kept_sha256", "sop_class_uid", "sop_instance_uid", "study_instance_uid", "series_instance_uid", "transfer_syntax_uid", "content_kept", "quarantine_time", "decide_time", "release_mode", "release_reception", "reject_reason", "released_from", "release_receiver", "release_reason", "release_storage", "release_profile", "import_job", "import_path")
+    __slots__ = ("id", "reason", "details", "state", "receiver", "reception", "caller", "size_bytes", "sha256", "kept_sha256", "sop_class_uid", "sop_instance_uid", "study_instance_uid", "series_instance_uid", "transfer_syntax_uid", "content_kept", "quarantine_time", "decide_time", "release_mode", "release_reception", "reject_reason", "released_from", "release_receiver", "release_reason", "release_storage", "release_profile", "import_job", "import_path", "device_manufacturer", "device_model", "device_station")
     class DetailsEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -168,6 +168,9 @@ class QuarantinedFile(_message.Message):
     RELEASE_PROFILE_FIELD_NUMBER: _ClassVar[int]
     IMPORT_JOB_FIELD_NUMBER: _ClassVar[int]
     IMPORT_PATH_FIELD_NUMBER: _ClassVar[int]
+    DEVICE_MANUFACTURER_FIELD_NUMBER: _ClassVar[int]
+    DEVICE_MODEL_FIELD_NUMBER: _ClassVar[int]
+    DEVICE_STATION_FIELD_NUMBER: _ClassVar[int]
     id: str
     reason: QuarantineReason
     details: _containers.ScalarMap[str, str]
@@ -196,10 +199,13 @@ class QuarantinedFile(_message.Message):
     release_profile: _receiver_pb2.ProfileVersionRef
     import_job: str
     import_path: str
-    def __init__(self, id: _Optional[str] = ..., reason: _Optional[_Union[QuarantineReason, str]] = ..., details: _Optional[_Mapping[str, str]] = ..., state: _Optional[_Union[QuarantineState, str]] = ..., receiver: _Optional[str] = ..., reception: _Optional[str] = ..., caller: _Optional[_Union[Caller, _Mapping]] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., kept_sha256: _Optional[str] = ..., sop_class_uid: _Optional[str] = ..., sop_instance_uid: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., series_instance_uid: _Optional[str] = ..., transfer_syntax_uid: _Optional[str] = ..., content_kept: _Optional[bool] = ..., quarantine_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., decide_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., release_mode: _Optional[_Union[ReleaseMode, str]] = ..., release_reception: _Optional[str] = ..., reject_reason: _Optional[str] = ..., released_from: _Optional[str] = ..., release_receiver: _Optional[str] = ..., release_reason: _Optional[str] = ..., release_storage: _Optional[str] = ..., release_profile: _Optional[_Union[_receiver_pb2.ProfileVersionRef, _Mapping]] = ..., import_job: _Optional[str] = ..., import_path: _Optional[str] = ...) -> None: ...
+    device_manufacturer: str
+    device_model: str
+    device_station: str
+    def __init__(self, id: _Optional[str] = ..., reason: _Optional[_Union[QuarantineReason, str]] = ..., details: _Optional[_Mapping[str, str]] = ..., state: _Optional[_Union[QuarantineState, str]] = ..., receiver: _Optional[str] = ..., reception: _Optional[str] = ..., caller: _Optional[_Union[Caller, _Mapping]] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., kept_sha256: _Optional[str] = ..., sop_class_uid: _Optional[str] = ..., sop_instance_uid: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., series_instance_uid: _Optional[str] = ..., transfer_syntax_uid: _Optional[str] = ..., content_kept: _Optional[bool] = ..., quarantine_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., decide_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., release_mode: _Optional[_Union[ReleaseMode, str]] = ..., release_reception: _Optional[str] = ..., reject_reason: _Optional[str] = ..., released_from: _Optional[str] = ..., release_receiver: _Optional[str] = ..., release_reason: _Optional[str] = ..., release_storage: _Optional[str] = ..., release_profile: _Optional[_Union[_receiver_pb2.ProfileVersionRef, _Mapping]] = ..., import_job: _Optional[str] = ..., import_path: _Optional[str] = ..., device_manufacturer: _Optional[str] = ..., device_model: _Optional[str] = ..., device_station: _Optional[str] = ...) -> None: ...
 
 class ListQuarantinedFilesRequest(_message.Message):
-    __slots__ = ("tenant", "state", "reason", "receiver", "reception", "start_time", "end_time", "page_size", "page_token", "study_instance_uid", "sop_instance_uid")
+    __slots__ = ("tenant", "state", "reason", "receiver", "reception", "start_time", "end_time", "page_size", "page_token", "study_instance_uid", "sop_instance_uid", "cause", "device_manufacturer", "device_model", "device_station")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
@@ -211,6 +217,10 @@ class ListQuarantinedFilesRequest(_message.Message):
     PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
     STUDY_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
     SOP_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
+    CAUSE_FIELD_NUMBER: _ClassVar[int]
+    DEVICE_MANUFACTURER_FIELD_NUMBER: _ClassVar[int]
+    DEVICE_MODEL_FIELD_NUMBER: _ClassVar[int]
+    DEVICE_STATION_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     state: QuarantineState
     reason: QuarantineReason
@@ -222,7 +232,11 @@ class ListQuarantinedFilesRequest(_message.Message):
     page_token: str
     study_instance_uid: str
     sop_instance_uid: str
-    def __init__(self, tenant: _Optional[str] = ..., state: _Optional[_Union[QuarantineState, str]] = ..., reason: _Optional[_Union[QuarantineReason, str]] = ..., receiver: _Optional[str] = ..., reception: _Optional[str] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., sop_instance_uid: _Optional[str] = ...) -> None: ...
+    cause: str
+    device_manufacturer: str
+    device_model: str
+    device_station: str
+    def __init__(self, tenant: _Optional[str] = ..., state: _Optional[_Union[QuarantineState, str]] = ..., reason: _Optional[_Union[QuarantineReason, str]] = ..., receiver: _Optional[str] = ..., reception: _Optional[str] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., sop_instance_uid: _Optional[str] = ..., cause: _Optional[str] = ..., device_manufacturer: _Optional[str] = ..., device_model: _Optional[str] = ..., device_station: _Optional[str] = ...) -> None: ...
 
 class ListQuarantinedFilesResponse(_message.Message):
     __slots__ = ("files", "next_page_token")

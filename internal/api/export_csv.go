@@ -22,8 +22,9 @@ type exportColumn struct {
 }
 
 // fixedExportColumns returns the columns every export of a level starts with:
-// the labels that place the row, the catalog's own fields, and the running
-// totals. The search fields asked follow them.
+// the labels that place the row, the stable ids of the row and the rows
+// above it (what a platform keeps, since a label may change), the catalog's
+// own fields, and the running totals. The search fields asked follow them.
 func fixedExportColumns(level query.Level) []exportColumn {
 	text := func(names ...string) (out []exportColumn) {
 		for _, n := range names {
@@ -40,12 +41,12 @@ func fixedExportColumns(level query.Level) []exportColumn {
 	var cols []exportColumn
 	switch level {
 	case query.LevelSubject:
-		cols = append(text("subject"), num("sessions", "instances", "bytes")...)
+		cols = append(text("subject", "subject_id"), num("sessions", "instances", "bytes")...)
 	case query.LevelSession:
-		cols = append(text("subject", "session", "study_uid"), exportColumn{name: "modalities", multi: true})
+		cols = append(text("subject", "session", "subject_id", "session_id", "study_uid"), exportColumn{name: "modalities", multi: true})
 		cols = append(cols, num("scans", "instances", "bytes")...)
 	default:
-		cols = append(text("subject", "session", "scan", "series_uid"), num("instances", "bytes")...)
+		cols = append(text("subject", "session", "scan", "subject_id", "session_id", "scan_id", "series_uid"), num("instances", "bytes")...)
 	}
 	return append(cols, text("created", "updated")...)
 }
@@ -78,15 +79,16 @@ func exportCells(level query.Level, res tenant.SearchResult, i int) [][]string {
 	switch level {
 	case query.LevelSubject:
 		s := res.Subjects[i]
-		return append(one(s.Label, n(s.Sessions), n(s.Instances), n(s.Bytes)), when(s.Created), when(s.Updated))
+		return append(one(s.Label, s.ID, n(s.Sessions), n(s.Instances), n(s.Bytes)), when(s.Created), when(s.Updated))
 	case query.LevelSession:
 		s := res.Sessions[i]
-		cells := one(s.SubjectLabel, s.Label, s.StudyUID)
+		cells := one(s.SubjectLabel, s.Label, s.SubjectID, s.ID, s.StudyUID)
 		cells = append(cells, append([]string(nil), s.Modalities...))
 		return append(append(cells, one(n(s.Scans), n(s.Instances), n(s.Bytes))...), when(s.Created), when(s.Updated))
 	}
 	s := res.Scans[i]
-	return append(one(s.SubjectLabel, s.SessionLabel, s.Label, s.SeriesUID, n(s.Instances), n(s.Bytes)), when(s.Created), when(s.Updated))
+	return append(one(s.SubjectLabel, s.SessionLabel, s.Label, s.SubjectID, s.SessionID, s.ID, s.SeriesUID, n(s.Instances), n(s.Bytes)),
+		when(s.Created), when(s.Updated))
 }
 
 // exportRows returns how many rows a page holds at a level.

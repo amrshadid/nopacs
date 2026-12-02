@@ -388,7 +388,50 @@ type QuarantinedFile struct {
 	// way. Answered by a store, which sets them (Importing); ignored in a
 	// write.
 	ImportJob, ImportPath string
+	// Device is the device that made the file, as its header said when it
+	// was held, empty when the header was not read where it was held. It
+	// holds a device's values only, never another value of the file.
+	Device Device
 }
+
+// Device is a file's device: Manufacturer (0008,0070), Manufacturer's
+// Model Name (0008,1090) and Station Name (0008,1010), each folded as a
+// pixel template's key folds it (FoldTemplateText), so a held file is
+// found by the device a template is written for. Each empty when the file
+// names none. A device's values, not a patient's; still values of the file
+// as received, which a profile may remove, so a masked key is answered
+// none of them.
+type Device struct {
+	Manufacturer, Model, Station string
+}
+
+// DeviceOf returns the Device of the values as a file gives them: each
+// folded, and one longer than MaxPixelTemplateText or not text left empty,
+// so a record never carries what a template could not be written for.
+func DeviceOf(manufacturer, model, station string) Device {
+	fold := func(v string) string {
+		v = FoldTemplateText(v)
+		if len(v) > MaxPixelTemplateText || !validTemplateText(v) {
+			return ""
+		}
+		return v
+	}
+	return Device{Manufacturer: fold(manufacturer), Model: fold(model), Station: fold(station)}
+}
+
+// Validate returns an Invalid error unless d is as DeviceOf makes one.
+func (d Device) Validate() error {
+	for _, v := range []string{d.Manufacturer, d.Model, d.Station} {
+		if v != FoldTemplateText(v) || len(v) > MaxPixelTemplateText || !validTemplateText(v) {
+			return invalid("a held file's device is folded text without control characters, at most " + strconv.Itoa(MaxPixelTemplateText) + " bytes each")
+		}
+	}
+	return nil
+}
+
+// Cause is the record's fixed cause, its "cause" detail (a de-identification
+// cause, a check's, a routing's), empty for a reason that carries none.
+func (q QuarantinedFile) Cause() string { return q.Details["cause"] }
 
 // Validate returns an Invalid error unless q can be recorded as a new held
 // file.
@@ -414,6 +457,9 @@ func (q QuarantinedFile) Validate() error {
 	}
 	if q.State != "" && q.State != QuarantineHeld {
 		return invalid("a quarantined file is recorded held")
+	}
+	if err := q.Device.Validate(); err != nil {
+		return err
 	}
 	if err := ValidateName("receiver", q.Receiver); err != nil {
 		return err
@@ -569,6 +615,12 @@ type QuarantineFilter struct {
 	ReceptionID    string
 	StudyUID       string
 	SOPInstanceUID string
+	// Cause keeps the records whose fixed cause (QuarantinedFile.Cause) is
+	// this one, such as "no_pixel_template".
+	Cause string
+	// Device keeps the records of this device: each field not empty must
+	// equal the record's, compared folded (a value given is folded first).
+	Device Device
 	// Since and Until bound the quarantine time: at or after, and before.
 	Since, Until time.Time
 }
@@ -582,6 +634,12 @@ func (f QuarantineFilter) Validate() error {
 	}
 	if f.Reason != "" && !f.Reason.Valid() {
 		return invalid("a quarantine reason is one of the contract's codes")
+	}
+	if f.Cause != "" && !causeForm(f.Cause) {
+		return invalid("a cause is 1 to 64 of a-z, 0-9 and _")
+	}
+	if err := f.Folded().Device.Validate(); err != nil {
+		return err
 	}
 	if f.Receiver != "" {
 		if err := ValidateName("receiver", f.Receiver); err != nil {
@@ -601,6 +659,27 @@ func (f QuarantineFilter) Validate() error {
 		}
 	}
 	return validateRange(f.Since, f.Until)
+}
+
+// Folded returns f with its device's values folded, as records keep them.
+func (f QuarantineFilter) Folded() QuarantineFilter {
+	f.Device = Device{Manufacturer: FoldTemplateText(f.Device.Manufacturer), Model: FoldTemplateText(f.Device.Model),
+		Station: FoldTemplateText(f.Device.Station)}
+	return f
+}
+
+// causeForm reports whether s has the form of a fixed cause.
+func causeForm(s string) bool {
+	if len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // ValidateRelease returns an Invalid error unless the arguments of

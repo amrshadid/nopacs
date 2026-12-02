@@ -48,6 +48,27 @@ type scanCatalog struct {
 	session    tenant.CatalogSession
 	hasSession bool
 	route      tenant.ReceptionRoute
+	// subjectID is the id of the subject at the path when the catalog holds
+	// it: its session's, or, for a session not yet made, the subject's own,
+	// read only then.
+	subjectID string
+}
+
+// ids returns the stable ids the scan's metadata names and its commit
+// gives: those of the rows the catalog holds at the path, and new ones for
+// the rows the commit will make. A commit that meets a row another made
+// meanwhile is refused (tenant.ErrCatalogIDsMoved), and the catalog is read
+// again, so the metadata never names an id the catalog does not keep.
+func (c scanCatalog) ids() tenant.CatalogIDs {
+	var ids tenant.CatalogIDs
+	ids.Subject = c.subjectID
+	if c.hasSession {
+		ids.Session = c.session.ID
+	}
+	if c.hasScan {
+		ids.Scan = c.scan.ID
+	}
+	return ids.Fill()
 }
 
 // catalogAt reads what the catalog holds at path: the scan (one read) and
@@ -68,11 +89,19 @@ func (p *Pipeline) catalogAt(ctx context.Context, path label.Path, seriesUID str
 	se, err := p.store.CatalogSession(ctx, path.Subject, path.Session)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
+		sub, err := p.store.CatalogSubject(ctx, path.Subject)
+		switch {
+		case fault.KindOf(err) == fault.NotFound:
+		case err != nil:
+			return c, err
+		default:
+			c.subjectID = sub.ID
+		}
 		return c, nil
 	case err != nil:
 		return c, err
 	}
-	c.session, c.hasSession = se, true
+	c.session, c.hasSession, c.subjectID = se, true, se.SubjectID
 	if known != nil && known.SubjectLabel == path.Subject && known.SessionLabel == path.Session {
 		c.route = known.Route
 		return c, nil
@@ -108,10 +137,13 @@ func (c scanCatalog) clash(studyUID, seriesUID string) map[string]string {
 // made: a scan the catalog holds keeps its created time and receiver, and
 // its updated time moves to at (the commit takes the later); a scan it does
 // not hold is created at at by r's receiver. A session the catalog holds
-// keeps its receiver and routing; a new one takes r's.
-func (p *Pipeline) sidecarMetaFor(ctx context.Context, r tenant.Reception, c scanCatalog, seriesUID string, at time.Time) sidecarMeta {
+// keeps its receiver and routing; a new one takes r's. ids are the ids the
+// commit gives (scanCatalog.ids).
+func (p *Pipeline) sidecarMetaFor(ctx context.Context, r tenant.Reception, c scanCatalog, seriesUID string, at time.Time,
+	ids tenant.CatalogIDs) sidecarMeta {
 	m := sidecarMeta{
-		scan:      sidecar.ScanHeader{StudyUID: r.StudyUID, SeriesUID: seriesUID, SessionReceiver: r.Receiver, Receiver: r.Receiver, Route: sidecar.RouteOf(r.Route), Created: at, Updated: at},
+		scan: sidecar.ScanHeader{StudyUID: r.StudyUID, SeriesUID: seriesUID, IDs: sidecar.IDsOf(ids), SessionReceiver: r.Receiver,
+			Receiver: r.Receiver, Route: sidecar.RouteOf(r.Route), Created: at, Updated: at},
 		reception: r.ID,
 		at:        at,
 		version:   sidecar.SafeVersion(version.Get().Version),

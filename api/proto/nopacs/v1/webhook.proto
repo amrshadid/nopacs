@@ -106,22 +106,39 @@ service WebhookService {
   // object, and its URL, event types, format, mode and whether it holds a
   // credential in details; never the secret or the credential.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
-  // does not exist, for a caller who may not list every tenant; also a
-  // masked key), invalid (a name, a URL that is not absolute http or https
-  // with a host, or that holds a user name, a password or a fragment, an
-  // event type unspecified or named twice, more than 16 types; a format or
-  // mode this version does not know, the FHIR server mode without the FHIR
-  // format or with a URL that has a query, the FHIR format with an event
-  // type other than session_settled and session_completed, a credential
-  // without the FHIR server mode or longer than 4096 bytes, a format other
-  // than event JSON, or allow_identified, for the installation's webhooks),
-  // permission denied also for allow_identified from a caller who is not an
-  // admin on the installation (recorded in the installation's log), not found
-  // (a tenant that does not exist, for a caller who may list every tenant),
-  // conflict (the tenant has a webhook with that name), precondition (a host
-  // or port webhook.destinations does not allow; an http URL while
-  // webhook.allow-plain-http is false), unavailable (the tenant's database
-  // does not answer, or the tenant is not ready).
+  // does not exist, for a caller who may not list every tenant; also a masked
+  // key), invalid (a name, a URL that is not absolute http or https with a
+  // host, or that holds a user name, a password or a fragment, an event type
+  // unspecified or named twice, more than 16 types; a format or mode this
+  // version does not know, the FHIR server mode without the FHIR format or
+  // with a URL that has a query, the FHIR format with an event type other
+  // than session_settled and session_completed, a credential without the FHIR
+  // server mode or longer than 4096 bytes, a format other than event JSON, or
+  // allow_identified, for the installation's webhooks), permission denied
+  // also for allow_identified from a caller who is not an admin on the
+  // installation (recorded in the installation's log), not found (a tenant
+  // that does not exist, for a caller who may list every tenant), conflict
+  // (the tenant has a webhook with that name), precondition (a host or port
+  // webhook.destinations does not allow; an http URL while
+  // webhook.allow-plain-http is false), precondition (also
+  // IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+  // request within the last day), unavailable (the tenant's database does not
+  // answer, or the tenant is not ready).
+  //
+  // With validate_only (AIP-163) it makes every check the add makes, the
+  // same errors for the same faults (allow_identified's role among them),
+  // then makes one test delivery to the URL given, as TestWebhook does: the
+  // fixed body of type "nopacs.webhook_test", checked against
+  // webhook.destinations, bounded and sent as a delivery would be, and
+  // answers what the endpoint said in test. Nothing is saved and no secret
+  // is answered: the delivery is signed with a secret made for it alone
+  // and dropped, so an endpoint that verifies signatures answers it as one
+  // it cannot verify. An endpoint that fails is a result, not an error.
+  // Allowed to whoever the add itself is allowed to, and refused to a
+  // masked key as the add is.
+  // Audit, with validate_only: one entry in the tenant's log, with
+  // validate_only "true" and whether the delivery was answered 2xx in
+  // details.
   rpc CreateWebhook(CreateWebhookRequest) returns (CreateWebhookResponse);
 
   // GetWebhook answers one webhook of a tenant, with where its delivery
@@ -169,9 +186,35 @@ service WebhookService {
   // Audit: one entry in the tenant's log, with the webhook's name as its
   // object, and its URL, event types, format, mode and whether it holds a
   // credential after the change in details.
-  // Errors: as CreateWebhook's, and invalid (an empty mask, a path that is
-  // not one of those; a URL changed without the credential it holds), not
-  // found (the tenant has no webhook with that name); never conflict.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant; also a masked
+  // key), invalid (a name, a URL that is not absolute http or https with a
+  // host, or that holds a user name, a password or a fragment, an event type
+  // unspecified or named twice, more than 16 types; a format or mode this
+  // version does not know, the FHIR server mode without the FHIR format or
+  // with a URL that has a query, the FHIR format with an event type other
+  // than session_settled and session_completed, a credential without the FHIR
+  // server mode or longer than 4096 bytes, a format other than event JSON, or
+  // allow_identified, for the installation's webhooks; an empty mask, a path
+  // that is not one of those; a URL changed without the credential it holds;
+  // an etag that is not one this archive gave), permission denied also for
+  // allow_identified from a caller who is not an admin on the installation
+  // (recorded in the installation's log), not found (the tenant has no
+  // webhook with that name; a tenant that does not exist, for a caller who
+  // may list every tenant), precondition (a host or port webhook.destinations
+  // does not allow; an http URL while webhook.allow-plain-http is false),
+  // aborted (STALE_ETAG: etag is not the webhook's), unavailable (the
+  // tenant's database does not answer, or the tenant is not ready). Never
+  // conflict.
+  //
+  // With validate_only (AIP-163) it makes every check the change makes,
+  // then makes one test delivery to the webhook as the change would leave
+  // it (its URL, mode and credential), signed with its own secrets as
+  // TestWebhook's is, and answers it in test, saving nothing. Allowed and
+  // refused as the change itself.
+  // Audit, with validate_only: one entry in the tenant's log, with the
+  // mask's paths, validate_only "true" and whether the delivery was
+  // answered 2xx in details.
   rpc UpdateWebhook(UpdateWebhookRequest) returns (UpdateWebhookResponse) {
     option idempotency_level = IDEMPOTENT;
   }
@@ -368,6 +411,12 @@ message Webhook {
   // When a person last changed it. Read-only.
   google.protobuf.Timestamp update_time = 16;
 
+  // The etag of the webhook as stored (AIP-154): it changes with every
+  // change of the webhook and stays the same while nothing changes it. Give
+  // it to UpdateWebhook as etag, and the change is made only on the webhook
+  // as it was read. Output only.
+  string etag = 23;
+
   // What a delivery's body holds; unspecified in a request for
   // WEBHOOK_FORMAT_EVENT_JSON, which an answer names. A webhook of the
   // installation is always WEBHOOK_FORMAT_EVENT_JSON: its feed names no
@@ -401,6 +450,13 @@ message Webhook {
   // URL of a webhook that has it, as a sender's allow_identified; never a
   // masked key. Never on the installation's webhooks.
   bool allow_identified = 21;
+
+  // Whether url is answered shortened to its origin (scheme, host and
+  // port): true when the caller may not read the whole URL, which may carry
+  // a token in its path, and the URL has more than its origin; false for an
+  // admin on the installation or the tenant whose key is not masked, who is answered it
+  // whole. Answered by the server; ignored in a request.
+  bool url_withheld = 22;
 }
 
 // WebhookFormat is what a webhook's delivery body holds.
@@ -501,16 +557,40 @@ message CreateWebhookRequest {
 
   // Webhook.allow_identified: an admin on the installation's alone.
   bool allow_identified = 8;
+
+  // Check the webhook and make one test delivery to it, and save nothing
+  // (AIP-163).
+  bool validate_only = 9;
+
+  // A key the caller chooses for the request so it may send it again after a
+  // lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+  // ":" and "-"; empty for none. The same key from the same caller within 24
+  // hours answers the webhook the first request made instead of making it
+  // again, without its secret, which is shown once and never kept; a
+  // validate_only request claims nothing. The key is kept with the audit
+  // entry, so it is never a value a patient could be known by. The same key
+  // with another request (one whose fields, the key aside, differ) is refused
+  // as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED; two
+  // requests with the key at once are each answered what the first made.
+  string idempotency_key = 10;
 }
 
 // CreateWebhookResponse answers the webhook made, and its secret, once.
 message CreateWebhookResponse {
-  // The webhook as stored.
+  // The webhook as stored; with validate_only, as it would be stored,
+  // without its times and place in the feed.
   Webhook webhook = 1;
 
   // Its secret, "whsec_" and the standard base64 of its 32 bytes: the one
   // time it is answered. A platform keeps it to verify each delivery.
+  // Empty with validate_only, which makes no webhook, and for a request
+  // answered by its idempotency key: the webhook the first request made is
+  // answered without it, since a secret is never kept to be shown again.
   string secret = 2 [debug_redact = true];
+
+  // With validate_only, what the test delivery was answered; absent
+  // otherwise.
+  TestWebhookResponse test = 3;
 }
 
 // GetWebhookRequest names one webhook.
@@ -561,12 +641,28 @@ message UpdateWebhookRequest {
   // The fields to change: "url", "event_types", "format", "mode",
   // "credential", "allow_identified". Required, not empty.
   google.protobuf.FieldMask update_mask = 3;
+
+  // Check the change and make one test delivery to the webhook as it would
+  // leave it, and save nothing (AIP-163).
+  bool validate_only = 4;
+
+  // When set, the webhook's etag as the caller read it: the change is made
+  // only while the stored webhook still has it, and is otherwise refused as
+  // ABORTED with the reason STALE_ETAG, so a caller that reads the webhook,
+  // changes a part of it and writes it back loses no change another made
+  // meanwhile. Empty changes whatever is stored.
+  string etag = 5;
 }
 
 // UpdateWebhookResponse answers the webhook changed.
 message UpdateWebhookResponse {
-  // The webhook as stored.
+  // The webhook as stored; with validate_only, as the change would leave
+  // it.
   Webhook webhook = 1;
+
+  // With validate_only, what the test delivery was answered; absent
+  // otherwise.
+  TestWebhookResponse test = 2;
 }
 
 // DeleteWebhookRequest names the webhook to remove.

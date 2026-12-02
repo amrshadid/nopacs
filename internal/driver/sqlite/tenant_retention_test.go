@@ -60,7 +60,7 @@ func TestPersonDeleteReadsTheRulesAgain(t *testing.T) {
 	step(reception.Archived, reception.Verify, 105)
 	step(reception.Verified, reception.Finish, 106)
 	keep := tenant.RetentionRule{Name: "keep", KeepAtLeast: tenant.RetentionPeriod{Years: 10}, Action: tenant.RetentionReview}
-	if _, err := p.AddRetentionRule(ctx, keep, tenant.RetentionChange{Now: fixtureAt(200), Notice: tenant.DefaultShortenNotice},
+	if _, err := p.CreateRetentionRule(ctx, keep, tenant.RetentionChange{Now: fixtureAt(200), Notice: tenant.DefaultShortenNotice},
 		fixtureAudit(), nil); err != nil {
 		t.Fatal(err)
 	}

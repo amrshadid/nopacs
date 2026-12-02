@@ -11,17 +11,17 @@ import (
 )
 
 // RequestClaim implements master.RequestClaims.
-func (b *base) RequestClaim(ctx context.Context, caller, method, id string, since time.Time) (string, error) {
+func (b *base) RequestClaim(ctx context.Context, caller, method, id string, since time.Time) (master.Claim, error) {
 	if err := b.open(); err != nil {
-		return "", err
+		return master.Claim{}, err
 	}
-	var result string
-	err := b.p.read.QueryRowContext(ctx, `SELECT result FROM request_repeats WHERE caller = ? AND method = ? AND request_id = ? AND created >= ?`,
-		caller, method, id, micros(since)).Scan(&result)
+	var c master.Claim
+	err := b.p.read.QueryRowContext(ctx, `SELECT result, fingerprint FROM request_repeats WHERE caller = ? AND method = ? AND request_id = ? AND created >= ?`,
+		caller, method, id, micros(since)).Scan(&c.Result, &c.Fingerprint)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", fault.New(fault.NotFound, "no change claimed this request id")
+		return master.Claim{}, fault.New(fault.NotFound, "no change claimed this request id")
 	}
-	return result, b.fail(ctx, err, "the request ids cannot be read")
+	return c, b.fail(ctx, err, "the request ids cannot be read")
 }
 
 // claimRequest takes the request id the entry of a change carries
@@ -42,15 +42,16 @@ func claimRequest(ctx context.Context, tx *sql.Tx, e master.AuditEntry) error {
 		return err
 	}
 	caller := master.RequestCaller(e)
-	var result string
-	err := tx.QueryRowContext(ctx, `SELECT result FROM request_repeats WHERE caller = ? AND method = ? AND request_id = ?`, caller, e.Method, id).Scan(&result)
+	var first master.RequestRepeated
+	err := tx.QueryRowContext(ctx, `SELECT result, fingerprint FROM request_repeats WHERE caller = ? AND method = ? AND request_id = ?`,
+		caller, e.Method, id).Scan(&first.Result, &first.Fingerprint)
 	switch {
 	case err == nil:
-		return fault.Wrap(fault.Conflict, &master.RequestRepeated{Result: result}, "this request id was used within the last day")
+		return fault.Wrap(fault.Conflict, &first, "this request id was used within the last day")
 	case !errors.Is(err, sql.ErrNoRows):
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO request_repeats (caller, method, request_id, result, created) VALUES (?, ?, ?, ?, ?)`,
-		caller, e.Method, id, e.Object, micros(e.Time))
+	_, err = tx.ExecContext(ctx, `INSERT INTO request_repeats (caller, method, request_id, result, fingerprint, created) VALUES (?, ?, ?, ?, ?, ?)`,
+		caller, e.Method, id, e.Object, e.ClaimFingerprint, micros(e.Time))
 	return err
 }

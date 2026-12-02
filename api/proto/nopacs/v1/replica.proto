@@ -149,7 +149,7 @@ service ReplicaService {
   // stops, its replicate jobs are canceled, its state per scan and the
   // records owed to it are dropped, and reads no longer turn to it. It
   // deletes nothing: the files it holds stay where they are, and since the
-  // catalog names none of them, StorageService.RemoveStorage may then
+  // catalog names none of them, StorageService.DeleteStorage may then
   // remove its configuration. While a committed or purging correction
   // counts the replica among its copies, the detach is refused, since the
   // bytes that correction withdraws would stay there unseen; with
@@ -533,6 +533,10 @@ message RecallRequest {
   // The confirm token of a preview of the same target, storage and days.
   // Required unless validate_only; must be empty with it.
   string confirm = 8;
+
+  // The stable id of the subject, session or scan recalled, instead of its labels: one or the other,
+  // never both.
+  string id = 9;
 }
 
 // RecallResponse is what was recalled, or would be.
@@ -703,6 +707,13 @@ message SampledObject {
 
   // The label of its scan.
   string scan_label = 8;
+
+  // Whether key and instance_id were left empty for this caller: a masked
+  // key is never answered a key or id that holds a SOP Instance UID as
+  // received, nor one of an instance the catalog no longer vouches for. So
+  // a client knows the empty fields are withheld, not missing. False for
+  // every other caller.
+  bool withheld = 9;
 }
 
 // VerifySampleResponse is the sample drawn.

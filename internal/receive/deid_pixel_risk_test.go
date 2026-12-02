@@ -66,7 +66,7 @@ func pixelRiskOf(t *testing.T, rule *v1.PixelRule) (catalog, line bool, refusal 
 
 	// A job to a sender not marked, its stream read as the send worker
 	// reads it, each instance judged by the rule the worker asks.
-	plain, err := e.store.AddSender(e.ctx, tenant.Sender{Name: "plain", Type: tenant.SenderDIMSE, DIMSE: tenant.DIMSESender{
+	plain, err := e.store.CreateSender(e.ctx, tenant.Sender{Name: "plain", Type: tenant.SenderDIMSE, DIMSE: tenant.DIMSESender{
 		Host: "pacs.lab.example", Port: 104, CalledAETitle: "PACS", CallingAETitle: "NOPACS"}}, t0, e.audit(), nil)
 	if err != nil {
 		t.Fatal(err)

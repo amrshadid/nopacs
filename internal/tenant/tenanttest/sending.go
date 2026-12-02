@@ -120,11 +120,11 @@ func stowSender(name string) tenant.Sender {
 		URL: "https://pacs2.lab.example/dicom-web", Authentication: tenant.StowAuthBearer, SealedCredential: sealed}}
 }
 
-// addSender adds a DIMSE sender, failing the test on an error.
-func (e *senv) addSender(name string) tenant.Sender {
+// createSender adds a DIMSE sender, failing the test on an error.
+func (e *senv) createSender(name string) tenant.Sender {
 	e.Helper()
-	s, err := e.p.AddSender(e.ctx, dimseSender(name), T0, e.audit(), nil)
-	e.ok("AddSender", err)
+	s, err := e.p.CreateSender(e.ctx, dimseSender(name), T0, e.audit(), nil)
+	e.ok("CreateSender", err)
 	return s
 }
 
@@ -222,8 +222,8 @@ func (e *senv) finish(a archived) tenant.Reception {
 // labels as a target.
 func (e *senv) setup(sender string, scans, per int) (archived, tenant.JobTarget) {
 	e.Helper()
-	e.addReceiver("recv", "store", 11112)
-	e.addSender(sender)
+	e.createReceiver("recv", "store", 11112)
+	e.createSender(sender)
 	a := e.archive("recv", 1, scans, per, 0, at(0), "ses-1")
 	return a, tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1"}
 }
@@ -385,15 +385,15 @@ func steps(events []tenant.Event, job string) []tenant.JobState {
 // as given by SenderCredential alone; a name taken is a Conflict; a list
 // pages by name.
 func testSenders(e *senv) {
-	d, err := e.p.AddSender(e.ctx, dimseSender("orthanc"), T0, e.audit(), nil)
-	e.ok("AddSender dimse", err)
+	d, err := e.p.CreateSender(e.ctx, dimseSender("orthanc"), T0, e.audit(), nil)
+	e.ok("CreateSender dimse", err)
 	if d.MaxAssociations != tenant.DefaultSenderAssociations || d.ConnectTimeout != tenant.DefaultConnectTimeout ||
 		d.ResponseTimeout != tenant.DefaultResponseTimeout || d.DIMSE.CalledAETitle != "ORTHANC" || d.DIMSE.Host != "pacs.lab.example" ||
 		!d.Created.Equal(T0) || !d.Updated.Equal(T0) || !d.Enabled {
 		e.Errorf("a DIMSE sender reads %+v", d)
 	}
-	s, err := e.p.AddSender(e.ctx, stowSender("pacs2"), T0, e.audit(), nil)
-	e.ok("AddSender stow", err)
+	s, err := e.p.CreateSender(e.ctx, stowSender("pacs2"), T0, e.audit(), nil)
+	e.ok("CreateSender stow", err)
 	if !s.STOW.CredentialSet || len(s.STOW.SealedCredential) != 0 || s.STOW.MaxInstancesPerRequest != tenant.DefaultStowInstances ||
 		s.STOW.MaxRequestBytes != tenant.DefaultStowRequest || s.Enabled {
 		e.Errorf("a stow sender reads %+v: its credential is held, never answered, and its defaults filled", s)
@@ -409,17 +409,17 @@ func testSenders(e *senv) {
 	}
 	_, err = e.p.SenderCredential(e.ctx, "orthanc")
 	e.wantKind("SenderCredential of a sender holding none", err, fault.NotFound)
-	_, err = e.p.AddSender(e.ctx, dimseSender("orthanc"), T0, e.audit(), nil)
-	e.wantKind("AddSender of a name taken", err, fault.Conflict)
+	_, err = e.p.CreateSender(e.ctx, dimseSender("orthanc"), T0, e.audit(), nil)
+	e.wantKind("CreateSender of a name taken", err, fault.Conflict)
 	bad := stowSender("nocred")
 	bad.STOW.SealedCredential = nil
-	_, err = e.p.AddSender(e.ctx, bad, T0, e.audit(), nil)
-	e.wantKind("AddSender of bearer authentication without a credential", err, fault.Invalid)
+	_, err = e.p.CreateSender(e.ctx, bad, T0, e.audit(), nil)
+	e.wantKind("CreateSender of bearer authentication without a credential", err, fault.Invalid)
 	long := dimseSender("s" + string(bytes.Repeat([]byte("x"), tenant.MaxSenderNameLength)))
-	_, err = e.p.AddSender(e.ctx, long, T0, e.audit(), nil)
-	e.wantKind("AddSender of a name longer than 57", err, fault.Invalid)
+	_, err = e.p.CreateSender(e.ctx, long, T0, e.audit(), nil)
+	e.wantKind("CreateSender of a name longer than 57", err, fault.Invalid)
 	for i := range 5 {
-		e.addSender(fmt.Sprintf("more-%d", i))
+		e.createSender(fmt.Sprintf("more-%d", i))
 	}
 	all := allPages(e.penv, 2, func(p master.Page) ([]tenant.Sender, string, error) { return e.p.ListSenders(e.ctx, p) })
 	var names []string
@@ -457,14 +457,14 @@ func testSenders(e *senv) {
 // of the other type, an empty mask and a bound named with no value are
 // Invalid.
 func testSenderSetMask(e *senv) {
-	_, err := e.p.AddSender(e.ctx, stowSender("pacs2"), T0, e.audit(), nil)
-	e.ok("AddSender", err)
+	_, err := e.p.CreateSender(e.ctx, stowSender("pacs2"), T0, e.audit(), nil)
+	e.ok("CreateSender", err)
 	set := func(s tenant.Sender, fields ...tenant.SenderField) (tenant.Sender, error) {
 		s.Name = "pacs2"
-		return e.p.SetSender(e.ctx, s, fields, at(10), e.audit(), nil)
+		return e.p.UpdateSender(e.ctx, s, fields, at(10), e.audit(), nil)
 	}
 	got, err := set(tenant.Sender{MaxAssociations: 5}, tenant.FieldSenderAssociations)
-	e.ok("SetSender max_associations", err)
+	e.ok("UpdateSender max_associations", err)
 	if got.MaxAssociations != 5 || !got.STOW.CredentialSet || !got.Updated.Equal(at(10)) || got.STOW.URL == "" {
 		e.Errorf("a change of max_associations reads %+v", got)
 	}
@@ -472,15 +472,15 @@ func testSenderSetMask(e *senv) {
 		e.Errorf("a change that does not name the credential changed it: %q, %v", c, err)
 	}
 	_, err = set(tenant.Sender{STOW: tenant.STOWSender{URL: "https://elsewhere.example/dicom-web"}}, tenant.FieldSTOWURL)
-	e.wantKind("SetSender of the URL without the credential", err, fault.Invalid)
+	e.wantKind("UpdateSender of the URL without the credential", err, fault.Invalid)
 	_, err = set(tenant.Sender{STOW: tenant.STOWSender{URL: "https://elsewhere.example/dicom-web", SealedCredential: []byte("other")}},
 		tenant.FieldSTOWURL, tenant.FieldSTOWCredential)
-	e.ok("SetSender of the URL with a credential", err)
+	e.ok("UpdateSender of the URL with a credential", err)
 	if c, _ := e.p.SenderCredential(e.ctx, "pacs2"); string(c) != "other" {
 		e.Errorf("the credential named was not stored: %q", c)
 	}
 	_, err = set(tenant.Sender{STOW: tenant.STOWSender{Authentication: tenant.StowAuthNone}}, tenant.FieldSTOWAuthentication)
-	e.ok("SetSender of no authentication", err)
+	e.ok("UpdateSender of no authentication", err)
 	if c, err := e.p.SenderCredential(e.ctx, "pacs2"); fault.KindOf(err) != fault.NotFound {
 		e.Errorf("authentication none kept a credential: %q, %v", c, err)
 	}
@@ -488,13 +488,13 @@ func testSenderSetMask(e *senv) {
 		e.Error("a sender without authentication says it holds a credential")
 	}
 	_, err = set(tenant.Sender{DIMSE: tenant.DIMSESender{Port: 104}}, tenant.FieldDIMSEPeerPort)
-	e.wantKind("SetSender of a field of the other type", err, fault.Invalid)
+	e.wantKind("UpdateSender of a field of the other type", err, fault.Invalid)
 	_, err = set(tenant.Sender{})
-	e.wantKind("SetSender of no field", err, fault.Invalid)
+	e.wantKind("UpdateSender of no field", err, fault.Invalid)
 	_, err = set(tenant.Sender{}, tenant.FieldSenderConnectTimeout)
-	e.wantKind("SetSender of a timeout with no value", err, fault.Invalid)
-	_, err = e.p.SetSender(e.ctx, tenant.Sender{Name: "missing"}, []tenant.SenderField{tenant.FieldSenderEnabled}, at(10), e.audit(), nil)
-	e.wantKind("SetSender of a sender not there", err, fault.NotFound)
+	e.wantKind("UpdateSender of a timeout with no value", err, fault.Invalid)
+	_, err = e.p.UpdateSender(e.ctx, tenant.Sender{Name: "missing"}, []tenant.SenderField{tenant.FieldSenderEnabled}, at(10), e.audit(), nil)
+	e.wantKind("UpdateSender of a sender not there", err, fault.NotFound)
 }
 
 // testSenderRemove guards removing a sender: refused while a receiver
@@ -506,26 +506,26 @@ func testSenderRemove(e *senv) {
 	_, target := e.setup("orthanc", 1, 2)
 	r := receiverOf("fwd", "store", 11113)
 	r.ForwardTo = []string{"missing"}
-	_, err := e.p.AddReceiver(e.ctx, r, T0, e.audit(), nil)
-	e.wantPrecondition("AddReceiver forwarding to a sender not there", err)
+	_, err := e.p.CreateReceiver(e.ctx, r, T0, e.audit(), nil)
+	e.wantPrecondition("CreateReceiver forwarding to a sender not there", err)
 	r.ForwardTo = []string{"orthanc"}
-	_, err = e.p.AddReceiver(e.ctx, r, T0, e.audit(), nil)
-	e.ok("AddReceiver forwarding", err)
+	_, err = e.p.CreateReceiver(e.ctx, r, T0, e.audit(), nil)
+	e.ok("CreateReceiver forwarding", err)
 	if got, _ := e.p.Receiver(e.ctx, "fwd"); fmt.Sprint(got.ForwardTo) != "[orthanc]" {
 		e.Errorf("a receiver's forward_to reads %v", got.ForwardTo)
 	}
-	_, _, err = e.p.RemoveSender(e.ctx, "orthanc", true, at(10), e.audit(), nil)
-	e.wantPrecondition("RemoveSender while a receiver forwards to it", err)
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "fwd"}, []tenant.ReceiverField{tenant.FieldForwardTo}, at(5), e.audit(), nil)
-	e.ok("SetReceiver forward_to none", err)
+	_, _, err = e.p.DeleteSender(e.ctx, "orthanc", true, at(10), e.audit(), nil)
+	e.wantPrecondition("DeleteSender while a receiver forwards to it", err)
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "fwd"}, []tenant.ReceiverField{tenant.FieldForwardTo}, at(5), e.audit(), nil)
+	e.ok("UpdateReceiver forward_to none", err)
 	j := e.createJob("job1", "orthanc", target, at(20))
-	_, _, err = e.p.RemoveSender(e.ctx, "orthanc", false, at(30), e.audit(), nil)
-	e.wantPrecondition("RemoveSender with a job queued", err)
+	_, _, err = e.p.DeleteSender(e.ctx, "orthanc", false, at(30), e.audit(), nil)
+	e.wantPrecondition("DeleteSender with a job queued", err)
 	start := e.now()
-	gone, n, err := e.p.RemoveSender(e.ctx, "orthanc", true, at(30), e.audit(), nil)
-	e.ok("RemoveSender canceling", err)
+	gone, n, err := e.p.DeleteSender(e.ctx, "orthanc", true, at(30), e.audit(), nil)
+	e.ok("DeleteSender canceling", err)
 	if gone.Name != "orthanc" || n != 1 {
-		e.Errorf("RemoveSender = %s, %d canceled; want orthanc, 1", gone.Name, n)
+		e.Errorf("DeleteSender = %s, %d canceled; want orthanc, 1", gone.Name, n)
 	}
 	got, err := e.p.Job(e.ctx, j.ID)
 	e.ok("Job", err)
@@ -535,12 +535,12 @@ func testSenderRemove(e *senv) {
 	if s := steps(e.jobEvents(start), j.ID); fmt.Sprint(s) != "[canceled]" {
 		e.Errorf("the removal's events of the job: %v", s)
 	}
-	_, err = e.p.AddSender(e.ctx, dimseSender("orthanc"), at(40), e.audit(), nil)
-	e.wantKind("AddSender of a name a job still names", err, fault.Conflict)
+	_, err = e.p.CreateSender(e.ctx, dimseSender("orthanc"), at(40), e.audit(), nil)
+	e.wantKind("CreateSender of a name a job still names", err, fault.Conflict)
 	_, _, err = e.p.RetryJob(e.ctx, j.ID, "job2", at(50), e.audit(), nil)
 	e.wantPrecondition("RetryJob of a job whose sender was removed", err)
-	_, _, err = e.p.RemoveSender(e.ctx, "orthanc", false, at(60), e.audit(), nil)
-	e.wantKind("RemoveSender again", err, fault.NotFound)
+	_, _, err = e.p.DeleteSender(e.ctx, "orthanc", false, at(60), e.audit(), nil)
+	e.wantKind("DeleteSender again", err, fault.NotFound)
 	found := false
 	for _, a := range e.allAudit(master.AuditFilter{}) {
 		if a.Details[tenant.DetailJobsCanceled] == "1" && a.Details[tenant.DetailSenderType] == "dimse" {
@@ -560,12 +560,12 @@ func testSenderChangesGuarded(e *senv) {
 	refuse := func(context.Context) error { return fault.New(fault.Denied, "revoked") }
 	before := len(e.allAudit(master.AuditFilter{}))
 	start := e.now()
-	_, err := e.p.AddSender(e.ctx, dimseSender("other"), T0, e.audit(), refuse)
-	e.wantKind("AddSender refused", err, fault.Denied)
+	_, err := e.p.CreateSender(e.ctx, dimseSender("other"), T0, e.audit(), refuse)
+	e.wantKind("CreateSender refused", err, fault.Denied)
 	_, err = e.p.CreateJob(e.ctx, tenant.NewJob{ID: "job1", Sender: "orthanc", Target: target, Created: at(10)}, e.audit(), refuse)
 	e.wantKind("CreateJob refused", err, fault.Denied)
 	if _, err := e.p.Sender(e.ctx, "other"); fault.KindOf(err) != fault.NotFound {
-		e.Error("a refused AddSender left its sender")
+		e.Error("a refused CreateSender left its sender")
 	}
 	if _, err := e.p.Job(e.ctx, "job1"); fault.KindOf(err) != fault.NotFound {
 		e.Error("a refused CreateJob left its job")

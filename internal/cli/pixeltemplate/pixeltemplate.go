@@ -19,7 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// The bounds of a template import, the server's (AddPixelTemplates).
+// The bounds of a template import, the server's (CreatePixelTemplates).
 const (
 	// MaxTemplates is the most templates one import carries.
 	MaxTemplates = 1000
@@ -35,6 +35,7 @@ type templateJSON struct {
 	Rows         int32      `json:"rows"`
 	Columns      int32      `json:"columns"`
 	SOPClass     string     `json:"sop_class"`
+	Station      string     `json:"station"`
 	Rectangles   []rectJSON `json:"rectangles"`
 }
 
@@ -106,7 +107,7 @@ func fromJSON(path string, b []byte) ([]*v1.PixelTemplate, error) {
 	}
 	out := make([]*v1.PixelTemplate, 0, len(list))
 	for _, t := range list {
-		p := &v1.PixelTemplate{Manufacturer: t.Manufacturer, Model: t.Model, Rows: t.Rows, Columns: t.Columns, SopClass: t.SOPClass}
+		p := &v1.PixelTemplate{Manufacturer: t.Manufacturer, Model: t.Model, Rows: t.Rows, Columns: t.Columns, SopClass: t.SOPClass, Station: t.Station}
 		for _, r := range t.Rectangles {
 			p.Rectangles = append(p.Rectangles, &v1.PixelRectangle{X: r.X, Y: r.Y, Width: r.Width, Height: r.Height, FromRight: r.FromRight, FromBottom: r.FromBottom})
 		}
@@ -117,8 +118,9 @@ func fromJSON(path string, b []byte) ([]*v1.PixelTemplate, error) {
 
 // columns are the columns of an import's CSV, in order. A line is one
 // rectangle; the lines that follow one another with the same manufacturer,
-// model, rows, columns and SOP class are one template's rectangles.
-var columns = []string{"manufacturer", "model", "rows", "columns", "sop_class", "x", "y", "width", "height", "from_right", "from_bottom"}
+// model, rows, columns, SOP class and station are one template's
+// rectangles. The last three are optional, in order.
+var columns = []string{"manufacturer", "model", "rows", "columns", "sop_class", "x", "y", "width", "height", "from_right", "from_bottom", "station"}
 
 // csvProblem says where a CSV is wrong without quoting any of it: a value
 // may be a manufacturer's own text.
@@ -143,7 +145,7 @@ func fromCSV(path string, b []byte) ([]*v1.PixelTemplate, error) {
 		return nil, notCSV(csvProblem(err))
 	}
 	if len(head) < 9 || len(head) > len(columns) {
-		return nil, notCSV("the first line names 9 to 11 columns: " + strings.Join(columns, ","))
+		return nil, notCSV("the first line names 9 to 12 columns: " + strings.Join(columns, ","))
 	}
 	for i, h := range head {
 		if !strings.EqualFold(strings.TrimSpace(h), columns[i]) {
@@ -151,7 +153,7 @@ func fromCSV(path string, b []byte) ([]*v1.PixelTemplate, error) {
 		}
 	}
 	var out []*v1.PixelTemplate
-	var last [5]string
+	var last [6]string
 	for line := 2; ; line++ {
 		rec, err := r.Read()
 		if errors.Is(err, io.EOF) {
@@ -182,14 +184,18 @@ func fromCSV(path string, b []byte) ([]*v1.PixelTemplate, error) {
 				*flag = v
 			}
 		}
-		key := [5]string{rec[0], rec[1], rec[2], rec[3], strings.TrimSpace(rec[4])}
+		station := ""
+		if len(rec) > 11 {
+			station = rec[11]
+		}
+		key := [6]string{rec[0], rec[1], rec[2], rec[3], strings.TrimSpace(rec[4]), station}
 		if len(out) > 0 && key == last {
 			t := out[len(out)-1]
 			t.Rectangles = append(t.Rectangles, rect)
 			continue
 		}
 		last = key
-		out = append(out, &v1.PixelTemplate{Manufacturer: rec[0], Model: rec[1], Rows: n[0], Columns: n[1], SopClass: key[4],
+		out = append(out, &v1.PixelTemplate{Manufacturer: rec[0], Model: rec[1], Rows: n[0], Columns: n[1], SopClass: key[4], Station: station,
 			Rectangles: []*v1.PixelRectangle{rect}})
 	}
 	return out, nil

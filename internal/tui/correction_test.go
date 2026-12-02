@@ -14,7 +14,7 @@ import (
 // relabel still copying, and a finding.
 func correctionSetup(f *fakeserver.Server) {
 	addTenants(f, 1)
-	f.AddStorage("t000", &v1.Storage{Name: "main"})
+	f.CreateStorage("t000", &v1.Storage{Name: "main"})
 	f.AddCorrection("t000", &v1.Correction{Id: "cor_1", Kind: v1.CorrectionKind_CORRECTION_KIND_DELETE, State: v1.CorrectionState_CORRECTION_STATE_COMMITTED,
 		Target: &v1.CorrectionTarget{SubjectLabel: "sub-1"}, Reason: "consent withdrawn", Counts: &v1.CorrectionCounts{Instances: 4, Bytes: 4096},
 		CreateTime: timestamp(-24), PurgeTime: timestamp(24 * 6),
@@ -224,8 +224,8 @@ func TestFindingsAreListedAndScrubAndRebuildAskFirst(t *testing.T) {
 func TestProfilesRoutesAndTheSealVerify(t *testing.T) {
 	r := newRig(t, 120, 30, func(f *fakeserver.Server) {
 		addTenants(f, 1)
-		f.AddStorage("t000", &v1.Storage{Name: "main"})
-		f.AddReceiver("t000", &v1.Receiver{Name: "scanner1", Storage: "main", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{AeTitle: "ARCHIVE", Port: 11112}}})
+		f.CreateStorage("t000", &v1.Storage{Name: "main"})
+		f.CreateReceiver("t000", &v1.Receiver{Name: "scanner1", Storage: "main", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{AeTitle: "ARCHIVE", Port: 11112}}})
 	})
 	if _, err := r.m.c.client.Routes.CreateRuleSet(context.Background(), &v1.CreateRuleSetRequest{Tenant: "t000", Receiver: "scanner1", Activate: true,
 		RuleSet: &v1.RuleSet{ArchiveRules: []*v1.ArchiveRule{{Name: "lab-a", Storage: "main"}, {Name: "lab-b", Storage: "main"}}}}); err != nil {

@@ -20,7 +20,7 @@ var retentionActionNames = []string{"review", "delete"}
 
 // newRetentionRule builds "retention rule".
 func (a *app) newRetentionRule() *cobra.Command {
-	return group("rule", "Add, change, remove, list and show a tenant's retention rules",
+	return group("rule", "Create, update, delete, list and show a tenant's retention rules",
 		`A rule has a name, which is its id and never changes, a selector (every
 session of the tenant, or those archived through one receiver, one route of it,
 or one primary storage), a period to keep sessions at least, a period after
@@ -32,7 +32,7 @@ rule's action only when every rule whose dispose period matches it says delete.
 Every change of a rule applies at once, and what it would make due sooner is
 held back for the tenant's notice. All of these need the admin role on the
 tenant, but list and show, which need the reader role.`,
-		a.newRuleAdd(), a.newRuleSet(), a.newRuleRemove(), a.newRuleList(), a.newRuleShow())
+		a.newRuleCreate(), a.newRuleUpdate(), a.newRuleDelete(), a.newRuleList(), a.newRuleShow())
 }
 
 // ruleDefFlags are the flags that describe a rule, for add and for set.
@@ -95,6 +95,7 @@ func (a *app) ruleDetails(r *v1.RetentionRule) []output.Pair {
 		{Label: "Sessions due now", Value: strconv.FormatInt(r.GetSessionsDue(), 10)},
 		{Label: "Created", Value: a.when(r.GetCreateTime())},
 		{Label: "Changed", Value: a.when(r.GetUpdateTime())},
+		{Label: "Etag", Value: output.Dash(r.GetEtag())},
 	}
 	if r.GetNoticeUntil() != nil {
 		pairs = append(pairs, output.Pair{Label: "Change held back until", Value: a.when(r.GetNoticeUntil())})
@@ -102,12 +103,15 @@ func (a *app) ruleDetails(r *v1.RetentionRule) []output.Pair {
 	return pairs
 }
 
-// newRuleAdd builds "retention rule add".
-func (a *app) newRuleAdd() *cobra.Command {
+// newRuleCreate builds "retention rule create".
+func (a *app) newRuleCreate() *cobra.Command {
+	var idempotencyKey string
 	var f ruleDefFlags
+	var testOnly bool
 	cmd := &cobra.Command{
-		Use:   "add <tenant> <name> [--receiver R [--route RT] | --storage S] [--keep-at-least P] [--dispose-after P] [--action review|delete]",
-		Short: "Add a retention rule to a tenant",
+		Use:     "create <tenant> <name> [--receiver R [--route RT] | --storage S] [--keep-at-least P] [--dispose-after P] [--action review|delete] [--test-only]",
+		Aliases: []string{"add"},
+		Short:   "Create a retention rule in a tenant",
 		Long: `Add a rule. At least one of --keep-at-least and --dispose-after is needed; a
 period is whole years and days (7y, 90d, 2y90d), at most 100 years, and
 --dispose-after is not shorter than --keep-at-least. Without --action the rule
@@ -116,9 +120,15 @@ would make due is held back for the tenant's notice.
 
 A name is 1 to 63 lowercase letters, digits and hyphens, starting with a letter.
 A receiver, route or storage the tenant does not have is refused, and a replica
-is never a selector's storage, since nothing is archived to it first.`,
-		Example: `  nopacs retention rule add lab1 seven-years --keep-at-least 7y --dispose-after 10y --action review
-  nopacs retention rule add lab1 scanner-days --receiver scanner1 --route research --keep-at-least 180d`,
+is never a selector's storage, since nothing is archived to it first.
+
+--test-only saves nothing: it shows what the rule would make due now and in
+each of the next 12 months, beside the same as the rules stand, how many
+sessions the notice would hold back and until when, and the first sessions
+whose due time it would move.`,
+		Example: `  nopacs retention rule create lab1 seven-years --keep-at-least 7y --dispose-after 10y --action review
+  nopacs retention rule create lab1 trial-end --dispose-after 2y --action delete --test-only
+  nopacs retention rule create lab1 scanner-days --receiver scanner1 --route research --keep-at-least 180d`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			rule := &v1.RetentionRule{Name: args[1], Selector: f.selector()}
@@ -143,33 +153,46 @@ is never a selector's storage, since nothing is archived to it first.`,
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.AddRetentionRuleResponse, error) {
-				return c.Retention.AddRetentionRule(ctx, &v1.AddRetentionRuleRequest{Tenant: args[0], Rule: rule})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateRetentionRuleResponse, error) {
+				return c.Retention.CreateRetentionRule(ctx, &v1.CreateRetentionRuleRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Rule: rule, ValidateOnly: testOnly})
 			})
 			if err != nil {
 				return err
+			}
+			if testOnly {
+				return a.rulePreviewOut(res, res.GetRule(), res.GetPreview(), "adding retention rule "+output.Clean(args[1])+" to tenant "+output.Clean(args[0]),
+					"the same command without --test-only")
 			}
 			return messageOut(a, res, func(w io.Writer) error { return output.Details(w, a.style(), a.ruleDetails(res.GetRule())) })
 		}),
 	}
 	f.add(cmd)
+	addRuleTestOnly(cmd, &testOnly)
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	return cmd
 }
 
-// newRuleSet builds "retention rule set".
-func (a *app) newRuleSet() *cobra.Command {
+// newRuleUpdate builds "retention rule update".
+func (a *app) newRuleUpdate() *cobra.Command {
+	var ifMatch string
 	var f ruleDefFlags
+	var testOnly bool
 	cmd := &cobra.Command{
-		Use:   "set <tenant> <name> [--receiver R [--route RT] | --storage S] [--keep-at-least P] [--dispose-after P] [--action review|delete]",
-		Short: "Change some fields of a retention rule",
+		Use:     "update <tenant> <name> [--receiver R [--route RT] | --storage S] [--keep-at-least P] [--dispose-after P] [--action review|delete] [--test-only]",
+		Aliases: []string{"set"},
+		Short:   "Change some fields of a retention rule",
 		Long: `Change the fields of a rule that the flags name, and no other. A period given as
 "none" removes it. The selector is changed as a whole: give any of --receiver,
 --route and --storage and the selector becomes exactly what is given, and
 --receiver "" returns the rule to every session. The change applies at once, and
-what it would make due sooner is held back for the tenant's notice.`,
-		Example: `  nopacs retention rule set lab1 seven-years --dispose-after 12y
-  nopacs retention rule set lab1 seven-years --action delete
-  nopacs retention rule set lab1 scanner-days --receiver "" --keep-at-least none --dispose-after 20y`,
+what it would make due sooner is held back for the tenant's notice.
+
+--test-only saves nothing: it shows what the rule as changed would make due,
+beside the same as the rules stand, as "rule create --test-only" does.`,
+		Example: `  nopacs retention rule update lab1 seven-years --dispose-after 12y
+  nopacs retention rule update lab1 seven-years --dispose-after 5y --test-only
+  nopacs retention rule update lab1 seven-years --action delete
+  nopacs retention rule update lab1 scanner-days --receiver "" --keep-at-least none --dispose-after 20y`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			rule := &v1.RetentionRule{Name: args[1]}
@@ -205,16 +228,23 @@ what it would make due sooner is held back for the tenant's notice.`,
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.SetRetentionRuleResponse, error) {
-				return c.Retention.SetRetentionRule(ctx, &v1.SetRetentionRuleRequest{Tenant: args[0], Rule: rule, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.UpdateRetentionRuleResponse, error) {
+				return c.Retention.UpdateRetentionRule(ctx, &v1.UpdateRetentionRuleRequest{Etag: ifMatch, Tenant: args[0], Rule: rule, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
+					ValidateOnly: testOnly})
 			})
 			if err != nil {
 				return err
+			}
+			if testOnly {
+				return a.rulePreviewOut(res, res.GetRule(), res.GetPreview(), "changing retention rule "+output.Clean(args[1])+" of tenant "+output.Clean(args[0]),
+					"the same command without --test-only")
 			}
 			return messageOut(a, res, func(w io.Writer) error { return output.Details(w, a.style(), a.ruleDetails(res.GetRule())) })
 		}),
 	}
 	f.add(cmd)
+	addRuleTestOnly(cmd, &testOnly)
+	addIfMatchFlag(cmd, &ifMatch)
 	return cmd
 }
 
@@ -228,23 +258,43 @@ func (f *ruleDefFlags) given(cmd *cobra.Command, names ...string) bool {
 	return false
 }
 
-// newRuleRemove builds "retention rule remove".
-func (a *app) newRuleRemove() *cobra.Command {
-	var yes bool
+// newRuleDelete builds "retention rule delete".
+func (a *app) newRuleDelete() *cobra.Command {
+	var yes, testOnly bool
 	cmd := &cobra.Command{
-		Use:   "remove <tenant> <name> [--yes]",
-		Short: "Remove a retention rule",
+		Use:     "delete <tenant> <name> [--yes] [--test-only]",
+		Aliases: []string{"remove"},
+		Short:   "Delete a retention rule",
 		Long: `Remove a rule at once. What it kept is kept until the tenant's notice ends, so a
 removal never makes data due in a moment; adding the rule again keeps it at once.
 Corrections and jobs the rule made keep its name. A repeated command finds no
 rule and exits 4.
 
 On a terminal it asks for the rule's name to be typed again; with --yes it does
-not; with no terminal and no --yes it removes nothing and exits 2.`,
-		Example: `  nopacs retention rule remove lab1 seven-years
-  nopacs retention rule remove lab1 seven-years --yes`,
+not; with no terminal and no --yes it removes nothing and exits 2.
+
+--test-only removes nothing and asks nothing: it shows what would stop being due
+under the rule, and what would become due once the notice ends.`,
+		Example: `  nopacs retention rule delete lab1 seven-years --test-only
+  nopacs retention rule delete lab1 seven-years
+  nopacs retention rule delete lab1 seven-years --yes`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			if testOnly {
+				c, closeClient, err := a.open(cmd)
+				if err != nil {
+					return err
+				}
+				defer closeClient()
+				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DeleteRetentionRuleResponse, error) {
+					return c.Retention.DeleteRetentionRule(ctx, &v1.DeleteRetentionRuleRequest{Tenant: args[0], Name: args[1], ValidateOnly: true})
+				})
+				if err != nil {
+					return err
+				}
+				return a.rulePreviewOut(res, nil, res.GetPreview(), "removing retention rule "+output.Clean(args[1])+" of tenant "+output.Clean(args[0]),
+					"the same command without --test-only")
+			}
 			if err := a.confirmTyped(yes, args[1], "removed", fmt.Sprintf("remove retention rule %s of tenant %s; what it kept stays kept until the notice ends", output.Clean(args[1]), output.Clean(args[0]))); err != nil {
 				return err
 			}
@@ -253,8 +303,8 @@ not; with no terminal and no --yes it removes nothing and exits 2.`,
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RemoveRetentionRuleResponse, error) {
-				return c.Retention.RemoveRetentionRule(ctx, &v1.RemoveRetentionRuleRequest{Tenant: args[0], Name: args[1]})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DeleteRetentionRuleResponse, error) {
+				return c.Retention.DeleteRetentionRule(ctx, &v1.DeleteRetentionRuleRequest{Tenant: args[0], Name: args[1]})
 			})
 			if err != nil {
 				return err
@@ -266,6 +316,7 @@ not; with no terminal and no --yes it removes nothing and exits 2.`,
 		}),
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for the rule's name to be typed again")
+	addRuleTestOnly(cmd, &testOnly)
 	return cmd
 }
 

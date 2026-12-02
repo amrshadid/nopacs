@@ -419,7 +419,7 @@ func TestRemoveLeavesData(t *testing.T) {
 	if err := s.SetSetting(ctx, "kept", "yes", e.audit("SetSetting"), nil); err != nil {
 		t.Fatal(err)
 	}
-	audit := e.audit("RemoveTenant")
+	audit := e.audit("DeleteTenant")
 	removed, err := r.Remove(ctx, "lab", audit, master.LocalOperator())
 	if err != nil {
 		t.Fatal(err)
@@ -442,7 +442,7 @@ func TestRemoveLeavesData(t *testing.T) {
 		entries[0].Details[DetailLocation] != path || entries[0].Details[DetailDatabaseType] != "sqlite" {
 		t.Errorf("the removal's audit entry = %+v, %v; want its location and type", entries, err)
 	}
-	if _, err := r.Remove(ctx, "lab", e.audit("RemoveTenant"), master.LocalOperator()); fault.KindOf(err) != fault.NotFound {
+	if _, err := r.Remove(ctx, "lab", e.audit("DeleteTenant"), master.LocalOperator()); fault.KindOf(err) != fault.NotFound {
 		t.Errorf("a second Remove = %v, want NotFound", err)
 	}
 	// The data is where it was: opened again by itself, the setting is there.
@@ -532,7 +532,7 @@ func TestCreateRemoveTimerTogether(t *testing.T) {
 				errs <- err
 			})
 			wg.Go(func() {
-				_, err := r.Remove(ctx, "race", e.audit("RemoveTenant"), master.LocalOperator())
+				_, err := r.Remove(ctx, "race", e.audit("DeleteTenant"), master.LocalOperator())
 				errs <- err
 			})
 			wg.Go(func() { checkNow(r) })

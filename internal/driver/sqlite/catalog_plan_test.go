@@ -34,24 +34,27 @@ func fillCatalog(tb testing.TB, db *sql.DB, subjects int) {
 	scanSession := `'ses-' || (((i - 1) / 6) % 5)`
 	for _, stmt := range []string{
 		fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d)
-		 INSERT INTO subjects (id, label, folded, created, updated, session_count, instance_count, bytes)
-		 SELECT i, 'sub-' || printf('%%06d', i), 'sub-' || printf('%%06d', i), i * 5000000, i * 5000000, 5, 60, 60000 FROM n`, subjects),
+		 INSERT INTO subjects (id, label, folded, created, updated, session_count, instance_count, bytes, ref)
+		 SELECT i, 'sub-' || printf('%%06d', i), 'sub-' || printf('%%06d', i), i * 5000000, i * 5000000, 5, 60, 60000,
+		   printf('sub_%%016d', i) FROM n`, subjects),
 		fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d)
 		 INSERT INTO sessions (id, study_uid, subject_id, label, folded, storage, created, subject_label, subject_folded, study_date, receiver,
-		   scan_count, instance_count, bytes, updated)
+		   scan_count, instance_count, bytes, updated, ref, subject_ref)
 		 SELECT i, '2.25.1.' || i, (i - 1) / 5 + 1, 'ses-' || ((i - 1) %% 5), 'ses-' || ((i - 1) %% 5), 'store', i * 1000000, %s, %s,
 		   CASE WHEN i %% 50 = 0 THEN '' ELSE printf('%%04d%%02d%%02d', 2010 + i %% 15, i %% 12 + 1, i %% 28 + 1) END,
-		   'recv' || (i %% 3), 6, 12, 12000, i * 1000000 FROM n`, sessions, subject, subject),
+		   'recv' || (i %% 3), 6, 12, 12000, i * 1000000, printf('ses_%%016d', i), printf('sub_%%016d', (i - 1) / 5 + 1) FROM n`,
+			sessions, subject, subject),
 		fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d)
 		 INSERT INTO scans (id, session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated,
 		   subject_label, subject_folded, session_label, session_folded, storage, modality, series_description, description_folded,
-		   series_number, receiver)
+		   series_number, receiver, ref, session_ref, subject_ref)
 		 SELECT i, (i - 1) / 6 + 1, '2.25.2.' || i, 'scan-' || ((i - 1) %% 6), 'scan-' || ((i - 1) %% 6), 2, 2000, NULL,
 		   ((i - 1) / 6 + 1) * 1000000 + i, ((i - 1) / 6 + 1) * 1000000 + i, %s, %s, %s, %s, 'store',
 		   CASE i %% 4 WHEN 0 THEN 'MR' WHEN 1 THEN 'CT' WHEN 2 THEN 'PT' ELSE 'SR' END,
 		   CASE i %% 5 WHEN 0 THEN 'T1 MPRAGE ' || i WHEN 1 THEN 'Localizer' WHEN 2 THEN 'DWI b1000' WHEN 3 THEN '' ELSE 'Scout ' || i END,
 		   lower(CASE i %% 5 WHEN 0 THEN 'T1 MPRAGE ' || i WHEN 1 THEN 'Localizer' WHEN 2 THEN 'DWI b1000' WHEN 3 THEN '' ELSE 'Scout ' || i END),
-		   (i - 1) %% 6 + 1, 'recv' || (((i - 1) / 6 + 1) %% 3) FROM n`, scans, scanSubject, scanSubject, scanSession, scanSession),
+		   (i - 1) %% 6 + 1, 'recv' || (((i - 1) / 6 + 1) %% 3), printf('scn_%%016d', i), printf('ses_%%016d', (i - 1) / 6 + 1),
+		   printf('sub_%%016d', (i - 1) / 30 + 1) FROM n`, scans, scanSubject, scanSubject, scanSession, scanSession),
 		`UPDATE sessions SET receiver = '` + testkit.RareReceiver + `' WHERE id <= 10`,
 		`UPDATE scans SET receiver = '` + testkit.RareReceiver + `' WHERE session_id <= 10`,
 		`UPDATE scans SET modality = '` + testkit.RareModality + `' WHERE id <= 10`,

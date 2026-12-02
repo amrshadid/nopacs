@@ -304,7 +304,8 @@ type ProfileServiceClient interface {
 	// invalid (no profile, or both kinds; a document with a problem; no file
 	// and no record, or more than 32 of them together; a file empty or
 	// larger than 3 MiB, or files together larger than 3.5 MiB; a malformed
-	// record id), not found (a profile or version the tenant does not have;
+	// record id; a candidate pixel template CreatePixelTemplates would refuse,
+	// or more than 1000), not found (a profile or version the tenant does not have;
 	// a quarantine record it does not have; a receiver named that it does
 	// not have; a tenant that does not exist, for a caller who may list
 	// every tenant), precondition (a stored version this server cannot run;
@@ -554,7 +555,8 @@ type ProfileServiceHandler interface {
 	// invalid (no profile, or both kinds; a document with a problem; no file
 	// and no record, or more than 32 of them together; a file empty or
 	// larger than 3 MiB, or files together larger than 3.5 MiB; a malformed
-	// record id), not found (a profile or version the tenant does not have;
+	// record id; a candidate pixel template CreatePixelTemplates would refuse,
+	// or more than 1000), not found (a profile or version the tenant does not have;
 	// a quarantine record it does not have; a receiver named that it does
 	// not have; a tenant that does not exist, for a caller who may list
 	// every tenant), precondition (a stored version this server cannot run;

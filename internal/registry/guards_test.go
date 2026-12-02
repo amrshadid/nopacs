@@ -337,7 +337,7 @@ func TestCreateAndRemoveExcludeEachOther(t *testing.T) {
 	waitFor(t, "the creation's open to begin", func() bool { return e.flaky.opensOf("x") == 1 })
 	removed := make(chan error, 1)
 	go func() {
-		_, err := r.Remove(ctx, "x", e.audit("RemoveTenant"), master.LocalOperator())
+		_, err := r.Remove(ctx, "x", e.audit("DeleteTenant"), master.LocalOperator())
 		removed <- err
 	}()
 	select {
@@ -373,7 +373,7 @@ func TestRemoveDuringStart(t *testing.T) {
 	<-tricky.listEntered
 	removed := make(chan error, 1)
 	go func() {
-		_, err := r.Remove(ctx, "victim", e.audit("RemoveTenant"), master.LocalOperator())
+		_, err := r.Remove(ctx, "victim", e.audit("DeleteTenant"), master.LocalOperator())
 		removed <- err
 	}()
 	select {
@@ -441,7 +441,7 @@ func TestRemoveCancelsAnOpen(t *testing.T) {
 	r.checkAll()
 	waitFor(t, "the hanging open to begin", func() bool { return e.flaky.opensOf("h") > n })
 	begin := time.Now()
-	if _, err := r.Remove(ctx, "h", e.audit("RemoveTenant"), master.LocalOperator()); err != nil {
+	if _, err := r.Remove(ctx, "h", e.audit("DeleteTenant"), master.LocalOperator()); err != nil {
 		t.Fatal(err)
 	}
 	if took := time.Since(begin); took > 30*time.Second {

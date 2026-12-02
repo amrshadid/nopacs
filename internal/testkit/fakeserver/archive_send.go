@@ -23,16 +23,16 @@ type (
 	jobHandler    struct{ s *Server }
 )
 
-// AddSender puts a test sender in a tenant, as AddSender would have, for a
+// CreateSender puts a test sender in a tenant, as CreateSender would have, for a
 // test that reads it rather than adds it.
-func (s *Server) AddSender(tenant string, sd *v1.Sender) {
+func (s *Server) CreateSender(tenant string, sd *v1.Sender) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.arch.ensure()
 	s.arch.senders[key(tenant, sd.GetName())] = sd
 }
 
-// SenderCredential returns the credential AddSender or SetSender received for a
+// SenderCredential returns the credential CreateSender or UpdateSender received for a
 // sender, so a test can show it reached the server and nowhere else.
 func (s *Server) SenderCredential(tenant, name string) string {
 	s.mu.Lock()
@@ -164,8 +164,8 @@ func checkSender(sd *v1.Sender, credential string) error {
 	return nil
 }
 
-// AddSender adds a sender, filling the defaults the contract names.
-func (h senderHandler) AddSender(_ context.Context, req *v1.AddSenderRequest) (*v1.AddSenderResponse, error) {
+// CreateSender adds a sender, filling the defaults the contract names.
+func (h senderHandler) CreateSender(_ context.Context, req *v1.CreateSenderRequest) (*v1.CreateSenderResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
@@ -210,7 +210,7 @@ func (h senderHandler) AddSender(_ context.Context, req *v1.AddSenderRequest) (*
 	if credential != "" {
 		s.arch.senderSecrets[k] = credential
 	}
-	return &v1.AddSenderResponse{Sender: s.senderAnswer(req.GetTenant(), sd)}, nil
+	return &v1.CreateSenderResponse{Sender: s.senderAnswer(req.GetTenant(), sd)}, nil
 }
 
 // GetSender answers one sender with its health.
@@ -247,9 +247,9 @@ func (h senderHandler) ListSenders(_ context.Context, req *v1.ListSendersRequest
 	return out, nil
 }
 
-// SetSender changes the fields the mask names, as the contract's paths, and
+// UpdateSender changes the fields the mask names, as the contract's paths, and
 // keeps the credential unless the mask names it.
-func (h senderHandler) SetSender(_ context.Context, req *v1.SetSenderRequest) (*v1.SetSenderResponse, error) {
+func (h senderHandler) UpdateSender(_ context.Context, req *v1.UpdateSenderRequest) (*v1.UpdateSenderResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
@@ -345,7 +345,7 @@ func (h senderHandler) SetSender(_ context.Context, req *v1.SetSenderRequest) (*
 	} else {
 		delete(s.arch.senderSecrets, k)
 	}
-	return &v1.SetSenderResponse{Sender: s.senderAnswer(req.GetTenant(), next)}, nil
+	return &v1.UpdateSenderResponse{Sender: s.senderAnswer(req.GetTenant(), next)}, nil
 }
 
 // setTLSField copies the one TLS field a mask path names.
@@ -362,9 +362,9 @@ func setTLSField(dst, src *v1.SenderTls, path string) {
 	}
 }
 
-// RemoveSender removes a sender, refusing while a receiver forwards to it or a
+// DeleteSender removes a sender, refusing while a receiver forwards to it or a
 // job to it is in progress unless cancel_jobs is set.
-func (h senderHandler) RemoveSender(_ context.Context, req *v1.RemoveSenderRequest) (*v1.RemoveSenderResponse, error) {
+func (h senderHandler) DeleteSender(_ context.Context, req *v1.DeleteSenderRequest) (*v1.DeleteSenderResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
@@ -397,7 +397,7 @@ func (h senderHandler) RemoveSender(_ context.Context, req *v1.RemoveSenderReque
 	delete(s.arch.senderSecrets, k)
 	out := s.senderAnswer(req.GetTenant(), sd)
 	out.Health = nil
-	return &v1.RemoveSenderResponse{Sender: out, JobsCanceled: int64(len(live))}, nil
+	return &v1.DeleteSenderResponse{Sender: out, JobsCanceled: int64(len(live))}, nil
 }
 
 // TestSender answers the results a test set, or a passing test of each step

@@ -23,7 +23,7 @@ import (
 // without one.
 func TestChangeControlGatesAChangeOfAReceiversProfile(t *testing.T) {
 	f := newPlaceFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add main", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	pipe := f.pipelineOf("lab1")
 	for _, name := range []string{"alpha", "beta"} {
 		v, err := profile.New(name, 1, &v1.ProfileDocument{Bases: []string{profile.AnnexE("basic")}}, profile.Shipped())
@@ -37,13 +37,13 @@ func TestChangeControlGatesAChangeOfAReceiversProfile(t *testing.T) {
 	}
 	rcv := dimseReceiver("deid", "main", 11120)
 	rcv.Deidentification = &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: "alpha", Version: 1}}
-	mustCall[*v1.AddReceiverResponse](t, "add deid", addReceiver("lab1", rcv)(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateReceiverResponse](t, "add deid", createReceiver("lab1", rcv)(f.as(f.lab1Admin)))
 	point := func(name string, force bool, reason string, paths ...string) outcome {
 		r := &v1.Receiver{Name: "deid", Deidentification: &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: name, Version: 1}}}
 		if len(paths) == 0 {
 			paths = []string{"deidentification"}
 		}
-		return call(f.as(f.lab1Admin).receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", Receiver: r, UpdateMask: mask(paths...),
+		return call(f.as(f.lab1Admin).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: r, UpdateMask: mask(paths...),
 			Force: force, ForceReason: reason})
 	}
 	if o := point("beta", false, ""); o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.err.Error(), "was not tried") {
@@ -78,7 +78,7 @@ func TestChangeControlGatesAChangeOfAReceiversProfile(t *testing.T) {
 		}
 	}
 	if forced.Details["force_reason"] != "the site's rule, tried on another receiver" || forced.Details["trial"] != "beta@1:held=2" ||
-		forced.Details["profile"] != "beta@1" || !strings.Contains(forced.Method, "SetReceiver") {
+		forced.Details["profile"] != "beta@1" || !strings.Contains(forced.Method, "UpdateReceiver") {
 		t.Errorf("the audit entry of the forced change is %+v", forced)
 	}
 	record(tenant.ProfileRef{Name: "alpha", Version: 1}, 0)

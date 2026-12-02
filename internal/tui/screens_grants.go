@@ -57,7 +57,7 @@ func newGrantList(c *ctx, f grantFilter) (screen, tea.Cmd) {
 			}},
 			{key: "d", help: "remove", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				g, _ := ref.(*v1.Grant)
-				s, cmd := newRemoveGrant(c, g)
+				s, cmd := newUnsetGrant(c, g)
 				return push(s, cmd)
 			}},
 		}
@@ -99,9 +99,9 @@ func newSetGrant(c *ctx, filter grantFilter) (screen, tea.Cmd) {
 	return f, nil
 }
 
-// newRemoveGrant asks for the key's id to be typed before a grant is taken
+// newUnsetGrant asks for the key's id to be typed before a grant is taken
 // back.
-func newRemoveGrant(c *ctx, g *v1.Grant) (screen, tea.Cmd) {
+func newUnsetGrant(c *ctx, g *v1.Grant) (screen, tea.Cmd) {
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Remove a grant",
@@ -115,7 +115,7 @@ func newRemoveGrant(c *ctx, g *v1.Grant) (screen, tea.Cmd) {
 		verb:     "remove",
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		return removeGrant(c, f.id, g.GetKeyId(), g.GetScope()), nil
+		return unsetGrant(c, f.id, g.GetKeyId(), g.GetScope()), nil
 	}
 	return f, nil
 }

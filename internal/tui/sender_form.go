@@ -169,7 +169,7 @@ func newAddStowSender(c *ctx, tenant, name string) screen {
 		fields:  stowFields(0, "", "", "", "", ""),
 		verb:    "add",
 		refusal: true,
-		cmd:     "nopacs sender add " + clean(tenant) + " " + clean(name) + " --type stow --url U --authentication KIND --credential-file PATH",
+		cmd:     "nopacs sender create " + clean(tenant) + " " + clean(name) + " --type stow --url U --authentication KIND --credential-file PATH",
 		topic:   topicSenders,
 	}
 	cl := c.client
@@ -185,8 +185,8 @@ func newAddStowSender(c *ctx, tenant, name string) screen {
 				return failMsg{err}
 			}
 			st.Credential = cred
-			_, err = client.Call(ctx, cl, "sender add", func(ctx context.Context) (*v1.AddSenderResponse, error) {
-				return cl.Senders.AddSender(ctx, &v1.AddSenderRequest{Tenant: tenant, Sender: &v1.Sender{Name: name, Type: &v1.Sender_Stow{Stow: st}}})
+			_, err = client.Call(ctx, cl, "sender create", func(ctx context.Context) (*v1.CreateSenderResponse, error) {
+				return cl.Senders.CreateSender(ctx, &v1.CreateSenderRequest{Tenant: tenant, Sender: &v1.Sender{Name: name, Type: &v1.Sender_Stow{Stow: st}}})
 			})
 			if err != nil {
 				return failMsg{err}
@@ -309,7 +309,7 @@ func newEditSenderForm(c *ctx, tenant string, s *v1.Sender) screen {
 		fields:  fields,
 		verb:    "save",
 		refusal: true,
-		cmd:     "nopacs sender set " + clean(tenant) + " " + clean(s.GetName()) + " --FIELD VALUE",
+		cmd:     "nopacs sender update " + clean(tenant) + " " + clean(s.GetName()) + " --FIELD VALUE",
 		topic:   topicSenders,
 	}
 	start := f
@@ -330,10 +330,10 @@ func newEditSenderForm(c *ctx, tenant string, s *v1.Sender) screen {
 				}
 				next.GetStow().Credential = cred
 			}
-			res, err := client.Call(ctx, cl, "sender set", func(ctx context.Context) (*v1.SetSenderResponse, error) {
-				return cl.Senders.SetSender(ctx, &v1.SetSenderRequest{Tenant: tenant, Sender: next, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
+			res, err := client.Call(ctx, cl, "sender update", func(ctx context.Context) (*v1.UpdateSenderResponse, error) {
+				return cl.Senders.UpdateSender(ctx, &v1.UpdateSenderRequest{Tenant: tenant, Sender: next, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
 			})
-			return answer(res, err, func(*v1.SetSenderResponse) tea.Msg {
+			return answer(res, err, func(*v1.UpdateSenderResponse) tea.Msg {
 				return actionDoneMsg{note: "sender " + clean(next.GetName()) + " changed: " + strings.Join(paths, ", ")}
 			})
 		}), nil

@@ -287,19 +287,19 @@ func (e *cenv) p() *Tenant { return e.stores[0] }
 // storage adds a directory storage.
 func (e *cenv) storage(name string) {
 	e.t.Helper()
-	_, err := e.p().AddStorage(e.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory,
+	_, err := e.p().CreateStorage(e.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "fast", Path: name}}, cT0, e.audit(), nil)
-	e.ok("AddStorage", err)
+	e.ok("CreateStorage", err)
 }
 
 // receiver adds a receiver on the storage.
 func (e *cenv) receiver(name, storage string, port int) {
 	e.t.Helper()
-	_, err := e.p().AddReceiver(e.ctx, tenant.Receiver{Name: name, Type: tenant.ReceiverDIMSE, Storage: storage,
+	_, err := e.p().CreateReceiver(e.ctx, tenant.Receiver{Name: name, Type: tenant.ReceiverDIMSE, Storage: storage,
 		DIMSE:       tenant.DIMSEReceiver{Port: port, AETitle: "ARCHIVE"},
 		QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes},
 		cT0, e.audit(), nil)
-	e.ok("AddReceiver", err)
+	e.ok("CreateReceiver", err)
 }
 
 // cUID returns a valid UID unique to kind and n.

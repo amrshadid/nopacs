@@ -19,7 +19,12 @@ func testCatalogGets(e *penv) {
 	e.catalogTenant()
 	sub, err := e.p.CatalogSubject(e.ctx, "sub-a")
 	e.ok("CatalogSubject", err)
-	want := tenant.CatalogSubject{Label: "sub-a", Sessions: 2, Instances: 7, Bytes: 3*510 + 3 + 2*513 + 1 + 2*520 + 1,
+	// Its id is the one its row was given when first made: a subject's id,
+	// never a value of the data, answered beside its label.
+	if err := tenant.ValidateCatalogID("subject", sub.ID); err != nil {
+		e.Errorf("CatalogSubject sub-a has the id %q: %v", sub.ID, err)
+	}
+	want := tenant.CatalogSubject{ID: sub.ID, Label: "sub-a", Sessions: 2, Instances: 7, Bytes: 3*510 + 3 + 2*513 + 1 + 2*520 + 1,
 		Created: at(10), Updated: at(20)}
 	if sub != want {
 		e.Errorf("CatalogSubject sub-a = %+v, want %+v", sub, want)

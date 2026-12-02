@@ -18,6 +18,11 @@ type MoveRequest struct {
 	// of the subject it goes under.
 	Target tenant.CorrectionTarget
 	To     string
+	// TargetID and ToID are the stable ids the request named the target and
+	// the destination by, empty for labels: the store refuses the move
+	// unless the rows at the labels hold them
+	// (tenant.CorrectionPrepare.TargetID, ToID).
+	TargetID, ToID string
 	// Reason is why; Confirm the preview's token; KeyID the key that asked.
 	Reason, Confirm, KeyID string
 	// RewriteIdentity asks that each moved instance be given the
@@ -93,7 +98,8 @@ func (e *Engine) Move(ctx context.Context, r MoveRequest) (tenant.Correction, er
 		return tenant.Correction{}, err
 	}
 	c, made, err := e.cfg.Store.PrepareCorrection(ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindMove, Target: r.Target,
-		ToLabel: r.To, Reason: r.Reason, Confirm: confirm, KeyID: r.KeyID, RewriteIdentity: r.RewriteIdentity, Now: now}, r.Audit, r.Guard)
+		ToLabel: r.To, Reason: r.Reason, Confirm: confirm, KeyID: r.KeyID, RewriteIdentity: r.RewriteIdentity, TargetID: r.TargetID,
+		ToID: r.ToID, Now: now}, r.Audit, r.Guard)
 	if err == nil && e.cfg.ConfirmKey != nil {
 		e.remember(r.Confirm, confirm, r.Target)
 	}

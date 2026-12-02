@@ -45,7 +45,7 @@ func (r *rig) storeVersion(ref tenant.ProfileRef, doc *v1.ProfileDocument) {
 // deidentifyWith makes the rig's receiver de-identify by ref.
 func (r *rig) deidentifyWith(ref tenant.ProfileRef) {
 	r.t.Helper()
-	if _, err := r.p.SetReceiver(r.ctx, tenant.Receiver{Name: "dimse", Profile: ref},
+	if _, err := r.p.UpdateReceiver(r.ctx, tenant.Receiver{Name: "dimse", Profile: ref},
 		[]tenant.ReceiverField{tenant.FieldDeidentification}, time.Now(), r.audit(), nil); err != nil {
 		r.t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestAReplaceFromAnAsReceivedReceiverIsRefused(t *testing.T) {
 	ref := tenant.ProfileRef{Name: "research", Version: 1}
 	r.storeVersion(ref, provenanceDoc())
 	r.deidentifyWith(ref)
-	if _, err := r.p.AddReceiver(r.ctx, tenant.Receiver{Name: "raw", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
+	if _, err := r.p.CreateReceiver(r.ctx, tenant.Receiver{Name: "raw", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
 		DIMSE: tenant.DIMSEReceiver{Port: 11113, AETitle: "RAW", AnyCaller: true}}, time.Now(), r.audit(), nil); err != nil {
 		t.Fatal(err)

@@ -24,40 +24,40 @@ import (
 // otherwise; changed whole and removed by the path "dimse.query_retrieve".
 func TestReceiverQueryRetrieveBlock(t *testing.T) {
 	f := newSenderFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add storage", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
-	mustCall[*v1.AddSenderResponse](t, "add sender", addSender("lab1", marked("viewer"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateSenderResponse](t, "add sender", createSender("lab1", marked("viewer"))(f.as(local)))
 	block := &v1.QueryRetrieve{Find: true, Move: true, StudyRoot: true, Destinations: []string{"viewer"},
 		Callers: []*v1.CallerRule{{CallingAeTitle: "VIEWER", AddressRange: "10.20.0.0/24"}}}
 	with := func(q *v1.QueryRetrieve) *v1.Receiver {
 		return receiverWith(func(r *v1.Receiver) { r.GetDimse().QueryRetrieve = q })
 	}
-	if o := addReceiver("lab1", with(&v1.QueryRetrieve{StudyRoot: true}))(f.as(local)); connect.CodeOf(o.err) != connect.CodeInvalidArgument {
+	if o := createReceiver("lab1", with(&v1.QueryRetrieve{StudyRoot: true}))(f.as(local)); connect.CodeOf(o.err) != connect.CodeInvalidArgument {
 		t.Errorf("a block with no service: %v", o.err)
 	}
 	missing := proto.Clone(block).(*v1.QueryRetrieve)
 	missing.Destinations = []string{"nobody"}
-	if o := addReceiver("lab1", with(missing))(f.as(local)); connect.CodeOf(o.err) != connect.CodeFailedPrecondition {
+	if o := createReceiver("lab1", with(missing))(f.as(local)); connect.CodeOf(o.err) != connect.CodeFailedPrecondition {
 		t.Errorf("a block naming a sender the tenant lacks: %v", o.err)
 	}
 	// The fixture's receivers archive as received, so the block must allow
 	// that data, or be refused.
-	if o := addReceiver("lab1", with(block))(f.as(local)); connect.CodeOf(o.err) != connect.CodeFailedPrecondition {
+	if o := createReceiver("lab1", with(block))(f.as(local)); connect.CodeOf(o.err) != connect.CodeFailedPrecondition {
 		t.Errorf("a block that does not allow data archived as received: %v", o.err)
 	}
 	block.AllowIdentified = true
-	got := mustCall[*v1.AddReceiverResponse](t, "add with a block", addReceiver("lab1", with(block))(f.as(local)))
+	got := mustCall[*v1.CreateReceiverResponse](t, "add with a block", createReceiver("lab1", with(block))(f.as(local)))
 	if !proto.Equal(got.GetReceiver().GetDimse().GetQueryRetrieve(), block) {
 		t.Errorf("the block answered %v, want %v", got.GetReceiver().GetDimse().GetQueryRetrieve(), block)
 	}
 	set := func(q *v1.QueryRetrieve) outcome {
-		return call(f.as(local).receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1",
+		return call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1",
 			Receiver: &v1.Receiver{Name: "scanner1", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{QueryRetrieve: q}}}, UpdateMask: mask("dimse.query_retrieve")})
 	}
 	changed := &v1.QueryRetrieve{Get: true, PatientRoot: true, AllowIdentified: true}
-	if o := set(changed); o.err != nil || !proto.Equal(o.res.(*v1.SetReceiverResponse).GetReceiver().GetDimse().GetQueryRetrieve(), changed) {
+	if o := set(changed); o.err != nil || !proto.Equal(o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetDimse().GetQueryRetrieve(), changed) {
 		t.Errorf("a change of the block: %v", o.err)
 	}
-	if o := set(nil); o.err != nil || o.res.(*v1.SetReceiverResponse).GetReceiver().GetDimse().GetQueryRetrieve() != nil {
+	if o := set(nil); o.err != nil || o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetDimse().GetQueryRetrieve() != nil {
 		t.Errorf("a removal of the block: %v", o.err)
 	}
 }
@@ -74,43 +74,43 @@ func TestReceiverQueryRetrieveBlock(t *testing.T) {
 // names the block's callers and destinations before and after.
 func TestQueryRetrieveBlockIsAnAdminsChoice(t *testing.T) {
 	f := newSenderFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add storage", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
-	mustCall[*v1.AddSenderResponse](t, "add a marked sender", addSender("lab1", marked("viewer"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateSenderResponse](t, "add a marked sender", createSender("lab1", marked("viewer"))(f.as(local)))
 	plainTo := dimseTo("plain", "pacs.lab.example", 104)
 	plainTo.GetDimse().CalledAeTitle = "PLAIN"
-	mustCall[*v1.AddSenderResponse](t, "add an unmarked sender", addSender("lab1", plainTo)(f.as(local)))
+	mustCall[*v1.CreateSenderResponse](t, "add an unmarked sender", createSender("lab1", plainTo)(f.as(local)))
 	both, _ := f.key(onInstallation(master.RoleAdmin), f.onTenant("lab1", master.RoleAdmin))
 	masked, _ := f.maskedKey(onInstallation(master.RoleAdmin), f.onTenant("lab1", master.RoleAdmin))
 	block := &v1.QueryRetrieve{Find: true, Move: true, StudyRoot: true, Destinations: []string{"viewer"}, AllowIdentified: true,
 		Callers: []*v1.CallerRule{{CallingAeTitle: "VIEWER", AddressRange: "10.20.0.0/24"}}}
 	with := receiverWith(func(r *v1.Receiver) { r.GetDimse().QueryRetrieve = block })
-	if o := addReceiver("lab1", with)(f.as(masked)); connect.CodeOf(o.err) != connect.CodePermissionDenied {
+	if o := createReceiver("lab1", with)(f.as(masked)); connect.CodeOf(o.err) != connect.CodePermissionDenied {
 		t.Errorf("a masked key adds a block: %v", o.err)
 	}
 	// Without allow_identified too: the check refuses it before the store
 	// would refuse the block on this tenant, which archives as received.
 	plain := proto.Clone(block).(*v1.QueryRetrieve)
 	plain.AllowIdentified = false
-	if o := addReceiver("lab1", receiverWith(func(r *v1.Receiver) { r.GetDimse().QueryRetrieve = plain }))(f.as(masked)); connect.CodeOf(o.err) != connect.CodePermissionDenied {
+	if o := createReceiver("lab1", receiverWith(func(r *v1.Receiver) { r.GetDimse().QueryRetrieve = plain }))(f.as(masked)); connect.CodeOf(o.err) != connect.CodePermissionDenied {
 		t.Errorf("a masked key adds a block without allow_identified: %v", o.err)
 	}
-	if o := addReceiver("lab1", with)(f.as(f.lab1Admin)); connect.CodeOf(o.err) != connect.CodePermissionDenied {
+	if o := createReceiver("lab1", with)(f.as(f.lab1Admin)); connect.CodeOf(o.err) != connect.CodePermissionDenied {
 		t.Errorf("a tenant's admin adds a block with allow_identified: %v", o.err)
 	}
 	// Data archived as received goes only to a sender marked to take it.
 	toPlain := proto.Clone(block).(*v1.QueryRetrieve)
 	toPlain.Destinations = []string{"plain"}
-	if o := addReceiver("lab1", receiverWith(func(r *v1.Receiver) { r.GetDimse().QueryRetrieve = toPlain }))(f.as(both)); connect.CodeOf(o.err) != connect.CodeFailedPrecondition {
+	if o := createReceiver("lab1", receiverWith(func(r *v1.Receiver) { r.GetDimse().QueryRetrieve = toPlain }))(f.as(both)); connect.CodeOf(o.err) != connect.CodeFailedPrecondition {
 		t.Errorf("a block with allow_identified listing an unmarked sender: %v", o.err)
 	}
-	mustCall[*v1.AddReceiverResponse](t, "an admin on both adds the block", addReceiver("lab1", with)(f.as(both)))
+	mustCall[*v1.CreateReceiverResponse](t, "an admin on both adds the block", createReceiver("lab1", with)(f.as(both)))
 	// The sender the block lists keeps the guard of a marked sender: a
 	// tenant's admin may not point it elsewhere.
-	if o := setSender(dimseTo("viewer", "elsewhere.example", 104), "dimse.host")(f.as(f.lab1Admin)); connect.CodeOf(o.err) != connect.CodePermissionDenied {
+	if o := updateSender(dimseTo("viewer", "elsewhere.example", 104), "dimse.host")(f.as(f.lab1Admin)); connect.CodeOf(o.err) != connect.CodePermissionDenied {
 		t.Errorf("a tenant's admin repoints the marked sender a block lists: %v", o.err)
 	}
 	set := func(as caller, q *v1.QueryRetrieve) outcome {
-		return call(f.as(as).receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1",
+		return call(f.as(as).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1",
 			Receiver: &v1.Receiver{Name: "scanner1", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{QueryRetrieve: q}}}, UpdateMask: mask("dimse.query_retrieve")})
 	}
 	wider := proto.Clone(block).(*v1.QueryRetrieve)
@@ -128,7 +128,7 @@ func TestQueryRetrieveBlockIsAnAdminsChoice(t *testing.T) {
 	}
 	// The client CA file vouches for the block's callers: changing it is
 	// refused to a masked key before anything else is checked.
-	ca := call(f.as(masked).receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1",
+	ca := call(f.as(masked).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1",
 		Receiver:   &v1.Receiver{Name: "scanner1", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Tls: &v1.ReceiverTls{ClientCaFile: "clients.pem"}}}},
 		UpdateMask: mask("dimse.tls.client_ca_file")})
 	if connect.CodeOf(ca.err) != connect.CodePermissionDenied {
@@ -139,7 +139,7 @@ func TestQueryRetrieveBlockIsAnAdminsChoice(t *testing.T) {
 	}
 	found := false
 	for _, e := range f.tenantLog("lab1") {
-		if e.Method == "/nopacs.v1.ReceiverService/SetReceiver" && e.Outcome == master.OutcomeDone {
+		if e.Method == "/nopacs.v1.ReceiverService/UpdateReceiver" && e.Outcome == master.OutcomeDone {
 			found = e.Details["qr_callers_before"] == "VIEWER@10.20.0.0/24" &&
 				e.Details["qr_callers_after"] == "VIEWER@10.20.0.0/24,@10.0.0.0/8" &&
 				e.Details["qr_destinations_before"] == "viewer" && e.Details["qr_destinations_after"] == "viewer"
@@ -157,8 +157,8 @@ func TestQueryRetrieveBlockIsAnAdminsChoice(t *testing.T) {
 // digest; nothing past the entry's bound is cut silently.
 func TestABlockChangeLosesNoCaller(t *testing.T) {
 	f := newSenderFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add storage", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
-	mustCall[*v1.AddSenderResponse](t, "add a marked sender", addSender("lab1", marked("viewer"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateSenderResponse](t, "add a marked sender", createSender("lab1", marked("viewer"))(f.as(local)))
 	block := &v1.QueryRetrieve{Find: true, Move: true, StudyRoot: true, Destinations: []string{"viewer"}, AllowIdentified: true}
 	var items []string
 	for i := range 200 {
@@ -166,10 +166,10 @@ func TestABlockChangeLosesNoCaller(t *testing.T) {
 		block.Callers = append(block.Callers, &v1.CallerRule{CallingAeTitle: ae, AddressRange: cidr})
 		items = append(items, ae+"@"+cidr)
 	}
-	mustCall[*v1.AddReceiverResponse](t, "add the block", addReceiver("lab1", receiverWith(func(r *v1.Receiver) { r.GetDimse().QueryRetrieve = block }))(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add the block", createReceiver("lab1", receiverWith(func(r *v1.Receiver) { r.GetDimse().QueryRetrieve = block }))(f.as(local)))
 	sum := sha256.Sum256([]byte(strings.Join(items, ",")))
 	for _, e := range f.tenantLog("lab1") {
-		if e.Method != "/nopacs.v1.ReceiverService/AddReceiver" || e.Outcome != master.OutcomeDone {
+		if e.Method != "/nopacs.v1.ReceiverService/CreateReceiver" || e.Outcome != master.OutcomeDone {
 			continue
 		}
 		if e.Details["qr_callers_after_count"] != "200" || e.Details["qr_callers_after_sha256"] != hex.EncodeToString(sum[:]) {

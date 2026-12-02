@@ -16,7 +16,10 @@ import (
 // is kept and when, and its identifiers, which take the whole width.
 func scanPanels(c *ctx, s *v1.Scan) []panelSpec {
 	w := s.GetValuesWithheld()
-	ids := rowsPanel(c, "Identifiers", []pair{{"Series UID", output.Value(w, s.GetSeriesInstanceUid())}, {"Manifest", s.GetManifestSha256()}})
+	// The stable id first: what a platform keeps, since a label may change;
+	// a masked key is shown it too, as it is never a value of the data.
+	ids := rowsPanel(c, "Identifiers", []pair{{"ID", s.GetId()}, {"Series UID", output.Value(w, s.GetSeriesInstanceUid())},
+		{"Manifest", s.GetManifestSha256()}})
 	ids.wide = true
 	return []panelSpec{
 		rowsPanel(c, "Series", []pair{{"Description", output.Value(w, s.GetSeriesDescription())}, {"Modality", output.Value(w, s.GetModality())},

@@ -167,14 +167,14 @@ func newEnvAt(t testing.TB, dataDir string, start time.Time, opts envOptions) *e
 			_ = o.Close()
 		}
 	})
-	if _, err := e.store.AddStorage(e.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory,
+	if _, err := e.store.CreateStorage(e.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "archive"}}, t0, e.audit(), nil); err != nil && fault.KindOf(err) != fault.Conflict {
 		t.Fatal(err)
 	}
 	if opts.maxFileBytes == 0 {
 		opts.maxFileBytes = 1 << 34
 	}
-	if _, err := e.store.AddReceiver(e.ctx, tenant.Receiver{
+	if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{
 		Name: "dimse", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main", Naming: opts.naming,
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: opts.maxFileBytes,
 		DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE", AnyCaller: true, SOPClasses: opts.sopClasses},

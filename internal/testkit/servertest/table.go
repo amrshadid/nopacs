@@ -131,9 +131,9 @@ func Contract() Table {
 			func() *nopacsv1.ListGrantsRequest { return &nopacsv1.ListGrantsRequest{} },
 			func(m *nopacsv1.ListGrantsRequest) access.Requirement { return grantsOnScope(m.GetScope()) },
 		),
-		nopacsv1connect.AccessServiceRemoveGrantProcedure: byMessage(
-			func() *nopacsv1.RemoveGrantRequest { return &nopacsv1.RemoveGrantRequest{} },
-			func(m *nopacsv1.RemoveGrantRequest) access.Requirement { return grantsOnScope(m.GetScope()) },
+		nopacsv1connect.AccessServiceUnsetGrantProcedure: byMessage(
+			func() *nopacsv1.UnsetGrantRequest { return &nopacsv1.UnsetGrantRequest{} },
+			func(m *nopacsv1.UnsetGrantRequest) access.Requirement { return grantsOnScope(m.GetScope()) },
 		),
 		// "Role: admin on the installation." The handler also asks for the
 		// local operator, after the check.
@@ -152,7 +152,7 @@ func Contract() Table {
 		),
 		// "Role: none beyond an authenticated caller."
 		nopacsv1connect.TenantServiceListTenantsProcedure:  fixed(access.Authenticated()),
-		nopacsv1connect.TenantServiceRemoveTenantProcedure: admin,
+		nopacsv1connect.TenantServiceDeleteTenantProcedure: admin,
 		// "Role: admin on the installation." The handler also asks for the
 		// local operator, after the check.
 		nopacsv1connect.TenantServiceReclaimTenantProcedure: admin,
@@ -221,20 +221,20 @@ func Contract() Table {
 
 		// StorageService: "admin on the tenant." to change, "reader on the
 		// tenant." to read.
-		nopacsv1connect.StorageServiceAddStorageProcedure:    onTenant(func() *nopacsv1.AddStorageRequest { return &nopacsv1.AddStorageRequest{} }, master.RoleAdmin),
+		nopacsv1connect.StorageServiceCreateStorageProcedure: onTenant(func() *nopacsv1.CreateStorageRequest { return &nopacsv1.CreateStorageRequest{} }, master.RoleAdmin),
 		nopacsv1connect.StorageServiceGetStorageProcedure:    onTenant(func() *nopacsv1.GetStorageRequest { return &nopacsv1.GetStorageRequest{} }, master.RoleReader),
 		nopacsv1connect.StorageServiceListStoragesProcedure:  onTenant(func() *nopacsv1.ListStoragesRequest { return &nopacsv1.ListStoragesRequest{} }, master.RoleReader),
-		nopacsv1connect.StorageServiceSetStorageProcedure:    onTenant(func() *nopacsv1.SetStorageRequest { return &nopacsv1.SetStorageRequest{} }, master.RoleAdmin),
-		nopacsv1connect.StorageServiceRemoveStorageProcedure: onTenant(func() *nopacsv1.RemoveStorageRequest { return &nopacsv1.RemoveStorageRequest{} }, master.RoleAdmin),
+		nopacsv1connect.StorageServiceUpdateStorageProcedure: onTenant(func() *nopacsv1.UpdateStorageRequest { return &nopacsv1.UpdateStorageRequest{} }, master.RoleAdmin),
+		nopacsv1connect.StorageServiceDeleteStorageProcedure: onTenant(func() *nopacsv1.DeleteStorageRequest { return &nopacsv1.DeleteStorageRequest{} }, master.RoleAdmin),
 		nopacsv1connect.StorageServiceTestStorageProcedure:   onTenant(func() *nopacsv1.TestStorageRequest { return &nopacsv1.TestStorageRequest{} }, master.RoleAdmin),
 
 		// ReceiverService: the same lines.
-		nopacsv1connect.ReceiverServiceAddReceiverProcedure:        onTenant(func() *nopacsv1.AddReceiverRequest { return &nopacsv1.AddReceiverRequest{} }, master.RoleAdmin),
+		nopacsv1connect.ReceiverServiceCreateReceiverProcedure:     onTenant(func() *nopacsv1.CreateReceiverRequest { return &nopacsv1.CreateReceiverRequest{} }, master.RoleAdmin),
 		nopacsv1connect.ReceiverServiceGetReceiverProcedure:        onTenant(func() *nopacsv1.GetReceiverRequest { return &nopacsv1.GetReceiverRequest{} }, master.RoleReader),
 		nopacsv1connect.ReceiverServiceListReceiversProcedure:      onTenant(func() *nopacsv1.ListReceiversRequest { return &nopacsv1.ListReceiversRequest{} }, master.RoleReader),
-		nopacsv1connect.ReceiverServiceSetReceiverProcedure:        onTenant(func() *nopacsv1.SetReceiverRequest { return &nopacsv1.SetReceiverRequest{} }, master.RoleAdmin),
+		nopacsv1connect.ReceiverServiceUpdateReceiverProcedure:     onTenant(func() *nopacsv1.UpdateReceiverRequest { return &nopacsv1.UpdateReceiverRequest{} }, master.RoleAdmin),
 		nopacsv1connect.ReceiverServiceTryReceiverProfileProcedure: onTenant(func() *nopacsv1.TryReceiverProfileRequest { return &nopacsv1.TryReceiverProfileRequest{} }, master.RoleAdmin),
-		nopacsv1connect.ReceiverServiceRemoveReceiverProcedure:     onTenant(func() *nopacsv1.RemoveReceiverRequest { return &nopacsv1.RemoveReceiverRequest{} }, master.RoleAdmin),
+		nopacsv1connect.ReceiverServiceDeleteReceiverProcedure:     onTenant(func() *nopacsv1.DeleteReceiverRequest { return &nopacsv1.DeleteReceiverRequest{} }, master.RoleAdmin),
 
 		// RouteService: "admin on the tenant." to make or activate a rule
 		// set, "reader on the tenant." to read one and its hits, "operator
@@ -340,11 +340,11 @@ func Contract() Table {
 		// "reader on the tenant." to read one. JobService: "operator on the
 		// tenant." to make, cancel and retry a job, "reader on the tenant."
 		// to read jobs and their failures.
-		nopacsv1connect.SenderServiceAddSenderProcedure:    onTenant(func() *nopacsv1.AddSenderRequest { return &nopacsv1.AddSenderRequest{} }, master.RoleAdmin),
+		nopacsv1connect.SenderServiceCreateSenderProcedure: onTenant(func() *nopacsv1.CreateSenderRequest { return &nopacsv1.CreateSenderRequest{} }, master.RoleAdmin),
 		nopacsv1connect.SenderServiceGetSenderProcedure:    onTenant(func() *nopacsv1.GetSenderRequest { return &nopacsv1.GetSenderRequest{} }, master.RoleReader),
 		nopacsv1connect.SenderServiceListSendersProcedure:  onTenant(func() *nopacsv1.ListSendersRequest { return &nopacsv1.ListSendersRequest{} }, master.RoleReader),
-		nopacsv1connect.SenderServiceSetSenderProcedure:    onTenant(func() *nopacsv1.SetSenderRequest { return &nopacsv1.SetSenderRequest{} }, master.RoleAdmin),
-		nopacsv1connect.SenderServiceRemoveSenderProcedure: onTenant(func() *nopacsv1.RemoveSenderRequest { return &nopacsv1.RemoveSenderRequest{} }, master.RoleAdmin),
+		nopacsv1connect.SenderServiceUpdateSenderProcedure: onTenant(func() *nopacsv1.UpdateSenderRequest { return &nopacsv1.UpdateSenderRequest{} }, master.RoleAdmin),
+		nopacsv1connect.SenderServiceDeleteSenderProcedure: onTenant(func() *nopacsv1.DeleteSenderRequest { return &nopacsv1.DeleteSenderRequest{} }, master.RoleAdmin),
 		nopacsv1connect.SenderServiceTestSenderProcedure:   onTenant(func() *nopacsv1.TestSenderRequest { return &nopacsv1.TestSenderRequest{} }, master.RoleAdmin),
 		nopacsv1connect.JobServiceCreateJobProcedure:       onTenant(func() *nopacsv1.CreateJobRequest { return &nopacsv1.CreateJobRequest{} }, master.RoleOperator),
 		nopacsv1connect.JobServiceGetJobProcedure:          onTenant(func() *nopacsv1.GetJobRequest { return &nopacsv1.GetJobRequest{} }, master.RoleReader),
@@ -394,14 +394,15 @@ func Contract() Table {
 		nopacsv1connect.ProfileServiceDescribeProfileProcedure:      onTenant(func() *nopacsv1.DescribeProfileRequest { return &nopacsv1.DescribeProfileRequest{} }, master.RoleOperator),
 		// DeidService: "admin on the tenant." for the forward lookup and an
 		// import, "operator on the tenant." to list the tables.
-		nopacsv1connect.DeidServiceCodeProcedure:                onTenant(func() *nopacsv1.CodeRequest { return &nopacsv1.CodeRequest{} }, master.RoleAdmin),
-		nopacsv1connect.DeidServiceImportLookupCodesProcedure:   onTenant(func() *nopacsv1.ImportLookupCodesRequest { return &nopacsv1.ImportLookupCodesRequest{} }, master.RoleAdmin),
-		nopacsv1connect.DeidServiceListLookupTablesProcedure:    onTenant(func() *nopacsv1.ListLookupTablesRequest { return &nopacsv1.ListLookupTablesRequest{} }, master.RoleOperator),
-		nopacsv1connect.DeidServiceAddPixelTemplatesProcedure:   onTenant(func() *nopacsv1.AddPixelTemplatesRequest { return &nopacsv1.AddPixelTemplatesRequest{} }, master.RoleAdmin),
-		nopacsv1connect.DeidServiceRemovePixelTemplateProcedure: onTenant(func() *nopacsv1.RemovePixelTemplateRequest { return &nopacsv1.RemovePixelTemplateRequest{} }, master.RoleAdmin),
-		nopacsv1connect.DeidServiceListPixelTemplatesProcedure:  onTenant(func() *nopacsv1.ListPixelTemplatesRequest { return &nopacsv1.ListPixelTemplatesRequest{} }, master.RoleOperator),
-		nopacsv1connect.DeidServiceGetCoverageProcedure:         onTenant(func() *nopacsv1.GetCoverageRequest { return &nopacsv1.GetCoverageRequest{} }, master.RoleOperator),
-		nopacsv1connect.DeidServiceRefreshCoverageProcedure:     onTenant(func() *nopacsv1.RefreshCoverageRequest { return &nopacsv1.RefreshCoverageRequest{} }, master.RoleOperator),
+		nopacsv1connect.DeidServiceCodeProcedure:                 onTenant(func() *nopacsv1.CodeRequest { return &nopacsv1.CodeRequest{} }, master.RoleAdmin),
+		nopacsv1connect.DeidServiceImportLookupCodesProcedure:    onTenant(func() *nopacsv1.ImportLookupCodesRequest { return &nopacsv1.ImportLookupCodesRequest{} }, master.RoleAdmin),
+		nopacsv1connect.DeidServiceListLookupTablesProcedure:     onTenant(func() *nopacsv1.ListLookupTablesRequest { return &nopacsv1.ListLookupTablesRequest{} }, master.RoleOperator),
+		nopacsv1connect.DeidServiceCreatePixelTemplatesProcedure: onTenant(func() *nopacsv1.CreatePixelTemplatesRequest { return &nopacsv1.CreatePixelTemplatesRequest{} }, master.RoleAdmin),
+		nopacsv1connect.DeidServiceDeletePixelTemplateProcedure:  onTenant(func() *nopacsv1.DeletePixelTemplateRequest { return &nopacsv1.DeletePixelTemplateRequest{} }, master.RoleAdmin),
+		nopacsv1connect.DeidServiceUpdatePixelTemplateProcedure:  onTenant(func() *nopacsv1.UpdatePixelTemplateRequest { return &nopacsv1.UpdatePixelTemplateRequest{} }, master.RoleAdmin),
+		nopacsv1connect.DeidServiceListPixelTemplatesProcedure:   onTenant(func() *nopacsv1.ListPixelTemplatesRequest { return &nopacsv1.ListPixelTemplatesRequest{} }, master.RoleOperator),
+		nopacsv1connect.DeidServiceGetCoverageProcedure:          onTenant(func() *nopacsv1.GetCoverageRequest { return &nopacsv1.GetCoverageRequest{} }, master.RoleOperator),
+		nopacsv1connect.DeidServiceRefreshCoverageProcedure:      onTenant(func() *nopacsv1.RefreshCoverageRequest { return &nopacsv1.RefreshCoverageRequest{} }, master.RoleOperator),
 
 		// CorrectionService: "admin on the tenant." for every change,
 		// "operator on the tenant." to read corrections, "reader on the
@@ -440,11 +441,11 @@ func Contract() Table {
 		// holds' placing and release; "reader on the tenant." for rules and
 		// due sessions; "operator on the tenant." to read holds; "admin on
 		// the scope." to confirm the clock.
-		nopacsv1connect.RetentionServiceAddRetentionRuleProcedure:    onTenant(func() *nopacsv1.AddRetentionRuleRequest { return &nopacsv1.AddRetentionRuleRequest{} }, master.RoleAdmin),
+		nopacsv1connect.RetentionServiceCreateRetentionRuleProcedure: onTenant(func() *nopacsv1.CreateRetentionRuleRequest { return &nopacsv1.CreateRetentionRuleRequest{} }, master.RoleAdmin),
 		nopacsv1connect.RetentionServiceGetRetentionRuleProcedure:    onTenant(func() *nopacsv1.GetRetentionRuleRequest { return &nopacsv1.GetRetentionRuleRequest{} }, master.RoleReader),
 		nopacsv1connect.RetentionServiceListRetentionRulesProcedure:  onTenant(func() *nopacsv1.ListRetentionRulesRequest { return &nopacsv1.ListRetentionRulesRequest{} }, master.RoleReader),
-		nopacsv1connect.RetentionServiceSetRetentionRuleProcedure:    onTenant(func() *nopacsv1.SetRetentionRuleRequest { return &nopacsv1.SetRetentionRuleRequest{} }, master.RoleAdmin),
-		nopacsv1connect.RetentionServiceRemoveRetentionRuleProcedure: onTenant(func() *nopacsv1.RemoveRetentionRuleRequest { return &nopacsv1.RemoveRetentionRuleRequest{} }, master.RoleAdmin),
+		nopacsv1connect.RetentionServiceUpdateRetentionRuleProcedure: onTenant(func() *nopacsv1.UpdateRetentionRuleRequest { return &nopacsv1.UpdateRetentionRuleRequest{} }, master.RoleAdmin),
+		nopacsv1connect.RetentionServiceDeleteRetentionRuleProcedure: onTenant(func() *nopacsv1.DeleteRetentionRuleRequest { return &nopacsv1.DeleteRetentionRuleRequest{} }, master.RoleAdmin),
 		nopacsv1connect.RetentionServiceListDueSessionsProcedure:     onTenant(func() *nopacsv1.ListDueSessionsRequest { return &nopacsv1.ListDueSessionsRequest{} }, master.RoleReader),
 		nopacsv1connect.RetentionServiceDisposeProcedure:             onTenant(func() *nopacsv1.DisposeRequest { return &nopacsv1.DisposeRequest{} }, master.RoleAdmin),
 		nopacsv1connect.RetentionServiceConfirmClockProcedure: byMessage(

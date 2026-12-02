@@ -357,6 +357,10 @@ func readScan(ctx context.Context, st Storage, storage string, path label.Path) 
 	}
 	h := rd.Scan()
 	out.scan.StudyUID, out.scan.SeriesUID = h.StudyUID, h.SeriesUID
+	// The ids the catalog gave the scan, its session and its subject, so a
+	// platform's references hold across the rebuild; none in a header
+	// written before they were kept, whose rows the shadow gives new ones.
+	out.scan.IDs = h.IDs.Tenant()
 	out.scan.SessionReceiver, out.scan.Receiver = h.SessionReceiver, h.Receiver
 	out.scan.Route = h.Route.Tenant()
 	out.scan.Values = h.Values.Tenant()

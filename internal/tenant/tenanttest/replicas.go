@@ -101,9 +101,9 @@ var (
 // their manifests sum(0) and sum(1)), and adds the empty storage "copy".
 func (e *renv) replicaSetup() {
 	e.Helper()
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	e.finish(e.archive("recv", 1, 2, 2, 0, at(0), "ses-1"))
-	e.addStorage("copy")
+	e.createStorage("copy")
 }
 
 // attach makes replica a replica of primary at second s, failing the test
@@ -176,8 +176,8 @@ func (e *renv) copyAll(s int) {
 	}
 }
 
-// testReplicaStorages guards the rules of replica storages that AddStorage,
-// SetStorage, RemoveStorage and AddReceiver keep: a storage added with
+// testReplicaStorages guards the rules of replica storages that CreateStorage,
+// UpdateStorage, DeleteStorage and CreateReceiver keep: a storage added with
 // ReplicaOf is a replica from the start, with every scan of its primary
 // pending for it as its backfill; a primary has at most two replicas; a
 // replica of a replica, and of a primary the tenant does not have, are
@@ -188,8 +188,8 @@ func testReplicaStorages(e *renv) {
 	e.replicaSetup()
 	r := dirStorage("copy2", "copy2")
 	r.ReplicaOf = "store"
-	got, err := e.p.AddStorage(e.ctx, r, at(10), e.audit(), nil)
-	e.ok("AddStorage of a replica", err)
+	got, err := e.p.CreateStorage(e.ctx, r, at(10), e.audit(), nil)
+	e.ok("CreateStorage of a replica", err)
 	if got.ReplicaOf != "store" || got.Tier != tenant.TierOnline || got.SwitchGeneration != 0 {
 		e.Errorf("the replica added is %+v", got)
 	}
@@ -207,52 +207,52 @@ func testReplicaStorages(e *renv) {
 	}
 	c := s3Storage("cold", "cold/")
 	c.ReplicaOf, c.Tier, c.S3.RecallDays, c.S3.RecallSpeed = "store", tenant.TierArchive, 3, tenant.RecallBulk
-	got, err = e.p.AddStorage(e.ctx, c, at(11), e.audit(), nil)
-	e.ok("AddStorage of an archive-tier replica", err)
+	got, err = e.p.CreateStorage(e.ctx, c, at(11), e.audit(), nil)
+	e.ok("CreateStorage of an archive-tier replica", err)
 	if got.Tier != tenant.TierArchive || got.S3.RecallDays != 3 || got.S3.RecallSpeed != tenant.RecallBulk {
 		e.Errorf("the archive-tier replica added is %+v", got)
 	}
 	third := dirStorage("third", "third")
 	third.ReplicaOf = "store"
-	_, err = e.p.AddStorage(e.ctx, third, at(12), e.audit(), nil)
-	e.wantPrecondition("AddStorage of a third replica", err)
+	_, err = e.p.CreateStorage(e.ctx, third, at(12), e.audit(), nil)
+	e.wantPrecondition("CreateStorage of a third replica", err)
 	deep := dirStorage("deep", "deep")
 	deep.ReplicaOf = "copy2"
-	_, err = e.p.AddStorage(e.ctx, deep, at(12), e.audit(), nil)
-	e.wantPrecondition("AddStorage of a replica of a replica", err)
+	_, err = e.p.CreateStorage(e.ctx, deep, at(12), e.audit(), nil)
+	e.wantPrecondition("CreateStorage of a replica of a replica", err)
 	deep.ReplicaOf = "nowhere"
-	_, err = e.p.AddStorage(e.ctx, deep, at(12), e.audit(), nil)
-	e.wantPrecondition("AddStorage of a replica of a storage the tenant does not have", err)
+	_, err = e.p.CreateStorage(e.ctx, deep, at(12), e.audit(), nil)
+	e.wantPrecondition("CreateStorage of a replica of a storage the tenant does not have", err)
 	if _, err := e.p.Storage(e.ctx, "deep"); fault.KindOf(err) != fault.NotFound {
 		e.Errorf("a refused replica was added: %v", err)
 	}
-	_, err = e.p.AddReceiver(e.ctx, receiverOf("to-copy", "copy2", 11113), at(13), e.audit(), nil)
-	e.wantPrecondition("AddReceiver archiving to a replica", err)
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "recv", Storage: "cold"}, []tenant.ReceiverField{tenant.FieldStorage},
+	_, err = e.p.CreateReceiver(e.ctx, receiverOf("to-copy", "copy2", 11113), at(13), e.audit(), nil)
+	e.wantPrecondition("CreateReceiver archiving to a replica", err)
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "recv", Storage: "cold"}, []tenant.ReceiverField{tenant.FieldStorage},
 		at(13), e.audit(), nil)
-	e.wantPrecondition("SetReceiver archiving to an archive-tier replica", err)
-	_, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "copy2", Directory: tenant.DirectoryStorage{Path: "elsewhere"}},
+	e.wantPrecondition("UpdateReceiver archiving to an archive-tier replica", err)
+	_, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "copy2", Directory: tenant.DirectoryStorage{Path: "elsewhere"}},
 		[]tenant.StorageField{tenant.FieldDirectoryPath}, at(14), e.audit(), nil)
-	e.wantPrecondition("SetStorage moving a replica's files", err)
+	e.wantPrecondition("UpdateStorage moving a replica's files", err)
 	// A primary with a replica holds its place even while it holds nothing.
-	e.addStorage("p2")
+	e.createStorage("p2")
 	r2 := dirStorage("r2", "r2")
 	r2.ReplicaOf = "p2"
-	_, err = e.p.AddStorage(e.ctx, r2, at(15), e.audit(), nil)
-	e.ok("AddStorage of an empty primary's replica", err)
+	_, err = e.p.CreateStorage(e.ctx, r2, at(15), e.audit(), nil)
+	e.ok("CreateStorage of an empty primary's replica", err)
 	if st := e.status("r2"); st.Pending != 0 || st.BackfillPending != 0 || !st.BackfillDone.Equal(at(15)) {
 		e.Errorf("the replica of an empty primary is %+v; want its backfill done at once", st)
 	}
-	_, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "p2", Directory: tenant.DirectoryStorage{Path: "moved"}},
+	_, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "p2", Directory: tenant.DirectoryStorage{Path: "moved"}},
 		[]tenant.StorageField{tenant.FieldDirectoryPath}, at(16), e.audit(), nil)
-	e.wantPrecondition("SetStorage moving a primary's files while it has a replica", err)
-	_, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "p2", CapacityBytes: 1 << 30}, []tenant.StorageField{tenant.FieldCapacityBytes},
+	e.wantPrecondition("UpdateStorage moving a primary's files while it has a replica", err)
+	_, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "p2", CapacityBytes: 1 << 30}, []tenant.StorageField{tenant.FieldCapacityBytes},
 		at(16), e.audit(), nil)
-	e.ok("SetStorage of a primary's capacity", err)
-	_, err = e.p.RemoveStorage(e.ctx, "r2", e.audit(), nil)
-	e.wantPrecondition("RemoveStorage of a replica", err)
-	_, err = e.p.RemoveStorage(e.ctx, "p2", e.audit(), nil)
-	e.wantPrecondition("RemoveStorage of a primary with a replica", err)
+	e.ok("UpdateStorage of a primary's capacity", err)
+	_, err = e.p.DeleteStorage(e.ctx, "r2", e.audit(), nil)
+	e.wantPrecondition("DeleteStorage of a replica", err)
+	_, err = e.p.DeleteStorage(e.ctx, "p2", e.audit(), nil)
+	e.wantPrecondition("DeleteStorage of a primary with a replica", err)
 	list, next, err := e.p.ListReplicas(e.ctx, "", master.Page{Limit: 1})
 	e.ok("ListReplicas", err)
 	var names []string
@@ -285,63 +285,63 @@ func testReplicaStorages(e *renv) {
 func testReplicaTiers(e *renv) {
 	d := dirStorage("arch", "arch")
 	d.Tier = tenant.TierArchive
-	_, err := e.p.AddStorage(e.ctx, d, at(1), e.audit(), nil)
-	e.wantKind("AddStorage of an archive-tier directory", err, fault.Invalid)
+	_, err := e.p.CreateStorage(e.ctx, d, at(1), e.audit(), nil)
+	e.wantKind("CreateStorage of an archive-tier directory", err, fault.Invalid)
 	s := s3Storage("lone", "lone/")
 	s.Tier = tenant.TierArchive
-	_, err = e.p.AddStorage(e.ctx, s, at(1), e.audit(), nil)
-	e.wantPrecondition("AddStorage of an archive-tier storage that is not a replica", err)
+	_, err = e.p.CreateStorage(e.ctx, s, at(1), e.audit(), nil)
+	e.wantPrecondition("CreateStorage of an archive-tier storage that is not a replica", err)
 	s = s3Storage("warm", "warm/")
 	s.Tier, s.S3.RecallDays, s.S3.RecallSpeed = "", 9, tenant.RecallExpedited
-	got, err := e.p.AddStorage(e.ctx, s, at(2), e.audit(), nil)
-	e.ok("AddStorage of an online S3 storage", err)
+	got, err := e.p.CreateStorage(e.ctx, s, at(2), e.audit(), nil)
+	e.ok("CreateStorage of an online S3 storage", err)
 	if got.Tier != tenant.TierOnline || got.S3.RecallDays != 0 || got.S3.RecallSpeed != "" {
 		e.Errorf("an online storage added with recall fields reads %+v; want online, no recall fields", got)
 	}
-	_, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "warm", Tier: tenant.TierArchive}, []tenant.StorageField{tenant.FieldTier},
+	_, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "warm", Tier: tenant.TierArchive}, []tenant.StorageField{tenant.FieldTier},
 		at(3), e.audit(), nil)
-	e.wantPrecondition("SetStorage of the archive tier on a storage that is not a replica", err)
-	e.addStorage("main")
+	e.wantPrecondition("UpdateStorage of the archive tier on a storage that is not a replica", err)
+	e.createStorage("main")
 	r := s3Storage("deep", "deep/")
 	r.ReplicaOf = "main"
-	_, err = e.p.AddStorage(e.ctx, r, at(4), e.audit(), nil)
-	e.ok("AddStorage of an online S3 replica", err)
-	got, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "deep", Tier: tenant.TierArchive, S3: tenant.S3Storage{RecallDays: 30}},
+	_, err = e.p.CreateStorage(e.ctx, r, at(4), e.audit(), nil)
+	e.ok("CreateStorage of an online S3 replica", err)
+	got, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "deep", Tier: tenant.TierArchive, S3: tenant.S3Storage{RecallDays: 30}},
 		[]tenant.StorageField{tenant.FieldTier, tenant.FieldS3RecallDays}, at(5), e.audit(), nil)
-	e.ok("SetStorage of a replica to the archive tier", err)
+	e.ok("UpdateStorage of a replica to the archive tier", err)
 	if got.Tier != tenant.TierArchive || got.S3.RecallDays != 30 {
 		e.Errorf("the replica changed to the archive tier reads %+v", got)
 	}
-	_, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "deep", S3: tenant.S3Storage{RecallDays: 366}},
+	_, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "deep", S3: tenant.S3Storage{RecallDays: 366}},
 		[]tenant.StorageField{tenant.FieldS3RecallDays}, at(6), e.audit(), nil)
-	e.wantKind("SetStorage of 366 recall days", err, fault.Invalid)
-	got, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "deep", Tier: tenant.TierOnline}, []tenant.StorageField{tenant.FieldTier},
+	e.wantKind("UpdateStorage of 366 recall days", err, fault.Invalid)
+	got, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "deep", Tier: tenant.TierOnline}, []tenant.StorageField{tenant.FieldTier},
 		at(7), e.audit(), nil)
-	e.ok("SetStorage of a replica back to online", err)
+	e.ok("UpdateStorage of a replica back to online", err)
 	if got.S3.RecallDays != 0 {
 		e.Errorf("a storage back to online keeps %d recall days", got.S3.RecallDays)
 	}
 	enc := dirStorage("enc", "enc")
 	enc.EncryptedAtRestDeclared = true
-	got, err = e.p.AddStorage(e.ctx, enc, at(8), e.audit(), nil)
-	e.ok("AddStorage of a directory declared encrypted", err)
+	got, err = e.p.CreateStorage(e.ctx, enc, at(8), e.audit(), nil)
+	e.ok("CreateStorage of a directory declared encrypted", err)
 	want := enc
 	want.Created, want.Updated = at(8), at(8)
 	if !reflect.DeepEqual(got, want) {
 		e.Errorf("the directory declared encrypted reads %+v, want %+v", got, want)
 	}
-	got, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "enc"}, []tenant.StorageField{tenant.FieldEncryptionDeclared}, at(9), e.audit(), nil)
-	e.ok("SetStorage of the declaration", err)
+	got, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "enc"}, []tenant.StorageField{tenant.FieldEncryptionDeclared}, at(9), e.audit(), nil)
+	e.ok("UpdateStorage of the declaration", err)
 	if got.EncryptedAtRestDeclared {
 		e.Error("the declaration set false still reads true")
 	}
 	s = s3Storage("sealed", "sealed/")
 	s.EncryptedAtRestDeclared = true
-	_, err = e.p.AddStorage(e.ctx, s, at(10), e.audit(), nil)
-	e.wantKind("AddStorage of an S3 storage declared encrypted", err, fault.Invalid)
-	_, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "warm", EncryptedAtRestDeclared: true},
+	_, err = e.p.CreateStorage(e.ctx, s, at(10), e.audit(), nil)
+	e.wantKind("CreateStorage of an S3 storage declared encrypted", err, fault.Invalid)
+	_, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "warm", EncryptedAtRestDeclared: true},
 		[]tenant.StorageField{tenant.FieldEncryptionDeclared}, at(11), e.audit(), nil)
-	e.wantKind("SetStorage of a declaration on an S3 storage", err, fault.Invalid)
+	e.wantKind("UpdateStorage of a declaration on an S3 storage", err, fault.Invalid)
 }
 
 // testReplicaAttachDetach guards AttachReplica and DetachReplica: a storage
@@ -401,8 +401,8 @@ func testReplicaAttachDetach(e *renv) {
 	e.wantPrecondition("DetachReplica repeated", err)
 	// Detached, it is an ordinary storage again: removed, as one that holds
 	// nothing the catalog names.
-	_, err = e.p.RemoveStorage(e.ctx, "copy", e.audit(), nil)
-	e.ok("RemoveStorage of a detached replica", err)
+	_, err = e.p.DeleteStorage(e.ctx, "copy", e.audit(), nil)
+	e.ok("DeleteStorage of a detached replica", err)
 }
 
 // testReplicaDetachCorrections guards that a detach is refused while a

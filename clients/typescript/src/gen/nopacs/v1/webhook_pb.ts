@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/webhook.proto.
  */
 export const file_nopacs_v1_webhook: GenFile = /*@__PURE__*/
-  fileDesc("Chdub3BhY3MvdjEvd2ViaG9vay5wcm90bxIJbm9wYWNzLnYxIr4FCgdXZWJob29rEgwKBG5hbWUYASABKAkSCwoDdXJsGAIgASgJEikKC2V2ZW50X3R5cGVzGAMgAygOMhQubm9wYWNzLnYxLkV2ZW50VHlwZRImCgVzdGF0ZRgEIAEoDjIXLm5vcGFjcy52MS5XZWJob29rU3RhdGUSKAoGcmVhc29uGAUgASgOMhgubm9wYWNzLnYxLldlYmhvb2tSZWFzb24SDwoHaGlzdG9yeRgGIAEoCRIOCgZjdXJzb3IYByABKAkSDwoHYXR0ZW1wdBgIIAEoBRI1ChFuZXh0X2F0dGVtcHRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoRbGFzdF9hdHRlbXB0X3RpbWUYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCWxhc3RfY29kZRgLIAEoBRITCgtsYXN0X3BocmFzZRgMIAEoCRIcChRjb25zZWN1dGl2ZV9mYWlsdXJlcxgNIAEoAxI4Cg9zZWNyZXRfdmVyc2lvbnMYDiADKAsyHy5ub3BhY3MudjEuV2ViaG9va1NlY3JldFZlcnNpb24SLwoLY3JlYXRlX3RpbWUYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIoCgZmb3JtYXQYESABKA4yGC5ub3BhY3MudjEuV2ViaG9va0Zvcm1hdBIkCgRtb2RlGBIgASgOMhYubm9wYWNzLnYxLldlYmhvb2tNb2RlEhcKCmNyZWRlbnRpYWwYEyABKAlCA4ABARIWCg5jcmVkZW50aWFsX3NldBgUIAEoCBIYChBhbGxvd19pZGVudGlmaWVkGBUgASgIIlsKFFdlYmhvb2tTZWNyZXRWZXJzaW9uEg8KB3ZlcnNpb24YASABKAUSMgoObm90X2FmdGVyX3RpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIu8BChRDcmVhdGVXZWJob29rUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRILCgN1cmwYAyABKAkSKQoLZXZlbnRfdHlwZXMYBCADKA4yFC5ub3BhY3MudjEuRXZlbnRUeXBlEigKBmZvcm1hdBgFIAEoDjIYLm5vcGFjcy52MS5XZWJob29rRm9ybWF0EiQKBG1vZGUYBiABKA4yFi5ub3BhY3MudjEuV2ViaG9va01vZGUSFwoKY3JlZGVudGlhbBgHIAEoCUIDgAEBEhgKEGFsbG93X2lkZW50aWZpZWQYCCABKAgiUQoVQ3JlYXRlV2ViaG9va1Jlc3BvbnNlEiMKB3dlYmhvb2sYASABKAsyEi5ub3BhY3MudjEuV2ViaG9vaxITCgZzZWNyZXQYAiABKAlCA4ABASIxChFHZXRXZWJob29rUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI5ChJHZXRXZWJob29rUmVzcG9uc2USIwoHd2ViaG9vaxgBIAEoCzISLm5vcGFjcy52MS5XZWJob29rIkwKE0xpc3RXZWJob29rc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIlUKFExpc3RXZWJob29rc1Jlc3BvbnNlEiQKCHdlYmhvb2tzGAEgAygLMhIubm9wYWNzLnYxLldlYmhvb2sSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJInwKFFVwZGF0ZVdlYmhvb2tSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIjCgd3ZWJob29rGAIgASgLMhIubm9wYWNzLnYxLldlYmhvb2sSLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIjwKFVVwZGF0ZVdlYmhvb2tSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2siNAoURGVsZXRlV2ViaG9va1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiPAoVRGVsZXRlV2ViaG9va1Jlc3BvbnNlEiMKB3dlYmhvb2sYASABKAsyEi5ub3BhY3MudjEuV2ViaG9vayJmChpSb3RhdGVXZWJob29rU2VjcmV0UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIqCgdvdmVybGFwGAMgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uIlcKG1JvdGF0ZVdlYmhvb2tTZWNyZXRSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2sSEwoGc2VjcmV0GAIgASgJQgOAAQEiMwoTUGF1c2VXZWJob29rUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI7ChRQYXVzZVdlYmhvb2tSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2siRgoUUmVzdW1lV2ViaG9va1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkSEAoIZnJvbV9ub3cYAyABKAgiPAoVUmVzdW1lV2ViaG9va1Jlc3BvbnNlEiMKB3dlYmhvb2sYASABKAsyEi5ub3BhY3MudjEuV2ViaG9vayJHChdTa2lwV2ViaG9va0V2ZW50UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZjdXJzb3IYAyABKAkigwEKGFNraXBXZWJob29rRXZlbnRSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2sSKgoMc2tpcHBlZF90eXBlGAIgASgOMhQubm9wYWNzLnYxLkV2ZW50VHlwZRIWCg5za2lwcGVkX2N1cnNvchgDIAEoCSIyChJUZXN0V2ViaG9va1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkihwEKE1Rlc3RXZWJob29rUmVzcG9uc2USEQoJZGVsaXZlcmVkGAEgASgIEgwKBGNvZGUYAiABKAUSDgoGcGhyYXNlGAMgASgJEisKCGR1cmF0aW9uGAQgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhIKCndlYmhvb2tfaWQYBSABKAkiowEKD1dlYmhvb2tEZWxpdmVyeRIwCgxhdHRlbXB0X3RpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGNvZGUYAiABKAUSDgoGcGhyYXNlGAMgASgJEioKB2xhdGVuY3kYBCABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SFAoMZXZlbnRfY3Vyc29yGAUgASgJImMKHExpc3RXZWJob29rRGVsaXZlcmllc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAkiaAodTGlzdFdlYmhvb2tEZWxpdmVyaWVzUmVzcG9uc2USLgoKZGVsaXZlcmllcxgBIAMoCzIaLm5vcGFjcy52MS5XZWJob29rRGVsaXZlcnkSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJKnQKDVdlYmhvb2tGb3JtYXQSHgoaV0VCSE9PS19GT1JNQVRfVU5TUEVDSUZJRUQQABIdChlXRUJIT09LX0ZPUk1BVF9FVkVOVF9KU09OEAESJAogV0VCSE9PS19GT1JNQVRfRkhJUl9JTUFHSU5HU1RVRFkQAipiCgtXZWJob29rTW9kZRIcChhXRUJIT09LX01PREVfVU5TUEVDSUZJRUQQABIXChNXRUJIT09LX01PREVfTk9USUZZEAESHAoYV0VCSE9PS19NT0RFX0ZISVJfU0VSVkVSEAIy8gcKDldlYmhvb2tTZXJ2aWNlElIKDUNyZWF0ZVdlYmhvb2sSHy5ub3BhY3MudjEuQ3JlYXRlV2ViaG9va1JlcXVlc3QaIC5ub3BhY3MudjEuQ3JlYXRlV2ViaG9va1Jlc3BvbnNlEk4KCkdldFdlYmhvb2sSHC5ub3BhY3MudjEuR2V0V2ViaG9va1JlcXVlc3QaHS5ub3BhY3MudjEuR2V0V2ViaG9va1Jlc3BvbnNlIgOQAgESVAoMTGlzdFdlYmhvb2tzEh4ubm9wYWNzLnYxLkxpc3RXZWJob29rc1JlcXVlc3QaHy5ub3BhY3MudjEuTGlzdFdlYmhvb2tzUmVzcG9uc2UiA5ACARJXCg1VcGRhdGVXZWJob29rEh8ubm9wYWNzLnYxLlVwZGF0ZVdlYmhvb2tSZXF1ZXN0GiAubm9wYWNzLnYxLlVwZGF0ZVdlYmhvb2tSZXNwb25zZSIDkAICElcKDURlbGV0ZVdlYmhvb2sSHy5ub3BhY3MudjEuRGVsZXRlV2ViaG9va1JlcXVlc3QaIC5ub3BhY3MudjEuRGVsZXRlV2ViaG9va1Jlc3BvbnNlIgOQAgISZAoTUm90YXRlV2ViaG9va1NlY3JldBIlLm5vcGFjcy52MS5Sb3RhdGVXZWJob29rU2VjcmV0UmVxdWVzdBomLm5vcGFjcy52MS5Sb3RhdGVXZWJob29rU2VjcmV0UmVzcG9uc2USVAoMUGF1c2VXZWJob29rEh4ubm9wYWNzLnYxLlBhdXNlV2ViaG9va1JlcXVlc3QaHy5ub3BhY3MudjEuUGF1c2VXZWJob29rUmVzcG9uc2UiA5ACAhJXCg1SZXN1bWVXZWJob29rEh8ubm9wYWNzLnYxLlJlc3VtZVdlYmhvb2tSZXF1ZXN0GiAubm9wYWNzLnYxLlJlc3VtZVdlYmhvb2tSZXNwb25zZSIDkAICElsKEFNraXBXZWJob29rRXZlbnQSIi5ub3BhY3MudjEuU2tpcFdlYmhvb2tFdmVudFJlcXVlc3QaIy5ub3BhY3MudjEuU2tpcFdlYmhvb2tFdmVudFJlc3BvbnNlElEKC1Rlc3RXZWJob29rEh0ubm9wYWNzLnYxLlRlc3RXZWJob29rUmVxdWVzdBoeLm5vcGFjcy52MS5UZXN0V2ViaG9va1Jlc3BvbnNlIgOQAgISbwoVTGlzdFdlYmhvb2tEZWxpdmVyaWVzEicubm9wYWNzLnYxLkxpc3RXZWJob29rRGVsaXZlcmllc1JlcXVlc3QaKC5ub3BhY3MudjEuTGlzdFdlYmhvb2tEZWxpdmVyaWVzUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_monitor]);
+  fileDesc("Chdub3BhY3MvdjEvd2ViaG9vay5wcm90bxIJbm9wYWNzLnYxIuIFCgdXZWJob29rEgwKBG5hbWUYASABKAkSCwoDdXJsGAIgASgJEikKC2V2ZW50X3R5cGVzGAMgAygOMhQubm9wYWNzLnYxLkV2ZW50VHlwZRImCgVzdGF0ZRgEIAEoDjIXLm5vcGFjcy52MS5XZWJob29rU3RhdGUSKAoGcmVhc29uGAUgASgOMhgubm9wYWNzLnYxLldlYmhvb2tSZWFzb24SDwoHaGlzdG9yeRgGIAEoCRIOCgZjdXJzb3IYByABKAkSDwoHYXR0ZW1wdBgIIAEoBRI1ChFuZXh0X2F0dGVtcHRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoRbGFzdF9hdHRlbXB0X3RpbWUYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCWxhc3RfY29kZRgLIAEoBRITCgtsYXN0X3BocmFzZRgMIAEoCRIcChRjb25zZWN1dGl2ZV9mYWlsdXJlcxgNIAEoAxI4Cg9zZWNyZXRfdmVyc2lvbnMYDiADKAsyHy5ub3BhY3MudjEuV2ViaG9va1NlY3JldFZlcnNpb24SLwoLY3JlYXRlX3RpbWUYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGBcgASgJEigKBmZvcm1hdBgRIAEoDjIYLm5vcGFjcy52MS5XZWJob29rRm9ybWF0EiQKBG1vZGUYEiABKA4yFi5ub3BhY3MudjEuV2ViaG9va01vZGUSFwoKY3JlZGVudGlhbBgTIAEoCUIDgAEBEhYKDmNyZWRlbnRpYWxfc2V0GBQgASgIEhgKEGFsbG93X2lkZW50aWZpZWQYFSABKAgSFAoMdXJsX3dpdGhoZWxkGBYgASgIIlsKFFdlYmhvb2tTZWNyZXRWZXJzaW9uEg8KB3ZlcnNpb24YASABKAUSMgoObm90X2FmdGVyX3RpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIp8CChRDcmVhdGVXZWJob29rUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRILCgN1cmwYAyABKAkSKQoLZXZlbnRfdHlwZXMYBCADKA4yFC5ub3BhY3MudjEuRXZlbnRUeXBlEigKBmZvcm1hdBgFIAEoDjIYLm5vcGFjcy52MS5XZWJob29rRm9ybWF0EiQKBG1vZGUYBiABKA4yFi5ub3BhY3MudjEuV2ViaG9va01vZGUSFwoKY3JlZGVudGlhbBgHIAEoCUIDgAEBEhgKEGFsbG93X2lkZW50aWZpZWQYCCABKAgSFQoNdmFsaWRhdGVfb25seRgJIAEoCBIXCg9pZGVtcG90ZW5jeV9rZXkYCiABKAkifwoVQ3JlYXRlV2ViaG9va1Jlc3BvbnNlEiMKB3dlYmhvb2sYASABKAsyEi5ub3BhY3MudjEuV2ViaG9vaxITCgZzZWNyZXQYAiABKAlCA4ABARIsCgR0ZXN0GAMgASgLMh4ubm9wYWNzLnYxLlRlc3RXZWJob29rUmVzcG9uc2UiMQoRR2V0V2ViaG9va1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiOQoSR2V0V2ViaG9va1Jlc3BvbnNlEiMKB3dlYmhvb2sYASABKAsyEi5ub3BhY3MudjEuV2ViaG9vayJMChNMaXN0V2ViaG9va3NSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJVChRMaXN0V2ViaG9va3NSZXNwb25zZRIkCgh3ZWJob29rcxgBIAMoCzISLm5vcGFjcy52MS5XZWJob29rEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSKhAQoUVXBkYXRlV2ViaG9va1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEiMKB3dlYmhvb2sYAiABKAsyEi5ub3BhY3MudjEuV2ViaG9vaxIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSFQoNdmFsaWRhdGVfb25seRgEIAEoCBIMCgRldGFnGAUgASgJImoKFVVwZGF0ZVdlYmhvb2tSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2sSLAoEdGVzdBgCIAEoCzIeLm5vcGFjcy52MS5UZXN0V2ViaG9va1Jlc3BvbnNlIjQKFERlbGV0ZVdlYmhvb2tSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIjwKFURlbGV0ZVdlYmhvb2tSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2siZgoaUm90YXRlV2ViaG9va1NlY3JldFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkSKgoHb3ZlcmxhcBgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiJXChtSb3RhdGVXZWJob29rU2VjcmV0UmVzcG9uc2USIwoHd2ViaG9vaxgBIAEoCzISLm5vcGFjcy52MS5XZWJob29rEhMKBnNlY3JldBgCIAEoCUIDgAEBIjMKE1BhdXNlV2ViaG9va1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiOwoUUGF1c2VXZWJob29rUmVzcG9uc2USIwoHd2ViaG9vaxgBIAEoCzISLm5vcGFjcy52MS5XZWJob29rIkYKFFJlc3VtZVdlYmhvb2tSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCGZyb21fbm93GAMgASgIIjwKFVJlc3VtZVdlYmhvb2tSZXNwb25zZRIjCgd3ZWJob29rGAEgASgLMhIubm9wYWNzLnYxLldlYmhvb2siRwoXU2tpcFdlYmhvb2tFdmVudFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkSDgoGY3Vyc29yGAMgASgJIoMBChhTa2lwV2ViaG9va0V2ZW50UmVzcG9uc2USIwoHd2ViaG9vaxgBIAEoCzISLm5vcGFjcy52MS5XZWJob29rEioKDHNraXBwZWRfdHlwZRgCIAEoDjIULm5vcGFjcy52MS5FdmVudFR5cGUSFgoOc2tpcHBlZF9jdXJzb3IYAyABKAkiMgoSVGVzdFdlYmhvb2tSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIocBChNUZXN0V2ViaG9va1Jlc3BvbnNlEhEKCWRlbGl2ZXJlZBgBIAEoCBIMCgRjb2RlGAIgASgFEg4KBnBocmFzZRgDIAEoCRIrCghkdXJhdGlvbhgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhISCgp3ZWJob29rX2lkGAUgASgJIqMBCg9XZWJob29rRGVsaXZlcnkSMAoMYXR0ZW1wdF90aW1lGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRjb2RlGAIgASgFEg4KBnBocmFzZRgDIAEoCRIqCgdsYXRlbmN5GAQgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhQKDGV2ZW50X2N1cnNvchgFIAEoCSJjChxMaXN0V2ViaG9va0RlbGl2ZXJpZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJImgKHUxpc3RXZWJob29rRGVsaXZlcmllc1Jlc3BvbnNlEi4KCmRlbGl2ZXJpZXMYASADKAsyGi5ub3BhY3MudjEuV2ViaG9va0RlbGl2ZXJ5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSp0Cg1XZWJob29rRm9ybWF0Eh4KGldFQkhPT0tfRk9STUFUX1VOU1BFQ0lGSUVEEAASHQoZV0VCSE9PS19GT1JNQVRfRVZFTlRfSlNPThABEiQKIFdFQkhPT0tfRk9STUFUX0ZISVJfSU1BR0lOR1NUVURZEAIqYgoLV2ViaG9va01vZGUSHAoYV0VCSE9PS19NT0RFX1VOU1BFQ0lGSUVEEAASFwoTV0VCSE9PS19NT0RFX05PVElGWRABEhwKGFdFQkhPT0tfTU9ERV9GSElSX1NFUlZFUhACMvIHCg5XZWJob29rU2VydmljZRJSCg1DcmVhdGVXZWJob29rEh8ubm9wYWNzLnYxLkNyZWF0ZVdlYmhvb2tSZXF1ZXN0GiAubm9wYWNzLnYxLkNyZWF0ZVdlYmhvb2tSZXNwb25zZRJOCgpHZXRXZWJob29rEhwubm9wYWNzLnYxLkdldFdlYmhvb2tSZXF1ZXN0Gh0ubm9wYWNzLnYxLkdldFdlYmhvb2tSZXNwb25zZSIDkAIBElQKDExpc3RXZWJob29rcxIeLm5vcGFjcy52MS5MaXN0V2ViaG9va3NSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RXZWJob29rc1Jlc3BvbnNlIgOQAgESVwoNVXBkYXRlV2ViaG9vaxIfLm5vcGFjcy52MS5VcGRhdGVXZWJob29rUmVxdWVzdBogLm5vcGFjcy52MS5VcGRhdGVXZWJob29rUmVzcG9uc2UiA5ACAhJXCg1EZWxldGVXZWJob29rEh8ubm9wYWNzLnYxLkRlbGV0ZVdlYmhvb2tSZXF1ZXN0GiAubm9wYWNzLnYxLkRlbGV0ZVdlYmhvb2tSZXNwb25zZSIDkAICEmQKE1JvdGF0ZVdlYmhvb2tTZWNyZXQSJS5ub3BhY3MudjEuUm90YXRlV2ViaG9va1NlY3JldFJlcXVlc3QaJi5ub3BhY3MudjEuUm90YXRlV2ViaG9va1NlY3JldFJlc3BvbnNlElQKDFBhdXNlV2ViaG9vaxIeLm5vcGFjcy52MS5QYXVzZVdlYmhvb2tSZXF1ZXN0Gh8ubm9wYWNzLnYxLlBhdXNlV2ViaG9va1Jlc3BvbnNlIgOQAgISVwoNUmVzdW1lV2ViaG9vaxIfLm5vcGFjcy52MS5SZXN1bWVXZWJob29rUmVxdWVzdBogLm5vcGFjcy52MS5SZXN1bWVXZWJob29rUmVzcG9uc2UiA5ACAhJbChBTa2lwV2ViaG9va0V2ZW50EiIubm9wYWNzLnYxLlNraXBXZWJob29rRXZlbnRSZXF1ZXN0GiMubm9wYWNzLnYxLlNraXBXZWJob29rRXZlbnRSZXNwb25zZRJRCgtUZXN0V2ViaG9vaxIdLm5vcGFjcy52MS5UZXN0V2ViaG9va1JlcXVlc3QaHi5ub3BhY3MudjEuVGVzdFdlYmhvb2tSZXNwb25zZSIDkAICEm8KFUxpc3RXZWJob29rRGVsaXZlcmllcxInLm5vcGFjcy52MS5MaXN0V2ViaG9va0RlbGl2ZXJpZXNSZXF1ZXN0Gigubm9wYWNzLnYxLkxpc3RXZWJob29rRGVsaXZlcmllc1Jlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_monitor]);
 
 /**
  * Webhook is one webhook of a tenant and where its delivery stands. It
@@ -152,6 +152,16 @@ export type Webhook = Message<"nopacs.v1.Webhook"> & {
   updateTime?: Timestamp | undefined;
 
   /**
+   * The etag of the webhook as stored (AIP-154): it changes with every
+   * change of the webhook and stays the same while nothing changes it. Give
+   * it to UpdateWebhook as etag, and the change is made only on the webhook
+   * as it was read. Output only.
+   *
+   * @generated from field: string etag = 23;
+   */
+  etag: string;
+
+  /**
    * What a delivery's body holds; unspecified in a request for
    * WEBHOOK_FORMAT_EVENT_JSON, which an answer names. A webhook of the
    * installation is always WEBHOOK_FORMAT_EVENT_JSON: its feed names no
@@ -204,6 +214,17 @@ export type Webhook = Message<"nopacs.v1.Webhook"> & {
    * @generated from field: bool allow_identified = 21;
    */
   allowIdentified: boolean;
+
+  /**
+   * Whether url is answered shortened to its origin (scheme, host and
+   * port): true when the caller may not read the whole URL, which may carry
+   * a token in its path, and the URL has more than its origin; false for an
+   * admin on the installation or the tenant whose key is not masked, who is answered it
+   * whole. Answered by the server; ignored in a request.
+   *
+   * @generated from field: bool url_withheld = 22;
+   */
+  urlWithheld: boolean;
 };
 
 /**
@@ -305,6 +326,30 @@ export type CreateWebhookRequest = Message<"nopacs.v1.CreateWebhookRequest"> & {
    * @generated from field: bool allow_identified = 8;
    */
   allowIdentified: boolean;
+
+  /**
+   * Check the webhook and make one test delivery to it, and save nothing
+   * (AIP-163).
+   *
+   * @generated from field: bool validate_only = 9;
+   */
+  validateOnly: boolean;
+
+  /**
+   * A key the caller chooses for the request so it may send it again after a
+   * lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+   * ":" and "-"; empty for none. The same key from the same caller within 24
+   * hours answers the webhook the first request made instead of making it
+   * again, without its secret, which is shown once and never kept; a
+   * validate_only request claims nothing. The key is kept with the audit
+   * entry, so it is never a value a patient could be known by. The same key
+   * with another request (one whose fields, the key aside, differ) is refused
+   * as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED; two
+   * requests with the key at once are each answered what the first made.
+   *
+   * @generated from field: string idempotency_key = 10;
+   */
+  idempotencyKey: string;
 };
 
 /**
@@ -321,7 +366,8 @@ export const CreateWebhookRequestSchema: GenMessage<CreateWebhookRequest> = /*@_
  */
 export type CreateWebhookResponse = Message<"nopacs.v1.CreateWebhookResponse"> & {
   /**
-   * The webhook as stored.
+   * The webhook as stored; with validate_only, as it would be stored,
+   * without its times and place in the feed.
    *
    * @generated from field: nopacs.v1.Webhook webhook = 1;
    */
@@ -330,10 +376,21 @@ export type CreateWebhookResponse = Message<"nopacs.v1.CreateWebhookResponse"> &
   /**
    * Its secret, "whsec_" and the standard base64 of its 32 bytes: the one
    * time it is answered. A platform keeps it to verify each delivery.
+   * Empty with validate_only, which makes no webhook, and for a request
+   * answered by its idempotency key: the webhook the first request made is
+   * answered without it, since a secret is never kept to be shown again.
    *
    * @generated from field: string secret = 2;
    */
   secret: string;
+
+  /**
+   * With validate_only, what the test delivery was answered; absent
+   * otherwise.
+   *
+   * @generated from field: nopacs.v1.TestWebhookResponse test = 3;
+   */
+  test?: TestWebhookResponse | undefined;
 };
 
 /**
@@ -483,6 +540,25 @@ export type UpdateWebhookRequest = Message<"nopacs.v1.UpdateWebhookRequest"> & {
    * @generated from field: google.protobuf.FieldMask update_mask = 3;
    */
   updateMask?: FieldMask | undefined;
+
+  /**
+   * Check the change and make one test delivery to the webhook as it would
+   * leave it, and save nothing (AIP-163).
+   *
+   * @generated from field: bool validate_only = 4;
+   */
+  validateOnly: boolean;
+
+  /**
+   * When set, the webhook's etag as the caller read it: the change is made
+   * only while the stored webhook still has it, and is otherwise refused as
+   * ABORTED with the reason STALE_ETAG, so a caller that reads the webhook,
+   * changes a part of it and writes it back loses no change another made
+   * meanwhile. Empty changes whatever is stored.
+   *
+   * @generated from field: string etag = 5;
+   */
+  etag: string;
 };
 
 /**
@@ -499,11 +575,20 @@ export const UpdateWebhookRequestSchema: GenMessage<UpdateWebhookRequest> = /*@_
  */
 export type UpdateWebhookResponse = Message<"nopacs.v1.UpdateWebhookResponse"> & {
   /**
-   * The webhook as stored.
+   * The webhook as stored; with validate_only, as the change would leave
+   * it.
    *
    * @generated from field: nopacs.v1.Webhook webhook = 1;
    */
   webhook?: Webhook | undefined;
+
+  /**
+   * With validate_only, what the test delivery was answered; absent
+   * otherwise.
+   *
+   * @generated from field: nopacs.v1.TestWebhookResponse test = 2;
+   */
+  test?: TestWebhookResponse | undefined;
 };
 
 /**
@@ -1210,22 +1295,39 @@ export const WebhookService: GenService<{
    * object, and its URL, event types, format, mode and whether it holds a
    * credential in details; never the secret or the credential.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
-   * does not exist, for a caller who may not list every tenant; also a
-   * masked key), invalid (a name, a URL that is not absolute http or https
-   * with a host, or that holds a user name, a password or a fragment, an
-   * event type unspecified or named twice, more than 16 types; a format or
-   * mode this version does not know, the FHIR server mode without the FHIR
-   * format or with a URL that has a query, the FHIR format with an event
-   * type other than session_settled and session_completed, a credential
-   * without the FHIR server mode or longer than 4096 bytes, a format other
-   * than event JSON, or allow_identified, for the installation's webhooks),
-   * permission denied also for allow_identified from a caller who is not an
-   * admin on the installation (recorded in the installation's log), not found
-   * (a tenant that does not exist, for a caller who may list every tenant),
-   * conflict (the tenant has a webhook with that name), precondition (a host
-   * or port webhook.destinations does not allow; an http URL while
-   * webhook.allow-plain-http is false), unavailable (the tenant's database
-   * does not answer, or the tenant is not ready).
+   * does not exist, for a caller who may not list every tenant; also a masked
+   * key), invalid (a name, a URL that is not absolute http or https with a
+   * host, or that holds a user name, a password or a fragment, an event type
+   * unspecified or named twice, more than 16 types; a format or mode this
+   * version does not know, the FHIR server mode without the FHIR format or
+   * with a URL that has a query, the FHIR format with an event type other
+   * than session_settled and session_completed, a credential without the FHIR
+   * server mode or longer than 4096 bytes, a format other than event JSON, or
+   * allow_identified, for the installation's webhooks), permission denied
+   * also for allow_identified from a caller who is not an admin on the
+   * installation (recorded in the installation's log), not found (a tenant
+   * that does not exist, for a caller who may list every tenant), conflict
+   * (the tenant has a webhook with that name), precondition (a host or port
+   * webhook.destinations does not allow; an http URL while
+   * webhook.allow-plain-http is false), precondition (also
+   * IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+   * request within the last day), unavailable (the tenant's database does not
+   * answer, or the tenant is not ready).
+   *
+   * With validate_only (AIP-163) it makes every check the add makes, the
+   * same errors for the same faults (allow_identified's role among them),
+   * then makes one test delivery to the URL given, as TestWebhook does: the
+   * fixed body of type "nopacs.webhook_test", checked against
+   * webhook.destinations, bounded and sent as a delivery would be, and
+   * answers what the endpoint said in test. Nothing is saved and no secret
+   * is answered: the delivery is signed with a secret made for it alone
+   * and dropped, so an endpoint that verifies signatures answers it as one
+   * it cannot verify. An endpoint that fails is a result, not an error.
+   * Allowed to whoever the add itself is allowed to, and refused to a
+   * masked key as the add is.
+   * Audit, with validate_only: one entry in the tenant's log, with
+   * validate_only "true" and whether the delivery was answered 2xx in
+   * details.
    *
    * @generated from rpc nopacs.v1.WebhookService.CreateWebhook
    */
@@ -1290,9 +1392,35 @@ export const WebhookService: GenService<{
    * Audit: one entry in the tenant's log, with the webhook's name as its
    * object, and its URL, event types, format, mode and whether it holds a
    * credential after the change in details.
-   * Errors: as CreateWebhook's, and invalid (an empty mask, a path that is
-   * not one of those; a URL changed without the credential it holds), not
-   * found (the tenant has no webhook with that name); never conflict.
+   * Errors: unauthenticated, permission denied (no grant; also a tenant that
+   * does not exist, for a caller who may not list every tenant; also a masked
+   * key), invalid (a name, a URL that is not absolute http or https with a
+   * host, or that holds a user name, a password or a fragment, an event type
+   * unspecified or named twice, more than 16 types; a format or mode this
+   * version does not know, the FHIR server mode without the FHIR format or
+   * with a URL that has a query, the FHIR format with an event type other
+   * than session_settled and session_completed, a credential without the FHIR
+   * server mode or longer than 4096 bytes, a format other than event JSON, or
+   * allow_identified, for the installation's webhooks; an empty mask, a path
+   * that is not one of those; a URL changed without the credential it holds;
+   * an etag that is not one this archive gave), permission denied also for
+   * allow_identified from a caller who is not an admin on the installation
+   * (recorded in the installation's log), not found (the tenant has no
+   * webhook with that name; a tenant that does not exist, for a caller who
+   * may list every tenant), precondition (a host or port webhook.destinations
+   * does not allow; an http URL while webhook.allow-plain-http is false),
+   * aborted (STALE_ETAG: etag is not the webhook's), unavailable (the
+   * tenant's database does not answer, or the tenant is not ready). Never
+   * conflict.
+   *
+   * With validate_only (AIP-163) it makes every check the change makes,
+   * then makes one test delivery to the webhook as the change would leave
+   * it (its URL, mode and credential), signed with its own secrets as
+   * TestWebhook's is, and answers it in test, saving nothing. Allowed and
+   * refused as the change itself.
+   * Audit, with validate_only: one entry in the tenant's log, with the
+   * mask's paths, validate_only "true" and whether the delivery was
+   * answered 2xx in details.
    *
    * @generated from rpc nopacs.v1.WebhookService.UpdateWebhook
    */

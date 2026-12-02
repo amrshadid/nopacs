@@ -91,17 +91,18 @@ func TestExportSpreadsheetSafePrefixesExactlyFormulaCells(t *testing.T) {
 // TestExportCSVIsRFC4180 guards the CSV's form: records end with CRLF, a
 // value with a comma, a quote or a line break is quoted with the quote
 // doubled, values of one cell are joined by a backslash, and the header names
-// the fixed columns and then the fields.
+// the fixed columns (the labels, then the stable ids) and then the fields.
 func TestExportCSVIsRFC4180(t *testing.T) {
 	page := tenant.SearchResult{
-		Scans: []tenant.CatalogScan{{SubjectLabel: "sub", SessionLabel: "ses", Label: "s1", SeriesUID: "1.2", Instances: 3, Bytes: 4096,
+		Scans: []tenant.CatalogScan{{SubjectLabel: "sub", SessionLabel: "ses", Label: "s1", SubjectID: "sub_aaaaaaaaaaaaaaaa",
+			SessionID: "ses_bbbbbbbbbbbbbbbb", ID: "scn_cccccccccccccccc", SeriesUID: "1.2", Instances: 3, Bytes: 4096,
 			Created: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}},
 		Values: []tenant.SearchValues{{"SeriesDescription": {"a,b \"c\"\nd"}, "ImageType": {"ORIGINAL", "PRIMARY"}}},
 	}
 	req := exportRequest{level: query.LevelScan, csv: true, columns: []exportField{{name: "SeriesDescription"}, {name: "ImageType", multi: true}, {name: "EchoTime", number: true}}}
 	body := writeExport(t, req, page)
-	want := "subject,session,scan,series_uid,instances,bytes,created,updated,SeriesDescription,ImageType,EchoTime\r\n" +
-		"sub,ses,s1,1.2,3,4096,2026-01-02T03:04:05Z,,\"a,b \"\"c\"\"\nd\",ORIGINAL\\PRIMARY,\r\n"
+	want := "subject,session,scan,subject_id,session_id,scan_id,series_uid,instances,bytes,created,updated,SeriesDescription,ImageType,EchoTime\r\n" +
+		"sub,ses,s1,sub_aaaaaaaaaaaaaaaa,ses_bbbbbbbbbbbbbbbb,scn_cccccccccccccccc,1.2,3,4096,2026-01-02T03:04:05Z,,\"a,b \"\"c\"\"\nd\",ORIGINAL\\PRIMARY,\r\n"
 	if body != want {
 		t.Errorf("the CSV is\n%q\nwant\n%q", body, want)
 	}

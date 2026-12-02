@@ -84,12 +84,80 @@ The server makes an id for every request and returns it in the response header
 id is in the server's log line and in the request's audit entry, so quote it when you
 report a problem. The command line prints it with an error.
 
-A client may also send an id of its own, in the `request_id` field of the four calls
-that make something that must not be made twice: `CreateJob`, `CreateKey`, `Retrieve`
-and `CreateTransfer`. It is 1 to 64 characters, and the same id from the same caller
-within 24 hours answers what the first request made instead of making a second. It
-is for sending again after a lost answer, and has nothing to do with the header
-above.
+`request_id` means this id and nothing else: the field of an audit entry and the filter
+of `ListAuditEntries` that names it.
+
+## Idempotency keys
+
+Every call that makes something takes `idempotency_key`, a key of the client's own
+choosing: every `Create` (a storage, receiver, sender, node, webhook, rule set version,
+retention rule, tenant, key, job, transfer, worklist step, pixel templates), and
+`PlaceHold` and `Retrieve`. It is 1 to 64 of `A-Z a-z 0-9 . _ : -`, and the same
+request with the same key from the same caller (key or local user) to the same method
+within 24 hours answers what the first request made instead of making it again. Two
+requests with one key at once are both answered what the first made: a retry sent
+while the first call still runs is never told it failed. The key with another request
+(any field but the key differs) is refused `FAILED_PRECONDITION` with the reason
+`IDEMPOTENCY_KEY_REUSED`, and makes nothing: answering the first request's result
+would tell the client a request was made that was not. To tell the two apart the
+server keeps, with the key, a keyed digest (an HMAC under the installation key) of
+the request, never the request itself. A request with `validate_only` neither claims
+a key nor is answered by one. The key is kept with the request's audit entry, so it is
+never a value a patient could be known by, such as an accession number. A repeat
+answers what exists now: the webhook or key the first request made comes back without
+its secret, which was answered once, and a key with the grants it holds.
+
+```sh
+curl -s -H "Authorization: Bearer $NOPACS_KEY" -H 'Content-Type: application/json' \
+  -d '{"tenant": "lab1", "storage": {"name": "main", "directory": {"root": "fast"}},
+       "idempotencyKey": "add-main-2026-12-02"}' \
+  https://archive.example.org/nopacs.v1.StorageService/CreateStorage
+```
+
+## Concurrent changes
+
+Every resource that has an `Update` (a storage, receiver, sender, node, webhook,
+retention rule, pixel template, worklist step) carries an `etag`
+([AIP-154](https://google.aip.dev/154)): it changes with every change of the resource
+and stays the same while nothing changes it. An `Update` that sends the `etag` a read
+answered is made only while the resource still has it, and is otherwise refused
+`ABORTED` with the reason `STALE_ETAG`: read the resource again and make the change on
+what it holds now. Two platforms that each read a receiver, change one part of it and
+write it back then never undo each other unseen. An `Update` without an `etag`
+changes whatever is stored. On the command line the flag is `--if-match ETAG`, and a
+`show` prints the etag.
+
+## Naming a subject, session or scan
+
+A request names a row by its labels (`subject_label`, `session_label`,
+`scan_label`) or by its [stable id](../concepts/archive.md#stable-ids) (`id`, or
+`subject_id` and `session_id` on a list), one or the other: both together are
+`INVALID_ARGUMENT`, and so is an id of another level than the field takes. Every
+answer that names a row gives the ids beside the labels (`id`, `session_id`,
+`subject_id`). A label may change on a relabel, a move or a merge; an id does not,
+so a platform keeps the id. The id of a subject a merge absorbed answers
+`NOT_FOUND` with the reason `MERGED` and the surviving subject's id
+([errors](errors.md)).
+
+```sh
+curl -s -H "Authorization: Bearer $NOPACS_KEY" -H 'Content-Type: application/json' \
+  -d '{"tenant": "lab1", "id": "scn_4fh2k7x9q3m5w8ze"}' \
+  https://archive.example.org/nopacs.v1.CatalogService/GetScan
+```
+
+## Values withheld from a masked key
+
+A masked key is never answered a SOP Instance UID a sender gave. Where a record names
+an instance archived as received, or one the catalog no longer vouches for, its
+`instance_id` (and a storage `key` made from it) is left empty for a masked key, and the
+message says so with `withheld: true`: a job's failures (`JobFailure`), a scrub's
+findings (`ScrubFinding`), a sample of a storage (`SampledObject`) and a correction's
+target (`CorrectionTarget`, also in a delete batch's targets). A correction whose
+target's values are withheld lists only the subject's labels among the values it holds
+arrivals by, and says so with `holds_withheld: true`. A client can then tell a value
+withheld from one the record never had. `withheld` is always false for a key that is not
+masked. `ResolveInstances` is the exception: it answers such an instance as unknown, with
+no mark, since a mark there would tell whether the archive holds a sender's UID.
 
 ## Paging
 
@@ -109,8 +177,8 @@ strings.
 
 ## Changing a configuration: masks
 
-A `Set` method that changes a configuration of several fields (`SetStorage`,
-`SetReceiver`, `SetSender`) takes an `update_mask` naming the fields it changes. It is
+A `Set` method that changes a configuration of several fields (`UpdateStorage`,
+`UpdateReceiver`, `UpdateSender`) takes an `update_mask` naming the fields it changes. It is
 required, and not empty. A named field takes the value given, its zero value
 included, so a list can be emptied; a field not named keeps its value. A secret is
 the exception: it is kept unless named and never set to empty.

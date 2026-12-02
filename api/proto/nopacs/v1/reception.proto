@@ -564,6 +564,10 @@ message GetSessionIngestRequest {
 
   // The session's label. Required.
   string session_label = 3;
+
+  // The stable id of the session, instead of its labels: one or the other,
+  // never both.
+  string id = 4;
 }
 
 // GetSessionIngestResponse is every arrival of a session.

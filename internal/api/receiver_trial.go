@@ -106,7 +106,7 @@ func (s receiverService) TryReceiverProfile(ctx context.Context, req *v1.TryRece
 // makes the receiver archive as received, is not judged, and may not carry a
 // force.
 func (c *core) checkChangeControl(ctx context.Context, p tenant.Pipeline, stored, result tenant.Receiver, profileChanged bool,
-	req *v1.SetReceiverRequest) (access.Facts, error) {
+	req *v1.UpdateReceiverRequest) (access.Facts, error) {
 	if !profileChanged || !result.Deidentifies() || result.Profile == stored.Profile {
 		if req.GetForce() || req.GetForceReason() != "" {
 			return access.Facts{}, invalid("force", "applies only to a change of the receiver's profile to a profile version")

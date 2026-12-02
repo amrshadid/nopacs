@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -20,10 +21,19 @@ const disposePage = 1000
 
 // disposalIn makes the preview of a disposal of rule at now: at most limit
 // due sessions not held (and, for the daily pass, not exempt), oldest due
-// first, and the counts of the rest. A rule the tenant does not have is
-// NotFound; a paused retention a precondition failure.
-func (k Sending) disposalIn(ctx context.Context, tx SendingTx, rule string, limit int, now time.Time, scheduled bool) (tenant.DisposalPreview, error) {
-	p := tenant.DisposalPreview{Rule: rule, Max: limit, Issued: now.UTC().Truncate(time.Microsecond)}
+// first, and the counts of the rest; with chosen, exactly the sessions
+// chosen, every one of them due under the rule and not held. A rule the
+// tenant does not have is NotFound; a paused retention a precondition
+// failure.
+func (k Sending) disposalIn(ctx context.Context, tx SendingTx, rule string, limit int, chosen []label.Path, now time.Time,
+	scheduled bool) (tenant.DisposalPreview, error) {
+	p := tenant.DisposalPreview{Rule: rule, Max: limit, Issued: now.UTC().Truncate(time.Microsecond), Chosen: len(chosen) > 0}
+	// want holds the chosen sessions by folded labels, as the catalog and
+	// the holds match them; each is struck off once its due row is read.
+	want := make(map[label.Path]bool, len(chosen))
+	for _, c := range chosen {
+		want[label.Path{Subject: label.Fold(c.Subject), Session: label.Fold(c.Session)}] = true
+	}
 	if _, found, err := ruleIn(ctx, tx, rule, ""); err != nil || !found {
 		if err != nil {
 			return p, err
@@ -49,11 +59,30 @@ func (k Sending) disposalIn(ctx context.Context, tx SendingTx, rule string, limi
 			return p, err
 		}
 		for _, r := range rows {
+			key := label.Path{Subject: r.subjectFolded, Session: r.sessionFolded}
+			hold := ""
+			if r.live {
+				hold = holds.covering(r.subjectFolded, r.sessionFolded)
+			}
 			switch {
 			case !r.live:
-			case holds.covering(r.subjectFolded, r.sessionFolded) != "":
+			case p.Chosen && want[key] && hold != "":
+				// A session chosen and held refuses the whole disposal rather
+				// than being skipped: the person chose it and is told why it
+				// cannot go.
+				return p, tenant.HoldRefusalError(hold)
+			case hold != "":
 				p.Held++
 			case scheduled && r.s.Undone:
+			case p.Chosen && !want[key]:
+				p.NotListed++
+			case p.Chosen:
+				delete(want, key)
+				p.Sessions = append(p.Sessions, r.s)
+				p.Counts.Sessions++
+				p.Counts.Scans += r.scans
+				p.Counts.Instances += r.s.Instances
+				p.Counts.Bytes += r.s.Bytes
 			case len(p.Sessions) < limit:
 				p.Sessions = append(p.Sessions, r.s)
 				p.Counts.Sessions++
@@ -69,6 +98,14 @@ func (k Sending) disposalIn(ctx context.Context, tx SendingTx, rule string, limi
 		}
 		last := rows[len(rows)-1]
 		d, s = last.s.Due, last.s.StudyUID
+	}
+	if len(want) > 0 {
+		for _, c := range chosen {
+			if want[label.Path{Subject: label.Fold(c.Subject), Session: label.Fold(c.Session)}] {
+				return p, tenant.NotDueError("the session " + c.Subject + "/" + c.Session + " is not due under the rule " + rule +
+					" now; it is not disposed of")
+			}
+		}
 	}
 	p.Confirm = tenant.DisposeConfirm(p)
 	return p, nil
@@ -88,7 +125,27 @@ func (k Sending) PreviewDisposal(ctx context.Context, rule string, limit int, no
 	var out tenant.DisposalPreview
 	err := k.Host.Read(ctx, "the disposal cannot be previewed", func(tx SendingTx) error {
 		var err error
-		out, err = k.disposalIn(ctx, tx, rule, limit, now, false)
+		out, err = k.disposalIn(ctx, tx, rule, limit, nil, now, false)
+		return err
+	})
+	return out, err
+}
+
+// PreviewChosenDisposal implements tenant.Disposal.
+func (k Sending) PreviewChosenDisposal(ctx context.Context, rule string, chosen []label.Path, now time.Time) (tenant.DisposalPreview, error) {
+	if err := tenant.ValidateName("rule", rule); err != nil {
+		return tenant.DisposalPreview{}, err
+	}
+	if err := tenant.ValidateChosenSessions(chosen); err != nil {
+		return tenant.DisposalPreview{}, err
+	}
+	if err := master.ValidateTime("time", now); err != nil {
+		return tenant.DisposalPreview{}, err
+	}
+	var out tenant.DisposalPreview
+	err := k.Host.Read(ctx, "the disposal cannot be previewed", func(tx SendingTx) error {
+		var err error
+		out, err = k.disposalIn(ctx, tx, rule, len(chosen), chosen, now, false)
 		return err
 	})
 	return out, err
@@ -150,7 +207,7 @@ func (k Sending) QueueDispose(ctx context.Context, d tenant.DisposeQueue, audit 
 			if busy {
 				return tenant.Precondition("the rule " + d.Rule + " has a dispose job not ended")
 			}
-			if preview, err = k.disposalIn(ctx, tx, d.Rule, d.Max, d.Now, true); err != nil {
+			if preview, err = k.disposalIn(ctx, tx, d.Rule, d.Max, nil, d.Now, true); err != nil {
 				return err
 			}
 		} else {
@@ -165,7 +222,13 @@ func (k Sending) QueueDispose(ctx context.Context, d tenant.DisposeQueue, audit 
 			// refuse). Made at the token's time, not now, it does not count
 			// the sessions that only became due since, which on a busy
 			// tenant would refuse nearly every token.
-			if preview, err = k.disposalIn(ctx, tx, d.Rule, limit, issued, false); err != nil {
+			// Sessions chosen are previewed again as chosen: the token of a
+			// preview of the rule's oldest due, or of other sessions, then
+			// differs, so a token binds the set the person saw.
+			if len(d.Sessions) > 0 && limit != len(d.Sessions) {
+				return tenant.Precondition("the confirm token does not match what the disposal would now delete")
+			}
+			if preview, err = k.disposalIn(ctx, tx, d.Rule, limit, d.Sessions, issued, false); err != nil {
 				return err
 			}
 			if preview.Confirm != d.Confirm {

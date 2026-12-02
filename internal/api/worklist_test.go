@@ -91,6 +91,51 @@ func testCreateStep(t *testing.T) {
 	}
 }
 
+// TestCreateStepRequestIDMakesOneStep guards CreateStep's request_id: the
+// same id sent again by the same key with the same attributes answers the
+// step the first made, with its Study Instance UID, and makes no second
+// step, while other attributes under it are refused IDEMPOTENCY_KEY_REUSED; another key's same id, and another id, make their own; an
+// id that breaks the rule is invalid.
+func TestCreateStepRequestIDMakesOneStep(t *testing.T) {
+	f := newWorklistFixture(t)
+	create := func(as caller, id, patient string) outcome {
+		return call(f.as(as).worklist.CreateStep, &v1.CreateStepRequest{Tenant: "lab1", Attributes: stepJSON(patient), IdempotencyKey: id})
+	}
+	first := mustCall[*v1.CreateStepResponse](t, "first", create(f.writer, "order-8841", "PAT001"))
+	again := create(f.writer, "order-8841", "PAT001")
+	second := mustCall[*v1.CreateStepResponse](t, "again", again)
+	if second.GetStep().GetId() != first.GetStep().GetId() || second.GetStudyInstanceUid() != first.GetStudyInstanceUid() {
+		t.Errorf("a repeat answered step %s (%s), the first was %s (%s)", second.GetStep().GetId(), second.GetStudyInstanceUid(),
+			first.GetStep().GetId(), first.GetStudyInstanceUid())
+	}
+	f.checkAudit(t, "a repeat", again.requestID, wantAudit{log: "lab1", outcome: master.OutcomeDone, object: first.GetStep().GetId(),
+		details: map[string]string{"repeated": "true"}})
+	// Other attributes under the same id are another order, refused rather
+	// than answered the first order's step.
+	if o := create(f.writer, "order-8841", "PAT002"); connect.CodeOf(o.err) != connect.CodeFailedPrecondition || !strings.Contains(o.message(), "IDEMPOTENCY_KEY_REUSED") {
+		t.Errorf("other attributes under the first id: %v, want IDEMPOTENCY_KEY_REUSED", o.err)
+	}
+	steps := func() int {
+		return len(mustCall[*v1.ListStepsResponse](t, "list", call(f.as(local).worklist.ListSteps, &v1.ListStepsRequest{Tenant: "lab1"})).GetSteps())
+	}
+	if n := steps(); n != 1 {
+		t.Errorf("after a repeat the worklist holds %d steps, want 1", n)
+	}
+	other, _ := f.key(f.onTenant("lab1", master.RoleWriter))
+	if r := mustCall[*v1.CreateStepResponse](t, "another key", create(other, "order-8841", "PAT001")); r.GetStep().GetId() == first.GetStep().GetId() {
+		t.Errorf("another key's same id answered the first key's step")
+	}
+	if r := mustCall[*v1.CreateStepResponse](t, "another id", create(f.writer, "order-8842", "PAT001")); r.GetStep().GetId() == first.GetStep().GetId() {
+		t.Errorf("another id answered the first step")
+	}
+	if n := steps(); n != 3 {
+		t.Errorf("the worklist holds %d steps, want 3", n)
+	}
+	if o := create(f.writer, "has space", "PAT001"); connect.CodeOf(o.err) != connect.CodeInvalidArgument || !strings.Contains(o.message(), "idempotency_key") {
+		t.Errorf("an idempotency_key with a space answers %v", o.err)
+	}
+}
+
 // testUpdateStep guards UpdateStep: writer; the attributes replaced; a step
 // that does not exist; a step canceled is changed no more.
 func testUpdateStep(t *testing.T) {

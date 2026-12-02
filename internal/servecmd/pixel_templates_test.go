@@ -49,7 +49,7 @@ func newTemplateRig(t *testing.T) *templateRig {
 // addTemplate gives the tenant the template for the ultrasound.
 func (r *templateRig) addTemplate() {
 	r.t.Helper()
-	if err := r.db.(tenant.PixelTemplates).AddPixelTemplates(r.ctx, []tenant.PixelTemplate{testkit.SonoSitePixelTemplate()}, r.audit(), nil); err != nil {
+	if err := r.db.(tenant.PixelTemplates).CreatePixelTemplates(r.ctx, []tenant.PixelTemplate{testkit.SonoSitePixelTemplate()}, r.audit(), nil); err != nil {
 		r.t.Fatal(err)
 	}
 }

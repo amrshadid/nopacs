@@ -158,11 +158,11 @@ func newFixture(t testing.TB) *fixture {
 	t.Cleanup(func() { _ = ds.Close() })
 	f.store = ds
 	now := time.Now().Add(-48 * time.Hour)
-	if _, err := f.p.AddStorage(f.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory,
+	if _, err := f.p.CreateStorage(f.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "archive"}}, now, f.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.p.AddReceiver(f.ctx, tenant.Receiver{Name: "recv", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
+	if _, err := f.p.CreateReceiver(f.ctx, tenant.Receiver{Name: "recv", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 34,
 		DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE", AnyCaller: true}}, now, f.audit(), nil); err != nil {
 		t.Fatal(err)

@@ -43,7 +43,7 @@ for top in sys.argv[1:]:
 
 // TestImportThroughServe guards the import as serve wires it, in a real
 // server process, through the commands: an import root allotted to the
-// tenant, an import receiver added by "nopacs receiver add --type import",
+// tenant, an import receiver added by "nopacs receiver create --type import",
 // a job made by "nopacs job import" over a tree of public corpus files with a
 // text file and a link out of the root, followed by "nopacs job show" until
 // it settles done; "nopacs job files" lists the two skipped files by path and
@@ -102,7 +102,7 @@ func TestImportThroughServe(t *testing.T) {
 	post(t, hc, "/nopacs.v1.TenantService/CreateTenant", `{"name":"`+tn+`","databaseType":"DATABASE_TYPE_SQLITE"}`)
 	post(t, hc, "/nopacs.v1.SettingsService/SetSetting", `{"setting":{"name":"import.allowed-roots","scope":{"tenant":"`+tn+`"},"value":"old"}}`)
 	post(t, hc, "/nopacs.v1.SettingsService/SetSetting", `{"setting":{"name":"receiver.allow-as-received","scope":{"tenant":"`+tn+`"},"value":"true"}}`)
-	post(t, hc, "/nopacs.v1.StorageService/AddStorage", `{"tenant":"`+tn+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
+	post(t, hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+tn+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
 	// A root inside the data directory is refused.
 	if code, _ := call(hc, "/nopacs.v1.SettingsService/SetSetting", `{"setting":{"name":"import.roots","scope":{"installation":{}},"value":`+
 		quoted("old="+tree+"\ndata="+filepath.Join(dataDir, "tenants"))+`}}`, ""); code != http.StatusBadRequest {

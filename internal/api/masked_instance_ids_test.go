@@ -12,8 +12,8 @@ import (
 // TestMaskedReaderGetsNoReceivedUIDFromJobFailures guards that a job's
 // failures, read by a masked key, hold no instance id of an instance
 // archived as received: there it is the SOP Instance UID the sender gave,
-// which the catalog withholds from the same key. A person reading the same
-// list gets the ids.
+// which the catalog withholds from the same key, and each id left out is
+// marked withheld. A person reading the same list gets the ids, unmarked.
 func TestMaskedReaderGetsNoReceivedUIDFromJobFailures(t *testing.T) {
 	d := newJobData(t)
 	f := d.f
@@ -29,8 +29,8 @@ func TestMaskedReaderGetsNoReceivedUIDFromJobFailures(t *testing.T) {
 		t.Fatal("the job has no failure to read")
 	}
 	for _, x := range person {
-		if x.GetInstanceId() == "" {
-			t.Errorf("a person's reader is answered a failure without its instance id: %v", x)
+		if x.GetInstanceId() == "" || x.GetWithheld() {
+			t.Errorf("a person's reader is answered a failure without its instance id, or marked withheld: %v", x)
 		}
 	}
 	got := list(masked)
@@ -40,6 +40,11 @@ func TestMaskedReaderGetsNoReceivedUIDFromJobFailures(t *testing.T) {
 	for _, x := range got {
 		if x.GetInstanceId() != "" {
 			t.Errorf("the masked key is answered the received instance id %q (code %s)", x.GetInstanceId(), x.GetCode())
+		}
+		// The empty id is marked, so a client tells it from a failure that
+		// names no instance.
+		if !x.GetWithheld() {
+			t.Errorf("the masked key's failure leaves its instance id empty without marking it withheld: %v", x)
 		}
 		if x.GetScanLabel() == "" || x.GetCode() == v1.JobFailureCode_JOB_FAILURE_CODE_UNSPECIFIED {
 			t.Errorf("the masked key lost more than the instance id: %v", x)
@@ -93,9 +98,10 @@ func TestMaskedKeyGetsNoReceivedUIDAfterItsInstanceIsDeleted(t *testing.T) {
 
 // TestMaskedKeyGetsNoReceivedUIDFromInstanceLists guards that the other
 // lists that answer an instance id or a storage key withhold them from a
-// masked key for a scan archived as received, and answer them to a person:
-// a scrub's findings (id and key), a sample of a storage (key and id), a
-// correction's target and the UIDs it holds arrivals by, and a resolution
+// masked key for a scan archived as received, marking each left out
+// withheld, and answer them to a person, unmarked: a scrub's findings (id
+// and key), a sample of a storage (key and id), a correction's target and
+// the UIDs it holds arrivals by, and a resolution
 // of an instance, which answers the masked key unknown, as for a UID never
 // held, so it cannot tell whether a sender's UID is in the archive.
 func TestMaskedKeyGetsNoReceivedUIDFromInstanceLists(t *testing.T) {
@@ -119,11 +125,13 @@ func TestMaskedKeyGetsNoReceivedUIDFromInstanceLists(t *testing.T) {
 		return mustCall[*v1.ListScrubFindingsResponse](t, "findings",
 			call(c.as(as).corrections.ListScrubFindings, &v1.ListScrubFindingsRequest{Tenant: "lab1"})).GetFindings()
 	}
-	if got := findings(c.lab1Operator); len(got) != 1 || got[0].GetInstanceId() != ctHeld.SOPInstanceUID || got[0].GetKey() != ctHeld.Key {
+	if got := findings(c.lab1Operator); len(got) != 1 || got[0].GetInstanceId() != ctHeld.SOPInstanceUID || got[0].GetKey() != ctHeld.Key ||
+		got[0].GetWithheld() {
 		t.Errorf("a person's findings: %v", got)
 	}
-	if got := findings(masked); len(got) != 1 || got[0].GetInstanceId() != "" || got[0].GetKey() != "" || got[0].GetScanLabel() != ctPath.Scan {
-		t.Errorf("the masked key's findings hold a received id or key: %v", got)
+	if got := findings(masked); len(got) != 1 || got[0].GetInstanceId() != "" || got[0].GetKey() != "" || got[0].GetScanLabel() != ctPath.Scan ||
+		!got[0].GetWithheld() {
+		t.Errorf("the masked key's findings hold a received id or key, or do not mark them withheld: %v", got)
 	}
 
 	// A sample of the storage.
@@ -132,8 +140,8 @@ func TestMaskedKeyGetsNoReceivedUIDFromInstanceLists(t *testing.T) {
 			call(c.as(as).replicas.VerifySample, &v1.VerifySampleRequest{Tenant: "lab1", Storage: "main", Count: 100})).GetObjects()
 	}
 	for _, o := range sample(c.lab1Operator) {
-		if o.GetKey() == "" || o.GetInstanceId() == "" {
-			t.Errorf("a person's sample lacks a key or an id: %v", o)
+		if o.GetKey() == "" || o.GetInstanceId() == "" || o.GetWithheld() {
+			t.Errorf("a person's sample lacks a key or an id, or is marked withheld: %v", o)
 		}
 	}
 	got := sample(masked)
@@ -141,8 +149,8 @@ func TestMaskedKeyGetsNoReceivedUIDFromInstanceLists(t *testing.T) {
 		t.Fatal("the masked key's sample is empty")
 	}
 	for _, o := range got {
-		if o.GetKey() != "" || o.GetInstanceId() != "" || o.GetSha256() == "" {
-			t.Errorf("the masked key's sample holds a received key or id: %v", o)
+		if o.GetKey() != "" || o.GetInstanceId() != "" || o.GetSha256() == "" || !o.GetWithheld() {
+			t.Errorf("the masked key's sample holds a received key or id, or does not mark them withheld: %v", o)
 		}
 	}
 
@@ -185,17 +193,24 @@ func TestMaskedKeyGetsNoReceivedUIDFromInstanceLists(t *testing.T) {
 		}
 		return n
 	}
-	if p := get(c.lab1Operator); p.GetTarget().GetInstanceId() != mrHeld.SOPInstanceUID || uidHolds(p) == 0 {
-		t.Errorf("a person's correction: target %v, holds %v", p.GetTarget(), p.GetHolds())
+	if p := get(c.lab1Operator); p.GetTarget().GetInstanceId() != mrHeld.SOPInstanceUID || uidHolds(p) == 0 || p.GetTarget().GetWithheld() ||
+		p.GetHoldsWithheld() {
+		t.Errorf("a person's correction: target %v, holds %v, holds withheld %v", p.GetTarget(), p.GetHolds(), p.GetHoldsWithheld())
 	}
-	if m := get(masked); m.GetTarget().GetInstanceId() != "" || uidHolds(m) != 0 || m.GetTarget().GetScanLabel() != scan {
-		t.Errorf("the masked key's correction holds a received UID: target %v, holds %v", m.GetTarget(), m.GetHolds())
+	if m := get(masked); m.GetTarget().GetInstanceId() != "" || uidHolds(m) != 0 || m.GetTarget().GetScanLabel() != scan ||
+		!m.GetTarget().GetWithheld() || !m.GetHoldsWithheld() {
+		t.Errorf("the masked key's correction holds a received UID, or does not mark it withheld: target %v, holds %v, holds withheld %v",
+			m.GetTarget(), m.GetHolds(), m.GetHoldsWithheld())
 	}
 	list := mustCall[*v1.ListCorrectionsResponse](t, "list", call(c.as(masked).corrections.ListCorrections,
 		&v1.ListCorrectionsRequest{Tenant: "lab1"})).GetCorrections()
 	for _, cor := range list {
 		if cor.GetTarget().GetInstanceId() != "" {
 			t.Errorf("the masked key's list of corrections holds a received UID: %v", cor.GetTarget())
+		}
+		// A list answers no holds, so none is marked withheld.
+		if cor.GetHoldsWithheld() {
+			t.Errorf("the masked key's list of corrections marks holds withheld that it never answers: %v", cor)
 		}
 	}
 	if got := resolve(masked, mrHeld.SOPInstanceUID); got != v1.InstanceDisposition_INSTANCE_DISPOSITION_UNKNOWN {

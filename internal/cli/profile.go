@@ -29,7 +29,7 @@ misspelled field is an error. A version never changes: creating a profile
 makes version 1, and each later document under the same name the next.
 
 A profile acts nowhere until a receiver names one of its versions
-(nopacs receiver set <tenant> <receiver> --profile NAME@VERSION). Before that,
+(nopacs receiver update <tenant> <receiver> --profile NAME@VERSION). Before that,
 try it on sample files (try), see why each element is treated as it is
 (explain), and see what a new version changes (diff). Nothing a trial run does
 is stored; its audit entry keeps the counts as evidence that it was tried.

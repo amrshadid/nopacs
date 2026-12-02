@@ -14,9 +14,9 @@ import (
 // credential, and a running job to the first, in the fake.
 func sendTenant(f *fakeserver.Server) {
 	addTenants(f, 1)
-	f.AddSender("t000", &v1.Sender{Name: "pacs", Enabled: true, MaxAssociations: 2, CreateTime: timestamp(-2),
+	f.CreateSender("t000", &v1.Sender{Name: "pacs", Enabled: true, MaxAssociations: 2, CreateTime: timestamp(-2),
 		Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{Host: "pacs.lab.example", Port: 104, CalledAeTitle: "ORTHANC", CallingAeTitle: "NOPACS"}}})
-	f.AddSender("t000", &v1.Sender{Name: "web", MaxAssociations: 2, CreateTime: timestamp(-2),
+	f.CreateSender("t000", &v1.Sender{Name: "web", MaxAssociations: 2, CreateTime: timestamp(-2),
 		Type: &v1.Sender_Stow{Stow: &v1.StowSender{Url: "https://pacs2.lab.example/dicom-web", Authentication: v1.StowAuthentication_STOW_AUTHENTICATION_BEARER, CredentialSet: true, MaxRequestBytes: 1 << 28}}})
 	f.SetSenderHealth("t000", "pacs", &v1.SenderHealth{State: v1.SenderState_SENDER_STATE_UP, Since: timestamp(-1)})
 	f.AddJob("t000", &v1.Job{Id: "job_1", State: v1.JobState_JOB_STATE_RUNNING, CreateTime: timestamp(-1), StateTime: timestamp(-1),

@@ -27,7 +27,7 @@ func (e *senv) sendBatches() tenant.SendBatches {
 // precondition failure.
 func testCreateSendJobs(e *senv) {
 	e.setup("orthanc", 2, 1)
-	e.addSender("pacs")
+	e.createSender("pacs")
 	sb := e.sendBatches()
 	// Two targets the catalog holds, the subject and its session, and one
 	// it does not.
@@ -128,7 +128,7 @@ func testPauseSendJob(e *senv) {
 	e.ok("CancelJob", err)
 
 	// Another sender, so no unit of j1 left leased is claimed here.
-	e.addSender("pacs")
+	e.createSender("pacs")
 	e.createJob("j2", "pacs", target, at(3600))
 	_, err = sb.PauseSendJob(e.ctx, "j2", true, at(400), e.audit(), nil)
 	e.ok("PauseSendJob", err)

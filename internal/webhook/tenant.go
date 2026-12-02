@@ -10,6 +10,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -399,7 +400,12 @@ func (s *Supervisor) attempt(ctx context.Context, st Store, tenantName string, w
 	}
 	ts := s.cfg.seams.now().Unix()
 	rctx, cancel := context.WithTimeout(ctx, opTimeout)
-	sig, err := s.signed(rctx, tenantName, st, w, id, ts, out.body)
+	var sig string
+	if len(out.signWith) > 0 {
+		sig = secret.SignWebhook(out.signWith, id, ts, out.body)
+	} else {
+		sig, err = s.signed(rctx, tenantName, st, w, id, ts, out.body)
+	}
 	cancel()
 	if err != nil {
 		s.log.Warn("webhooks: the webhook's secret could not be opened", "tenant", tenantName, "webhook", w.Name, "reason", fault.Message(err))

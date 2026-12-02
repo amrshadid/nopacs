@@ -13,8 +13,8 @@ import (
 // back as it was given, a batch written again changes nothing, and the files
 // of a retry of a failed reception keep both.
 func testMustDeidentifyRows(e *penv) {
-	e.addStorage("store")
-	e.addReceiver("recv", "store", 11112)
+	e.createStorage("store")
+	e.createReceiver("recv", "store", 11112)
 	r := e.openReception("recv", 1, at(1))
 	flags := []struct{ deid, must bool }{{false, false}, {true, false}, {false, true}, {true, true}}
 	var files []tenant.ReceivedFile

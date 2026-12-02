@@ -31,7 +31,7 @@ func TestReceiverForwardsTo(t *testing.T) {
 	}
 	forwarding := func(name string, forward ...string) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: name, ForwardTo: forward}, UpdateMask: mask("forward_to")})
+			return call(c.receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: name, ForwardTo: forward}, UpdateMask: mask("forward_to")})
 		}
 	}
 	many := make([]string, 17)
@@ -39,39 +39,39 @@ func TestReceiverForwardsTo(t *testing.T) {
 		many[i] = "pacs"
 	}
 	f.run(t, []tcase{
-		{name: "a sender the tenant does not have", as: f.lab1Admin, call: addReceiver("lab1", with("r1", 11120, "none")), code: connect.CodeFailedPrecondition, msg: "none"},
-		{name: "a bad sender name", as: f.lab1Admin, call: addReceiver("lab1", with("r1", 11120, "Pacs")), code: connect.CodeInvalidArgument},
-		{name: "a sender named twice", as: f.lab1Admin, call: addReceiver("lab1", with("r1", 11120, "pacs", "pacs")), code: connect.CodeInvalidArgument, msg: "once"},
-		{name: "17 senders", as: f.lab1Admin, call: addReceiver("lab1", with("r1", 11120, many...)), code: connect.CodeInvalidArgument, msg: "forward_to"},
-		{name: "an operator may not set it", as: f.lab1Operator, call: addReceiver("lab1", with("r1", 11120, "pacs")), code: connect.CodePermissionDenied},
-		{name: "added with senders", as: f.lab1Admin, call: addReceiver("lab1", with("r1", 11120, "pacs", "backup")), check: func(t *testing.T, o outcome) {
-			if got := o.res.(*v1.AddReceiverResponse).GetReceiver().GetForwardTo(); !slices.Equal(got, []string{"pacs", "backup"}) {
+		{name: "a sender the tenant does not have", as: f.lab1Admin, call: createReceiver("lab1", with("r1", 11120, "none")), code: connect.CodeFailedPrecondition, msg: "none"},
+		{name: "a bad sender name", as: f.lab1Admin, call: createReceiver("lab1", with("r1", 11120, "Pacs")), code: connect.CodeInvalidArgument},
+		{name: "a sender named twice", as: f.lab1Admin, call: createReceiver("lab1", with("r1", 11120, "pacs", "pacs")), code: connect.CodeInvalidArgument, msg: "once"},
+		{name: "17 senders", as: f.lab1Admin, call: createReceiver("lab1", with("r1", 11120, many...)), code: connect.CodeInvalidArgument, msg: "forward_to"},
+		{name: "an operator may not set it", as: f.lab1Operator, call: createReceiver("lab1", with("r1", 11120, "pacs")), code: connect.CodePermissionDenied},
+		{name: "added with senders", as: f.lab1Admin, call: createReceiver("lab1", with("r1", 11120, "pacs", "backup")), check: func(t *testing.T, o outcome) {
+			if got := o.res.(*v1.CreateReceiverResponse).GetReceiver().GetForwardTo(); !slices.Equal(got, []string{"pacs", "backup"}) {
 				t.Errorf("forward_to answered %v", got)
 			}
 		}},
-		{name: "a sender named by a receiver is not removed", as: f.lab1Admin, call: removeSender("backup", false), code: connect.CodeFailedPrecondition, msg: "r1"},
+		{name: "a sender named by a receiver is not removed", as: f.lab1Admin, call: deleteSender("backup", false), code: connect.CodeFailedPrecondition, msg: "r1"},
 		{name: "changed to another sender", as: f.lab1Admin, call: forwarding("r1", "pacs"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "r1", details: map[string]string{"update_mask": "forward_to"}},
 			check: func(t *testing.T, o outcome) {
-				if got := o.res.(*v1.SetReceiverResponse).GetReceiver().GetForwardTo(); !slices.Equal(got, []string{"pacs"}) {
+				if got := o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetForwardTo(); !slices.Equal(got, []string{"pacs"}) {
 					t.Errorf("forward_to answered %v", got)
 				}
 			}},
 		{name: "changed to a sender the tenant does not have", as: f.lab1Admin, call: forwarding("r1", "none"), code: connect.CodeFailedPrecondition},
 		{name: "another field changed leaves it", as: f.lab1Admin, call: func(c clients) outcome {
-			return call(c.receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "r1", Enabled: false}, UpdateMask: mask("enabled")})
+			return call(c.receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "r1", Enabled: false}, UpdateMask: mask("enabled")})
 		}, check: func(t *testing.T, o outcome) {
-			if got := o.res.(*v1.SetReceiverResponse).GetReceiver().GetForwardTo(); !slices.Equal(got, []string{"pacs"}) {
+			if got := o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetForwardTo(); !slices.Equal(got, []string{"pacs"}) {
 				t.Errorf("forward_to answered %v", got)
 			}
 		}},
-		{name: "a sender no receiver names is removed now", as: f.lab1Admin, call: removeSender("backup", false)},
+		{name: "a sender no receiver names is removed now", as: f.lab1Admin, call: deleteSender("backup", false)},
 		{name: "forward_to emptied", as: f.lab1Admin, call: forwarding("r1"), check: func(t *testing.T, o outcome) {
-			if got := o.res.(*v1.SetReceiverResponse).GetReceiver().GetForwardTo(); len(got) != 0 {
+			if got := o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetForwardTo(); len(got) != 0 {
 				t.Errorf("forward_to answered %v", got)
 			}
 		}},
-		{name: "and its sender is removed", as: f.lab1Admin, call: removeSender("pacs", false)},
+		{name: "and its sender is removed", as: f.lab1Admin, call: deleteSender("pacs", false)},
 	})
 }
 
@@ -157,25 +157,25 @@ func TestDestinationSettingsAreHeldWhileSendersUseThem(t *testing.T) {
 	})
 }
 
-// TestConcurrentSetSenderKeepsTheDestinationsRule guards that two changes of
+// TestConcurrentUpdateSenderKeepsTheDestinationsRule guards that two changes of
 // one sender made at once cannot store a destination the installation does
 // not allow: with "a.example" allowed on ports 104 and 11112 and
 // "b.example" on 104 only, a change of the host to b.example and a change of
 // the port to 11112 are each allowed on the sender as it was, and together
 // they are not. Each change is read, checked and stored in one step, so the
 // second sees the first.
-func TestConcurrentSetSenderKeepsTheDestinationsRule(t *testing.T) {
+func TestConcurrentUpdateSenderKeepsTheDestinationsRule(t *testing.T) {
 	f := newSenderFixture(t)
 	f.setSetting(installation(), settings.SenderDestinations, "a.example ports=104,11112\nb.example ports=104")
 	f.addedSenders(t, dimseTo("pacs", "a.example", 104))
 	cl := f.as(f.lab1Admin)
 	for i := range 40 {
-		mustCall[*v1.SetSenderResponse](t, "reset", setSender(dimseTo("pacs", "a.example", 104), "dimse.host", "dimse.port")(cl))
+		mustCall[*v1.UpdateSenderResponse](t, "reset", updateSender(dimseTo("pacs", "a.example", 104), "dimse.host", "dimse.port")(cl))
 		var wg sync.WaitGroup
 		start := make(chan struct{})
 		for _, change := range []func(clients) outcome{
-			setSender(dimseTo("pacs", "b.example", 104), "dimse.host"),
-			setSender(dimseTo("pacs", "a.example", 11112), "dimse.port"),
+			updateSender(dimseTo("pacs", "b.example", 104), "dimse.host"),
+			updateSender(dimseTo("pacs", "a.example", 11112), "dimse.port"),
 		} {
 			wg.Add(1)
 			go func() {

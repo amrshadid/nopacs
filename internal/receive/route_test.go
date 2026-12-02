@@ -22,13 +22,13 @@ import (
 func (e *env) setRouting(r tenant.RuleSet) tenant.RuleSet {
 	e.t.Helper()
 	for _, s := range r.Storages() {
-		if _, err := e.store.AddStorage(e.ctx, tenant.Storage{Name: s, Type: tenant.StorageDirectory,
+		if _, err := e.store.CreateStorage(e.ctx, tenant.Storage{Name: s, Type: tenant.StorageDirectory,
 			Directory: tenant.DirectoryStorage{Root: "archive-" + s}}, t0, e.audit(), nil); err != nil && fault.KindOf(err) != fault.Conflict {
 			e.t.Fatal(err)
 		}
 	}
 	for _, s := range r.Senders() {
-		e.addSender(s)
+		e.createSender(s)
 	}
 	r.Receiver = "dimse"
 	made, err := e.store.CreateRuleSet(e.ctx, r, true, t0, e.audit(), nil)
@@ -38,10 +38,10 @@ func (e *env) setRouting(r tenant.RuleSet) tenant.RuleSet {
 	return made
 }
 
-// addSender adds a DIMSE sender, unless the tenant has it.
-func (e *env) addSender(name string) {
+// createSender adds a DIMSE sender, unless the tenant has it.
+func (e *env) createSender(name string) {
 	e.t.Helper()
-	_, err := e.store.AddSender(e.ctx, tenant.Sender{Name: name, Type: tenant.SenderDIMSE, Enabled: true,
+	_, err := e.store.CreateSender(e.ctx, tenant.Sender{Name: name, Type: tenant.SenderDIMSE, Enabled: true,
 		DIMSE: tenant.DIMSESender{Host: "pacs.example", Port: 4242, CalledAETitle: "PACS", CallingAETitle: "NOPACS"}},
 		t0, e.audit(), nil)
 	if err != nil && fault.KindOf(err) != fault.Conflict {
@@ -189,8 +189,8 @@ func TestRouteProfileAndSenders(t *testing.T) {
 		Forward: []tenant.ForwardRule{{Name: "to-pacs", When: `calling_ae == "LAB-A"`, Senders: []string{"pacs"}}},
 	}})
 	e.storeProfile(strictRef, strictProfile())
-	e.addSender("orthanc")
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse", ForwardTo: []string{"orthanc"}},
+	e.createSender("orthanc")
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse", ForwardTo: []string{"orthanc"}},
 		[]tenant.ReceiverField{tenant.FieldForwardTo}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestRouteUnroutedHeldAndReleased(t *testing.T) {
 	if _, err := e.p.Release(e.ctx, tenant.Release{ID: held[0].ID, Mode: tenant.ReleaseAsIs, Storage: "nowhere"}, e.audit(), nil); fault.KindOf(err) != fault.Precondition {
 		t.Errorf("a release naming a storage the tenant does not have: %v, want a precondition failure", err)
 	}
-	if _, err := e.store.AddStorage(e.ctx, tenant.Storage{Name: "lab-c", Type: tenant.StorageDirectory,
+	if _, err := e.store.CreateStorage(e.ctx, tenant.Storage{Name: "lab-c", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "archive-lab-c"}}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

@@ -37,7 +37,7 @@ type batchRig struct {
 func newBatchRig(t *testing.T, pg bool) *batchRig {
 	t.Helper()
 	r := newRig(t, pg)
-	if _, err := r.p.AddReceiver(r.ctx, tenant.Receiver{Name: "dimse2", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
+	if _, err := r.p.CreateReceiver(r.ctx, tenant.Receiver{Name: "dimse2", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
 		DIMSE: tenant.DIMSEReceiver{Port: 11113, AETitle: "ARCHIVE2", AnyCaller: true}}, time.Now(), r.audit(), nil); err != nil {
 		t.Fatal(err)
@@ -167,7 +167,7 @@ func TestBatchSkipsAndDeletes(t *testing.T) {
 			Reason: "litigation", Written: []string{hs[0].Name}, Now: time.Now()}, b.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := b.p.AddRetentionRule(b.ctx, tenant.RetentionRule{Name: "keep", Selector: tenant.RetentionSelector{Receiver: "dimse2"},
+		if _, err := b.p.CreateRetentionRule(b.ctx, tenant.RetentionRule{Name: "keep", Selector: tenant.RetentionSelector{Receiver: "dimse2"},
 			KeepAtLeast: tenant.RetentionPeriod{Years: 10}, Action: tenant.RetentionReview},
 			tenant.RetentionChange{Now: time.Now(), Notice: tenant.DefaultShortenNotice}, b.audit(), nil); err != nil {
 			t.Fatal(err)

@@ -424,6 +424,9 @@ func (f ScanFilter) Total() TotalSource {
 // ValidateLabel returns an Invalid error unless s is a label (label.Check)
 // of the level named ("subject", "session" or "scan").
 func ValidateLabel(level, s string) error {
+	if label.IDShaped(s) {
+		return invalid("a " + level + "'s label never has the shape of a stable id (sub_, ses_ or scn_ and 16 of a-z and 2-7): give the id as an id")
+	}
 	if !label.Valid(s) {
 		return invalid("a " + level + "'s label is 1 to 128 of A-Z, a-z, 0-9, \".\", \"_\" and \"-\"")
 	}
@@ -447,6 +450,11 @@ func validateLabelPrefix(p string) error {
 // ValidateScanPath returns an Invalid error unless each of the three labels
 // is a label.
 func ValidateScanPath(p label.Path) error {
+	for _, l := range []string{p.Subject, p.Session, p.Scan} {
+		if label.IDShaped(l) {
+			return invalid("a label never has the shape of a stable id (sub_, ses_ or scn_ and 16 of a-z and 2-7): give the id as an id")
+		}
+	}
 	if err := p.Check(); err != nil {
 		return invalid("a scan is named by three labels, each 1 to 128 of A-Z, a-z, 0-9, \".\", \"_\" and \"-\"")
 	}
@@ -455,6 +463,8 @@ func ValidateScanPath(p label.Path) error {
 
 // CatalogSubject is a subject as the catalog's reads answer it.
 type CatalogSubject struct {
+	// ID is its stable id (catalog_ids.go), which no correction changes.
+	ID string
 	// Label is its label, unique in the tenant.
 	Label string
 	// Sessions, Instances and Bytes are its running totals: its sessions,
@@ -469,6 +479,8 @@ type CatalogSubject struct {
 
 // CatalogSession is a session as the catalog's reads answer it.
 type CatalogSession struct {
+	// ID is its stable id, SubjectID its subject's (catalog_ids.go).
+	ID, SubjectID string
 	// SubjectLabel and Label place it.
 	SubjectLabel, Label string
 	// StudyUID is its Study Instance UID, as received.
@@ -497,6 +509,9 @@ type CatalogSession struct {
 
 // CatalogScan is a scan as the catalog's reads answer it.
 type CatalogScan struct {
+	// ID is its stable id, SessionID and SubjectID its session's and its
+	// subject's (catalog_ids.go).
+	ID, SessionID, SubjectID string
 	// SubjectLabel, SessionLabel and Label place it.
 	SubjectLabel, SessionLabel, Label string
 	// SeriesUID is its Series Instance UID, as received.
@@ -595,6 +610,7 @@ type CatalogReads interface {
 	ScanReads
 	InstanceReads
 	InstanceSizes
+	CatalogIDReads
 }
 
 // ValidateInstanceUID returns an Invalid error unless s is a SOP Instance

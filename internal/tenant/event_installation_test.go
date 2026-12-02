@@ -13,7 +13,7 @@ import (
 // out, and never a detail's value.
 func TestConfigEventNamesFieldsNotValues(t *testing.T) {
 	a := master.AuditEntry{ID: "e1", Time: time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), KeyID: "k1",
-		Method: "/nopacs.v1.SenderService/SetSender", Object: "pacs", Outcome: master.OutcomeDone,
+		Method: "/nopacs.v1.SenderService/UpdateSender", Object: "pacs", Outcome: master.OutcomeDone,
 		Details: map[string]string{"update_mask": "tls.cert_file,port,port,Bad Path", "credential": "hunter2"}}
 	e, ok, err := ConfigEvent(a)
 	if err != nil || !ok {

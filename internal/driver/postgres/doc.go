@@ -130,7 +130,7 @@
 // change of an import job's state holds its import job's row first, so a
 // file handed in reads its job's state after locking that row.
 //
-// A cancel of a job (CancelJob, RemoveSender) holds the job's row and then
+// A cancel of a job (CancelJob, DeleteSender) holds the job's row and then
 // ends the job's queued units with SKIP LOCKED: it never waits for a
 // unit's row, which a worker locks before its job's, so the two cannot wait
 // for each other; a unit it skipped is told of the cancel at its worker's
@@ -146,10 +146,10 @@
 //	---------------------  -------------------------------------------------  ------------------------------------------
 //	Add/Set/Remove a       pg_advisory_xact_lock, per schema                  the rules across rows (names, overlaps,
 //	storage or receiver                                                       ports) see no other change in flight
-//	SetStorage             SELECT storage FOR NO KEY UPDATE, then reads       waits for commits and identifies holding
+//	UpdateStorage             SELECT storage FOR NO KEY UPDATE, then reads       waits for commits and identifies holding
 //	                       of what holds it                                   it FOR SHARE; later ones see the change
-//	RemoveStorage          SELECT storage FOR UPDATE (its DELETE's lock)      as SetStorage
-//	SetReceiver            SELECT receiver FOR NO KEY UPDATE                  the row read is the row changed
+//	DeleteStorage          SELECT storage FOR UPDATE (its DELETE's lock)      as UpdateStorage
+//	UpdateReceiver            SELECT receiver FOR NO KEY UPDATE                  the row read is the row changed
 //	OpenReception          INSERT reception ON CONFLICT DO NOTHING, then a    receptions_open and receptions_arrival
 //	                       read of the open one and of the next arrival       make one reception and unique arrivals
 //	StepReception          UPDATE work (fence), SELECT reception FOR NO KEY   the state and last file compared cannot

@@ -22,7 +22,7 @@ func TestRetentionsCheckNotesTheSessionsDue(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := r.db.AddRetentionRule(r.ctx, tenant.RetentionRule{Name: "review1", DisposeAfter: tenant.RetentionPeriod{Days: 1},
+	if _, err := r.db.CreateRetentionRule(r.ctx, tenant.RetentionRule{Name: "review1", DisposeAfter: tenant.RetentionPeriod{Days: 1},
 		Action: tenant.RetentionReview}, tenant.RetentionChange{Now: time.Now(), Notice: 24 * time.Hour}, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

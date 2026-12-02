@@ -31,22 +31,22 @@ func TestMaskedKeyMayNotLetIdentifiedDataIn(t *testing.T) {
 	f.receiving(t)
 	maskedLab, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
 	maskedInst, _ := f.maskedKey(onInstallation(master.RoleAdmin))
-	setReceiver := func(req *v1.SetReceiverRequest) func(clients) outcome {
-		return func(c clients) outcome { req.Tenant = "lab1"; return call(c.receivers.SetReceiver, req) }
+	updateReceiver := func(req *v1.UpdateReceiverRequest) func(clients) outcome {
+		return func(c clients) outcome { req.Tenant = "lab1"; return call(c.receivers.UpdateReceiver, req) }
 	}
 	identified := maskedDecision("identified data")
 	f.run(t, []tcase{
-		{name: "a receiver added as received", as: maskedLab, call: addReceiver("lab1", dimseReceiver("scanner2", "main", 11120)),
+		{name: "a receiver added as received", as: maskedLab, call: createReceiver("lab1", dimseReceiver("scanner2", "main", 11120)),
 			code: connect.CodePermissionDenied, msg: access.MessageMaskedIdentified, audit: identified},
 		{name: "a receiver's profile cleared", as: maskedLab,
-			call: setReceiver(&v1.SetReceiverRequest{Receiver: &v1.Receiver{Name: "scanner1"}, UpdateMask: mask("deidentification")}),
+			call: updateReceiver(&v1.UpdateReceiverRequest{Receiver: &v1.Receiver{Name: "scanner1"}, UpdateMask: mask("deidentification")}),
 			code: connect.CodePermissionDenied, msg: access.MessageMaskedIdentified, audit: identified},
-		{name: "a receiver set as received", as: maskedLab,
-			call: setReceiver(&v1.SetReceiverRequest{Receiver: &v1.Receiver{Name: "scanner1", Deidentification: &v1.Receiver_AsReceived{AsReceived: &v1.AsReceived{}}},
+		{name: "a receiver update as received", as: maskedLab,
+			call: updateReceiver(&v1.UpdateReceiverRequest{Receiver: &v1.Receiver{Name: "scanner1", Deidentification: &v1.Receiver_AsReceived{AsReceived: &v1.AsReceived{}}},
 				UpdateMask: mask("deidentification")}),
 			code: connect.CodePermissionDenied, msg: access.MessageMaskedIdentified},
 		{name: "a change forced past a trial", as: maskedLab,
-			call: setReceiver(&v1.SetReceiverRequest{Receiver: &v1.Receiver{Name: "scanner1", QuietPeriod: seconds(120)}, UpdateMask: mask("quiet_period"),
+			call: updateReceiver(&v1.UpdateReceiverRequest{Receiver: &v1.Receiver{Name: "scanner1", QuietPeriod: seconds(120)}, UpdateMask: mask("quiet_period"),
 				Force: true, ForceReason: "no trial"}),
 			code: connect.CodePermissionDenied, msg: access.MessageMaskedIdentified},
 		{name: "a rule set activated by force", as: maskedLab, call: func(c clients) outcome {
@@ -61,8 +61,8 @@ func TestMaskedKeyMayNotLetIdentifiedDataIn(t *testing.T) {
 		}, code: connect.CodePermissionDenied, msg: access.MessageMaskedIdentified},
 		// A key that is not masked passes the check with the same requests.
 		{name: "a receiver's quiet period, not forced, by the masked key", as: maskedLab,
-			call: setReceiver(&v1.SetReceiverRequest{Receiver: &v1.Receiver{Name: "scanner1", QuietPeriod: seconds(120)}, UpdateMask: mask("quiet_period")})},
-		{name: "a receiver added as received by a person", as: f.lab1Admin, call: addReceiver("lab1", dimseReceiver("scanner2", "main", 11120))},
+			call: updateReceiver(&v1.UpdateReceiverRequest{Receiver: &v1.Receiver{Name: "scanner1", QuietPeriod: seconds(120)}, UpdateMask: mask("quiet_period")})},
+		{name: "a receiver added as received by a person", as: f.lab1Admin, call: createReceiver("lab1", dimseReceiver("scanner2", "main", 11120))},
 	})
 }
 
@@ -75,7 +75,7 @@ func TestMaskedKeyMayNotRemoveATenant(t *testing.T) {
 	masked, _ := f.maskedKey(onInstallation(master.RoleAdmin))
 	f.run(t, []tcase{
 		{name: "a masked installation admin", as: masked, call: func(c clients) outcome {
-			return call(c.tenants.RemoveTenant, &v1.RemoveTenantRequest{Name: "lab2", ConfirmName: "lab2"})
+			return call(c.tenants.DeleteTenant, &v1.DeleteTenantRequest{Name: "lab2", ConfirmName: "lab2"})
 		}, code: connect.CodePermissionDenied, msg: access.MessageMaskedDecision, audit: maskedDecision("only a person")},
 	})
 }
@@ -99,7 +99,7 @@ func TestMaskedKeyActsOnlyOnMaskedKeys(t *testing.T) {
 	}
 	ungrant := func(id string, s *v1.Scope) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.access.RemoveGrant, &v1.RemoveGrantRequest{KeyId: id, Scope: s})
+			return call(c.access.UnsetGrant, &v1.UnsetGrantRequest{KeyId: id, Scope: s})
 		}
 	}
 	rules := func(id string) func(clients) outcome {

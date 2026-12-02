@@ -1039,6 +1039,13 @@ message ReceptionStepReached {
   // The id of the failed reception it runs again. Empty unless it was made
   // by RetryReception.
   string retry_of = 8;
+
+  // The stable ids of the subject and the session the reception archives into, beside their
+  // labels: kept by every relabel and move, so a platform follows the data
+  // by them. Empty when the catalog held none when the event was written.
+  string subject_id = 10;
+  // The session's stable id.
+  string session_id = 11;
 }
 
 // FileQuarantined is one file quarantined.
@@ -1140,6 +1147,16 @@ message FramesAdded {
 
   // Set on the event that ends a pass, every scan of the tenant checked.
   bool finished = 7;
+
+  // The stable ids of the subject, the session and the scan rewritten, beside
+  // their labels: kept by every relabel and move, so a platform follows the
+  // data by them. Empty when the catalog held none when the event was
+  // written.
+  string subject_id = 8;
+  // The session's stable id.
+  string session_id = 9;
+  // The scan's stable id.
+  string scan_id = 10;
 }
 
 // JobStepReached is a job made or reaching a state.
@@ -1228,6 +1245,16 @@ message ScrubFindingChanged {
 
   // The id of the scrub job.
   string job = 8;
+
+  // The stable ids of the subject, the session and the scan of the finding, beside
+  // their labels: kept by every relabel and move, so a platform follows the
+  // data by them. Empty when the catalog held none when the event was
+  // written.
+  string subject_id = 9;
+  // The session's stable id.
+  string session_id = 10;
+  // The scan's stable id.
+  string scan_id = 11;
 }
 
 // CatalogChanged is a correction changing what the catalog shows.
@@ -1261,6 +1288,16 @@ message CatalogChanged {
 
   // Who asked for the correction: a person, or a retention rule.
   CorrectionOrigin origin = 10;
+
+  // The stable ids of the target and the rows above it, to its level,
+  // beside its labels: a relabel or a move keeps them, so a platform
+  // follows the data by them. Empty when the catalog held none when the
+  // event was written.
+  string subject_id = 11;
+  // The session's stable id.
+  string session_id = 12;
+  // The scan's stable id.
+  string scan_id = 13;
 }
 
 // ReplicaBehind is a replica's lag passing the tenant's replica.lag-alert,
@@ -1376,6 +1413,13 @@ message RetentionDue {
 
   // The name of the rule it became due under.
   string rule = 3;
+
+  // The stable ids of the subject and the session due, beside their
+  // labels: kept by every relabel and move, so a platform follows the data
+  // by them. Empty when the catalog held none when the event was written.
+  string subject_id = 4;
+  // The session's stable id.
+  string session_id = 5;
 }
 
 // QuarantineAging is what a tenant holds in quarantine passing one of its
@@ -1438,6 +1482,15 @@ message SessionMoved {
 
   // The instances that moved.
   int64 instances = 7;
+
+  // The stable ids of the subject the session left, the subject it was
+  // filed under, and the session, which keeps its own. Empty when the
+  // catalog held none when the event was written.
+  string from_subject_id = 8;
+  // The stable id of the subject the data went to.
+  string to_subject_id = 9;
+  // The session's stable id.
+  string session_id = 10;
 }
 
 // SubjectMerged is a subject merged into another, or that merge undone,
@@ -1465,6 +1518,13 @@ message SubjectMerged {
 
   // The instances that moved.
   int64 instances = 7;
+
+  // The stable id of the subject merged, which then answers MERGED, and of
+  // the subject merged into, which the data keeps. Empty when the catalog
+  // held none when the event was written.
+  string from_subject_id = 8;
+  // The stable id of the subject the data went to.
+  string to_subject_id = 9;
 }
 
 // SessionSettled is a reception reaching an end, written in the transaction
@@ -1510,6 +1570,13 @@ message SessionSettled {
   // The failed reception it runs again; empty unless made by
   // RetryReception.
   string retry_of = 10;
+
+  // The stable ids of the subject and the session named, beside their
+  // labels: kept by every relabel and move, so a platform follows the data
+  // by them. Empty when the catalog held none when the event was written.
+  string subject_id = 11;
+  // The session's stable id.
+  string session_id = 12;
 }
 
 // QuotaChanged is what a tenant holds against its storage quota moving to
@@ -2172,6 +2239,13 @@ message MppsChanged {
   // belong to another order. The archive hides nothing; the platform
   // decides whether to delete or correct them.
   bool incorrect_worklist_entry = 11;
+
+  // The stable ids of the subject and the session of its first study, beside their
+  // labels: kept by every relabel and move, so a platform follows the data
+  // by them. Empty when the catalog held none when the event was written.
+  string subject_id = 12;
+  // The session's stable id.
+  string session_id = 13;
 }
 
 // SessionCompleted is a session whose completed MPPS's every instance is
@@ -2204,6 +2278,13 @@ message SessionCompleted {
 
   // How many are neither: 0.
   int64 missing = 8;
+
+  // The stable ids of the subject and the session named, beside their
+  // labels: kept by every relabel and move, so a platform follows the data
+  // by them. Empty when the catalog held none when the event was written.
+  string subject_id = 9;
+  // The session's stable id.
+  string session_id = 10;
 }
 
 // WatchKeepAlive opens every stream, and is sent again when no event has

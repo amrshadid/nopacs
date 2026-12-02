@@ -243,7 +243,7 @@ func TestDisabledSenderGivesItsUnitBack(t *testing.T) {
 	waitFor(t, 30*time.Second, "the first instances' arrival", func() bool { return peer.arrivals() >= 10 })
 	set := func(enabled bool) {
 		row.Enabled = enabled
-		if _, err := f.p.SetSender(f.ctx, row, []tenant.SenderField{tenant.FieldSenderEnabled}, f.clock.Now(), f.audit(), nil); err != nil {
+		if _, err := f.p.UpdateSender(f.ctx, row, []tenant.SenderField{tenant.FieldSenderEnabled}, f.clock.Now(), f.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
 		s.Poke("lab")
@@ -289,7 +289,7 @@ func TestDestinationChangeMovesTheUnit(t *testing.T) {
 	s := f.start(f.config())
 	waitFor(t, 30*time.Second, "the first instances' arrival", func() bool { return oldPeer.arrivals() >= 10 })
 	row.DIMSE.Port = int(netip.MustParseAddrPort(newAddr).Port())
-	if _, err := f.p.SetSender(f.ctx, row, []tenant.SenderField{tenant.FieldDIMSEPeerPort}, f.clock.Now(), f.audit(), nil); err != nil {
+	if _, err := f.p.UpdateSender(f.ctx, row, []tenant.SenderField{tenant.FieldDIMSEPeerPort}, f.clock.Now(), f.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	s.Poke("lab")
@@ -420,7 +420,7 @@ func TestAETitleChangeMovesTheUnit(t *testing.T) {
 	s := f.start(f.config())
 	waitFor(t, 30*time.Second, "the first instances' arrival", func() bool { return peer.arrivals() >= 10 })
 	row.DIMSE.CallingAETitle = "NOPACS2"
-	if _, err := f.p.SetSender(f.ctx, row, []tenant.SenderField{tenant.FieldDIMSECallingAETitle}, f.clock.Now(), f.audit(), nil); err != nil {
+	if _, err := f.p.UpdateSender(f.ctx, row, []tenant.SenderField{tenant.FieldDIMSECallingAETitle}, f.clock.Now(), f.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	s.Poke("lab")

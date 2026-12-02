@@ -9,7 +9,9 @@ import (
 )
 
 // TestCheck guards each fault of the rule, at its edges, and that the fault
-// reported is the one named.
+// reported is the one named: among them a label with the exact shape of a
+// stable id, refused so that a text of that shape always means the id,
+// while a text one character or one case away from it stays a label.
 func TestCheck(t *testing.T) {
 	long := strings.Repeat("a", MaxLength)
 	for _, c := range []struct {
@@ -29,6 +31,15 @@ func TestCheck(t *testing.T) {
 		{".", LeadingDot},
 		{"..", LeadingDot},
 		{"a.", TrailingDot},
+		{"sub_aaaaaaaaaaaaaaaa", IDShape},
+		{"ses_234567abcdefghij", IDShape},
+		{"scn_zzzzzzzzzzzzzzzz", IDShape},
+		{"SUB_AAAAAAAAAAAAAAAA", 0},
+		{"sub_aaaaaaaaaaaaaaa1", 0},
+		{"sub_aaaaaaaaaaaaaaa", 0},
+		{"sub_aaaaaaaaaaaaaaaaa", 0},
+		{"pat_aaaaaaaaaaaaaaaa", 0},
+		{"sub-aaaaaaaaaaaaaaaa", 0},
 		{"a..", TrailingDot},
 		{"a b", BadCharacter},
 		{"a/b", BadCharacter},

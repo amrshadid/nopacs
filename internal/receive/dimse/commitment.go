@@ -17,9 +17,12 @@ import (
 
 // The Storage Commitment Push Model of a receiver (PS3.4 Annex J) on the
 // listener: the SOP class negotiated only with the callers its block lists
-// (narrow), each N-ACTION handed to package commitment, and the reports it
-// defers sent by a loop of passes while the listener runs, each on a new
-// association made as the tenant's sender of the requestor's AE title.
+// (narrow), each N-ACTION handed to package commitment and acknowledged at
+// once. A report the block's wait decides goes on the request's own
+// association through the library's reporter; the others, and one that
+// association could not carry, are sent by a loop of passes while the
+// listener runs, each on a new association the library opens as the
+// tenant's sender of the requestor's AE title.
 
 var _ network.StorageCommitmentProvider = (*handler)(nil)
 
@@ -65,9 +68,9 @@ func (l *Listener) newCommitment() error {
 
 // HandleStorageCommitment answers an N-ACTION of the Storage Commitment
 // Push Model (PS3.4 J.3.2): refused (the library answers a failure status)
-// unless the receiver's block admits the caller; answered on the
-// association when the block's wait decides it; otherwise acknowledged and
-// reported later on a new association.
+// unless the receiver's block admits the caller; otherwise acknowledged at
+// once, and reported on the association when the block's wait decides it,
+// or later on a new association.
 func (h *handler) HandleStorageCommitment(ctx context.Context, req *network.StorageCommitmentRequest) (*network.StorageCommitmentResult, error) {
 	l := h.l
 	if l.commit == nil {
@@ -85,12 +88,60 @@ func (h *handler) HandleStorageCommitment(ctx context.Context, req *network.Stor
 		refs[i] = commitment.Reference(in)
 	}
 	res, err := l.commit.Handle(ctx, commitment.Request{Receiver: l.cfg.Receiver, Caller: c, TransactionUID: req.TransactionUID,
-		Instances: refs}, l.isStopping)
+		Instances: refs, OnAssociation: func() commitment.ReportFunc { return reporterOf(ctx) }}, l.isStopping)
 	if err != nil {
 		return nil, err
 	}
 	return resultOf(res), nil
 }
+
+// reporterOf claims the library's reporter of the request ctx was given
+// for, which holds the association open after the N-ACTION's answer for a
+// report sent on it later (PS3.4 J.3.3), or returns nil outside a request.
+// It is claimed only for a request the block's wait may answer there: a
+// claimed reporter keeps the association, and the requestor's next
+// requests, waiting up to the library's report wait (reportWait).
+func reporterOf(ctx context.Context) commitment.ReportFunc {
+	rep := network.StorageCommitmentReporterFromContext(ctx)
+	if rep == nil {
+		return nil
+	}
+	return func(ctx context.Context, r *commitment.Result) error {
+		err := rep.Report(ctx, resultOf(r))
+		if err == nil {
+			return nil
+		}
+		if phrase, refused := refusalPhrase(err); refused {
+			return errors.New(phrase)
+		}
+		return fmt.Errorf("%w: %w", commitment.ErrNotReported, err)
+	}
+}
+
+// refusalPhrase returns the phrase a report the requestor refused is
+// recorded with: its status alone, since the Error Comment is the
+// requestor's own text, which is not kept.
+func refusalPhrase(err error) (string, bool) {
+	var se *network.StatusError
+	if !errors.As(err, &se) {
+		return "", false
+	}
+	return fmt.Sprintf("the requestor refused the report with status %04X", se.Status), true
+}
+
+// reportWait is how long the library holds a request's association open
+// after its N-ACTION's answer for the report: the block's wait, within
+// which the request is decided, and a margin for the decision forced at
+// its end, after which the report is handed over.
+func reportWait(d tenant.DIMSEReceiver) time.Duration {
+	if d.Commitment == nil || d.Commitment.Wait == 0 {
+		return 0
+	}
+	return d.Commitment.Wait + reportMargin
+}
+
+// reportMargin is what reportWait adds to a block's wait.
+const reportMargin = 10 * time.Second
 
 // openFrom counts the connections of callers a block admitted (conns.go)
 // that come from addr: the associations one caller holds open now.
@@ -145,34 +196,40 @@ func (l *Listener) sendReport(ctx context.Context, sender string, report *commit
 	if err != nil {
 		return err
 	}
-	// The archive opens the association but keeps the SCP role of the
-	// Storage Commitment SOP Class, which it proposes by SCP/SCU Role
-	// Selection (PS3.4 J.3.3, PS3.7 D.3.3.4): a requestor that holds to the
-	// roles otherwise takes the archive for an SCU and refuses the report.
-	cfg := network.SCUConfig{CallingAE: target.CallingAE, CalledAE: target.CalledAE, Address: target.Address, DialFunc: target.Dial,
-		TLS: target.TLS, Logger: discard, ExtendedNegotiation: &network.ExtendedNegotiation{RoleSelections: []network.SCPSCURoleSelection{
-			{SOPClassUID: network.StorageCommitmentPushModelUID, SCURole: false, SCPRole: true}}}}
-	if cfg.CallingAE == "" {
-		cfg.CallingAE = l.cfg.Receiver.DIMSE.AETitle
+	srv := l.srv
+	if srv == nil {
+		return errors.New("the receiver is not listening")
 	}
-	if target.Network != nil {
-		cfg.Network = *target.Network
+	// The library opens the association as the sender connects
+	// (resolveOutbound reads the target from the context), proposes the SCP
+	// role of the Storage Commitment SOP Class by SCP/SCU Role Selection
+	// (PS3.4 J.3.3, PS3.7 D.3.3.4), which a requestor that holds to the
+	// roles needs, and fails on a report the requestor answers with a
+	// failure status.
+	err = srv.ReportStorageCommitment(context.WithValue(ctx, reportTargetKey{}, target), target.CalledAE, result)
+	if err == nil {
+		return nil
 	}
-	scu := network.NewSCU(cfg)
-	// The roles invert for the report: the archive opens the association,
-	// as an SCU of the Storage Commitment SOP Class (PS3.4 J.3.3).
-	if err := scu.Associate(ctx, network.StorageCommitmentPresentationContexts()); err != nil {
-		return fmt.Errorf("the requestor could not be associated with: %w", err)
+	if phrase, refused := refusalPhrase(err); refused {
+		return errors.New(phrase)
 	}
-	defer func() { _ = scu.Release(ctx) }()
-	resp, err := scu.SendStorageCommitmentResult(ctx, result)
-	if err != nil {
-		return fmt.Errorf("the report could not be sent: %w", err)
-	}
-	if resp.Status != network.StatusSuccess {
-		return fmt.Errorf("the requestor refused the report with status %04X", resp.Status)
-	}
-	return nil
+	// The library's phrase names the requestor, its address and what
+	// failed, and the report's Transaction UID, which at a receiver that
+	// de-identifies is an original identifier: the phrase is recorded on
+	// the commitment, so the UID is taken out of it.
+	return errors.New(strings.ReplaceAll(err.Error(), result.TransactionUID, "(the request's)"))
+}
+
+// reportTargetKey carries the association a report is sent on from
+// sendReport to resolveOutbound.
+type reportTargetKey struct{}
+
+// reportTarget returns the association sendReport resolved for a report,
+// or nil when ctx is not a report's: the library opens one for a report
+// only when sendReport asks it to.
+func reportTarget(ctx context.Context) *network.OutboundTarget {
+	t, _ := ctx.Value(reportTargetKey{}).(*network.OutboundTarget)
+	return t
 }
 
 // passLoop is the listener's loop of commitment passes.
@@ -207,8 +264,12 @@ func (l *Listener) startPasses(ctx context.Context) {
 }
 
 // stopPasses ends the loop of passes and waits for it: a report in flight
-// is cut short and tried again by the next listener.
+// is cut short and tried again by the next listener. It also waits for the
+// reports owed on associations, which end with them.
 func (l *Listener) stopPasses() {
+	if l.commit != nil {
+		l.commit.Stop()
+	}
 	if l.passes.cancel == nil {
 		return
 	}

@@ -80,12 +80,12 @@ func newFixture(t testing.TB, n int, size int) *fixture {
 		if err := os.MkdirAll(filepath.Join(f.root, "lab", name), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.p.AddStorage(f.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory, Tier: tenant.TierOnline,
+		if _, err := f.p.CreateStorage(f.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory, Tier: tenant.TierOnline,
 			Directory: tenant.DirectoryStorage{Root: "fast", Path: name}}, at, f.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := f.p.AddReceiver(f.ctx, tenant.Receiver{Name: "recv", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
+	if _, err := f.p.CreateReceiver(f.ctx, tenant.Receiver{Name: "recv", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 34,
 		DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE", AnyCaller: true}}, at, f.audit(), nil); err != nil {
 		t.Fatal(err)

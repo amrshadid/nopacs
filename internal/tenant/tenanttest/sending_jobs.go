@@ -80,7 +80,7 @@ func testCreateJob(e *senv) {
 // filter.
 func testJobList(e *senv) {
 	_, target := e.setup("orthanc", 1, 1)
-	e.addSender("pacs")
+	e.createSender("pacs")
 	for i := range 7 {
 		sender := "orthanc"
 		if i%2 == 1 {

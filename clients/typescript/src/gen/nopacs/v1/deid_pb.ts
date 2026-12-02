@@ -12,7 +12,7 @@ import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Job } from "./job_pb.js";
 import { file_nopacs_v1_job } from "./job_pb.js";
-import type { PixelRectangle } from "./profile_pb.js";
+import type { PixelRectangle, ProfileVersionName } from "./profile_pb.js";
 import { file_nopacs_v1_profile } from "./profile_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/deid.proto.
  */
 export const file_nopacs_v1_deid: GenFile = /*@__PURE__*/
-  fileDesc("ChRub3BhY3MvdjEvZGVpZC5wcm90bxIJbm9wYWNzLnYxIpUBCg1QaXhlbFRlbXBsYXRlEhQKDG1hbnVmYWN0dXJlchgBIAEoCRINCgVtb2RlbBgCIAEoCRIMCgRyb3dzGAMgASgFEg8KB2NvbHVtbnMYBCABKAUSEQoJc29wX2NsYXNzGAUgASgJEi0KCnJlY3RhbmdsZXMYBiADKAsyGS5ub3BhY3MudjEuUGl4ZWxSZWN0YW5nbGUiVwoYQWRkUGl4ZWxUZW1wbGF0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIrCgl0ZW1wbGF0ZXMYAiADKAsyGC5ub3BhY3MudjEuUGl4ZWxUZW1wbGF0ZSIqChlBZGRQaXhlbFRlbXBsYXRlc1Jlc3BvbnNlEg0KBWFkZGVkGAEgASgFIoMBChpSZW1vdmVQaXhlbFRlbXBsYXRlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFAoMbWFudWZhY3R1cmVyGAIgASgJEg0KBW1vZGVsGAMgASgJEgwKBHJvd3MYBCABKAUSDwoHY29sdW1ucxgFIAEoBRIRCglzb3BfY2xhc3MYBiABKAkiHQobUmVtb3ZlUGl4ZWxUZW1wbGF0ZVJlc3BvbnNlIlIKGUxpc3RQaXhlbFRlbXBsYXRlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJImIKGkxpc3RQaXhlbFRlbXBsYXRlc1Jlc3BvbnNlEisKCXRlbXBsYXRlcxgBIAMoCzIYLm5vcGFjcy52MS5QaXhlbFRlbXBsYXRlEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJLChJHZXRDb3ZlcmFnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIqsBChNHZXRDb3ZlcmFnZVJlc3BvbnNlEikKBnJlcG9ydBgBIAEoCzIZLm5vcGFjcy52MS5Db3ZlcmFnZVJlcG9ydBIiCgpyZWZyZXNoaW5nGAIgASgLMg4ubm9wYWNzLnYxLkpvYhIsCghlbGVtZW50cxgDIAMoCzIaLm5vcGFjcy52MS5Db3ZlcmFnZUVsZW1lbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAQgASgJIvoBCg5Db3ZlcmFnZVJlcG9ydBIOCgZqb2JfaWQYASABKAkSLAoIZW5kX3RpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnNjYW5zX3JlYWQYAyABKAMSFQoNc2NhbnNfc2tpcHBlZBgEIAEoAxIRCglpbnN0YW5jZXMYBSABKAMSGgoSaW5zdGFuY2VzX3JlY29yZGVkGAYgASgDEhgKEGluc3RhbmNlc19jYXBwZWQYByABKAMSGwoTZWxlbWVudHNfbm90X2xpc3RlZBgIIAEoAxIZChFkaXN0aW5jdF9lbGVtZW50cxgJIAEoAyKWAQoPQ292ZXJhZ2VFbGVtZW50EgsKA3RhZxgBIAEoCRIPCgdwcml2YXRlGAIgASgIEhcKD3ByaXZhdGVfY3JlYXRvchgDIAEoCRIYChBjcmVhdG9yX3dpdGhoZWxkGAQgASgIEgoKAnZyGAUgASgJEhEKCWluc3RhbmNlcxgGIAEoAxITCgtvY2N1cnJlbmNlcxgHIAEoAyIoChZSZWZyZXNoQ292ZXJhZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSI2ChdSZWZyZXNoQ292ZXJhZ2VSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIoMBCgtDb2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJYXR0cmlidXRlGAIgASgJEhIKBXZhbHVlGAMgASgJQgOAAQESKgoGaXNzdWVyGAQgASgLMhoubm9wYWNzLnYxLlBhdGllbnRJRElzc3VlchIRCgluYW1lc3BhY2UYBSABKAkiswIKD1BhdGllbnRJRElzc3VlchITCgZpc3N1ZXIYASABKAlCA4ABARIgChN1bml2ZXJzYWxfZW50aXR5X2lkGAIgASgJQgOAAQESJQoYdW5pdmVyc2FsX2VudGl0eV9pZF90eXBlGAMgASgJQgOAAQESIQoUaWRlbnRpZmllcl90eXBlX2NvZGUYBCABKAlCA4ABARI3ChJhc3NpZ25pbmdfZmFjaWxpdHkYBSABKAsyGy5ub3BhY3MudjEuSXNzdWVyRGVzaWduYXRvchI1ChZhc3NpZ25pbmdfanVyaXNkaWN0aW9uGAYgASgLMhUubm9wYWNzLnYxLklzc3VlckNvZGUSLwoQYXNzaWduaW5nX2FnZW5jeRgHIAEoCzIVLm5vcGFjcy52MS5Jc3N1ZXJDb2RlIoMBChBJc3N1ZXJEZXNpZ25hdG9yEiYKGWxvY2FsX25hbWVzcGFjZV9lbnRpdHlfaWQYASABKAlCA4ABARIgChN1bml2ZXJzYWxfZW50aXR5X2lkGAIgASgJQgOAAQESJQoYdW5pdmVyc2FsX2VudGl0eV9pZF90eXBlGAMgASgJQgOAAQEihwEKCklzc3VlckNvZGUSFwoKY29kZV92YWx1ZRgBIAEoCUIDgAEBEiUKGGNvZGluZ19zY2hlbWVfZGVzaWduYXRvchgCIAEoCUIDgAEBEhwKD2xvbmdfY29kZV92YWx1ZRgDIAEoCUIDgAEBEhsKDnVybl9jb2RlX3ZhbHVlGAQgASgJQgOAAQEiiwEKDENvZGVSZXNwb25zZRIRCglhdHRyaWJ1dGUYASABKAkSDAoEY29kZRgCIAEoCRItCghzdWJqZWN0cxgDIAMoCzIbLm5vcGFjcy52MS5TdWJqZWN0TGFiZWxDb2RlEisKB2xvb2t1cHMYBCADKAsyGi5ub3BhY3MudjEuTG9va3VwVGFibGVDb2RlIkkKEFN1YmplY3RMYWJlbENvZGUSEAoIcmVjZWl2ZXIYASABKAkSFQoNc3ViamVjdF9sYWJlbBgCIAEoCRIMCgRoZWxkGAMgASgIIi4KD0xvb2t1cFRhYmxlQ29kZRINCgV0YWJsZRgBIAEoCRIMCgRjb2RlGAIgASgJImIKGEltcG9ydExvb2t1cENvZGVzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDQoFdGFibGUYAiABKAkSJwoHZW50cmllcxgDIAMoCzIWLm5vcGFjcy52MS5Mb29rdXBFbnRyeSJuCgtMb29rdXBFbnRyeRISCgV2YWx1ZRgBIAEoCUIDgAEBEgwKBGNvZGUYAiABKAkSKgoGaXNzdWVyGAMgASgLMhoubm9wYWNzLnYxLlBhdGllbnRJRElzc3VlchIRCgluYW1lc3BhY2UYBCABKAkiWwoZSW1wb3J0TG9va3VwQ29kZXNSZXNwb25zZRINCgV0YWJsZRgBIAEoCRINCgVhZGRlZBgCIAEoBRIRCgl1bmNoYW5nZWQYAyABKAUSDQoFY29kZXMYBCABKAMiUAoXTGlzdExvb2t1cFRhYmxlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIlsKGExpc3RMb29rdXBUYWJsZXNSZXNwb25zZRImCgZ0YWJsZXMYASADKAsyFi5ub3BhY3MudjEuTG9va3VwVGFibGUSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIioKC0xvb2t1cFRhYmxlEgwKBG5hbWUYASABKAkSDQoFY29kZXMYAiABKAMy8gUKC0RlaWRTZXJ2aWNlEjcKBENvZGUSFi5ub3BhY3MudjEuQ29kZVJlcXVlc3QaFy5ub3BhY3MudjEuQ29kZVJlc3BvbnNlEmMKEUltcG9ydExvb2t1cENvZGVzEiMubm9wYWNzLnYxLkltcG9ydExvb2t1cENvZGVzUmVxdWVzdBokLm5vcGFjcy52MS5JbXBvcnRMb29rdXBDb2Rlc1Jlc3BvbnNlIgOQAgISYAoQTGlzdExvb2t1cFRhYmxlcxIiLm5vcGFjcy52MS5MaXN0TG9va3VwVGFibGVzUmVxdWVzdBojLm5vcGFjcy52MS5MaXN0TG9va3VwVGFibGVzUmVzcG9uc2UiA5ACARJRCgtHZXRDb3ZlcmFnZRIdLm5vcGFjcy52MS5HZXRDb3ZlcmFnZVJlcXVlc3QaHi5ub3BhY3MudjEuR2V0Q292ZXJhZ2VSZXNwb25zZSIDkAIBElgKD1JlZnJlc2hDb3ZlcmFnZRIhLm5vcGFjcy52MS5SZWZyZXNoQ292ZXJhZ2VSZXF1ZXN0GiIubm9wYWNzLnYxLlJlZnJlc2hDb3ZlcmFnZVJlc3BvbnNlEmMKEUFkZFBpeGVsVGVtcGxhdGVzEiMubm9wYWNzLnYxLkFkZFBpeGVsVGVtcGxhdGVzUmVxdWVzdBokLm5vcGFjcy52MS5BZGRQaXhlbFRlbXBsYXRlc1Jlc3BvbnNlIgOQAgISaQoTUmVtb3ZlUGl4ZWxUZW1wbGF0ZRIlLm5vcGFjcy52MS5SZW1vdmVQaXhlbFRlbXBsYXRlUmVxdWVzdBomLm5vcGFjcy52MS5SZW1vdmVQaXhlbFRlbXBsYXRlUmVzcG9uc2UiA5ACAhJmChJMaXN0UGl4ZWxUZW1wbGF0ZXMSJC5ub3BhY3MudjEuTGlzdFBpeGVsVGVtcGxhdGVzUmVxdWVzdBolLm5vcGFjcy52MS5MaXN0UGl4ZWxUZW1wbGF0ZXNSZXNwb25zZSIDkAIBYgZwcm90bzM", [file_google_protobuf_timestamp, file_nopacs_v1_job, file_nopacs_v1_profile]);
+  fileDesc("ChRub3BhY3MvdjEvZGVpZC5wcm90bxIJbm9wYWNzLnYxIrQBCg1QaXhlbFRlbXBsYXRlEhQKDG1hbnVmYWN0dXJlchgBIAEoCRINCgVtb2RlbBgCIAEoCRIMCgRyb3dzGAMgASgFEg8KB2NvbHVtbnMYBCABKAUSEQoJc29wX2NsYXNzGAUgASgJEi0KCnJlY3RhbmdsZXMYBiADKAsyGS5ub3BhY3MudjEuUGl4ZWxSZWN0YW5nbGUSDwoHc3RhdGlvbhgHIAEoCRIMCgRldGFnGAggASgJImYKGlVwZGF0ZVBpeGVsVGVtcGxhdGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIqCgh0ZW1wbGF0ZRgCIAEoCzIYLm5vcGFjcy52MS5QaXhlbFRlbXBsYXRlEgwKBGV0YWcYAyABKAkiKwobVXBkYXRlUGl4ZWxUZW1wbGF0ZVJlc3BvbnNlEgwKBGV0YWcYASABKAkicwobQ3JlYXRlUGl4ZWxUZW1wbGF0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIrCgl0ZW1wbGF0ZXMYAiADKAsyGC5ub3BhY3MudjEuUGl4ZWxUZW1wbGF0ZRIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiLQocQ3JlYXRlUGl4ZWxUZW1wbGF0ZXNSZXNwb25zZRINCgVhZGRlZBgBIAEoBSKUAQoaRGVsZXRlUGl4ZWxUZW1wbGF0ZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhQKDG1hbnVmYWN0dXJlchgCIAEoCRINCgVtb2RlbBgDIAEoCRIMCgRyb3dzGAQgASgFEg8KB2NvbHVtbnMYBSABKAUSEQoJc29wX2NsYXNzGAYgASgJEg8KB3N0YXRpb24YByABKAkiHQobRGVsZXRlUGl4ZWxUZW1wbGF0ZVJlc3BvbnNlIlIKGUxpc3RQaXhlbFRlbXBsYXRlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIpABChpMaXN0UGl4ZWxUZW1wbGF0ZXNSZXNwb25zZRIrCgl0ZW1wbGF0ZXMYASADKAsyGC5ub3BhY3MudjEuUGl4ZWxUZW1wbGF0ZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSLAoHdXNlZF9ieRgDIAMoCzIbLm5vcGFjcy52MS5QaXhlbFRlbXBsYXRlVXNlIlUKEFBpeGVsVGVtcGxhdGVVc2USLgoHcHJvZmlsZRgBIAEoCzIdLm5vcGFjcy52MS5Qcm9maWxlVmVyc2lvbk5hbWUSEQoJcmVjZWl2ZXJzGAIgAygJIksKEkdldENvdmVyYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiqwEKE0dldENvdmVyYWdlUmVzcG9uc2USKQoGcmVwb3J0GAEgASgLMhkubm9wYWNzLnYxLkNvdmVyYWdlUmVwb3J0EiIKCnJlZnJlc2hpbmcYAiABKAsyDi5ub3BhY3MudjEuSm9iEiwKCGVsZW1lbnRzGAMgAygLMhoubm9wYWNzLnYxLkNvdmVyYWdlRWxlbWVudBIXCg9uZXh0X3BhZ2VfdG9rZW4YBCABKAki+gEKDkNvdmVyYWdlUmVwb3J0Eg4KBmpvYl9pZBgBIAEoCRIsCghlbmRfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKc2NhbnNfcmVhZBgDIAEoAxIVCg1zY2Fuc19za2lwcGVkGAQgASgDEhEKCWluc3RhbmNlcxgFIAEoAxIaChJpbnN0YW5jZXNfcmVjb3JkZWQYBiABKAMSGAoQaW5zdGFuY2VzX2NhcHBlZBgHIAEoAxIbChNlbGVtZW50c19ub3RfbGlzdGVkGAggASgDEhkKEWRpc3RpbmN0X2VsZW1lbnRzGAkgASgDIpYBCg9Db3ZlcmFnZUVsZW1lbnQSCwoDdGFnGAEgASgJEg8KB3ByaXZhdGUYAiABKAgSFwoPcHJpdmF0ZV9jcmVhdG9yGAMgASgJEhgKEGNyZWF0b3Jfd2l0aGhlbGQYBCABKAgSCgoCdnIYBSABKAkSEQoJaW5zdGFuY2VzGAYgASgDEhMKC29jY3VycmVuY2VzGAcgASgDIigKFlJlZnJlc2hDb3ZlcmFnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJIjYKF1JlZnJlc2hDb3ZlcmFnZVJlc3BvbnNlEhsKA2pvYhgBIAEoCzIOLm5vcGFjcy52MS5Kb2IigwEKC0NvZGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkSEgoFdmFsdWUYAyABKAlCA4ABARIqCgZpc3N1ZXIYBCABKAsyGi5ub3BhY3MudjEuUGF0aWVudElESXNzdWVyEhEKCW5hbWVzcGFjZRgFIAEoCSKzAgoPUGF0aWVudElESXNzdWVyEhMKBmlzc3VlchgBIAEoCUIDgAEBEiAKE3VuaXZlcnNhbF9lbnRpdHlfaWQYAiABKAlCA4ABARIlChh1bml2ZXJzYWxfZW50aXR5X2lkX3R5cGUYAyABKAlCA4ABARIhChRpZGVudGlmaWVyX3R5cGVfY29kZRgEIAEoCUIDgAEBEjcKEmFzc2lnbmluZ19mYWNpbGl0eRgFIAEoCzIbLm5vcGFjcy52MS5Jc3N1ZXJEZXNpZ25hdG9yEjUKFmFzc2lnbmluZ19qdXJpc2RpY3Rpb24YBiABKAsyFS5ub3BhY3MudjEuSXNzdWVyQ29kZRIvChBhc3NpZ25pbmdfYWdlbmN5GAcgASgLMhUubm9wYWNzLnYxLklzc3VlckNvZGUigwEKEElzc3VlckRlc2lnbmF0b3ISJgoZbG9jYWxfbmFtZXNwYWNlX2VudGl0eV9pZBgBIAEoCUIDgAEBEiAKE3VuaXZlcnNhbF9lbnRpdHlfaWQYAiABKAlCA4ABARIlChh1bml2ZXJzYWxfZW50aXR5X2lkX3R5cGUYAyABKAlCA4ABASKHAQoKSXNzdWVyQ29kZRIXCgpjb2RlX3ZhbHVlGAEgASgJQgOAAQESJQoYY29kaW5nX3NjaGVtZV9kZXNpZ25hdG9yGAIgASgJQgOAAQESHAoPbG9uZ19jb2RlX3ZhbHVlGAMgASgJQgOAAQESGwoOdXJuX2NvZGVfdmFsdWUYBCABKAlCA4ABASKLAQoMQ29kZVJlc3BvbnNlEhEKCWF0dHJpYnV0ZRgBIAEoCRIMCgRjb2RlGAIgASgJEi0KCHN1YmplY3RzGAMgAygLMhsubm9wYWNzLnYxLlN1YmplY3RMYWJlbENvZGUSKwoHbG9va3VwcxgEIAMoCzIaLm5vcGFjcy52MS5Mb29rdXBUYWJsZUNvZGUiSQoQU3ViamVjdExhYmVsQ29kZRIQCghyZWNlaXZlchgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEgwKBGhlbGQYAyABKAgiLgoPTG9va3VwVGFibGVDb2RlEg0KBXRhYmxlGAEgASgJEgwKBGNvZGUYAiABKAkiYgoYSW1wb3J0TG9va3VwQ29kZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRINCgV0YWJsZRgCIAEoCRInCgdlbnRyaWVzGAMgAygLMhYubm9wYWNzLnYxLkxvb2t1cEVudHJ5Im4KC0xvb2t1cEVudHJ5EhIKBXZhbHVlGAEgASgJQgOAAQESDAoEY29kZRgCIAEoCRIqCgZpc3N1ZXIYAyABKAsyGi5ub3BhY3MudjEuUGF0aWVudElESXNzdWVyEhEKCW5hbWVzcGFjZRgEIAEoCSJbChlJbXBvcnRMb29rdXBDb2Rlc1Jlc3BvbnNlEg0KBXRhYmxlGAEgASgJEg0KBWFkZGVkGAIgASgFEhEKCXVuY2hhbmdlZBgDIAEoBRINCgVjb2RlcxgEIAEoAyJQChdMaXN0TG9va3VwVGFibGVzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiWwoYTGlzdExvb2t1cFRhYmxlc1Jlc3BvbnNlEiYKBnRhYmxlcxgBIAMoCzIWLm5vcGFjcy52MS5Mb29rdXBUYWJsZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiKgoLTG9va3VwVGFibGUSDAoEbmFtZRgBIAEoCRINCgVjb2RlcxgCIAEoAzLmBgoLRGVpZFNlcnZpY2USNwoEQ29kZRIWLm5vcGFjcy52MS5Db2RlUmVxdWVzdBoXLm5vcGFjcy52MS5Db2RlUmVzcG9uc2USYwoRSW1wb3J0TG9va3VwQ29kZXMSIy5ub3BhY3MudjEuSW1wb3J0TG9va3VwQ29kZXNSZXF1ZXN0GiQubm9wYWNzLnYxLkltcG9ydExvb2t1cENvZGVzUmVzcG9uc2UiA5ACAhJgChBMaXN0TG9va3VwVGFibGVzEiIubm9wYWNzLnYxLkxpc3RMb29rdXBUYWJsZXNSZXF1ZXN0GiMubm9wYWNzLnYxLkxpc3RMb29rdXBUYWJsZXNSZXNwb25zZSIDkAIBElEKC0dldENvdmVyYWdlEh0ubm9wYWNzLnYxLkdldENvdmVyYWdlUmVxdWVzdBoeLm5vcGFjcy52MS5HZXRDb3ZlcmFnZVJlc3BvbnNlIgOQAgESWAoPUmVmcmVzaENvdmVyYWdlEiEubm9wYWNzLnYxLlJlZnJlc2hDb3ZlcmFnZVJlcXVlc3QaIi5ub3BhY3MudjEuUmVmcmVzaENvdmVyYWdlUmVzcG9uc2USbAoUQ3JlYXRlUGl4ZWxUZW1wbGF0ZXMSJi5ub3BhY3MudjEuQ3JlYXRlUGl4ZWxUZW1wbGF0ZXNSZXF1ZXN0Gicubm9wYWNzLnYxLkNyZWF0ZVBpeGVsVGVtcGxhdGVzUmVzcG9uc2UiA5ACAhJpChNVcGRhdGVQaXhlbFRlbXBsYXRlEiUubm9wYWNzLnYxLlVwZGF0ZVBpeGVsVGVtcGxhdGVSZXF1ZXN0GiYubm9wYWNzLnYxLlVwZGF0ZVBpeGVsVGVtcGxhdGVSZXNwb25zZSIDkAICEmkKE0RlbGV0ZVBpeGVsVGVtcGxhdGUSJS5ub3BhY3MudjEuRGVsZXRlUGl4ZWxUZW1wbGF0ZVJlcXVlc3QaJi5ub3BhY3MudjEuRGVsZXRlUGl4ZWxUZW1wbGF0ZVJlc3BvbnNlIgOQAgISZgoSTGlzdFBpeGVsVGVtcGxhdGVzEiQubm9wYWNzLnYxLkxpc3RQaXhlbFRlbXBsYXRlc1JlcXVlc3QaJS5ub3BhY3MudjEuTGlzdFBpeGVsVGVtcGxhdGVzUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_timestamp, file_nopacs_v1_job, file_nopacs_v1_profile]);
 
 /**
  * PixelTemplate is the part of an image of one device and size to fill.
@@ -73,6 +73,29 @@ export type PixelTemplate = Message<"nopacs.v1.PixelTemplate"> & {
    * @generated from field: repeated nopacs.v1.PixelRectangle rectangles = 6;
    */
   rectangles: PixelRectangle[];
+
+  /**
+   * Station Name (0008,1010) of the one station the template is for,
+   * compared as the manufacturer is; empty for any station of the device.
+   * A template of the image's station is used before one for any station,
+   * and then one of its SOP class before one for any class: (station,
+   * class), (station, any class), (any station, class), (any, any). A
+   * template's key is unique, so no two tie. An image with no Station Name
+   * meets only templates for any station. At most 256 bytes.
+   *
+   * @generated from field: string station = 7;
+   */
+  station: string;
+
+  /**
+   * The etag of the template as stored (AIP-154): it changes with every
+   * change of the template and stays the same while nothing changes it. Give
+   * it to UpdatePixelTemplate as etag, and the change is made only on the
+   * template as it was read. Output only.
+   *
+   * @generated from field: string etag = 8;
+   */
+  etag: string;
 };
 
 /**
@@ -83,11 +106,73 @@ export const PixelTemplateSchema: GenMessage<PixelTemplate> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_deid, 0);
 
 /**
- * AddPixelTemplatesRequest is the templates to store.
+ * UpdatePixelTemplateRequest is the template to put in place of the one
+ * of its key.
  *
- * @generated from message nopacs.v1.AddPixelTemplatesRequest
+ * @generated from message nopacs.v1.UpdatePixelTemplateRequest
  */
-export type AddPixelTemplatesRequest = Message<"nopacs.v1.AddPixelTemplatesRequest"> & {
+export type UpdatePixelTemplateRequest = Message<"nopacs.v1.UpdatePixelTemplateRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The template: its manufacturer, model, rows, columns, SOP class and
+   * station name the template replaced. Required.
+   *
+   * @generated from field: nopacs.v1.PixelTemplate template = 2;
+   */
+  template?: PixelTemplate | undefined;
+
+  /**
+   * When set, the template's etag as the caller read it: the change is made
+   * only while the stored template still has it, and is otherwise refused as
+   * ABORTED with the reason STALE_ETAG, so a caller that reads the template,
+   * changes a part of it and writes it back loses no change another made
+   * meanwhile. Empty changes whatever is stored.
+   *
+   * @generated from field: string etag = 3;
+   */
+  etag: string;
+};
+
+/**
+ * Describes the message nopacs.v1.UpdatePixelTemplateRequest.
+ * Use `create(UpdatePixelTemplateRequestSchema)` to create a new message.
+ */
+export const UpdatePixelTemplateRequestSchema: GenMessage<UpdatePixelTemplateRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_deid, 1);
+
+/**
+ * UpdatePixelTemplateResponse is empty: the template is replaced.
+ *
+ * @generated from message nopacs.v1.UpdatePixelTemplateResponse
+ */
+export type UpdatePixelTemplateResponse = Message<"nopacs.v1.UpdatePixelTemplateResponse"> & {
+  /**
+   * The template's etag as it is stored now, to name in its next change.
+   *
+   * @generated from field: string etag = 1;
+   */
+  etag: string;
+};
+
+/**
+ * Describes the message nopacs.v1.UpdatePixelTemplateResponse.
+ * Use `create(UpdatePixelTemplateResponseSchema)` to create a new message.
+ */
+export const UpdatePixelTemplateResponseSchema: GenMessage<UpdatePixelTemplateResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_deid, 2);
+
+/**
+ * CreatePixelTemplatesRequest is the templates to store.
+ *
+ * @generated from message nopacs.v1.CreatePixelTemplatesRequest
+ */
+export type CreatePixelTemplatesRequest = Message<"nopacs.v1.CreatePixelTemplatesRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -101,21 +186,36 @@ export type AddPixelTemplatesRequest = Message<"nopacs.v1.AddPixelTemplatesReque
    * @generated from field: repeated nopacs.v1.PixelTemplate templates = 2;
    */
   templates: PixelTemplate[];
+
+  /**
+   * A key the caller chooses for the request so it may send it again after a
+   * lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+   * ":" and "-"; empty for none. The same key from the same caller within 24
+   * hours answers the templates the first request made instead of making it
+   * again. The key is kept with the audit entry, so it is never a value a
+   * patient could be known by. The same key with another request (one whose
+   * fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+   * reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+   * answered what the first made.
+   *
+   * @generated from field: string idempotency_key = 3;
+   */
+  idempotencyKey: string;
 };
 
 /**
- * Describes the message nopacs.v1.AddPixelTemplatesRequest.
- * Use `create(AddPixelTemplatesRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.CreatePixelTemplatesRequest.
+ * Use `create(CreatePixelTemplatesRequestSchema)` to create a new message.
  */
-export const AddPixelTemplatesRequestSchema: GenMessage<AddPixelTemplatesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 1);
+export const CreatePixelTemplatesRequestSchema: GenMessage<CreatePixelTemplatesRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_deid, 3);
 
 /**
- * AddPixelTemplatesResponse says what was stored.
+ * CreatePixelTemplatesResponse says what was stored.
  *
- * @generated from message nopacs.v1.AddPixelTemplatesResponse
+ * @generated from message nopacs.v1.CreatePixelTemplatesResponse
  */
-export type AddPixelTemplatesResponse = Message<"nopacs.v1.AddPixelTemplatesResponse"> & {
+export type CreatePixelTemplatesResponse = Message<"nopacs.v1.CreatePixelTemplatesResponse"> & {
   /**
    * How many templates were stored.
    *
@@ -125,19 +225,19 @@ export type AddPixelTemplatesResponse = Message<"nopacs.v1.AddPixelTemplatesResp
 };
 
 /**
- * Describes the message nopacs.v1.AddPixelTemplatesResponse.
- * Use `create(AddPixelTemplatesResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.CreatePixelTemplatesResponse.
+ * Use `create(CreatePixelTemplatesResponseSchema)` to create a new message.
  */
-export const AddPixelTemplatesResponseSchema: GenMessage<AddPixelTemplatesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 2);
+export const CreatePixelTemplatesResponseSchema: GenMessage<CreatePixelTemplatesResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_deid, 4);
 
 /**
- * RemovePixelTemplateRequest names the template to remove by its match
+ * DeletePixelTemplateRequest names the template to remove by its match
  * keys.
  *
- * @generated from message nopacs.v1.RemovePixelTemplateRequest
+ * @generated from message nopacs.v1.DeletePixelTemplateRequest
  */
-export type RemovePixelTemplateRequest = Message<"nopacs.v1.RemovePixelTemplateRequest"> & {
+export type DeletePixelTemplateRequest = Message<"nopacs.v1.DeletePixelTemplateRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -179,29 +279,37 @@ export type RemovePixelTemplateRequest = Message<"nopacs.v1.RemovePixelTemplateR
    * @generated from field: string sop_class = 6;
    */
   sopClass: string;
+
+  /**
+   * The template's station, compared as the manufacturer is, or empty for
+   * the template of any station.
+   *
+   * @generated from field: string station = 7;
+   */
+  station: string;
 };
 
 /**
- * Describes the message nopacs.v1.RemovePixelTemplateRequest.
- * Use `create(RemovePixelTemplateRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.DeletePixelTemplateRequest.
+ * Use `create(DeletePixelTemplateRequestSchema)` to create a new message.
  */
-export const RemovePixelTemplateRequestSchema: GenMessage<RemovePixelTemplateRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 3);
+export const DeletePixelTemplateRequestSchema: GenMessage<DeletePixelTemplateRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_deid, 5);
 
 /**
- * RemovePixelTemplateResponse is empty: the template is gone.
+ * DeletePixelTemplateResponse is empty: the template is gone.
  *
- * @generated from message nopacs.v1.RemovePixelTemplateResponse
+ * @generated from message nopacs.v1.DeletePixelTemplateResponse
  */
-export type RemovePixelTemplateResponse = Message<"nopacs.v1.RemovePixelTemplateResponse"> & {
+export type DeletePixelTemplateResponse = Message<"nopacs.v1.DeletePixelTemplateResponse"> & {
 };
 
 /**
- * Describes the message nopacs.v1.RemovePixelTemplateResponse.
- * Use `create(RemovePixelTemplateResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.DeletePixelTemplateResponse.
+ * Use `create(DeletePixelTemplateResponseSchema)` to create a new message.
  */
-export const RemovePixelTemplateResponseSchema: GenMessage<RemovePixelTemplateResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 4);
+export const DeletePixelTemplateResponseSchema: GenMessage<DeletePixelTemplateResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_deid, 6);
 
 /**
  * ListPixelTemplatesRequest asks for a page of a tenant's pixel templates.
@@ -239,7 +347,7 @@ export type ListPixelTemplatesRequest = Message<"nopacs.v1.ListPixelTemplatesReq
  * Use `create(ListPixelTemplatesRequestSchema)` to create a new message.
  */
 export const ListPixelTemplatesRequestSchema: GenMessage<ListPixelTemplatesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 5);
+  messageDesc(file_nopacs_v1_deid, 7);
 
 /**
  * ListPixelTemplatesResponse is a page of pixel templates.
@@ -260,6 +368,15 @@ export type ListPixelTemplatesResponse = Message<"nopacs.v1.ListPixelTemplatesRe
    * @generated from field: string next_page_token = 2;
    */
   nextPageToken: string;
+
+  /**
+   * The profile versions in force that fill by template, in order of
+   * profile name and version; the same on every page. Empty when no
+   * receiver runs one, and then no template is in use.
+   *
+   * @generated from field: repeated nopacs.v1.PixelTemplateUse used_by = 3;
+   */
+  usedBy: PixelTemplateUse[];
 };
 
 /**
@@ -267,7 +384,39 @@ export type ListPixelTemplatesResponse = Message<"nopacs.v1.ListPixelTemplatesRe
  * Use `create(ListPixelTemplatesResponseSchema)` to create a new message.
  */
 export const ListPixelTemplatesResponseSchema: GenMessage<ListPixelTemplatesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 6);
+  messageDesc(file_nopacs_v1_deid, 8);
+
+/**
+ * PixelTemplateUse is one profile version in force that fills images by
+ * the tenant's pixel templates.
+ *
+ * @generated from message nopacs.v1.PixelTemplateUse
+ */
+export type PixelTemplateUse = Message<"nopacs.v1.PixelTemplateUse"> & {
+  /**
+   * The profile version.
+   *
+   * @generated from field: nopacs.v1.ProfileVersionName profile = 1;
+   */
+  profile?: ProfileVersionName | undefined;
+
+  /**
+   * The receivers whose files it decides, by name, in order: those that
+   * de-identify with it, those whose running rule set has a route naming
+   * it, and, for the tenant's base profile, every receiver that
+   * de-identifies.
+   *
+   * @generated from field: repeated string receivers = 2;
+   */
+  receivers: string[];
+};
+
+/**
+ * Describes the message nopacs.v1.PixelTemplateUse.
+ * Use `create(PixelTemplateUseSchema)` to create a new message.
+ */
+export const PixelTemplateUseSchema: GenMessage<PixelTemplateUse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_deid, 9);
 
 /**
  * GetCoverageRequest asks for a page of the coverage report.
@@ -305,7 +454,7 @@ export type GetCoverageRequest = Message<"nopacs.v1.GetCoverageRequest"> & {
  * Use `create(GetCoverageRequestSchema)` to create a new message.
  */
 export const GetCoverageRequestSchema: GenMessage<GetCoverageRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 7);
+  messageDesc(file_nopacs_v1_deid, 10);
 
 /**
  * GetCoverageResponse is a page of the coverage report.
@@ -348,7 +497,7 @@ export type GetCoverageResponse = Message<"nopacs.v1.GetCoverageResponse"> & {
  * Use `create(GetCoverageResponseSchema)` to create a new message.
  */
 export const GetCoverageResponseSchema: GenMessage<GetCoverageResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 8);
+  messageDesc(file_nopacs_v1_deid, 11);
 
 /**
  * CoverageReport says what a coverage report was made from.
@@ -429,7 +578,7 @@ export type CoverageReport = Message<"nopacs.v1.CoverageReport"> & {
  * Use `create(CoverageReportSchema)` to create a new message.
  */
 export const CoverageReportSchema: GenMessage<CoverageReport> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 9);
+  messageDesc(file_nopacs_v1_deid, 12);
 
 /**
  * CoverageElement is one element no rule named, in files of the tenant.
@@ -501,7 +650,7 @@ export type CoverageElement = Message<"nopacs.v1.CoverageElement"> & {
  * Use `create(CoverageElementSchema)` to create a new message.
  */
 export const CoverageElementSchema: GenMessage<CoverageElement> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 10);
+  messageDesc(file_nopacs_v1_deid, 13);
 
 /**
  * RefreshCoverageRequest asks for a new coverage report.
@@ -522,7 +671,7 @@ export type RefreshCoverageRequest = Message<"nopacs.v1.RefreshCoverageRequest">
  * Use `create(RefreshCoverageRequestSchema)` to create a new message.
  */
 export const RefreshCoverageRequestSchema: GenMessage<RefreshCoverageRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 11);
+  messageDesc(file_nopacs_v1_deid, 14);
 
 /**
  * RefreshCoverageResponse is the job made.
@@ -543,7 +692,7 @@ export type RefreshCoverageResponse = Message<"nopacs.v1.RefreshCoverageResponse
  * Use `create(RefreshCoverageResponseSchema)` to create a new message.
  */
 export const RefreshCoverageResponseSchema: GenMessage<RefreshCoverageResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 12);
+  messageDesc(file_nopacs_v1_deid, 15);
 
 /**
  * CodeRequest is one value whose codes are asked for.
@@ -607,7 +756,7 @@ export type CodeRequest = Message<"nopacs.v1.CodeRequest"> & {
  * Use `create(CodeRequestSchema)` to create a new message.
  */
 export const CodeRequestSchema: GenMessage<CodeRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 13);
+  messageDesc(file_nopacs_v1_deid, 16);
 
 /**
  * PatientIDIssuer is who gave a Patient ID (PS3.3 C.7.1.1, and its Issuer
@@ -679,7 +828,7 @@ export type PatientIDIssuer = Message<"nopacs.v1.PatientIDIssuer"> & {
  * Use `create(PatientIDIssuerSchema)` to create a new message.
  */
 export const PatientIDIssuerSchema: GenMessage<PatientIDIssuer> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 14);
+  messageDesc(file_nopacs_v1_deid, 17);
 
 /**
  * IssuerDesignator is an HL7v2 hierarchic designator (PS3.3 Table 10-17).
@@ -714,7 +863,7 @@ export type IssuerDesignator = Message<"nopacs.v1.IssuerDesignator"> & {
  * Use `create(IssuerDesignatorSchema)` to create a new message.
  */
 export const IssuerDesignatorSchema: GenMessage<IssuerDesignator> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 15);
+  messageDesc(file_nopacs_v1_deid, 18);
 
 /**
  * IssuerCode is a coded entry's identifying values (PS3.3 Table 8.8-1a);
@@ -758,7 +907,7 @@ export type IssuerCode = Message<"nopacs.v1.IssuerCode"> & {
  * Use `create(IssuerCodeSchema)` to create a new message.
  */
 export const IssuerCodeSchema: GenMessage<IssuerCode> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 16);
+  messageDesc(file_nopacs_v1_deid, 19);
 
 /**
  * CodeResponse is what the archive gives the value.
@@ -809,7 +958,7 @@ export type CodeResponse = Message<"nopacs.v1.CodeResponse"> & {
  * Use `create(CodeResponseSchema)` to create a new message.
  */
 export const CodeResponseSchema: GenMessage<CodeResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 17);
+  messageDesc(file_nopacs_v1_deid, 20);
 
 /**
  * SubjectLabelCode is the subject label one receiver gives a value.
@@ -844,7 +993,7 @@ export type SubjectLabelCode = Message<"nopacs.v1.SubjectLabelCode"> & {
  * Use `create(SubjectLabelCodeSchema)` to create a new message.
  */
 export const SubjectLabelCodeSchema: GenMessage<SubjectLabelCode> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 18);
+  messageDesc(file_nopacs_v1_deid, 21);
 
 /**
  * LookupTableCode is the code one lookup table holds for a value.
@@ -872,7 +1021,7 @@ export type LookupTableCode = Message<"nopacs.v1.LookupTableCode"> & {
  * Use `create(LookupTableCodeSchema)` to create a new message.
  */
 export const LookupTableCodeSchema: GenMessage<LookupTableCode> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 19);
+  messageDesc(file_nopacs_v1_deid, 22);
 
 /**
  * ImportLookupCodesRequest is the codes to put in one table.
@@ -907,7 +1056,7 @@ export type ImportLookupCodesRequest = Message<"nopacs.v1.ImportLookupCodesReque
  * Use `create(ImportLookupCodesRequestSchema)` to create a new message.
  */
 export const ImportLookupCodesRequestSchema: GenMessage<ImportLookupCodesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 20);
+  messageDesc(file_nopacs_v1_deid, 23);
 
 /**
  * LookupEntry is one value and the code that replaces it.
@@ -960,7 +1109,7 @@ export type LookupEntry = Message<"nopacs.v1.LookupEntry"> & {
  * Use `create(LookupEntrySchema)` to create a new message.
  */
 export const LookupEntrySchema: GenMessage<LookupEntry> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 21);
+  messageDesc(file_nopacs_v1_deid, 24);
 
 /**
  * ImportLookupCodesResponse says what the import stored.
@@ -1003,7 +1152,7 @@ export type ImportLookupCodesResponse = Message<"nopacs.v1.ImportLookupCodesResp
  * Use `create(ImportLookupCodesResponseSchema)` to create a new message.
  */
 export const ImportLookupCodesResponseSchema: GenMessage<ImportLookupCodesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 22);
+  messageDesc(file_nopacs_v1_deid, 25);
 
 /**
  * ListLookupTablesRequest asks for a page of a tenant's lookup tables.
@@ -1041,7 +1190,7 @@ export type ListLookupTablesRequest = Message<"nopacs.v1.ListLookupTablesRequest
  * Use `create(ListLookupTablesRequestSchema)` to create a new message.
  */
 export const ListLookupTablesRequestSchema: GenMessage<ListLookupTablesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 23);
+  messageDesc(file_nopacs_v1_deid, 26);
 
 /**
  * ListLookupTablesResponse is a page of lookup tables.
@@ -1069,7 +1218,7 @@ export type ListLookupTablesResponse = Message<"nopacs.v1.ListLookupTablesRespon
  * Use `create(ListLookupTablesResponseSchema)` to create a new message.
  */
 export const ListLookupTablesResponseSchema: GenMessage<ListLookupTablesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 24);
+  messageDesc(file_nopacs_v1_deid, 27);
 
 /**
  * LookupTable is a lookup table in a list.
@@ -1097,7 +1246,7 @@ export type LookupTable = Message<"nopacs.v1.LookupTable"> & {
  * Use `create(LookupTableSchema)` to create a new message.
  */
 export const LookupTableSchema: GenMessage<LookupTable> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_deid, 25);
+  messageDesc(file_nopacs_v1_deid, 28);
 
 /**
  * DeidService reaches what a tenant's de-identification keeps that is
@@ -1340,7 +1489,7 @@ export const DeidService: GenService<{
     output: typeof RefreshCoverageResponseSchema;
   },
   /**
-   * AddPixelTemplates stores pixel templates in the tenant: for a device
+   * CreatePixelTemplates stores pixel templates in the tenant: for a device
    * (manufacturer and model, compared with case folded) and an image size
    * (rows and columns, exactly) and, optionally, a SOP class, the rectangles
    * of the image that burned-in text is drawn in. A pixel rule of a profile
@@ -1354,12 +1503,13 @@ export const DeidService: GenService<{
    * All or nothing: every template is stored in one transaction, or none.
    * Refused, storing nothing: a template whose manufacturer or model is
    * empty after its padding, is longer than 256 bytes or not UTF-8 without
-   * control characters; rows or columns not 1 to 65535; a SOP class that is
-   * not a UID; no rectangle or more than 64; a rectangle with a negative
-   * position, a side not 1 to 65535, or reaching past the image's size,
-   * measured from the edge it names; two templates of one device, size and
-   * SOP class in the request, or one the tenant already holds (precondition:
-   * remove it first), each named by its position from 1. A tenant holds at
+   * control characters (a station likewise, when given); rows or columns
+   * not 1 to 65535; a SOP class that is not a UID; no rectangle or more than
+   * 64; a rectangle with a negative position, a side not 1 to 65535, or
+   * reaching past the image's size, measured from the edge it names; two
+   * templates of one device, size, SOP class and station in the request,
+   * or one the tenant already holds (precondition: UpdatePixelTemplate
+   * changes it), each named by its position from 1. A tenant holds at
    * most 10000 templates, and a request carries 1 to 1000.
    *
    * A masked key (Key.masked) is refused, whatever its role: a template is
@@ -1368,28 +1518,59 @@ export const DeidService: GenService<{
    *
    * Role: admin on the tenant.
    * Audit: one entry in the tenant's log, with the number of templates in
-   * its details, written with the templates; an entry of a request refused
+   * its details and, for a request with an idempotency key, as its object,
+   * written with the templates; an entry of a request refused
    * after its tenant was found is written before the answer.
    * Errors: unauthenticated, permission denied (no grant, a masked key; also
    * a tenant that does not exist, for a caller who may not list every
    * tenant), invalid, not found (a tenant that does not exist, for a caller
    * who may list every tenant), precondition (a template held already; the
-   * bound of 10000 passed), unavailable (the tenant's database does not
-   * answer, the tenant is not ready, or the audit entry cannot be written).
+   * bound of 10000 passed), precondition (also IDEMPOTENCY_KEY_REUSED: the
+   * idempotency_key was given with another request within the last day),
+   * unavailable (the tenant's database does not answer, the tenant is not
+   * ready, or the audit entry cannot be written).
    *
-   * @generated from rpc nopacs.v1.DeidService.AddPixelTemplates
+   * @generated from rpc nopacs.v1.DeidService.CreatePixelTemplates
    */
-  addPixelTemplates: {
+  createPixelTemplates: {
     methodKind: "unary";
-    input: typeof AddPixelTemplatesRequestSchema;
-    output: typeof AddPixelTemplatesResponseSchema;
+    input: typeof CreatePixelTemplatesRequestSchema;
+    output: typeof CreatePixelTemplatesResponseSchema;
   },
   /**
-   * RemovePixelTemplate removes the template of one device, size and SOP
+   * UpdatePixelTemplate replaces a template the tenant holds with the one
+   * given, of the same device, size, SOP class and station (its key), in
+   * one step: an image of the device is matched by the template before the
+   * change or after it, never by none, so no image at risk is held while
+   * the change is made, as it would be between a removal and an add. The
+   * template is checked as CreatePixelTemplates checks one; its manufacturer,
+   * model and station are kept as written in the request.
+   *
+   * A masked key is refused, as for CreatePixelTemplates.
+   *
+   * Role: admin on the tenant.
+   * Audit: one entry in the tenant's log, with the template's key as its
+   * object, written with the change.
+   * Errors: unauthenticated, permission denied (no grant, a masked key;
+   * also a tenant that does not exist, for a caller who may not list every
+   * tenant), invalid (a template CreatePixelTemplates would refuse), not found
+   * (the tenant has no template of that key; also a tenant that does not
+   * exist, for a caller who may list every tenant), aborted (STALE_ETAG:
+   * etag is not the template's), unavailable.
+   *
+   * @generated from rpc nopacs.v1.DeidService.UpdatePixelTemplate
+   */
+  updatePixelTemplate: {
+    methodKind: "unary";
+    input: typeof UpdatePixelTemplateRequestSchema;
+    output: typeof UpdatePixelTemplateResponseSchema;
+  },
+  /**
+   * DeletePixelTemplate removes the template of one device, size and SOP
    * class. Images that matched it are held (cause "no_pixel_template") when
    * they are at risk of burned-in text, from the next file on.
    *
-   * A masked key is refused, as for AddPixelTemplates.
+   * A masked key is refused, as for CreatePixelTemplates.
    *
    * Role: admin on the tenant.
    * Audit: one entry in the tenant's log, with the template's key as its
@@ -1400,17 +1581,24 @@ export const DeidService: GenService<{
    * tenant has no such template; also a tenant that does not exist, for a
    * caller who may list every tenant), unavailable.
    *
-   * @generated from rpc nopacs.v1.DeidService.RemovePixelTemplate
+   * @generated from rpc nopacs.v1.DeidService.DeletePixelTemplate
    */
-  removePixelTemplate: {
+  deletePixelTemplate: {
     methodKind: "unary";
-    input: typeof RemovePixelTemplateRequestSchema;
-    output: typeof RemovePixelTemplateResponseSchema;
+    input: typeof DeletePixelTemplateRequestSchema;
+    output: typeof DeletePixelTemplateResponseSchema;
   },
   /**
    * ListPixelTemplates answers a page of the tenant's pixel templates, in
-   * order of manufacturer, model, rows, columns and SOP class, each as it was
-   * written.
+   * order of manufacturer, model, rows, columns, SOP class and station, each as it was
+   * written; and, on every page, where templates are in force: each profile
+   * version a receiver of the tenant de-identifies with, or a route of the
+   * rule set it runs names, that has a pixel rule filling by template
+   * (redact_by_template), with the receivers whose files it decides; and
+   * the tenant's base profile (deid.base-profile) when it has such a rule,
+   * with every receiver that de-identifies, since a reception stacks the
+   * base's pixel rules under the receiver's. A version no receiver runs is
+   * not listed: no file meets its templates.
    *
    * Role: operator on the tenant.
    * Audit: one entry in the tenant's log.

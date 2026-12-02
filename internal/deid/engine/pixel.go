@@ -83,6 +83,13 @@ type PixelWork struct {
 	Regions []dataset.PixelRegion
 	// Frames is the image's number of frames.
 	Frames int
+	// Rows and Columns are the image's size as its header gives it, zero
+	// when it gives none: what a template is matched by and its
+	// rectangles are placed in.
+	Rows, Columns int
+	// Template is the template a rule that fills by template matched,
+	// when its templates say which (PixelTemplateMatches); nil otherwise.
+	Template *TemplateMatch
 	// DecodedBytes is the size of the image decoded, which Image.Limit
 	// bounds.
 	DecodedBytes int64
@@ -155,6 +162,7 @@ func (r *run) planPixels(img Image) error {
 	rows, cols := 0, 0
 	if infoErr == nil {
 		rows, cols, w.Frames = info.Rows, info.Columns, info.NumberOfFrames
+		w.Rows, w.Columns = rows, cols
 		w.DecodedBytes = decodedBytes(info)
 	}
 	r.record.Pixels = w

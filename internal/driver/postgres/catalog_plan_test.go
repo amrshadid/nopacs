@@ -42,21 +42,24 @@ func fillCatalog(tb testing.TB, conn *pgx.Conn, subjects int) {
 	description := `CASE i % 5 WHEN 0 THEN 'T1 MPRAGE ' || i WHEN 1 THEN 'Localizer' WHEN 2 THEN 'DWI b1000' WHEN 3 THEN '' ELSE 'Scout ' || i END`
 	mustExec(tb, conn,
 		`SET maintenance_work_mem = '256MB'`,
-		fmt.Sprintf(`INSERT INTO subjects (id, label, folded, created, updated, session_count, instance_count, bytes) OVERRIDING SYSTEM VALUE
-		 SELECT i, 'sub-' || lpad(i::text, 6, '0'), 'sub-' || lpad(i::text, 6, '0'), %s, %s, 5, 60, 60000 FROM generate_series(1::bigint, %d) i`,
+		fmt.Sprintf(`INSERT INTO subjects (id, label, folded, created, updated, session_count, instance_count, bytes, ref) OVERRIDING SYSTEM VALUE
+		 SELECT i, 'sub-' || lpad(i::text, 6, '0'), 'sub-' || lpad(i::text, 6, '0'), %s, %s, 5, 60, 60000, 'sub_' || lpad((i)::text, 16, '0')
+		 FROM generate_series(1::bigint, %d) i`,
 			at("i * 5000000"), at("i * 5000000"), subjects),
 		fmt.Sprintf(`INSERT INTO sessions (id, study_uid, subject_id, label, folded, storage, created, subject_label, subject_folded, study_date,
-		   receiver, scan_count, instance_count, bytes, updated) OVERRIDING SYSTEM VALUE
+		   receiver, scan_count, instance_count, bytes, updated, ref, subject_ref) OVERRIDING SYSTEM VALUE
 		 SELECT i, '2.25.1.' || i, (i - 1) / 5 + 1, 'ses-' || ((i - 1) %% 5), 'ses-' || ((i - 1) %% 5), 'store', %s, %s, %s,
 		   CASE WHEN i %% 50 = 0 THEN '' ELSE (2010 + i %% 15)::text || lpad((i %% 12 + 1)::text, 2, '0') || lpad((i %% 28 + 1)::text, 2, '0') END,
-		   'recv' || (i %% 3), 6, 12, 12000, %s FROM generate_series(1::bigint, %d) i`,
+		   'recv' || (i %% 3), 6, 12, 12000, %s, 'ses_' || lpad((i)::text, 16, '0'), 'sub_' || lpad(((i - 1) / 5 + 1)::text, 16, '0')
+		 FROM generate_series(1::bigint, %d) i`,
 			at("i * 1000000"), subject, subject, at("i * 1000000"), sessions),
 		fmt.Sprintf(`INSERT INTO scans (id, session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated,
 		   subject_label, subject_folded, session_label, session_folded, storage, modality, series_description, description_folded,
-		   series_number, receiver) OVERRIDING SYSTEM VALUE
+		   series_number, receiver, ref, session_ref, subject_ref) OVERRIDING SYSTEM VALUE
 		 SELECT i, (i - 1) / 6 + 1, '2.25.2.' || i, 'scan-' || ((i - 1) %% 6), 'scan-' || ((i - 1) %% 6), 2, 2000, NULL, %s, %s,
 		   %s, %s, %s, %s, 'store', CASE i %% 4 WHEN 0 THEN 'MR' WHEN 1 THEN 'CT' WHEN 2 THEN 'PT' ELSE 'SR' END, %s, lower(%s),
-		   (i - 1) %% 6 + 1, 'recv' || (((i - 1) / 6 + 1) %% 3) FROM generate_series(1::bigint, %d) i ORDER BY hashint8(i)`,
+		   (i - 1) %% 6 + 1, 'recv' || (((i - 1) / 6 + 1) %% 3), 'scn_' || lpad((i)::text, 16, '0'), 'ses_' || lpad(((i - 1) / 6 + 1)::text, 16, '0'),
+		   'sub_' || lpad(((i - 1) / 30 + 1)::text, 16, '0') FROM generate_series(1::bigint, %d) i ORDER BY hashint8(i)`,
 			at("((i - 1) / 6 + 1) * 1000000 + i"), at("((i - 1) / 6 + 1) * 1000000 + i"), scanSubject, scanSubject, scanSession, scanSession,
 			description, description, scans),
 		`UPDATE sessions SET receiver = '`+testkit.RareReceiver+`' WHERE id <= 10`,

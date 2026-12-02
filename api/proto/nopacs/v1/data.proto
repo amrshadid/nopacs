@@ -223,7 +223,7 @@ service DataService {
   // browser, a tool, a pipeline's node) for a short time. A link is the
   // plain HTTP download above with a signed token in its query,
   //
-  //   GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?link=<token>
+  //	GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?link=<token>
   //
   // fetched on the API's port with no Authorization header (a request that
   // carries both a link and a key is refused as a malformed key). The token
@@ -327,6 +327,11 @@ message MakeLinksRequest {
   // The next_page_token of an earlier answer to the same request, to go on
   // after its last instance; empty for the first page.
   string page_token = 8;
+
+  // The stable id of the subject, session or scan the links are of, instead of its labels: one or the other,
+  // never both.
+  // With instance_id it is a scan's id.
+  string id = 9;
 }
 
 // DownloadLink is one instance's download link.
@@ -386,6 +391,16 @@ message ScanMarker {
   // whatever start_after or an instance asked for leaves out of the
   // stream.
   int64 instance_count = 5;
+
+  // The scan's stable id, kept by every relabel and move; the files that
+  // follow the marker are this scan's.
+  string scan_id = 6;
+
+  // The stable id of the scan's session.
+  string session_id = 7;
+
+  // The stable id of the scan's subject.
+  string subject_id = 8;
 }
 
 // ArchivedFile is the announcement of one archived instance, from its
@@ -494,6 +509,11 @@ message ReadFilesRequest {
   // a listing of the instances with their places, lengths and checksums,
   // which reads the manifests alone and no file.
   bool announce_only = 7;
+
+  // The stable id of the subject, session or scan read, instead of its labels: one or the other,
+  // never both.
+  // With instance_id it is a scan's id.
+  string id = 8;
 }
 
 // ReadFilesResponse is one message of the stream: a scan's marker, an

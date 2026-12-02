@@ -138,7 +138,7 @@ func templateRow(t *v1.PixelTemplate) row {
 		rectsText(t.GetRectangles())}, ref: t}
 }
 
-// rectsText writes rectangles as "deid template add --rect" takes them, joined
+// rectsText writes rectangles as "deid template create --rect" takes them, joined
 // by spaces.
 func rectsText(rs []*v1.PixelRectangle) string {
 	out := ""
@@ -183,10 +183,10 @@ func addTemplates(c *ctx, owner int, tenant, path string) tea.Cmd {
 		if err != nil {
 			return failMsg{err}
 		}
-		res, err := client.Call(ctx, cl, "deid template import", func(ctx context.Context) (*v1.AddPixelTemplatesResponse, error) {
-			return cl.Deid.AddPixelTemplates(ctx, &v1.AddPixelTemplatesRequest{Tenant: tenant, Templates: templates})
+		res, err := client.Call(ctx, cl, "deid template import", func(ctx context.Context) (*v1.CreatePixelTemplatesResponse, error) {
+			return cl.Deid.CreatePixelTemplates(ctx, &v1.CreatePixelTemplatesRequest{Tenant: tenant, Templates: templates})
 		})
-		return answer(res, err, func(r *v1.AddPixelTemplatesResponse) tea.Msg {
+		return answer(res, err, func(r *v1.CreatePixelTemplatesResponse) tea.Msg {
 			return actionDoneMsg{note: itoa(int64(r.GetAdded())) + " pixel templates added to tenant " + tenant}
 		})
 	})
@@ -196,8 +196,8 @@ func addTemplates(c *ctx, owner int, tenant, path string) tea.Cmd {
 func removeTemplate(c *ctx, owner int, tenant string, t *v1.PixelTemplate) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		_, err := client.Call(ctx, cl, "deid template remove", func(ctx context.Context) (*v1.RemovePixelTemplateResponse, error) {
-			return cl.Deid.RemovePixelTemplate(ctx, &v1.RemovePixelTemplateRequest{Tenant: tenant, Manufacturer: t.GetManufacturer(), Model: t.GetModel(),
+		_, err := client.Call(ctx, cl, "deid template delete", func(ctx context.Context) (*v1.DeletePixelTemplateResponse, error) {
+			return cl.Deid.DeletePixelTemplate(ctx, &v1.DeletePixelTemplateRequest{Tenant: tenant, Manufacturer: t.GetManufacturer(), Model: t.GetModel(),
 				Rows: t.GetRows(), Columns: t.GetColumns(), SopClass: t.GetSopClass()})
 		})
 		if err != nil {

@@ -32,13 +32,13 @@ receiver or a route, and not be a replica or a primary with replicas already. Ma
 an ordinary storage first, then attach it:
 
 ```
-nopacs storage add lab1 copy2 --type s3 --endpoint https://s3.example.org --region eu-central-1 \
+nopacs storage create lab1 copy2 --type s3 --endpoint https://s3.example.org --region eu-central-1 \
   --bucket nopacs-lab1-copy --access-key-id AKIA... --credential-file /etc/nopacs/copy2.secret
 nopacs storage test lab1 copy2
 nopacs replica attach lab1 copy2 --primary main --wait
 ```
 
-`storage add ... --replica-of main` does both in one step. `--wait` follows the copy job
+`storage create ... --replica-of main` does both in one step. `--wait` follows the copy job
 until it ends, as `job watch` does. A storage that is a replica already is answered as it
 stands, with its copy job if one runs, so repeating the command starts nothing more.
 Attaching is refused while a purge on the primary runs or a switch of the primary is in

@@ -119,7 +119,7 @@ func checkQRTLS(t *testing.T, hc *http.Client, dataDir, tenantName, findscu stri
 	stranger := newTestPKI(t)
 	stranger.issue(t, 5, false, filepath.Join(work, "stranger.pem"), filepath.Join(work, "stranger.key"))
 
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"secure","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"secure","enabled":true,"storage":"main",`+
 		`"asReceived":{},"dimse":{"port":`+strconv.Itoa(port)+`,"aeTitle":"SECURE","allowedCallers":{"rules":[{"callingAeTitle":"STORESCU","addressRange":"127.0.0.1/32"}]},`+
 		`"tls":{"certificateFile":"server.pem","privateKeyFile":"server.key","clientCaFile":"clients.pem"},`+
 		`"queryRetrieve":{"find":true,"studyRoot":true,"allowIdentified":true,"requireTls":true,`+

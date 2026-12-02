@@ -114,7 +114,17 @@ func (w webhookDeliveries) WebhooksChanged(tenantName string) { w.s.Poke(tenantN
 // TestWebhook makes the test delivery through the supervisor, which
 // connects and signs as a delivery would.
 func (w webhookDeliveries) TestWebhook(ctx context.Context, tenantName, name string) (api.WebhookTestResult, error) {
-	res, err := w.s.Test(ctx, tenantName, name)
+	return apiTestResult(w.s.Test(ctx, tenantName, name))
+}
+
+// TestCandidate makes the test delivery to a webhook not saved through the
+// supervisor.
+func (w webhookDeliveries) TestCandidate(ctx context.Context, tenantName string, hook tenant.Webhook, fresh bool) (api.WebhookTestResult, error) {
+	return apiTestResult(w.s.TestCandidate(ctx, tenantName, hook, fresh))
+}
+
+// apiTestResult gives a test delivery's result in the API's terms.
+func apiTestResult(res webhook.TestResult, err error) (api.WebhookTestResult, error) {
 	if err != nil {
 		return api.WebhookTestResult{}, err
 	}

@@ -80,7 +80,7 @@ import (
 //
 //   - CreateJob, RetryJob and a forward: the new job reaching queued;
 //   - StartJobUnit: the job reaching running, at its first unit;
-//   - CancelJob and RemoveSender with cancel: each job reaching canceled;
+//   - CancelJob and DeleteSender with cancel: each job reaching canceled;
 //   - EndJobScan, and a scan's unit whose attempts ran out (FailWork,
 //     ClaimWork): the job reaching its end when it was its last unit
 //     (EndState); a listing's unit whose attempts ran out: the job
@@ -110,35 +110,35 @@ type Sending interface {
 
 // Senders keeps a tenant's senders.
 type Senders interface {
-	// AddSender adds a sender, Normalize'd, with Created and Updated set to
+	// CreateSender adds a sender, Normalize'd, with Created and Updated set to
 	// now, and returns it as a read would. A name taken by a sender, or
 	// still named by a job, is Conflict, so a name in a record always
 	// means one sender. A stow sender's sealed credential is kept as given
 	// and never answered. The store adds the details DetailSenderType and
 	// DetailSenderDestination (Sender.Destination, never the credential)
 	// to the audit entry.
-	AddSender(ctx context.Context, s Sender, now time.Time, audit master.AuditEntry, guard Guard) (Sender, error)
+	CreateSender(ctx context.Context, s Sender, now time.Time, audit master.AuditEntry, guard Guard) (Sender, error)
 	// Sender returns the sender of that name, or NotFound; its credential
 	// is never answered (STOWSender.CredentialSet says whether one is
 	// held).
 	Sender(ctx context.Context, name string) (Sender, error)
 	// ListSenders returns a page of the senders in order of name.
 	ListSenders(ctx context.Context, page master.Page) ([]Sender, string, error)
-	// SetSender changes the fields named to their values in s, whose Name
+	// UpdateSender changes the fields named to their values in s, whose Name
 	// names the sender, by ApplySender's rules; Updated becomes now. A
 	// credential not named is kept; one named replaces it; an
 	// authentication that becomes none removes it.
-	SetSender(ctx context.Context, s Sender, fields []SenderField, now time.Time, audit master.AuditEntry, guard Guard) (Sender, error)
-	// RemoveSender removes the sender and its credential and returns it as
+	UpdateSender(ctx context.Context, s Sender, fields []SenderField, now time.Time, audit master.AuditEntry, guard Guard) (Sender, error)
+	// DeleteSender removes the sender and its credential and returns it as
 	// it was, with how many of its jobs it canceled. A receiver that
 	// forwards to it, itself or by a route, is a precondition failure; so is a job to it that is
 	// queued or running, unless cancelJobs, which cancels them in the same
 	// transaction as CancelJob does (with JobReasonSenderRemoved). Its
 	// jobs stay, naming it. The store adds the details DetailSenderType
 	// and DetailJobsCanceled to the audit entry.
-	RemoveSender(ctx context.Context, name string, cancelJobs bool, now time.Time, audit master.AuditEntry, guard Guard) (Sender, int64, error)
+	DeleteSender(ctx context.Context, name string, cancelJobs bool, now time.Time, audit master.AuditEntry, guard Guard) (Sender, int64, error)
 	// SenderCredential returns the sealed credential of the stow sender of
-	// that name, as AddSender or SetSender was given it, still sealed: the
+	// that name, as CreateSender or UpdateSender was given it, still sealed: the
 	// store neither opens nor logs it. A sender not there, or holding
 	// none, is NotFound.
 	SenderCredential(ctx context.Context, name string) ([]byte, error)

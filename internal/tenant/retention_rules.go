@@ -128,6 +128,11 @@ type RetentionRule struct {
 	// clamp of its last change that made anything due sooner or kept it
 	// less holds, zero for none.
 	Created, Updated, NoticeUntil time.Time
+	// IfUpdated, in a rule a change gives, when not zero, is the update time
+	// its etag named (ETag): the change is made only while the stored rule
+	// still has it. A field of its own, never Updated, so a caller that
+	// changes a rule it read is not held to that read unasked.
+	IfUpdated time.Time
 	// SessionsDue counts the sessions due under it at the time asked,
 	// held ones included; answered by reads only.
 	SessionsDue int64

@@ -111,6 +111,11 @@ type WorklistStep struct {
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When it was last changed.
 	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// The etag of the step as stored (AIP-154): it changes with every change
+	// of the step and stays the same while nothing changes it. Give it to
+	// UpdateStep as etag, and the change is made only on the step as it was
+	// read. Output only.
+	Etag string `protobuf:"bytes,13,opt,name=etag,proto3" json:"etag,omitempty"`
 	// When retention removes it. Answered only to an operator whose key is
 	// not masked: while a step waits it is removed worklist.expire after its
 	// scheduled start, which it would tell. Absent otherwise.
@@ -202,6 +207,13 @@ func (x *WorklistStep) GetUpdateTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *WorklistStep) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
 func (x *WorklistStep) GetRemoveTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.RemoveTime
@@ -251,9 +263,19 @@ type CreateStepRequest struct {
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	// The step's attributes as DICOM JSON (PS3.18 F.2), at most 32 KiB.
 	// Required.
-	Attributes    string `protobuf:"bytes,2,opt,name=attributes,proto3" json:"attributes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Attributes string `protobuf:"bytes,2,opt,name=attributes,proto3" json:"attributes,omitempty"`
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for
+	// none. The same key from the same key within 24 hours answers the step the
+	// first request made instead of making a second; the key is kept with the
+	// audit entry. Never a value of the order, such as its accession number: it
+	// is kept in the audit log. The same key with another request (one whose
+	// fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+	// reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+	// answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateStepRequest) Reset() {
@@ -296,6 +318,13 @@ func (x *CreateStepRequest) GetTenant() string {
 func (x *CreateStepRequest) GetAttributes() string {
 	if x != nil {
 		return x.Attributes
+	}
+	return ""
+}
+
+func (x *CreateStepRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
 	}
 	return ""
 }
@@ -364,7 +393,13 @@ type UpdateStepRequest struct {
 	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
 	// The step's attributes as DICOM JSON, replacing those it holds.
 	// Required.
-	Attributes    string `protobuf:"bytes,3,opt,name=attributes,proto3" json:"attributes,omitempty"`
+	Attributes string `protobuf:"bytes,3,opt,name=attributes,proto3" json:"attributes,omitempty"`
+	// When set, the step's etag as the caller read it: the change is made only
+	// while the stored step still has it, and is otherwise refused as ABORTED
+	// with the reason STALE_ETAG, so a caller that reads the step, changes a
+	// part of it and writes it back loses no change another made meanwhile.
+	// Empty changes whatever is stored.
+	Etag          string `protobuf:"bytes,4,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -416,6 +451,13 @@ func (x *UpdateStepRequest) GetId() string {
 func (x *UpdateStepRequest) GetAttributes() string {
 	if x != nil {
 		return x.Attributes
+	}
+	return ""
+}
+
+func (x *UpdateStepRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
 	}
 	return ""
 }
@@ -864,7 +906,7 @@ var File_nopacs_v1_worklist_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_worklist_proto_rawDesc = "" +
 	"\n" +
-	"\x18nopacs/v1/worklist.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb4\x04\n" +
+	"\x18nopacs/v1/worklist.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc8\x04\n" +
 	"\fWorklistStep\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x125\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1d.nopacs.v1.WorklistStepStatusR\x06status\x12\x1a\n" +
@@ -873,7 +915,8 @@ const file_nopacs_v1_worklist_proto_rawDesc = "" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\x12;\n" +
+	"updateTime\x12\x12\n" +
+	"\x04etag\x18\r \x01(\tR\x04etag\x12;\n" +
 	"\vremove_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"removeTime\x12\x18\n" +
 	"\aarrived\x18\b \x01(\bR\aarrived\x12#\n" +
@@ -883,21 +926,23 @@ const file_nopacs_v1_worklist_proto_rawDesc = "" +
 	"\x12study_instance_uid\x18\n" +
 	" \x01(\tB\x03\x80\x01\x01R\x10studyInstanceUid\x125\n" +
 	"\x14scheduled_start_date\x18\v \x01(\tB\x03\x80\x01\x01R\x12scheduledStartDate\x125\n" +
-	"\x14scheduled_start_time\x18\f \x01(\tB\x03\x80\x01\x01R\x12scheduledStartTime\"P\n" +
+	"\x14scheduled_start_time\x18\f \x01(\tB\x03\x80\x01\x01R\x12scheduledStartTime\"y\n" +
 	"\x11CreateStepRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\n" +
 	"attributes\x18\x02 \x01(\tB\x03\x80\x01\x01R\n" +
-	"attributes\"t\n" +
+	"attributes\x12'\n" +
+	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKey\"t\n" +
 	"\x12CreateStepResponse\x12+\n" +
 	"\x04step\x18\x01 \x01(\v2\x17.nopacs.v1.WorklistStepR\x04step\x121\n" +
-	"\x12study_instance_uid\x18\x02 \x01(\tB\x03\x80\x01\x01R\x10studyInstanceUid\"`\n" +
+	"\x12study_instance_uid\x18\x02 \x01(\tB\x03\x80\x01\x01R\x10studyInstanceUid\"t\n" +
 	"\x11UpdateStepRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12#\n" +
 	"\n" +
 	"attributes\x18\x03 \x01(\tB\x03\x80\x01\x01R\n" +
-	"attributes\"A\n" +
+	"attributes\x12\x12\n" +
+	"\x04etag\x18\x04 \x01(\tR\x04etag\"A\n" +
 	"\x12UpdateStepResponse\x12+\n" +
 	"\x04step\x18\x01 \x01(\v2\x17.nopacs.v1.WorklistStepR\x04step\";\n" +
 	"\x11CancelStepRequest\x12\x16\n" +

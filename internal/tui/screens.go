@@ -105,7 +105,7 @@ func newTenantList(c *ctx) (screen, tea.Cmd) {
 			return push(newCreateTenant(c), nil)
 		}}, {key: "d", help: "remove", needsRow: true, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			t, _ := ref.(*v1.Tenant)
-			s, cmd := newRemoveTenant(c, t.GetName(), 1)
+			s, cmd := newDeleteTenant(c, t.GetName(), 1)
 			return push(s, cmd)
 		}}}
 		// Removing a tenant, a loss only the host's operator can reclaim, is
@@ -117,12 +117,12 @@ func newTenantList(c *ctx) (screen, tea.Cmd) {
 	return nl, cmd
 }
 
-// newRemoveTenant asks for the tenant's name to be typed before it is
+// newDeleteTenant asks for the tenant's name to be typed before it is
 // unregistered, and says what that does and does not do.
-func newRemoveTenant(c *ctx, name string, pop int) (screen, tea.Cmd) {
+func newDeleteTenant(c *ctx, name string, pop int) (screen, tea.Cmd) {
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Remove tenant " + clean(name),
+		heading: "Delete tenant " + clean(name),
 		intro: []string{
 			"This unregisters tenant " + name + " from the installation.",
 			"Nothing is deleted: its database and files stay where they are, and the program says where.",
@@ -134,7 +134,7 @@ func newRemoveTenant(c *ctx, name string, pop int) (screen, tea.Cmd) {
 		verb:     "remove",
 		pop:      pop,
 	}
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) { return removeTenant(c, f.id, name), nil }
+	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) { return deleteTenant(c, f.id, name), nil }
 	return f, nil
 }
 

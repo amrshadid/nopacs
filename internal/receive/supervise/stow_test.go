@@ -17,7 +17,7 @@ import (
 // disabling it stops it.
 func TestAStowReceiverRunsAsAListener(t *testing.T) {
 	r := newRig(t)
-	if _, err := r.ts.pipe().AddReceiver(context.Background(), tenant.Receiver{
+	if _, err := r.ts.pipe().CreateReceiver(context.Background(), tenant.Receiver{
 		Name: "web", Type: tenant.ReceiverSTOW, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
 		STOW: tenant.STOWReceiver{Keys: []string{"key-a"}, MaxRequestBytes: 1 << 30},

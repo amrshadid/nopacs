@@ -17,7 +17,7 @@ func TestRebuildReadsNoReplica(t *testing.T) {
 	drivers(t, func(t *testing.T, postgres bool) {
 		r := newRig(t, postgres)
 		r.archive(studyFiles...)
-		if _, err := r.p.AddStorage(r.ctx, tenant.Storage{Name: "a-copy", Type: tenant.StorageDirectory,
+		if _, err := r.p.CreateStorage(r.ctx, tenant.Storage{Name: "a-copy", Type: tenant.StorageDirectory,
 			Directory: tenant.DirectoryStorage{Root: "replicas"}, ReplicaOf: "main"}, r.clock.Now(), r.audit(), nil); err != nil {
 			t.Fatal(err)
 		}

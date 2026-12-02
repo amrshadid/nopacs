@@ -122,9 +122,9 @@ func (x sendingTx) Audited(ctx context.Context, audit master.AuditEntry, guard t
 	return x.t.audited(ctx, x.tx, audit, guard)
 }
 
-// AddSender implements tenant.Senders.
-func (t *Tenant) AddSender(ctx context.Context, s tenant.Sender, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Sender, error) {
-	return t.sending().AddSender(ctx, s, now, audit, guard)
+// CreateSender implements tenant.Senders.
+func (t *Tenant) CreateSender(ctx context.Context, s tenant.Sender, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Sender, error) {
+	return t.sending().CreateSender(ctx, s, now, audit, guard)
 }
 
 // Sender implements tenant.Senders.
@@ -137,14 +137,14 @@ func (t *Tenant) ListSenders(ctx context.Context, page master.Page) ([]tenant.Se
 	return t.sending().ListSenders(ctx, page)
 }
 
-// SetSender implements tenant.Senders.
-func (t *Tenant) SetSender(ctx context.Context, s tenant.Sender, fields []tenant.SenderField, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Sender, error) {
-	return t.sending().SetSender(ctx, s, fields, now, audit, guard)
+// UpdateSender implements tenant.Senders.
+func (t *Tenant) UpdateSender(ctx context.Context, s tenant.Sender, fields []tenant.SenderField, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Sender, error) {
+	return t.sending().UpdateSender(ctx, s, fields, now, audit, guard)
 }
 
-// RemoveSender implements tenant.Senders.
-func (t *Tenant) RemoveSender(ctx context.Context, name string, cancelJobs bool, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Sender, int64, error) {
-	return t.sending().RemoveSender(ctx, name, cancelJobs, now, audit, guard)
+// DeleteSender implements tenant.Senders.
+func (t *Tenant) DeleteSender(ctx context.Context, name string, cancelJobs bool, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Sender, int64, error) {
+	return t.sending().DeleteSender(ctx, name, cancelJobs, now, audit, guard)
 }
 
 // SenderCredential implements tenant.Senders.

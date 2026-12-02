@@ -416,7 +416,7 @@ func TestReleasedFileIsArchived(t *testing.T) {
 	e.send("MR_small.dcm")
 	e.waitFor("the hold", time.Second, func() bool { return len(e.held()) == 1 })
 	q := e.held()[0]
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDIMSESOPClasses},
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDIMSESOPClasses},
 		e.p.now(), e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

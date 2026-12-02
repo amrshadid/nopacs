@@ -10,6 +10,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // receiverHandler implements ReceiverService.
@@ -37,8 +38,8 @@ func (s *Server) answered(tenant string, r *v1.Receiver) *v1.Receiver {
 	return out
 }
 
-// AddReceiver adds a receiver, filling the defaults the contract names.
-func (h receiverHandler) AddReceiver(_ context.Context, req *v1.AddReceiverRequest) (*v1.AddReceiverResponse, error) {
+// CreateReceiver adds a receiver, filling the defaults the contract names.
+func (h receiverHandler) CreateReceiver(_ context.Context, req *v1.CreateReceiverRequest) (*v1.CreateReceiverResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
@@ -82,7 +83,7 @@ func (h receiverHandler) AddReceiver(_ context.Context, req *v1.AddReceiverReque
 	}
 	r.CreateTime, r.UpdateTime = timestamppb.New(s.now()), timestamppb.New(s.now())
 	s.arch.receivers[k] = r
-	return &v1.AddReceiverResponse{Receiver: s.answered(req.GetTenant(), r)}, nil
+	return &v1.CreateReceiverResponse{Receiver: s.answered(req.GetTenant(), r)}, nil
 }
 
 // GetReceiver answers one receiver with its health.
@@ -119,8 +120,8 @@ func (h receiverHandler) ListReceivers(_ context.Context, req *v1.ListReceiversR
 	return out, nil
 }
 
-// SetReceiver changes the fields the mask names, as the contract's paths.
-func (h receiverHandler) SetReceiver(_ context.Context, req *v1.SetReceiverRequest) (*v1.SetReceiverResponse, error) {
+// UpdateReceiver changes the fields the mask names, as the contract's paths.
+func (h receiverHandler) UpdateReceiver(_ context.Context, req *v1.UpdateReceiverRequest) (*v1.UpdateReceiverResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
@@ -136,8 +137,8 @@ func (h receiverHandler) SetReceiver(_ context.Context, req *v1.SetReceiverReque
 	if !ok {
 		return nil, fault.New(fault.NotFound, "the tenant has no receiver with that name")
 	}
-	if t := req.GetExpectedUpdateTime(); t != nil && !t.AsTime().Equal(cur.GetUpdateTime().AsTime()) {
-		return nil, fault.New(fault.Precondition, "the receiver changed after it was read; read it again and make the change on what it holds now")
+	if e := req.GetEtag(); e != "" && e != tenant.ETag(cur.GetUpdateTime().AsTime()) {
+		return nil, tenant.StaleETag("receiver")
 	}
 	in := req.GetReceiver()
 	next := proto.Clone(cur).(*v1.Receiver)
@@ -225,11 +226,11 @@ func (h receiverHandler) SetReceiver(_ context.Context, req *v1.SetReceiverReque
 	}
 	next.UpdateTime = timestamppb.New(s.now())
 	s.arch.receivers[k] = next
-	return &v1.SetReceiverResponse{Receiver: s.answered(req.GetTenant(), next)}, nil
+	return &v1.UpdateReceiverResponse{Receiver: s.answered(req.GetTenant(), next)}, nil
 }
 
-// RemoveReceiver removes a receiver's configuration.
-func (h receiverHandler) RemoveReceiver(_ context.Context, req *v1.RemoveReceiverRequest) (*v1.RemoveReceiverResponse, error) {
+// DeleteReceiver removes a receiver's configuration.
+func (h receiverHandler) DeleteReceiver(_ context.Context, req *v1.DeleteReceiverRequest) (*v1.DeleteReceiverResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
@@ -244,7 +245,7 @@ func (h receiverHandler) RemoveReceiver(_ context.Context, req *v1.RemoveReceive
 	delete(s.arch.receivers, k)
 	out := s.answered(req.GetTenant(), r)
 	out.Health = &v1.ReceiverHealth{State: v1.ReceiverState_RECEIVER_STATE_DOWN, DownReason: v1.ReceiverDownReason_RECEIVER_DOWN_REASON_DISABLED}
-	return &v1.RemoveReceiverResponse{Receiver: out}, nil
+	return &v1.DeleteReceiverResponse{Receiver: out}, nil
 }
 
 // forwardable refuses, as a precondition, a list of senders to forward to that
@@ -264,7 +265,7 @@ func (s *Server) forwardable(tenant string, senders []string) error {
 	return nil
 }
 
-// RequireProfileTrial makes SetReceiver refuse a change of a receiver's
+// RequireProfileTrial makes UpdateReceiver refuse a change of a receiver's
 // profile to a version that was not tried on it (TryReceiverProfile) or
 // whose trial held files, unless the change is forced with a reason, as the
 // server does.
@@ -310,9 +311,9 @@ func (h receiverHandler) TryReceiverProfile(_ context.Context, req *v1.TryReceiv
 	}, nil
 }
 
-// checkTrial is the rule of SetReceiver the fake keeps of the server's: a
+// checkTrial is the rule of UpdateReceiver the fake keeps of the server's: a
 // receiver's profile may only change to a version tried on it, unless forced.
-func (s *Server) checkTrial(req *v1.SetReceiverRequest) error {
+func (s *Server) checkTrial(req *v1.UpdateReceiverRequest) error {
 	p := req.GetReceiver().GetProfile()
 	if !s.arch.gated || p == nil {
 		return nil

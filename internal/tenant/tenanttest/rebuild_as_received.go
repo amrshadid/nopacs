@@ -15,7 +15,7 @@ import (
 // instance as received, and after the activation the flags are those of
 // the shadow's instances.
 func testRebuildAsReceived(e *renv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	v1, _, err := e.p.CreateProfileVersion(e.ctx, newVersion("research", "one"), at(0), e.audit(), nil)
 	e.ok("CreateProfileVersion", err)
 	e.finish(e.archive("recv", 1, 2, 1, 0, at(-7200), "ses-1"))

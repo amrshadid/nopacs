@@ -17,19 +17,19 @@ func TestSenderShowsAndSetsTheAllowIdentifiedMark(t *testing.T) {
 	r.key("enter", "enter", "n", "enter")
 	r.expect("Sender pacs", "i allow identified")
 	r.expectRow("Allow identified", "no: sends only instances")
-	sets := r.calls("SetSender")
+	sets := r.calls("UpdateSender")
 	r.key("i")
 	r.expect("Allow identified on sender pacs", "data that still identifies a person")
 	r.typeText("web")
 	r.key("enter", "enter")
 	r.expect("not done: type pacs exactly")
-	if r.calls("SetSender") != sets {
+	if r.calls("UpdateSender") != sets {
 		t.Fatalf("a mark was set with the name typed wrong")
 	}
 	r.key("shift+tab", "ctrl+u")
 	r.typeText("pacs")
 	r.key("tab", "right", "enter")
-	if r.calls("SetSender") != sets+1 {
+	if r.calls("UpdateSender") != sets+1 {
 		t.Fatalf("the mark was not set")
 	}
 	r.expect("Sender pacs", "sender pacs may now send instances that are not de-identified")
@@ -82,7 +82,7 @@ func TestAllowIdentifiedRefusalsAreShown(t *testing.T) {
 	r.expect("a masked key may not choose where archived data goes; a person does", "Allow identified on sender pacs")
 
 	r = newRig(t, 120, 40, sendTenant)
-	r.fake.FailWithReason(nopacsv1connect.SenderServiceSetSenderProcedure, fault.Denied, "setting the mark needs admin on the installation", "PERMISSION_DENIED", 0)
+	r.fake.FailWithReason(nopacsv1connect.SenderServiceUpdateSenderProcedure, fault.Denied, "setting the mark needs admin on the installation", "PERMISSION_DENIED", 0)
 	r.key("enter", "enter", "n", "enter", "i")
 	r.typeText("pacs")
 	r.key("tab", "right", "enter")

@@ -99,15 +99,15 @@ func checkLinks(t *testing.T, scu, s3Address string) {
 	r.setting("receiver.allow-as-received", "true")
 	if s3Address == "" {
 		r.roots = roots
-		post(t, hc, "/nopacs.v1.StorageService/AddStorage", `{"tenant":"`+r.tenant+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
+		post(t, hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+r.tenant+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
 	} else {
 		r.addS3(s3Address)
 		r.setting("download.direct", "true")
 	}
 	post(t, hc, "/nopacs.v1.ProfileService/CreateProfileVersion", `{"tenant":"`+r.tenant+`","name":"research","document":{"bases":["annex-e/basic:2026d"]}}`)
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+r.tenant+`","receiver":{"name":"plain","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+r.tenant+`","receiver":{"name":"plain","enabled":true,"storage":"main",`+
 		`"quietPeriod":"5s","asReceived":{},"dimse":{"port":`+strconv.Itoa(plainPort)+`,"aeTitle":"ARCHIVE","allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]}}}}`)
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+r.tenant+`","receiver":{"name":"deid","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+r.tenant+`","receiver":{"name":"deid","enabled":true,"storage":"main",`+
 		`"quietPeriod":"5s","profile":{"name":"research","version":1},"dimse":{"port":`+strconv.Itoa(deidPort)+`,"aeTitle":"ARCHIVE","allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]}}}}`)
 	waitWithin(t, "the receivers to be up", 10*time.Second, func() bool {
 		return bytes.Count(post(t, hc, "/nopacs.v1.ReceiverService/ListReceivers", `{"tenant":"`+r.tenant+`"}`), []byte(`"RECEIVER_STATE_UP"`)) == 2
@@ -249,7 +249,7 @@ func (r *linkRig) addS3(address string) {
 	post(t, r.hc, "/nopacs.v1.SettingsService/SetSetting",
 		`{"setting":{"name":"storage.s3-endpoints","scope":{"installation":{}},"value":`+quoted(entry)+`}}`)
 	prefix := fmt.Sprintf("links-%d/", time.Now().UnixNano())
-	post(t, r.hc, "/nopacs.v1.StorageService/AddStorage", `{"tenant":"`+r.tenant+`","storage":{"name":"main","s3":{"endpoint":`+quoted(endpoint)+
+	post(t, r.hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+r.tenant+`","storage":{"name":"main","s3":{"endpoint":`+quoted(endpoint)+
 		`,"region":`+quoted(region)+`,"bucket":`+quoted(u.Path[1:])+`,"prefix":`+quoted(prefix)+`,"pathStyle":true,"accessKeyId":`+
 		quoted(u.User.Username())+`,"secretAccessKey":`+quoted(secret)+`}}}`)
 }

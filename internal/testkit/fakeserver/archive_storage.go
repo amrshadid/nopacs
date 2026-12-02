@@ -31,8 +31,8 @@ func withoutSecret(st *v1.Storage, held bool) *v1.Storage {
 	return out
 }
 
-// AddStorage adds a storage and keeps its secret apart.
-func (h storageHandler) AddStorage(_ context.Context, req *v1.AddStorageRequest) (*v1.AddStorageResponse, error) {
+// CreateStorage adds a storage and keeps its secret apart.
+func (h storageHandler) CreateStorage(_ context.Context, req *v1.CreateStorageRequest) (*v1.CreateStorageResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
@@ -56,6 +56,16 @@ func (h storageHandler) AddStorage(_ context.Context, req *v1.AddStorageRequest)
 	if _, ok := s.arch.storages[k]; ok {
 		return nil, fault.New(fault.Conflict, "the tenant has a storage with that name")
 	}
+	if req.GetValidateOnly() {
+		// Checked and not saved: every step of the test answered passed, as
+		// a storage the fake holds always is.
+		test := &v1.TestStorageResponse{Passed: true}
+		for _, step := range []v1.StorageTestStep{v1.StorageTestStep_STORAGE_TEST_STEP_WRITE, v1.StorageTestStep_STORAGE_TEST_STEP_READ,
+			v1.StorageTestStep_STORAGE_TEST_STEP_COMPARE, v1.StorageTestStep_STORAGE_TEST_STEP_REMOVE} {
+			test.Results = append(test.Results, &v1.StorageTestResult{Step: step, Outcome: v1.StorageTestOutcome_STORAGE_TEST_OUTCOME_PASSED})
+		}
+		return &v1.CreateStorageResponse{Storage: withoutSecret(proto.Clone(st).(*v1.Storage), st.GetS3() != nil), Test: test}, nil
+	}
 	stored := proto.Clone(st).(*v1.Storage)
 	if s3 := stored.GetS3(); s3 != nil {
 		s.arch.secrets[k] = s3.GetSecretAccessKey()
@@ -63,7 +73,7 @@ func (h storageHandler) AddStorage(_ context.Context, req *v1.AddStorageRequest)
 	stored.CreateTime, stored.UpdateTime = timestamppb.New(s.now()), timestamppb.New(s.now())
 	s.arch.storages[k] = stored
 	_, held := s.arch.secrets[k]
-	return &v1.AddStorageResponse{Storage: withoutSecret(stored, held)}, nil
+	return &v1.CreateStorageResponse{Storage: withoutSecret(stored, held)}, nil
 }
 
 // allowEndpoint refuses, as a precondition, an S3 storage that addresses its
@@ -133,9 +143,9 @@ func (h storageHandler) ListStorages(_ context.Context, req *v1.ListStoragesRequ
 	return out, nil
 }
 
-// SetStorage changes the fields the mask names; it knows the contract's
+// UpdateStorage changes the fields the mask names; it knows the contract's
 // paths and the rule that the two credentials change together.
-func (h storageHandler) SetStorage(_ context.Context, req *v1.SetStorageRequest) (*v1.SetStorageResponse, error) {
+func (h storageHandler) UpdateStorage(_ context.Context, req *v1.UpdateStorageRequest) (*v1.UpdateStorageResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
@@ -228,12 +238,12 @@ func (h storageHandler) SetStorage(_ context.Context, req *v1.SetStorageRequest)
 	next.UpdateTime = timestamppb.New(s.now())
 	s.arch.storages[k] = next
 	_, held := s.arch.secrets[k]
-	return &v1.SetStorageResponse{Storage: withoutSecret(next, held)}, nil
+	return &v1.UpdateStorageResponse{Storage: withoutSecret(next, held)}, nil
 }
 
-// RemoveStorage removes a storage's configuration unless it holds files or a
+// DeleteStorage removes a storage's configuration unless it holds files or a
 // receiver names it.
-func (h storageHandler) RemoveStorage(_ context.Context, req *v1.RemoveStorageRequest) (*v1.RemoveStorageResponse, error) {
+func (h storageHandler) DeleteStorage(_ context.Context, req *v1.DeleteStorageRequest) (*v1.DeleteStorageResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
@@ -256,7 +266,7 @@ func (h storageHandler) RemoveStorage(_ context.Context, req *v1.RemoveStorageRe
 	_, held := s.arch.secrets[k]
 	delete(s.arch.storages, k)
 	delete(s.arch.secrets, k)
-	return &v1.RemoveStorageResponse{Storage: withoutSecret(st, held)}, nil
+	return &v1.DeleteStorageResponse{Storage: withoutSecret(st, held)}, nil
 }
 
 // TestStorage reports four steps, passed unless a test made one fail.

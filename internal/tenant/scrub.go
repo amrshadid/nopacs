@@ -486,6 +486,12 @@ type ScrubFindingChanged struct {
 	SessionLabel string `json:"session_label"`
 	// ScanLabel is the scan's label.
 	ScanLabel string `json:"scan_label"`
+	// SubjectID, SessionID and ScanID are the ids of the rows the labels
+	// name, empty when the catalog holds none when the event is written (the
+	// store fills them, FillEventIDs).
+	SubjectID string `json:"subject_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
+	ScanID    string `json:"scan_id,omitempty"`
 	// Cleared says a later scrub read it good and cleared it.
 	Cleared bool `json:"cleared"`
 	// Job is the scrub job that recorded or cleared it.
@@ -497,6 +503,9 @@ func (*ScrubFindingChanged) EventType() EventType { return EventScrubFinding }
 
 // validate implements EventPayload.
 func (p *ScrubFindingChanged) validate() error {
+	if err := validateEventIDs(p.SubjectID, p.SessionID, p.ScanID); err != nil {
+		return err
+	}
 	if err := master.ValidateID("finding id", p.Finding); err != nil {
 		return err
 	}

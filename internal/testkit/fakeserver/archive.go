@@ -42,10 +42,10 @@ type archive struct {
 	importFiles map[string][]*v1.ImportFile
 	importUnits map[string][]*v1.ImportUnit
 	// trials are the receiver profile trials made (archive_receiver.go), by
-	// receiver and version; gated says SetReceiver asks for one.
+	// receiver and version; gated says UpdateReceiver asks for one.
 	trials map[string]int64
 	gated  bool
-	// qrChecked says SetReceiver checks a Query/Retrieve block as the server
+	// qrChecked says UpdateReceiver checks a Query/Retrieve block as the server
 	// does (receiver_qr.go).
 	qrChecked bool
 }
@@ -89,7 +89,7 @@ func (a *archive) ensure() {
 	}
 }
 
-// StorageSecret returns the secret access key AddStorage or SetStorage
+// StorageSecret returns the secret access key CreateStorage or UpdateStorage
 // received for a storage, so a test can show it reached the server and
 // nowhere else.
 func (s *Server) StorageSecret(tenant, name string) string {
@@ -99,7 +99,7 @@ func (s *Server) StorageSecret(tenant, name string) string {
 	return s.arch.secrets[key(tenant, name)]
 }
 
-// StorageHoldsFiles makes RemoveStorage refuse a storage, as the server does
+// StorageHoldsFiles makes DeleteStorage refuse a storage, as the server does
 // for one that holds archived files.
 func (s *Server) StorageHoldsFiles(tenant, name string) {
 	s.mu.Lock()
@@ -126,18 +126,18 @@ func (s *Server) SetReceiverHealth(tenant, name string, h *v1.ReceiverHealth) {
 	s.arch.health[key(tenant, name)] = h
 }
 
-// AddStorage puts a storage in a tenant, for a test that reads it rather
+// CreateStorage puts a storage in a tenant, for a test that reads it rather
 // than adds it.
-func (s *Server) AddStorage(tenant string, st *v1.Storage) {
+func (s *Server) CreateStorage(tenant string, st *v1.Storage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.arch.ensure()
 	s.arch.storages[key(tenant, st.GetName())] = st
 }
 
-// AddReceiver puts a receiver in a tenant, for a test that reads it rather
+// CreateReceiver puts a receiver in a tenant, for a test that reads it rather
 // than adds it.
-func (s *Server) AddReceiver(tenant string, r *v1.Receiver) {
+func (s *Server) CreateReceiver(tenant string, r *v1.Receiver) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.arch.ensure()

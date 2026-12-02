@@ -20,17 +20,17 @@ func validTemplate(manufacturer, model string, rows, columns int32) *v1.PixelTem
 // addTemplates is an add of templates into lab1.
 func addTemplates(ts ...*v1.PixelTemplate) func(clients) outcome {
 	return func(c clients) outcome {
-		return call(c.deid.AddPixelTemplates, &v1.AddPixelTemplatesRequest{Tenant: "lab1", Templates: ts})
+		return call(c.deid.CreatePixelTemplates, &v1.CreatePixelTemplatesRequest{Tenant: "lab1", Templates: ts})
 	}
 }
 
-// testAddPixelTemplates guards an add: admin on the tenant only; no
+// testCreatePixelTemplates guards an add: admin on the tenant only; no
 // template, a template with no manufacturer, a size of zero, no rectangle
 // or one past the image, and a device given twice refused as invalid naming
 // the template; a template the tenant holds already refused as a
 // precondition with nothing of the request stored; the audit entry counts
 // the templates and holds no name.
-func testAddPixelTemplates(t *testing.T) {
+func testCreatePixelTemplates(t *testing.T) {
 	f := newFixture(t)
 	past := validTemplate("Acme", "Past", 32, 32)
 	past.Rectangles[0].Width = 33
@@ -53,7 +53,7 @@ func testAddPixelTemplates(t *testing.T) {
 		{name: "admin", as: f.lab1Admin, call: addTemplates(validTemplate("Acme", "One", 32, 32), validTemplate("Acme", "One", 64, 64)),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{tenant.DetailTemplates: "2"}},
 			check: func(t *testing.T, o outcome) {
-				if res := o.res.(*v1.AddPixelTemplatesResponse); res.GetAdded() != 2 {
+				if res := o.res.(*v1.CreatePixelTemplatesResponse); res.GetAdded() != 2 {
 					t.Errorf("added %d, want 2", res.GetAdded())
 				}
 			}},
@@ -76,16 +76,16 @@ func testAddPixelTemplates(t *testing.T) {
 	}
 }
 
-// testRemovePixelTemplate guards a removal: admin on the tenant only; the
+// testDeletePixelTemplate guards a removal: admin on the tenant only; the
 // template of the key given with its case changed is removed and the
 // others stay; a second removal is not found; a key that names no template
 // is invalid; the audit entry names the key.
-func testRemovePixelTemplate(t *testing.T) {
+func testDeletePixelTemplate(t *testing.T) {
 	f := newFixture(t)
-	mustCall[*v1.AddPixelTemplatesResponse](t, "add", addTemplates(validTemplate("Acme", "One", 32, 32), validTemplate("Acme", "Two", 32, 32))(f.as(f.lab1Admin)))
+	mustCall[*v1.CreatePixelTemplatesResponse](t, "add", addTemplates(validTemplate("Acme", "One", 32, 32), validTemplate("Acme", "Two", 32, 32))(f.as(f.lab1Admin)))
 	remove := func(model string, rows int32) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.deid.RemovePixelTemplate, &v1.RemovePixelTemplateRequest{Tenant: "lab1", Manufacturer: "ACME", Model: model, Rows: rows, Columns: 32})
+			return call(c.deid.DeletePixelTemplate, &v1.DeletePixelTemplateRequest{Tenant: "lab1", Manufacturer: "ACME", Model: model, Rows: rows, Columns: 32})
 		}
 	}
 	f.run(t, []tcase{
@@ -102,12 +102,45 @@ func testRemovePixelTemplate(t *testing.T) {
 	}
 }
 
+// testUpdatePixelTemplate guards UpdatePixelTemplate: admin on the
+// tenant (an operator and a masked admin are refused); the template of the
+// key, named in another case, gets the new rectangles in one step and its
+// entry names the key; a template not held is NotFound and one the add
+// would refuse is invalid, neither changing anything.
+func testUpdatePixelTemplate(t *testing.T) {
+	f := newFixture(t)
+	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
+	mustCall[*v1.CreatePixelTemplatesResponse](t, "add", addTemplates(validTemplate("Acme", "One", 32, 32))(f.as(f.lab1Admin)))
+	next := validTemplate("ACME", "ONE", 32, 32)
+	next.Rectangles = []*v1.PixelRectangle{{X: 1, Y: 1, Width: 8, Height: 8}}
+	replace := func(tp *v1.PixelTemplate) func(clients) outcome {
+		return func(c clients) outcome {
+			return call(c.deid.UpdatePixelTemplate, &v1.UpdatePixelTemplateRequest{Tenant: "lab1", Template: tp})
+		}
+	}
+	missing := validTemplate("Acme", "Two", 32, 32)
+	empty := validTemplate("Acme", "One", 32, 32)
+	empty.Rectangles = nil
+	f.run(t, []tcase{
+		{name: "operator", as: f.lab1Operator, call: replace(next), code: connect.CodePermissionDenied},
+		{name: "masked admin", as: masked, call: replace(next), code: connect.CodePermissionDenied, audit: maskedRefusal()},
+		{name: "not held", as: f.lab1Admin, call: replace(missing), code: connect.CodeNotFound},
+		{name: "no rectangle", as: f.lab1Admin, call: replace(empty), code: connect.CodeInvalidArgument},
+		{name: "admin, in other case", as: f.lab1Admin, call: replace(next),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "acme|one|32x32"}},
+	})
+	res := mustCall[*v1.ListPixelTemplatesResponse](t, "list", call(f.as(f.lab1Operator).deid.ListPixelTemplates, &v1.ListPixelTemplatesRequest{Tenant: "lab1"}))
+	if ts := res.GetTemplates(); len(ts) != 1 || len(ts[0].GetRectangles()) != 1 || ts[0].GetRectangles()[0].GetWidth() != 8 || ts[0].GetManufacturer() != "ACME" {
+		t.Errorf("after the replace the tenant holds %v", ts)
+	}
+}
+
 // testListPixelTemplates guards the list: operator on the tenant (a reader
 // is refused); templates as written, in order of manufacturer, model and
 // size, with their rectangles; a page of one carries a token for the next.
 func testListPixelTemplates(t *testing.T) {
 	f := newFixture(t)
-	mustCall[*v1.AddPixelTemplatesResponse](t, "add", addTemplates(validTemplate("Zeta", "Z", 16, 16), validTemplate("Acme", "Beta", 16, 16),
+	mustCall[*v1.CreatePixelTemplatesResponse](t, "add", addTemplates(validTemplate("Zeta", "Z", 16, 16), validTemplate("Acme", "Beta", 16, 16),
 		validTemplate("Acme", "Alpha", 32, 32))(f.as(f.lab1Admin)))
 	list := func(size int32) func(clients) outcome {
 		return func(c clients) outcome {

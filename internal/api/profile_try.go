@@ -327,6 +327,10 @@ func (c *core) tryProfile(ctx context.Context, req *v1.TryProfileRequest, pipe t
 	if err != nil {
 		return nil, nil, "", err
 	}
+	templates, err := trialTemplatesOf(pipe, req.GetPixelTemplates())
+	if err != nil {
+		return nil, nil, "", err
+	}
 	rcv, err := namedReceiver(ctx, pipe, received.Receiver)
 	if err != nil {
 		return nil, nil, "", err
@@ -357,7 +361,6 @@ func (c *core) tryProfile(ctx context.Context, req *v1.TryProfileRequest, pipe t
 	}
 	defer leave()
 	unassigned := 0
-	templates := receive.PixelTemplatesOf(pipe)
 	en, keys, err := trialEngine(target, &unassigned, templates)
 	if err != nil {
 		return nil, nil, "", err

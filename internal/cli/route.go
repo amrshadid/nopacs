@@ -68,6 +68,7 @@ func (a *app) readRuleSetFile(from string) (*v1.RuleSet, error) {
 
 // newRouteCreate builds "route create".
 func (a *app) newRouteCreate() *cobra.Command {
+	var idempotencyKey string
 	var activate, force bool
 	var comment, forceReason string
 	cmd := &cobra.Command{
@@ -100,7 +101,7 @@ file's.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateRuleSetResponse, error) {
-				return c.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{Tenant: args[0], Receiver: args[1], RuleSet: rs, Activate: activate,
+				return c.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Receiver: args[1], RuleSet: rs, Activate: activate,
 					Force: force, ForceReason: forceReason})
 			})
 			if err != nil {
@@ -113,6 +114,7 @@ file's.`,
 	cmd.Flags().StringVar(&forceReason, "force-reason", "", "why the activation is forced; audited")
 	cmd.Flags().BoolVar(&activate, "activate", false, "make the receiver run the new version at once")
 	cmd.Flags().StringVar(&comment, "comment", "", "why the version is made, at most 1024 bytes on one line")
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	return cmd
 }
 

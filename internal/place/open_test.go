@@ -174,7 +174,7 @@ func (f *versionedS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // TestOpenCarriesPurgeVersions guards that Open hands an S3 storage's
-// purge_versions to the driver: on a versioned bucket, a storage set to
+// purge_versions to the driver: on a versioned bucket, a storage update to
 // keep older versions expects its purges to hide an object behind a delete
 // marker ("purge_versions off"), and one left at the default expects every
 // version deleted. Without it a purge deleted versions a person asked to

@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/catalog.proto.
  */
 export const file_nopacs_v1_catalog: GenFile = /*@__PURE__*/
-  fileDesc("Chdub3BhY3MvdjEvY2F0YWxvZy5wcm90bxIJbm9wYWNzLnYxIr4BCgdTdWJqZWN0Eg0KBWxhYmVsGAEgASgJEhUKDXNlc3Npb25fY291bnQYAiABKAMSFgoOaW5zdGFuY2VfY291bnQYAyABKAMSEgoKc2l6ZV9ieXRlcxgEIAEoAxIwCgxhcmNoaXZlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLSAgoHU2Vzc2lvbhIVCg1zdWJqZWN0X2xhYmVsGAEgASgJEg0KBWxhYmVsGAIgASgJEhoKEnN0dWR5X2luc3RhbmNlX3VpZBgDIAEoCRISCgpzdHVkeV9kYXRlGAQgASgJEhIKCm1vZGFsaXRpZXMYBSADKAkSEgoKc2Nhbl9jb3VudBgGIAEoAxIWCg5pbnN0YW5jZV9jb3VudBgHIAEoAxISCgpzaXplX2J5dGVzGAggASgDEg8KB3N0b3JhZ2UYCSABKAkSEAoIcmVjZWl2ZXIYCiABKAkSMAoMYXJjaGl2ZV90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPdmFsdWVzX3dpdGhoZWxkGA0gASgIIqADCgRTY2FuEhUKDXN1YmplY3RfbGFiZWwYASABKAkSFQoNc2Vzc2lvbl9sYWJlbBgCIAEoCRINCgVsYWJlbBgDIAEoCRIbChNzZXJpZXNfaW5zdGFuY2VfdWlkGAQgASgJEhAKCG1vZGFsaXR5GAUgASgJEhoKEnNlcmllc19kZXNjcmlwdGlvbhgGIAEoCRIaCg1zZXJpZXNfbnVtYmVyGAcgASgFSACIAQESFgoOaW5zdGFuY2VfY291bnQYCCABKAMSEgoKc2l6ZV9ieXRlcxgJIAEoAxIPCgdzdG9yYWdlGAogASgJEhcKD21hbmlmZXN0X3NoYTI1NhgLIAEoCRIQCghyZWNlaXZlchgMIAEoCRIwCgxhcmNoaXZlX3RpbWUYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg92YWx1ZXNfd2l0aGhlbGQYDyABKAhCEAoOX3Nlcmllc19udW1iZXIi6AEKE0xpc3RTdWJqZWN0c1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhQKDGxhYmVsX3ByZWZpeBgCIAEoCRIuCgpzdGFydF90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoFb3JkZXIYBSABKA4yFy5ub3BhY3MudjEuQ2F0YWxvZ09yZGVyEhEKCXBhZ2Vfc2l6ZRgGIAEoBRISCgpwYWdlX3Rva2VuGAcgASgJIn8KFExpc3RTdWJqZWN0c1Jlc3BvbnNlEiQKCHN1YmplY3RzGAEgAygLMhIubm9wYWNzLnYxLlN1YmplY3QSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhgKC3RvdGFsX2NvdW50GAMgASgDSACIAQFCDgoMX3RvdGFsX2NvdW50IjoKEUdldFN1YmplY3RSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJIjkKEkdldFN1YmplY3RSZXNwb25zZRIjCgdzdWJqZWN0GAEgASgLMhIubm9wYWNzLnYxLlN1YmplY3Qi1QIKE0xpc3RTZXNzaW9uc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXN1YmplY3RfbGFiZWwYAiABKAkSFAoMbGFiZWxfcHJlZml4GAMgASgJEhgKEHN0dWR5X2RhdGVfc3RhcnQYBCABKAkSFgoOc3R1ZHlfZGF0ZV9lbmQYBSABKAkSEAoIbW9kYWxpdHkYBiABKAkSEAoIcmVjZWl2ZXIYByABKAkSLgoKc3RhcnRfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKBW9yZGVyGAogASgOMhcubm9wYWNzLnYxLkNhdGFsb2dPcmRlchIRCglwYWdlX3NpemUYCyABKAUSEgoKcGFnZV90b2tlbhgMIAEoCSJ/ChRMaXN0U2Vzc2lvbnNSZXNwb25zZRIkCghzZXNzaW9ucxgBIAMoCzISLm5vcGFjcy52MS5TZXNzaW9uEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRIYCgt0b3RhbF9jb3VudBgDIAEoA0gAiAEBQg4KDF90b3RhbF9jb3VudCJRChFHZXRTZXNzaW9uUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNc3ViamVjdF9sYWJlbBgCIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAMgASgJIjkKEkdldFNlc3Npb25SZXNwb25zZRIjCgdzZXNzaW9uGAEgASgLMhIubm9wYWNzLnYxLlNlc3Npb24i2gIKEExpc3RTY2Fuc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXN1YmplY3RfbGFiZWwYAiABKAkSFQoNc2Vzc2lvbl9sYWJlbBgDIAEoCRIUCgxsYWJlbF9wcmVmaXgYBCABKAkSEAoIbW9kYWxpdHkYBSABKAkSIQoZc2VyaWVzX2Rlc2NyaXB0aW9uX3ByZWZpeBgGIAEoCRIQCghyZWNlaXZlchgHIAEoCRIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoFb3JkZXIYCiABKA4yFy5ub3BhY3MudjEuQ2F0YWxvZ09yZGVyEhEKCXBhZ2Vfc2l6ZRgLIAEoBRISCgpwYWdlX3Rva2VuGAwgASgJInYKEUxpc3RTY2Fuc1Jlc3BvbnNlEh4KBXNjYW5zGAEgAygLMg8ubm9wYWNzLnYxLlNjYW4SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhgKC3RvdGFsX2NvdW50GAMgASgDSACIAQFCDgoMX3RvdGFsX2NvdW50ImIKDkdldFNjYW5SZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCSIwCg9HZXRTY2FuUmVzcG9uc2USHQoEc2NhbhgBIAEoCzIPLm5vcGFjcy52MS5TY2FuKqQBCgxDYXRhbG9nT3JkZXISHQoZQ0FUQUxPR19PUkRFUl9VTlNQRUNJRklFRBAAEhgKFENBVEFMT0dfT1JERVJfTkVXRVNUEAESFwoTQ0FUQUxPR19PUkRFUl9MQUJFTBACEhwKGENBVEFMT0dfT1JERVJfU1RVRFlfREFURRADEiQKIENBVEFMT0dfT1JERVJfU0VSSUVTX0RFU0NSSVBUSU9OEAQy8AMKDkNhdGFsb2dTZXJ2aWNlElQKDExpc3RTdWJqZWN0cxIeLm5vcGFjcy52MS5MaXN0U3ViamVjdHNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RTdWJqZWN0c1Jlc3BvbnNlIgOQAgESTgoKR2V0U3ViamVjdBIcLm5vcGFjcy52MS5HZXRTdWJqZWN0UmVxdWVzdBodLm5vcGFjcy52MS5HZXRTdWJqZWN0UmVzcG9uc2UiA5ACARJUCgxMaXN0U2Vzc2lvbnMSHi5ub3BhY3MudjEuTGlzdFNlc3Npb25zUmVxdWVzdBofLm5vcGFjcy52MS5MaXN0U2Vzc2lvbnNSZXNwb25zZSIDkAIBEk4KCkdldFNlc3Npb24SHC5ub3BhY3MudjEuR2V0U2Vzc2lvblJlcXVlc3QaHS5ub3BhY3MudjEuR2V0U2Vzc2lvblJlc3BvbnNlIgOQAgESSwoJTGlzdFNjYW5zEhsubm9wYWNzLnYxLkxpc3RTY2Fuc1JlcXVlc3QaHC5ub3BhY3MudjEuTGlzdFNjYW5zUmVzcG9uc2UiA5ACARJFCgdHZXRTY2FuEhkubm9wYWNzLnYxLkdldFNjYW5SZXF1ZXN0Ghoubm9wYWNzLnYxLkdldFNjYW5SZXNwb25zZSIDkAIBYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("Chdub3BhY3MvdjEvY2F0YWxvZy5wcm90bxIJbm9wYWNzLnYxIsoBCgdTdWJqZWN0Eg0KBWxhYmVsGAEgASgJEhUKDXNlc3Npb25fY291bnQYAiABKAMSFgoOaW5zdGFuY2VfY291bnQYAyABKAMSEgoKc2l6ZV9ieXRlcxgEIAEoAxIwCgxhcmNoaXZlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIKCgJpZBgHIAEoCSLyAgoHU2Vzc2lvbhIVCg1zdWJqZWN0X2xhYmVsGAEgASgJEg0KBWxhYmVsGAIgASgJEhoKEnN0dWR5X2luc3RhbmNlX3VpZBgDIAEoCRISCgpzdHVkeV9kYXRlGAQgASgJEhIKCm1vZGFsaXRpZXMYBSADKAkSEgoKc2Nhbl9jb3VudBgGIAEoAxIWCg5pbnN0YW5jZV9jb3VudBgHIAEoAxISCgpzaXplX2J5dGVzGAggASgDEg8KB3N0b3JhZ2UYCSABKAkSEAoIcmVjZWl2ZXIYCiABKAkSMAoMYXJjaGl2ZV90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPdmFsdWVzX3dpdGhoZWxkGA0gASgIEgoKAmlkGA4gASgJEhIKCnN1YmplY3RfaWQYDyABKAki1AMKBFNjYW4SFQoNc3ViamVjdF9sYWJlbBgBIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAIgASgJEg0KBWxhYmVsGAMgASgJEhsKE3Nlcmllc19pbnN0YW5jZV91aWQYBCABKAkSEAoIbW9kYWxpdHkYBSABKAkSGgoSc2VyaWVzX2Rlc2NyaXB0aW9uGAYgASgJEhoKDXNlcmllc19udW1iZXIYByABKAVIAIgBARIWCg5pbnN0YW5jZV9jb3VudBgIIAEoAxISCgpzaXplX2J5dGVzGAkgASgDEg8KB3N0b3JhZ2UYCiABKAkSFwoPbWFuaWZlc3Rfc2hhMjU2GAsgASgJEhAKCHJlY2VpdmVyGAwgASgJEjAKDGFyY2hpdmVfdGltZRgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD3ZhbHVlc193aXRoaGVsZBgPIAEoCBIKCgJpZBgQIAEoCRISCgpzZXNzaW9uX2lkGBEgASgJEhIKCnN1YmplY3RfaWQYEiABKAlCEAoOX3Nlcmllc19udW1iZXIi6AEKE0xpc3RTdWJqZWN0c1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhQKDGxhYmVsX3ByZWZpeBgCIAEoCRIuCgpzdGFydF90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoFb3JkZXIYBSABKA4yFy5ub3BhY3MudjEuQ2F0YWxvZ09yZGVyEhEKCXBhZ2Vfc2l6ZRgGIAEoBRISCgpwYWdlX3Rva2VuGAcgASgJIn8KFExpc3RTdWJqZWN0c1Jlc3BvbnNlEiQKCHN1YmplY3RzGAEgAygLMhIubm9wYWNzLnYxLlN1YmplY3QSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhgKC3RvdGFsX2NvdW50GAMgASgDSACIAQFCDgoMX3RvdGFsX2NvdW50IkYKEUdldFN1YmplY3RSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEgoKAmlkGAMgASgJIjkKEkdldFN1YmplY3RSZXNwb25zZRIjCgdzdWJqZWN0GAEgASgLMhIubm9wYWNzLnYxLlN1YmplY3Qi6QIKE0xpc3RTZXNzaW9uc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXN1YmplY3RfbGFiZWwYAiABKAkSEgoKc3ViamVjdF9pZBgNIAEoCRIUCgxsYWJlbF9wcmVmaXgYAyABKAkSGAoQc3R1ZHlfZGF0ZV9zdGFydBgEIAEoCRIWCg5zdHVkeV9kYXRlX2VuZBgFIAEoCRIQCghtb2RhbGl0eRgGIAEoCRIQCghyZWNlaXZlchgHIAEoCRIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoFb3JkZXIYCiABKA4yFy5ub3BhY3MudjEuQ2F0YWxvZ09yZGVyEhEKCXBhZ2Vfc2l6ZRgLIAEoBRISCgpwYWdlX3Rva2VuGAwgASgJIn8KFExpc3RTZXNzaW9uc1Jlc3BvbnNlEiQKCHNlc3Npb25zGAEgAygLMhIubm9wYWNzLnYxLlNlc3Npb24SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhgKC3RvdGFsX2NvdW50GAMgASgDSACIAQFCDgoMX3RvdGFsX2NvdW50Il0KEUdldFNlc3Npb25SZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSCgoCaWQYBCABKAkiOQoSR2V0U2Vzc2lvblJlc3BvbnNlEiMKB3Nlc3Npb24YASABKAsyEi5ub3BhY3MudjEuU2Vzc2lvbiKCAwoQTGlzdFNjYW5zUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNc3ViamVjdF9sYWJlbBgCIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAMgASgJEhIKCnN1YmplY3RfaWQYDSABKAkSEgoKc2Vzc2lvbl9pZBgOIAEoCRIUCgxsYWJlbF9wcmVmaXgYBCABKAkSEAoIbW9kYWxpdHkYBSABKAkSIQoZc2VyaWVzX2Rlc2NyaXB0aW9uX3ByZWZpeBgGIAEoCRIQCghyZWNlaXZlchgHIAEoCRIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoFb3JkZXIYCiABKA4yFy5ub3BhY3MudjEuQ2F0YWxvZ09yZGVyEhEKCXBhZ2Vfc2l6ZRgLIAEoBRISCgpwYWdlX3Rva2VuGAwgASgJInYKEUxpc3RTY2Fuc1Jlc3BvbnNlEh4KBXNjYW5zGAEgAygLMg8ubm9wYWNzLnYxLlNjYW4SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhgKC3RvdGFsX2NvdW50GAMgASgDSACIAQFCDgoMX3RvdGFsX2NvdW50Im4KDkdldFNjYW5SZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCRIKCgJpZBgFIAEoCSIwCg9HZXRTY2FuUmVzcG9uc2USHQoEc2NhbhgBIAEoCzIPLm5vcGFjcy52MS5TY2FuKqQBCgxDYXRhbG9nT3JkZXISHQoZQ0FUQUxPR19PUkRFUl9VTlNQRUNJRklFRBAAEhgKFENBVEFMT0dfT1JERVJfTkVXRVNUEAESFwoTQ0FUQUxPR19PUkRFUl9MQUJFTBACEhwKGENBVEFMT0dfT1JERVJfU1RVRFlfREFURRADEiQKIENBVEFMT0dfT1JERVJfU0VSSUVTX0RFU0NSSVBUSU9OEAQy8AMKDkNhdGFsb2dTZXJ2aWNlElQKDExpc3RTdWJqZWN0cxIeLm5vcGFjcy52MS5MaXN0U3ViamVjdHNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RTdWJqZWN0c1Jlc3BvbnNlIgOQAgESTgoKR2V0U3ViamVjdBIcLm5vcGFjcy52MS5HZXRTdWJqZWN0UmVxdWVzdBodLm5vcGFjcy52MS5HZXRTdWJqZWN0UmVzcG9uc2UiA5ACARJUCgxMaXN0U2Vzc2lvbnMSHi5ub3BhY3MudjEuTGlzdFNlc3Npb25zUmVxdWVzdBofLm5vcGFjcy52MS5MaXN0U2Vzc2lvbnNSZXNwb25zZSIDkAIBEk4KCkdldFNlc3Npb24SHC5ub3BhY3MudjEuR2V0U2Vzc2lvblJlcXVlc3QaHS5ub3BhY3MudjEuR2V0U2Vzc2lvblJlc3BvbnNlIgOQAgESSwoJTGlzdFNjYW5zEhsubm9wYWNzLnYxLkxpc3RTY2Fuc1JlcXVlc3QaHC5ub3BhY3MudjEuTGlzdFNjYW5zUmVzcG9uc2UiA5ACARJFCgdHZXRTY2FuEhkubm9wYWNzLnYxLkdldFNjYW5SZXF1ZXN0Ghoubm9wYWNzLnYxLkdldFNjYW5SZXNwb25zZSIDkAIBYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * Subject is a person or an animal studied, as the catalog holds it.
@@ -67,6 +67,17 @@ export type Subject = Message<"nopacs.v1.Subject"> & {
    * @generated from field: google.protobuf.Timestamp update_time = 6;
    */
   updateTime?: Timestamp | undefined;
+
+  /**
+   * Its stable id: "sub_" and 16 characters of a-z and 2-7, given when it
+   * was first cataloged and kept by every relabel, move and edit, so a
+   * platform keeps it as its reference where a label may change. Random,
+   * never a value of the data. A merge keeps the surviving subject's id; the
+   * merged one's then answers not found with the reason MERGED.
+   *
+   * @generated from field: string id = 7;
+   */
+  id: string;
 };
 
 /**
@@ -183,6 +194,21 @@ export type Session = Message<"nopacs.v1.Session"> & {
    * @generated from field: bool values_withheld = 13;
    */
   valuesWithheld: boolean;
+
+  /**
+   * Its stable id: "ses_" and 16 characters of a-z and 2-7, kept by every
+   * relabel, move and edit (Subject.id says more).
+   *
+   * @generated from field: string id = 14;
+   */
+  id: string;
+
+  /**
+   * The stable id of its subject; a move to another subject changes it.
+   *
+   * @generated from field: string subject_id = 15;
+   */
+  subjectId: string;
 };
 
 /**
@@ -317,6 +343,28 @@ export type Scan = Message<"nopacs.v1.Scan"> & {
    * @generated from field: bool values_withheld = 15;
    */
   valuesWithheld: boolean;
+
+  /**
+   * Its stable id: "scn_" and 16 characters of a-z and 2-7, kept by every
+   * relabel, move and edit (Subject.id says more).
+   *
+   * @generated from field: string id = 16;
+   */
+  id: string;
+
+  /**
+   * The stable id of its session.
+   *
+   * @generated from field: string session_id = 17;
+   */
+  sessionId: string;
+
+  /**
+   * The stable id of its subject; a move of its session changes it.
+   *
+   * @generated from field: string subject_id = 18;
+   */
+  subjectId: string;
 };
 
 /**
@@ -455,11 +503,20 @@ export type GetSubjectRequest = Message<"nopacs.v1.GetSubjectRequest"> & {
   tenant: string;
 
   /**
-   * The subject's label. Required.
+   * The subject's label. Required unless id is given.
    *
    * @generated from field: string subject_label = 2;
    */
   subjectLabel: string;
+
+  /**
+   * The subject's stable id, instead of its label: one or the other, never
+   * both. A merged subject's id answers not found with the reason MERGED
+   * and the id of the subject it was merged into.
+   *
+   * @generated from field: string id = 3;
+   */
+  id: string;
 };
 
 /**
@@ -523,6 +580,14 @@ export type ListSessionsRequest = Message<"nopacs.v1.ListSessionsRequest"> & {
    * @generated from field: string subject_label = 2;
    */
   subjectLabel: string;
+
+  /**
+   * Only the sessions of the subject with this stable id, instead of
+   * subject_label: one or the other, never both. Empty for none.
+   *
+   * @generated from field: string subject_id = 13;
+   */
+  subjectId: string;
 
   /**
    * Only the sessions whose folded label starts with the folded form of
@@ -671,18 +736,26 @@ export type GetSessionRequest = Message<"nopacs.v1.GetSessionRequest"> & {
   tenant: string;
 
   /**
-   * The label of the session's subject. Required.
+   * The label of the session's subject. Required unless id is given.
    *
    * @generated from field: string subject_label = 2;
    */
   subjectLabel: string;
 
   /**
-   * The session's label. Required.
+   * The session's label. Required unless id is given.
    *
    * @generated from field: string session_label = 3;
    */
   sessionLabel: string;
+
+  /**
+   * The session's stable id, instead of its labels: one or the other,
+   * never both.
+   *
+   * @generated from field: string id = 4;
+   */
+  id: string;
 };
 
 /**
@@ -754,6 +827,23 @@ export type ListScansRequest = Message<"nopacs.v1.ListScansRequest"> & {
    * @generated from field: string session_label = 3;
    */
   sessionLabel: string;
+
+  /**
+   * Only the scans of the subject with this stable id, instead of
+   * subject_label. Empty for none. Never with a label or session_id.
+   *
+   * @generated from field: string subject_id = 13;
+   */
+  subjectId: string;
+
+  /**
+   * Only the scans of the session with this stable id, instead of
+   * subject_label and session_label. Empty for none. Never with a label or
+   * subject_id.
+   *
+   * @generated from field: string session_id = 14;
+   */
+  sessionId: string;
 
   /**
    * Only the scans whose folded label starts with the folded form of this.
@@ -893,25 +983,33 @@ export type GetScanRequest = Message<"nopacs.v1.GetScanRequest"> & {
   tenant: string;
 
   /**
-   * The label of the scan's subject. Required.
+   * The label of the scan's subject. Required unless id is given.
    *
    * @generated from field: string subject_label = 2;
    */
   subjectLabel: string;
 
   /**
-   * The label of the scan's session. Required.
+   * The label of the scan's session. Required unless id is given.
    *
    * @generated from field: string session_label = 3;
    */
   sessionLabel: string;
 
   /**
-   * The scan's label. Required.
+   * The scan's label. Required unless id is given.
    *
    * @generated from field: string scan_label = 4;
    */
   scanLabel: string;
+
+  /**
+   * The scan's stable id, instead of its labels: one or the other, never
+   * both.
+   *
+   * @generated from field: string id = 5;
+   */
+  id: string;
 };
 
 /**

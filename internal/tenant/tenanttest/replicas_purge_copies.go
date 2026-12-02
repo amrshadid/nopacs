@@ -78,7 +78,7 @@ func testSwitchExcludesPurge(e *renv) {
 // while a correction on the primary is purging.
 func testAttachOwesRecords(e *renv) {
 	e.replicaSetup()
-	e.addStorage("copy2")
+	e.createStorage("copy2")
 	id := e.commitDeleteOf(seriesB, 30)
 	e.attach("copy", "store", 40)
 	if c := e.correction(id); !slices.Equal(c.RecordsOwed, []string{"copy"}) {
@@ -92,9 +92,9 @@ func testAttachOwesRecords(e *renv) {
 	e.startPurge(id, 50)
 	_, _, _, err = e.p.AttachReplica(e.ctx, "copy2", "store", at(51), e.audit(), nil)
 	e.wantMessage("AttachReplica while a correction on the primary is purging", err, tenant.RefusalAttachPurging)
-	_, err = e.p.AddStorage(e.ctx, tenant.Storage{Name: "copy3", Type: tenant.StorageDirectory,
+	_, err = e.p.CreateStorage(e.ctx, tenant.Storage{Name: "copy3", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "fast", Path: "copy3"}, ReplicaOf: "store"}, at(52), e.audit(), nil)
-	e.wantMessage("AddStorage of a replica while a correction on the primary is purging", err, tenant.RefusalAttachPurging)
+	e.wantMessage("CreateStorage of a replica while a correction on the primary is purging", err, tenant.RefusalAttachPurging)
 }
 
 // testPurgeStepsOweRecords guards that the start and the end of a purge owe

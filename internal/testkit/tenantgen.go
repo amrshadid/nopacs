@@ -275,7 +275,7 @@ func ensureReceiver(ctx context.Context, p tenant.Pipeline) error {
 	}
 	if _, err := p.Storage(ctx, GenStorage); fault.KindOf(err) == fault.NotFound {
 		s := tenant.Storage{Name: GenStorage, Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "synthetic", Path: "archive"}}
-		if _, err := p.AddStorage(ctx, s, genEpoch, audit("AddStorage"), nil); err != nil {
+		if _, err := p.CreateStorage(ctx, s, genEpoch, audit("CreateStorage"), nil); err != nil {
 			return err
 		}
 	} else if err != nil {
@@ -287,7 +287,7 @@ func ensureReceiver(ctx context.Context, p tenant.Pipeline) error {
 			DIMSE:       tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE"},
 			QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes,
 		}
-		if _, err := p.AddReceiver(ctx, r, genEpoch, audit("AddReceiver"), nil); err != nil {
+		if _, err := p.CreateReceiver(ctx, r, genEpoch, audit("CreateReceiver"), nil); err != nil {
 			return err
 		}
 	} else if err != nil {

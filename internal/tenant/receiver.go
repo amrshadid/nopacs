@@ -111,13 +111,15 @@ type Receiver struct {
 	// place of Storage and Profile, and forwards copies besides ForwardTo;
 	// its zero value chooses nothing, and every study goes as those say.
 	// It is set only by a rule set's creation or activation (Routing,
-	// the store's), never by SetReceiver.
+	// the store's), never by UpdateReceiver.
 	Routing RuleSet
-	// Created is when it was added; Updated when it last changed. In a
-	// change given to ApplyReceiver, an Updated not zero is the time the
-	// caller read: the change is made only while the stored receiver
-	// still has it.
+	// Created is when it was added; Updated when it last changed.
 	Created, Updated time.Time
+	// IfUpdated, in a change given to ApplyReceiver, when not zero, is the
+	// update time its etag named (ETag): the change is made only while the
+	// stored receiver still has it. A field of its own, never Updated, so a
+	// caller that changes a receiver it read is not held to that read unasked.
+	IfUpdated time.Time
 }
 
 // DIMSEReceiver is a DICOM listener's configuration.
@@ -573,8 +575,8 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 	if len(fields) > maxReceiverFieldCount {
 		return stored, invalid("a change of a receiver names each field once")
 	}
-	if !change.Updated.IsZero() && !change.Updated.Equal(stored.Updated) {
-		return stored, Precondition("the receiver changed after it was read; read it again and make the change on what it holds now")
+	if err := CheckUpdated("receiver", change.IfUpdated, stored.Updated); err != nil {
+		return stored, err
 	}
 	out := stored
 	out.DIMSE.Callers = slices.Clone(stored.DIMSE.Callers)

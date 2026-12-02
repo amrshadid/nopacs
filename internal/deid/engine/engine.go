@@ -344,6 +344,16 @@ func (en *Engine) ApplyImage(ctx context.Context, ds *dataset.Dataset, rec Recep
 	return en.apply(ctx, ds, rec, img, nil)
 }
 
+// keepPixels sets on a Failure the work on the pixels the run had done when
+// it was refused, so a caller can say what was judged (Failure.Pixels).
+func keepPixels(err error, r *run) error {
+	var f *Failure
+	if errors.As(err, &f) && f.Pixels == nil && r.record != nil {
+		f.Pixels = r.record.Pixels
+	}
+	return err
+}
+
 // apply is ApplyImage, recording into locs, when not nil, the location of
 // each element a rule was asked about.
 func (en *Engine) apply(ctx context.Context, ds *dataset.Dataset, rec Reception, img Image, locs map[int]profile.Location) (out *Record, err error) {
@@ -361,6 +371,7 @@ func (en *Engine) apply(ctx context.Context, ds *dataset.Dataset, rec Reception,
 		}
 	}()
 	r.facts = readFacts(ds, rec)
+	r.station, _ = topText(ds, tagStationName)
 	r.readIdentity(rec)
 	r.received = map[uint32]string{}
 	for _, t := range en.received {
@@ -381,7 +392,7 @@ func (en *Engine) apply(ctx context.Context, ds *dataset.Dataset, rec Reception,
 	if locs == nil {
 		// An explanation judges elements, never pixels.
 		if err := r.planPixels(img); err != nil {
-			return nil, err
+			return nil, keepPixels(err, r)
 		}
 	}
 	if err := ctx.Err(); err != nil {

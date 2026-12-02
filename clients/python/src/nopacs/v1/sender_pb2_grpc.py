@@ -120,7 +120,7 @@ class SenderServiceStub:
     allow_identified and reported as an event
     (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED). A mark cleared while a scan is
     being sent takes effect at its next instance once the server has read
-    the change (at once after SetSender); a mark set takes effect at the
+    the change (at once after UpdateSender); a mark set takes effect at the
     next scan.
 
     Every method acts inside one tenant, named by the request's tenant field,
@@ -134,10 +134,10 @@ class SenderServiceStub:
         Args:
             channel: A grpc.Channel.
         """
-        self.AddSender = channel.unary_unary(
-                '/nopacs.v1.SenderService/AddSender',
-                request_serializer=nopacs_dot_v1_dot_sender__pb2.AddSenderRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_sender__pb2.AddSenderResponse.FromString,
+        self.CreateSender = channel.unary_unary(
+                '/nopacs.v1.SenderService/CreateSender',
+                request_serializer=nopacs_dot_v1_dot_sender__pb2.CreateSenderRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_sender__pb2.CreateSenderResponse.FromString,
                 _registered_method=True)
         self.GetSender = channel.unary_unary(
                 '/nopacs.v1.SenderService/GetSender',
@@ -149,15 +149,15 @@ class SenderServiceStub:
                 request_serializer=nopacs_dot_v1_dot_sender__pb2.ListSendersRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_sender__pb2.ListSendersResponse.FromString,
                 _registered_method=True)
-        self.SetSender = channel.unary_unary(
-                '/nopacs.v1.SenderService/SetSender',
-                request_serializer=nopacs_dot_v1_dot_sender__pb2.SetSenderRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_sender__pb2.SetSenderResponse.FromString,
+        self.UpdateSender = channel.unary_unary(
+                '/nopacs.v1.SenderService/UpdateSender',
+                request_serializer=nopacs_dot_v1_dot_sender__pb2.UpdateSenderRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_sender__pb2.UpdateSenderResponse.FromString,
                 _registered_method=True)
-        self.RemoveSender = channel.unary_unary(
-                '/nopacs.v1.SenderService/RemoveSender',
-                request_serializer=nopacs_dot_v1_dot_sender__pb2.RemoveSenderRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_sender__pb2.RemoveSenderResponse.FromString,
+        self.DeleteSender = channel.unary_unary(
+                '/nopacs.v1.SenderService/DeleteSender',
+                request_serializer=nopacs_dot_v1_dot_sender__pb2.DeleteSenderRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_sender__pb2.DeleteSenderResponse.FromString,
                 _registered_method=True)
         self.TestSender = channel.unary_unary(
                 '/nopacs.v1.SenderService/TestSender',
@@ -261,7 +261,7 @@ class SenderServiceServicer:
     allow_identified and reported as an event
     (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED). A mark cleared while a scan is
     being sent takes effect at its next instance once the server has read
-    the change (at once after SetSender); a mark set takes effect at the
+    the change (at once after UpdateSender); a mark set takes effect at the
     next scan.
 
     Every method acts inside one tenant, named by the request's tenant field,
@@ -269,8 +269,8 @@ class SenderServiceServicer:
     answer of this service speaks of another tenant.
     """
 
-    def AddSender(self, request, context):
-        """AddSender adds a sender to a tenant. Adding connects to nothing:
+    def CreateSender(self, request, context):
+        """CreateSender adds a sender to a tenant. Adding connects to nothing:
         TestSender tries the peer. A masked key (Key.masked) is refused it:
         where the archive's data is sent is a person's choice.
 
@@ -286,15 +286,26 @@ class SenderServiceServicer:
         allow_identified set is also an event
         (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED).
         Errors: unauthenticated, permission denied (no grant; also a tenant that
-        does not exist, for a caller who may not list every tenant; also a
-        masked key; also allow_identified set by a caller without admin on the
-        installation), invalid,
-        not found (a tenant that does not exist, for a caller who may list every
-        tenant), conflict (the tenant has a sender with that name, or a removed
-        sender of that name is still named by jobs), precondition (a host or
-        port sender.destinations does not allow; an http URL while
-        sender.allow-plain-http is false), unavailable (the tenant's database
-        does not answer, or the tenant is not ready).
+        does not exist, for a caller who may not list every tenant; also a masked
+        key; also allow_identified set by a caller without admin on the
+        installation), invalid, not found (a tenant that does not exist, for a
+        caller who may list every tenant), conflict (the tenant has a sender with
+        that name, or a removed sender of that name is still named by jobs),
+        precondition (a host or port sender.destinations does not allow; an http
+        URL while sender.allow-plain-http is false), precondition (also
+        IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+        request within the last day), unavailable (the tenant's database does not
+        answer, or the tenant is not ready).
+
+        With validate_only (AIP-163) it makes every check the add makes, the
+        same errors for the same faults (allow_identified's role among them),
+        then runs TestSender's steps on the configuration given, a DICOM echo
+        or a stow sender's search of its studies, and answers them in test,
+        saving nothing: no row, no event, no sealed credential kept. A peer
+        that fails a step is a result, not an error. Allowed to whoever the add
+        itself is allowed to, and refused to a masked key as the add is.
+        Audit, with validate_only: one entry in the tenant's log, with
+        validate_only "true" and whether every step passed in details.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -334,8 +345,8 @@ class SenderServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def SetSender(self, request, context):
-        """SetSender changes some fields of a sender: those its update_mask names,
+    def UpdateSender(self, request, context):
+        """UpdateSender changes some fields of a sender: those its update_mask names,
         and no other. A credential the mask does not name is kept as it is, so
         a change of max_associations does not need the credential sent again.
         The change and its audit entry are written together or not at all. A
@@ -351,7 +362,7 @@ class SenderServiceServicer:
         stow.authentication names stow.credential too, unless the
         authentication becomes none, which clears the held credential. A mask
         that breaks this rule is invalid. A masked key (Key.masked) is refused
-        it, as AddSender. A mask that names "allow_identified" needs admin on
+        it, as CreateSender. A mask that names "allow_identified" needs admin on
         the installation as well, whether it sets or clears the mark; a caller
         without it is refused before the request is validated, recorded refused
         in the installation's log. So does a change of where a sender whose
@@ -377,18 +388,27 @@ class SenderServiceServicer:
         invalid
         (also an empty mask, a path that names no field, a read-only field or a
         type's whole message, a path into the other type's configuration, a
-        URL or authentication without the credential, and every rule AddSender
+        URL or authentication without the credential, and every rule CreateSender
         checks on a field), not found (the tenant has no sender with that name;
         a tenant that does not exist, for a caller who may list every tenant),
-        precondition (every precondition AddSender checks), unavailable (the
+        precondition (every precondition CreateSender checks), aborted
+        (STALE_ETAG: etag is not the sender's), unavailable (the
         tenant's database does not answer, or the tenant is not ready).
+
+        With validate_only (AIP-163) it makes every check the change makes,
+        then runs TestSender's steps on the sender as the change would leave
+        it, the credential given or the one held, and answers them in test,
+        saving nothing. Allowed and refused as the change itself.
+        Audit, with validate_only: one entry in the tenant's log, with the
+        mask's paths, validate_only "true" and whether every step passed in
+        details.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def RemoveSender(self, request, context):
-        """RemoveSender removes a sender's configuration and its sealed
+    def DeleteSender(self, request, context):
+        """DeleteSender removes a sender's configuration and its sealed
         credential. It is refused while a receiver names it in forward_to, and
         while a job to it is queued or running unless cancel_jobs is set: then
         those jobs are canceled in the same transaction, as CancelJob cancels
@@ -452,10 +472,10 @@ class SenderServiceServicer:
 
 def add_SenderServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
-            'AddSender': grpc.unary_unary_rpc_method_handler(
-                    servicer.AddSender,
-                    request_deserializer=nopacs_dot_v1_dot_sender__pb2.AddSenderRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_sender__pb2.AddSenderResponse.SerializeToString,
+            'CreateSender': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreateSender,
+                    request_deserializer=nopacs_dot_v1_dot_sender__pb2.CreateSenderRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_sender__pb2.CreateSenderResponse.SerializeToString,
             ),
             'GetSender': grpc.unary_unary_rpc_method_handler(
                     servicer.GetSender,
@@ -467,15 +487,15 @@ def add_SenderServiceServicer_to_server(servicer, server):
                     request_deserializer=nopacs_dot_v1_dot_sender__pb2.ListSendersRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_sender__pb2.ListSendersResponse.SerializeToString,
             ),
-            'SetSender': grpc.unary_unary_rpc_method_handler(
-                    servicer.SetSender,
-                    request_deserializer=nopacs_dot_v1_dot_sender__pb2.SetSenderRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_sender__pb2.SetSenderResponse.SerializeToString,
+            'UpdateSender': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpdateSender,
+                    request_deserializer=nopacs_dot_v1_dot_sender__pb2.UpdateSenderRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_sender__pb2.UpdateSenderResponse.SerializeToString,
             ),
-            'RemoveSender': grpc.unary_unary_rpc_method_handler(
-                    servicer.RemoveSender,
-                    request_deserializer=nopacs_dot_v1_dot_sender__pb2.RemoveSenderRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_sender__pb2.RemoveSenderResponse.SerializeToString,
+            'DeleteSender': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteSender,
+                    request_deserializer=nopacs_dot_v1_dot_sender__pb2.DeleteSenderRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_sender__pb2.DeleteSenderResponse.SerializeToString,
             ),
             'TestSender': grpc.unary_unary_rpc_method_handler(
                     servicer.TestSender,
@@ -585,7 +605,7 @@ class SenderService:
     allow_identified and reported as an event
     (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED). A mark cleared while a scan is
     being sent takes effect at its next instance once the server has read
-    the change (at once after SetSender); a mark set takes effect at the
+    the change (at once after UpdateSender); a mark set takes effect at the
     next scan.
 
     Every method acts inside one tenant, named by the request's tenant field,
@@ -594,7 +614,7 @@ class SenderService:
     """
 
     @staticmethod
-    def AddSender(request,
+    def CreateSender(request,
             target,
             options=(),
             channel_credentials=None,
@@ -607,9 +627,9 @@ class SenderService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.SenderService/AddSender',
-            nopacs_dot_v1_dot_sender__pb2.AddSenderRequest.SerializeToString,
-            nopacs_dot_v1_dot_sender__pb2.AddSenderResponse.FromString,
+            '/nopacs.v1.SenderService/CreateSender',
+            nopacs_dot_v1_dot_sender__pb2.CreateSenderRequest.SerializeToString,
+            nopacs_dot_v1_dot_sender__pb2.CreateSenderResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -675,7 +695,7 @@ class SenderService:
             _registered_method=True)
 
     @staticmethod
-    def SetSender(request,
+    def UpdateSender(request,
             target,
             options=(),
             channel_credentials=None,
@@ -688,9 +708,9 @@ class SenderService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.SenderService/SetSender',
-            nopacs_dot_v1_dot_sender__pb2.SetSenderRequest.SerializeToString,
-            nopacs_dot_v1_dot_sender__pb2.SetSenderResponse.FromString,
+            '/nopacs.v1.SenderService/UpdateSender',
+            nopacs_dot_v1_dot_sender__pb2.UpdateSenderRequest.SerializeToString,
+            nopacs_dot_v1_dot_sender__pb2.UpdateSenderResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -702,7 +722,7 @@ class SenderService:
             _registered_method=True)
 
     @staticmethod
-    def RemoveSender(request,
+    def DeleteSender(request,
             target,
             options=(),
             channel_credentials=None,
@@ -715,9 +735,9 @@ class SenderService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.SenderService/RemoveSender',
-            nopacs_dot_v1_dot_sender__pb2.RemoveSenderRequest.SerializeToString,
-            nopacs_dot_v1_dot_sender__pb2.RemoveSenderResponse.FromString,
+            '/nopacs.v1.SenderService/DeleteSender',
+            nopacs_dot_v1_dot_sender__pb2.DeleteSenderRequest.SerializeToString,
+            nopacs_dot_v1_dot_sender__pb2.DeleteSenderResponse.FromString,
             options,
             channel_credentials,
             insecure,

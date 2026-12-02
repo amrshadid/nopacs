@@ -187,7 +187,7 @@ func TestStorageFlagsForTierAndEncryption(t *testing.T) {
 
 // TestKeyListOfATenantAndGrantsByATenantAdmin guards "key list --tenant":
 // only the keys that hold a grant on the tenant are listed, with their id and
-// holder only, and "grant set" and "grant remove" pass the tenant, so a
+// holder only, and "grant set" and "grant unset" pass the tenant, so a
 // tenant's admin can use them on its own tenant; a refusal of the server
 // (a tenant's admin acting on its own key) is shown with exit 3.
 func TestKeyListOfATenantAndGrantsByATenantAdmin(t *testing.T) {

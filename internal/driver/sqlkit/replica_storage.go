@@ -125,7 +125,7 @@ func (k Sending) attachFacts(ctx context.Context, tx SendingTx, r, p tenant.Stor
 	return f, err
 }
 
-// CheckNewStorage applies the rules of replicas to a storage AddStorage is
+// CheckNewStorage applies the rules of replicas to a storage CreateStorage is
 // about to write, in its transaction after the tenant's configuration lock:
 // the archive tier only for a replica, and a replica's primary under
 // CheckAttach. The caller calls AfterNewStorage once the row is written.

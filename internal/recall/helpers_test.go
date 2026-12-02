@@ -128,14 +128,14 @@ func newFixture(t testing.TB) *fixture {
 	}
 	f.p, f.rc = s.(tenant.Pipeline), s.(tenant.Recalls)
 	at := time.Now().Add(-48 * time.Hour)
-	if _, err := f.p.AddStorage(f.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory, Tier: tenant.TierOnline,
+	if _, err := f.p.CreateStorage(f.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory, Tier: tenant.TierOnline,
 		Directory: tenant.DirectoryStorage{Root: "archive", Path: "main"}}, at, f.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	cold := tenant.Storage{Name: "cold", Type: tenant.StorageS3, Tier: tenant.TierArchive, ReplicaOf: "main", S3: tenant.S3Storage{
 		Endpoint: "https://s3.example.org", Region: "us-east-1", Bucket: "lab-archive", Prefix: "cold/", PathStyle: true,
 		AccessKeyID: "AKIDEXAMPLE", SealedSecret: []byte("sealed-secret-bytes"), RecallDays: 3, RecallSpeed: tenant.RecallBulk}}
-	if _, err := f.p.AddStorage(f.ctx, cold, at, f.audit(), nil); err != nil {
+	if _, err := f.p.CreateStorage(f.ctx, cold, at, f.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	f.open = func(context.Context, string) (blob.Store, error) { return f.store, nil }

@@ -65,7 +65,11 @@ scan, keeps it whole, and serves it through an API with keys.
   with capacity, a probe, owner records and the rules for where a tenant's
   data may be.
 - DICOM receivers (C-STORE, closed to the callers they do not list, with TLS
-  available), STOW-RS receivers (PS3.18 10.5) for the keys they list, and
+  available; the data set of every request other than a store
+  bounded at 16 MiB, past which the association is aborted, so no caller
+  can make the server hold a query of gigabytes; the archive names itself
+  to every DICOM peer, as acceptor and as requestor, with its own
+  implementation class UID and the version name `NOPACS-<version>`), STOW-RS receivers (PS3.18 10.5) for the keys they list, and
   import of a directory as a job.
 - Each study archived as subject / session / scan with a manifest and
   SHA-256 checksums, verified against what was sent, and scan metadata
@@ -332,9 +336,7 @@ scan, keeps it whole, and serves it through an API with keys.
   committed once the catalog holds it whole (written, read back against its
   SHA-256, not marked damaged; with protected, on every replica too); at
   `commitment.timeout` (1h) what is not is reported failed, 0112H or 0110H.
-  The report goes on a new association to the listed sender of the
-  requestor's AE title, proposing the SCP role and retried for a day, or on
-  the request's own association within the block's wait. At a receiver that
+  The N-ACTION is answered at once. Within the block's wait the report follows on the request's own association; otherwise, or when that association can no longer carry it, it goes on a new association to the listed sender of the requestor's AE title, proposing the SCP role, a report the requestor refuses counted as not delivered, retried for a day. At a receiver that
   de-identifies each instance is found by the keyed remapping of the UID
   asked about and reported by the UID the requestor sent; the Transaction UID
   and references as received are kept only sealed with the installation key
@@ -484,6 +486,121 @@ scan, keeps it whole, and serves it through an API with keys.
 
 #### API, command line and clients
 
+- The contract's words are uniform: every resource takes Create, Get, List,
+  Update and Delete (`CreateStorage`, `UpdateReceiver`, `DeleteSender`,
+  `CreateRetentionRule`, `DeleteTenant`, `UpdatePixelTemplate`, ...); Set
+  and Unset stay where a value is set (settings, grants: `SetGrant`,
+  `UnsetGrant`). Every create takes `idempotency_key`: the same request with the same key
+  from the same caller within 24 hours, also two sent at once, is answered
+  what the first made; the key with another request is refused
+  `FAILED_PRECONDITION` with the reason `IDEMPOTENCY_KEY_REUSED` (the server
+  keeps a keyed digest of the request, never the request). A repeated
+  CreateKey answers the key's grants. `request_id` is only the server's id.
+  Every resource with an Update carries an `etag`, moved forward by every
+  change even within one clock tick; an Update naming a stale one is refused
+  `ABORTED` with the reason `STALE_ETAG` (exit 5). UpdatePixelTemplate
+  answers the template's new etag. The command line's `create|update|delete`
+  take `--idempotency-key` and `--if-match`; `add|set|remove` stay as
+  aliases.
+- `CreateKey` takes grants and makes the key with them in one transaction
+  (`nopacs key create --role R [--tenant T]`, the tenant from the context
+  when left out), so a key never exists without the grants asked for.
+- `UpdatePixelTemplate` changes a template in one step (`nopacs deid
+  template update`), so a device is never unmatched in between. Station Name
+  (0008,1010) is an optional template key: a template for the station wins
+  over one for any station, then one for the SOP class over one for any
+  class. A profile trial's answer names the template matched and the frame
+  size, also for a held file; the template list says which profiles use
+  templates, the tenant's base profile included.
+- A held file records why it was held and its device (manufacturer, model,
+  station); `ListQuarantinedFiles` filters by them (`nopacs quarantine list
+  --cause --manufacturer --model --station`). A masked key gets no device
+  and may not filter by one.
+- A peer's URL answered shortened to its origin is marked `url_withheld`,
+  and the command line and the interactive program show "(shortened)"
+  beside it. A retention disposal that names a session not due under its
+  rule is refused with the reason `NOT_DUE`. A validated change's audit
+  entry names where the test reached (the URL's keyed digest, a host and
+  port, an S3 endpoint), never a secret.
+- Retention shows what a change does before it is made: `validate_only` on
+  CreateRetentionRule, UpdateRetentionRule and DeleteRetentionRule (`nopacs
+  retention rule add|set|remove --test-only`) answers, saving nothing, the
+  sessions due now and coming due in each of the next 12 months after the
+  change and as the rules stand, how many the notice holds back and until
+  when, and the first sessions whose due time moves, computed by the same
+  rules and clamp the change applies. ListDueSessions takes `due_before`
+  (`retention due --before 90d|DATE|TIME`), and the retention status answers
+  `next_pass_time`, when the daily pass runs next. Dispose takes `sessions`
+  (`retention dispose --session SUBJECT/SESSION|ID`, repeatable) to dispose
+  of exactly the sessions named, by labels or stable id: its preview lists
+  those, its token binds them, and a session named that is not due or is
+  held refuses the request; in the interactive program `x` on a due row
+  disposes of that session and `X` of the rule's whole due set.
+- WorklistService.CreateStep takes an `idempotency_key` (`nopacs worklist
+  create --idempotency-key`), under CreateJob's rule: the same id from the same caller
+  within 24 hours answers the step the first request made, so a system that
+  retries makes no second step.
+- Where an instance id or storage key is left empty for a masked key (job
+  failures, scrub findings, storage samples, correction and delete-batch
+  targets), the message says so with `withheld`, and a correction whose held
+  values are filtered with `holds_withheld`; ResolveInstances keeps
+  answering such an instance as unknown, with no mark, since a mark would
+  tell whether the UID is held.
+- Adds and changes of storages, senders, nodes, webhooks and receivers take
+  `validate_only` (AIP-163): the server makes every check the change makes
+  (the store's own, run in its transaction and undone), then tests the
+  connection and answers each step, saving nothing: a storage's write,
+  read, compare and remove on the configuration given; a sender's DICOM
+  echo or STOW-RS search of its studies; a node's echo and, for a DICOM
+  peer, a C-FIND for one study that asks for nothing naming a patient; a
+  webhook's test delivery; a receiver's port, TLS files and profile,
+  checked without listening. An audit entry records the test. `storage
+  add|set`, `sender add|set`, `node create|update`, `webhook create|update`
+  and `receiver add|set` take `--test-only`, which exits 1 when a step
+  fails; the MCP tools run such a call at once.
+- `TryProfile` takes candidate pixel templates (`pixel_templates`), used in
+  place of the tenant's for the trial; a trial's pixels answer the template
+  the image matched and its rows and columns. `nopacs profile try
+  --template-file` sends candidates. `ListPixelTemplates` answers where
+  templates are in force (`used_by`): each profile version a receiver runs,
+  directly or through a route, that fills by template, with its receivers.
+- Stable ids: every subject, session and scan has an id (`sub_`, `ses_` or
+  `scn_` and 16 random characters of a-z and 2-7), given when it is first
+  cataloged, unique in the tenant and never made from a label, a UID or a
+  value of the files, so every key sees it, masked keys included. A relabel,
+  a move and an edit keep it (a moved session or scan keeps its own and takes
+  the other subject's as its `subject_id`); a merge keeps the surviving
+  subject's, and the merged subject's id answers NOT_FOUND with a message
+  starting "MERGED:" and ErrorInfo `into_id` (the surviving subject's id) and
+  `correction`, to anyone who may read the tenant, until an undo gives it
+  back; a delete hides it and an undo brings it back. Each scan's metadata
+  file holds its id and its session's and subject's, so a rebuild from the
+  storage gives every row its id again; a commit whose ids are not the rows'
+  is refused and its metadata written again, so the file never names an id
+  the catalog lacks. The ids are answered beside the labels by the catalog,
+  search, export (`subject_id`, `session_id`, `scan_id` columns), ReadFiles'
+  scan markers, events and webhooks (`subject_id`, `session_id`, `scan_id`;
+  a move's `from_subject_id` and `to_subject_id`), and a FHIR ImagingStudy
+  carries the session's as an identifier of system
+  `urn:nopacs:<tenant>:session-id`, which its conditional update names in
+  place of the label. Every request that names a row takes its labels or its
+  id (`id`, `subject_id`, `session_id`, `to_subject_id`, `into_subject_id`),
+  never both; the command line takes an id wherever it takes
+  `<subject>/<session>/<scan>` and shows the ids in `show` and `--json`, the
+  interactive program on its detail panels, and the assistant's tools answer
+  and take them. An old label still gives a reader no pointer to the new
+  one; the id is how a platform follows data through corrections. A correction
+  records its target's ids, and a move its destination's, when it is
+  prepared: its events (publish, undo and purge) name the rows by them
+  whatever the labels are when each is written, and a delete, relabel,
+  edit, move or merge asked for by an id is refused unless the rows at its
+  labels still hold that id. A reception's events name the session of their
+  own study, found by its Study Instance UID, and the live subject alone
+  until that session is made; no event names a row a delete hid or a merge
+  absorbed. A label never has the shape of an id (sub_, ses_ or scn_ and 16
+  of a-z and 2-7): a naming rule, a relabel or an import that would make one
+  is refused as invalid, so the command line reads such a text as an id
+  without doubt.
 - The API contract `nopacs.v1` in `api/proto/nopacs/v1`, served over gRPC,
   gRPC-web and Connect, every reply carrying a `Nopacs-Request-Id` header.
   Every method of the contract is served (`api/not-served.txt` lists none).
@@ -549,8 +666,8 @@ scan, keeps it whole, and serves it through an API with keys.
   backup or export at a time, the audit's sealing pass paused meanwhile,
   bounded as a whole by the setting `backup.max-duration` (6h by default, 1m
   to 7d), audited before the first read and when it ends.
-- S3 storages keep `purge_versions`: AddStorage, GetStorage, ListStorages and
-  SetStorage carry it (absent means true), `nopacs storage add|set
+- S3 storages keep `purge_versions`: CreateStorage, GetStorage, ListStorages and
+  UpdateStorage carry it (absent means true), `nopacs storage add|set
   --purge-versions=false` sets it, and a purge on a versioned bucket then
   leaves older versions and reports them hidden instead of deleting them. Every
   write of a storage's owner record (a switch, a restore, an import, a
@@ -911,11 +1028,11 @@ scan, keeps it whole, and serves it through an API with keys.
   folded into the next entry's `repeated_reads` count; changes, refusals and
   failures are always written.
 - `CreateJob`, `CreateTransfer`, `CreateKey` and `NodeService/Retrieve` take
-  an optional `request_id`: the same id from the same caller within 24 hours
+  an optional `idempotency_key`: the same key from the same caller within 24 hours
   answers what the first request made instead of making it twice, and two
   retries at once make one change (a repeated `CreateKey` answers the key
   without its secret, which is shown once). `job create`, `transfer create`
-  and `key create` take `--request-id`.
+  and `key create` take `--idempotency-key`.
 - `nopacs mcp`: the archive served to an AI assistant as a Model Context
   Protocol server over stdio (revision 2026-07-28, and 2025-11-25 back to
   2024-11-05 by their initialize handshake), read-only and only with a masked
@@ -948,7 +1065,7 @@ scan, keeps it whole, and serves it through an API with keys.
   target, all in one transaction or none, at most the tenant's
   `job.send-batch-max` (10,000 by default; set on a tenant by the
   installation's admin). Ids are the batch's followed by `-1`, `-2`…; a
-  repeated request id answers every job. The audit names the count and the
+  repeated idempotency key answers every job. The audit names the count and the
   targets, or their count and SHA-256 when long, and a search's fields, never
   its values. Refused to a masked key.
 - Send jobs pause and resume (`JobService.PauseJob`/`ResumeJob`, `nopacs job

@@ -80,7 +80,7 @@ class TransferPreview(_message.Message):
     def __init__(self, sessions: _Optional[int] = ..., scans: _Optional[int] = ..., instances: _Optional[int] = ..., bytes: _Optional[int] = ..., receiver: _Optional[str] = ..., receiver_deidentifies: _Optional[bool] = ..., refused_instances: _Optional[int] = ..., refusals_counted: _Optional[bool] = ...) -> None: ...
 
 class CreateTransferRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label", "target_tenant", "receiver", "move", "reason", "validate_only", "request_id")
+    __slots__ = ("tenant", "subject_label", "session_label", "target_tenant", "receiver", "move", "reason", "validate_only", "idempotency_key", "id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
     SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
@@ -89,7 +89,8 @@ class CreateTransferRequest(_message.Message):
     MOVE_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
     VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
-    REQUEST_ID_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
+    ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     subject_label: str
     session_label: str
@@ -98,8 +99,9 @@ class CreateTransferRequest(_message.Message):
     move: bool
     reason: str
     validate_only: bool
-    request_id: str
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., target_tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., move: _Optional[bool] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., request_id: _Optional[str] = ...) -> None: ...
+    idempotency_key: str
+    id: str
+    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., target_tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., move: _Optional[bool] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., idempotency_key: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
 
 class CreateTransferResponse(_message.Message):
     __slots__ = ("preview", "transfer")

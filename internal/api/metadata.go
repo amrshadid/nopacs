@@ -6,6 +6,8 @@ import (
 	"io"
 	"strconv"
 
+	"google.golang.org/protobuf/proto"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
@@ -79,6 +81,12 @@ func (s metadataService) GetScanMetadata(ctx context.Context, req *v1.GetScanMet
 	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
+	}
+	if req.GetId() != "" {
+		req = proto.CloneOf(req)
+		if err := fillLabels(ctx, p, "id", &req.Id, &req.SubjectLabel, &req.SessionLabel, &req.ScanLabel, scanLevel...); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
 	}
 	path, err := scanPath(req.GetSubjectLabel(), req.GetSessionLabel(), req.GetScanLabel())
 	if err != nil {
@@ -155,6 +163,12 @@ func (s metadataService) GetInstanceMetadata(ctx context.Context, req *v1.GetIns
 	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
+	}
+	if req.GetId() != "" {
+		req = proto.CloneOf(req)
+		if err := fillLabels(ctx, p, "id", &req.Id, &req.SubjectLabel, &req.SessionLabel, &req.ScanLabel, scanLevel...); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
 	}
 	path, err := scanPath(req.GetSubjectLabel(), req.GetSessionLabel(), req.GetScanLabel())
 	if err != nil {

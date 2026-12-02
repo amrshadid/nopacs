@@ -151,9 +151,9 @@ nopacs tenant create lab1
 nopacs setting set storage.directory-roots fast=/srv/archive
 nopacs setting set receiver.ports 11112 --tenant lab1
 nopacs setting set receiver.allow-as-received true --tenant lab1   # test data only, see below
-nopacs storage add lab1 main --type dir --root fast --path main
+nopacs storage create lab1 main --type dir --root fast --path main
 nopacs storage test lab1 main
-nopacs receiver add lab1 scanner1 --storage main --port 11112 --aet NOPACS \
+nopacs receiver create lab1 scanner1 --storage main --port 11112 --aet NOPACS \
     --allow-aet PRISMA1 --allow-from 10.20.0.0/24 --enabled
 ```
 
@@ -175,7 +175,7 @@ to a destination the installation lists ([Sending](../use/sending.md) has the st
 
 ```sh
 nopacs setting set sender.destinations "pacs.lab.example ports=104"
-nopacs sender add lab1 pacs --type dimse --host pacs.lab.example --port 104 \
+nopacs sender create lab1 pacs --type dimse --host pacs.lab.example --port 104 \
     --called-aet ORTHANC --calling-aet NOPACS --enabled
 nopacs sender test lab1 pacs
 nopacs job create lab1 --sender pacs sub-0017 --wait

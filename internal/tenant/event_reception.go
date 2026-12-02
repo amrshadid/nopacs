@@ -27,6 +27,11 @@ type ReceptionStepReached struct {
 	SubjectLabel string `json:"subject_label"`
 	// SessionLabel is its session's label, empty before it is identified.
 	SessionLabel string `json:"session_label"`
+	// SubjectID and SessionID are the ids of the subject and the session
+	// the labels name, empty when the catalog holds none when the event is
+	// written (the store fills them, FillEventIDs).
+	SubjectID string `json:"subject_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
 	// RetryOf is the failed reception it runs again, empty unless it was
 	// made by RetryReception.
 	RetryOf string `json:"retry_of"`
@@ -53,6 +58,9 @@ func (*ReceptionStepReached) EventType() EventType { return EventReceptionStep }
 
 // validate implements EventPayload.
 func (p *ReceptionStepReached) validate() error {
+	if err := validateEventIDs(p.SubjectID, p.SessionID, ""); err != nil {
+		return err
+	}
 	if err := master.ValidateID("reception id", p.Reception); err != nil {
 		return err
 	}

@@ -73,7 +73,7 @@ func newTenantDetail(c *ctx, t *v1.Tenant, fetch bool) (screen, tea.Cmd) {
 		}},
 		{key: "d", help: "remove", installation: true, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			t, _ := ref.(*v1.Tenant)
-			s, cmd := newRemoveTenant(c, t.GetName(), 2)
+			s, cmd := newDeleteTenant(c, t.GetName(), 2)
 			return push(s, cmd)
 		}},
 	}

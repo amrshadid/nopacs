@@ -78,8 +78,8 @@ site's own archive) is marked by an admin on the installation, who also needs
 admin on the tenant to change a sender at all:
 
 ```sh
-nopacs sender set lab1 pacs --allow-identified
-nopacs sender set lab1 pacs --allow-identified=false
+nopacs sender update lab1 pacs --allow-identified
+nopacs sender update lab1 pacs --allow-identified=false
 ```
 
 A tenant's admin alone is refused (exit 3), and so is a masked key, whatever its
@@ -92,7 +92,7 @@ a marked sender elsewhere, and the mark is never cleared to let such a change
 through. Each change is written to the tenant's audit log with the detail
 `allow_identified` and is an event (`SENDER_ALLOW_IDENTIFIED`) in the tenant's
 feed. A mark taken back while a scan is being sent stops at that scan's next
-instance once the server reads the change, which `sender set` makes at once; a
+instance once the server reads the change, which `sender update` makes at once; a
 mark given starts at the next scan. `sender show` prints `Allow identified: yes`
 for a marked sender.
 
@@ -104,13 +104,13 @@ for a marked sender.
    `sender test` does, and says in plain words what it found.
 
    ```sh
-   nopacs sender add lab1 pacs --type dimse --host pacs.lab.example --port 104 \
+   nopacs sender create lab1 pacs --type dimse --host pacs.lab.example --port 104 \
        --called-aet ORTHANC --calling-aet NOPACS --enabled
    nopacs sender test lab1 pacs
    ```
 
    For a stow sender, `--credential-file` or `--credential-stdin` gives the
-   credential: `printf '%s' "$TOKEN" | nopacs sender add lab1 archive2 --type stow
+   credential: `printf '%s' "$TOKEN" | nopacs sender create lab1 archive2 --type stow
    --url https://pacs2.lab.example/dicom-web --authentication bearer
    --credential-stdin`.
 3. An operator makes a job and follows it to its end.
@@ -127,7 +127,7 @@ for a marked sender.
    latest when the stream's deadline (30 seconds) passes. `job create --wait`
    does the same for the job it makes.
 4. To send everything a receiver archives, name the sender on the receiver:
-   `nopacs receiver set lab1 scanner1 --forward-to pacs`. Each reception that
+   `nopacs receiver update lab1 scanner1 --forward-to pacs`. Each reception that
    reaches done makes a job for exactly the instances it archived. A sender that
    is down holds its jobs; it never holds or fails the reception.
 

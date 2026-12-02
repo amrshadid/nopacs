@@ -467,7 +467,7 @@ type Sender struct {
 	Enabled bool `protobuf:"varint,4,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	// The most associations (for a stow sender, requests) the sender holds
 	// open at once, each sending one scan of a job at a time: 1 to 16. Zero
-	// in AddSender means the default, 2, which is stored as the sender's
+	// in CreateSender means the default, 2, which is stored as the sender's
 	// value. The tenant's sender.tenant-max-associations and the
 	// installation's sender.max-associations bound all senders together.
 	MaxAssociations int32 `protobuf:"varint,5,opt,name=max_associations,json=maxAssociations,proto3" json:"max_associations,omitempty"`
@@ -478,13 +478,13 @@ type Sender struct {
 	// How long the server waits for a connection, the TLS handshake and, for
 	// a DIMSE sender, the answer to its association request (the ARTIM timer,
 	// PS3.8 9.1.5), before it counts the attempt as failed: a whole number of
-	// seconds from 1 second to 5 minutes. Absent in AddSender means the
+	// seconds from 1 second to 5 minutes. Absent in CreateSender means the
 	// default, 30 seconds, which is stored as the sender's value.
 	ConnectTimeout *durationpb.Duration `protobuf:"bytes,7,opt,name=connect_timeout,json=connectTimeout,proto3" json:"connect_timeout,omitempty"`
 	// How long the server waits for the peer's answer to one C-STORE, or to
 	// one STOW-RS request once its body is sent, before it counts the
 	// attempt as failed: a whole number of seconds from 5 seconds to 1 hour.
-	// Absent in AddSender means the default, 5 minutes, which is stored as
+	// Absent in CreateSender means the default, 5 minutes, which is stored as
 	// the sender's value. A peer that takes longer is cut off, and what it
 	// had not answered is sent again by the next attempt.
 	ResponseTimeout *durationpb.Duration `protobuf:"bytes,8,opt,name=response_timeout,json=responseTimeout,proto3" json:"response_timeout,omitempty"`
@@ -495,8 +495,13 @@ type Sender struct {
 	// request.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When its configuration last changed: its create_time until the first
-	// SetSender. Answered by the server; ignored in a request.
+	// UpdateSender. Answered by the server; ignored in a request.
 	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// The etag of the sender as stored (AIP-154): it changes with every change
+	// of the sender and stays the same while nothing changes it. Give it to
+	// UpdateSender as etag, and the change is made only on the sender as it
+	// was read. Output only.
+	Etag string `protobuf:"bytes,13,opt,name=etag,proto3" json:"etag,omitempty"`
 	// Whether the sender may also send instances the default rule refuses:
 	// archived as received, without the profile version that de-identified
 	// them recorded whole, or with a pixel risk a pixel rule accepted
@@ -624,6 +629,13 @@ func (x *Sender) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *Sender) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
 }
 
 func (x *Sender) GetAllowIdentified() bool {
@@ -812,11 +824,11 @@ type StowSender struct {
 	// token of bearer authentication (RFC 6750, sent as "Authorization:
 	// Bearer <token>"), or the value of the named header; 1 to 4096 bytes of
 	// visible ASCII and spaces, not starting or ending with a space. Required
-	// by AddSender with an authentication other than none, and empty with
+	// by CreateSender with an authentication other than none, and empty with
 	// none. It only comes in: the server seals it with the installation key,
 	// and no answer, log, event, error or audit entry ever holds it; it is
 	// always empty in an answer, and credential_set says whether one is held.
-	// SetSender keeps the held credential unless its mask names
+	// UpdateSender keeps the held credential unless its mask names
 	// stow.credential, and then the new one must not be empty, unless the
 	// authentication becomes none. The debug_redact mark is read by the
 	// server's redactor; the protobuf library itself still prints the field.
@@ -828,16 +840,22 @@ type StowSender struct {
 	// verified against the server's system roots, and no client certificate
 	// is offered. Refused as invalid with an http URL.
 	Tls *SenderTls `protobuf:"bytes,7,opt,name=tls,proto3" json:"tls,omitempty"`
-	// The most instances in one request: 1 to 1000. Zero in AddSender means
+	// The most instances in one request: 1 to 1000. Zero in CreateSender means
 	// the default, 64, which is stored as the sender's value.
 	MaxInstancesPerRequest int32 `protobuf:"varint,8,opt,name=max_instances_per_request,json=maxInstancesPerRequest,proto3" json:"max_instances_per_request,omitempty"`
 	// The most bytes of files in one request, from 1048576 (1 MiB) to 2^36
-	// (64 GiB). Zero in AddSender means the default, 2^28 (256 MiB), which is
+	// (64 GiB). Zero in CreateSender means the default, 2^28 (256 MiB), which is
 	// stored as the sender's value. An instance larger than this is sent
 	// alone.
 	MaxRequestBytes int64 `protobuf:"varint,9,opt,name=max_request_bytes,json=maxRequestBytes,proto3" json:"max_request_bytes,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Whether url is answered shortened to its origin (scheme, host and
+	// port): true when the caller may not read the whole URL, which may carry
+	// a token in its path, and the URL has more than its origin; false for an
+	// admin on the installation or the tenant whose key is not masked, who is answered it
+	// whole. Answered by the server; ignored in a request.
+	UrlWithheld   bool `protobuf:"varint,10,opt,name=url_withheld,json=urlWithheld,proto3" json:"url_withheld,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StowSender) Reset() {
@@ -931,6 +949,13 @@ func (x *StowSender) GetMaxRequestBytes() int64 {
 		return x.MaxRequestBytes
 	}
 	return 0
+}
+
+func (x *StowSender) GetUrlWithheld() bool {
+	if x != nil {
+		return x.UrlWithheld
+	}
+	return false
 }
 
 // SenderTls is how a sender verifies its peer, and the certificate it shows
@@ -1228,33 +1253,45 @@ func (x *SenderTestResult) GetDetail() string {
 	return ""
 }
 
-// AddSenderRequest is the sender to add.
-type AddSenderRequest struct {
+// CreateSenderRequest is the sender to add.
+type CreateSenderRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant to add it to, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	// The sender. Its name and type are required, with what its type's
 	// message requires; health, create_time, update_time and credential_set
 	// are ignored.
-	Sender        *Sender `protobuf:"bytes,2,opt,name=sender,proto3" json:"sender,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Sender *Sender `protobuf:"bytes,2,opt,name=sender,proto3" json:"sender,omitempty"`
+	// Check and test the sender, and save nothing (AIP-163).
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+	// ":" and "-"; empty for none. The same key from the same caller within 24
+	// hours answers the sender the first request made instead of making it
+	// again; a validate_only request claims nothing. The key is kept with the
+	// audit entry, so it is never a value a patient could be known by. The same
+	// key with another request (one whose fields, the key aside, differ) is
+	// refused as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED;
+	// two requests with the key at once are each answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
-func (x *AddSenderRequest) Reset() {
-	*x = AddSenderRequest{}
+func (x *CreateSenderRequest) Reset() {
+	*x = CreateSenderRequest{}
 	mi := &file_nopacs_v1_sender_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AddSenderRequest) String() string {
+func (x *CreateSenderRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AddSenderRequest) ProtoMessage() {}
+func (*CreateSenderRequest) ProtoMessage() {}
 
-func (x *AddSenderRequest) ProtoReflect() protoreflect.Message {
+func (x *CreateSenderRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_sender_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1266,49 +1303,67 @@ func (x *AddSenderRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AddSenderRequest.ProtoReflect.Descriptor instead.
-func (*AddSenderRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreateSenderRequest.ProtoReflect.Descriptor instead.
+func (*CreateSenderRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *AddSenderRequest) GetTenant() string {
+func (x *CreateSenderRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *AddSenderRequest) GetSender() *Sender {
+func (x *CreateSenderRequest) GetSender() *Sender {
 	if x != nil {
 		return x.Sender
 	}
 	return nil
 }
 
-// AddSenderResponse is the sender added.
-type AddSenderResponse struct {
+func (x *CreateSenderRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *CreateSenderRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+// CreateSenderResponse is the sender added.
+type CreateSenderResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The sender, as stored, with every default filled in, without its
-	// credential, and its health now.
-	Sender        *Sender `protobuf:"bytes,1,opt,name=sender,proto3" json:"sender,omitempty"`
+	// credential, and its health now; with validate_only, as it would be
+	// stored, without a health, create_time or update_time.
+	Sender *Sender `protobuf:"bytes,1,opt,name=sender,proto3" json:"sender,omitempty"`
+	// With validate_only, the steps of the test run on the sender given;
+	// absent otherwise.
+	Test          *TestSenderResponse `protobuf:"bytes,2,opt,name=test,proto3" json:"test,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AddSenderResponse) Reset() {
-	*x = AddSenderResponse{}
+func (x *CreateSenderResponse) Reset() {
+	*x = CreateSenderResponse{}
 	mi := &file_nopacs_v1_sender_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AddSenderResponse) String() string {
+func (x *CreateSenderResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AddSenderResponse) ProtoMessage() {}
+func (*CreateSenderResponse) ProtoMessage() {}
 
-func (x *AddSenderResponse) ProtoReflect() protoreflect.Message {
+func (x *CreateSenderResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_sender_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1320,14 +1375,21 @@ func (x *AddSenderResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AddSenderResponse.ProtoReflect.Descriptor instead.
-func (*AddSenderResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreateSenderResponse.ProtoReflect.Descriptor instead.
+func (*CreateSenderResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{7}
 }
 
-func (x *AddSenderResponse) GetSender() *Sender {
+func (x *CreateSenderResponse) GetSender() *Sender {
 	if x != nil {
 		return x.Sender
+	}
+	return nil
+}
+
+func (x *CreateSenderResponse) GetTest() *TestSenderResponse {
+	if x != nil {
+		return x.Test
 	}
 	return nil
 }
@@ -1556,8 +1618,8 @@ func (x *ListSendersResponse) GetNextPageToken() string {
 	return ""
 }
 
-// SetSenderRequest is the change to a sender.
-type SetSenderRequest struct {
+// UpdateSenderRequest is the change to a sender.
+type UpdateSenderRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
@@ -1580,25 +1642,34 @@ type SetSenderRequest struct {
 	// credential, which must not be empty while an authentication needs it.
 	// A duration, max_associations or a size of a stow sender named with no
 	// value is refused as invalid; it is not reset to the default.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Check the change and test the sender as it would leave it, and save
+	// nothing (AIP-163).
+	ValidateOnly bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// When set, the sender's etag as the caller read it: the change is made
+	// only while the stored sender still has it, and is otherwise refused as
+	// ABORTED with the reason STALE_ETAG, so a caller that reads the sender,
+	// changes a part of it and writes it back loses no change another made
+	// meanwhile. Empty changes whatever is stored.
+	Etag          string `protobuf:"bytes,5,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SetSenderRequest) Reset() {
-	*x = SetSenderRequest{}
+func (x *UpdateSenderRequest) Reset() {
+	*x = UpdateSenderRequest{}
 	mi := &file_nopacs_v1_sender_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SetSenderRequest) String() string {
+func (x *UpdateSenderRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SetSenderRequest) ProtoMessage() {}
+func (*UpdateSenderRequest) ProtoMessage() {}
 
-func (x *SetSenderRequest) ProtoReflect() protoreflect.Message {
+func (x *UpdateSenderRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_sender_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1610,55 +1681,73 @@ func (x *SetSenderRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetSenderRequest.ProtoReflect.Descriptor instead.
-func (*SetSenderRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use UpdateSenderRequest.ProtoReflect.Descriptor instead.
+func (*UpdateSenderRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *SetSenderRequest) GetTenant() string {
+func (x *UpdateSenderRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *SetSenderRequest) GetSender() *Sender {
+func (x *UpdateSenderRequest) GetSender() *Sender {
 	if x != nil {
 		return x.Sender
 	}
 	return nil
 }
 
-func (x *SetSenderRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+func (x *UpdateSenderRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.UpdateMask
 	}
 	return nil
 }
 
-// SetSenderResponse is the sender as changed.
-type SetSenderResponse struct {
+func (x *UpdateSenderRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *UpdateSenderRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+// UpdateSenderResponse is the sender as changed.
+type UpdateSenderResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The sender, as stored, without its credential, and its health now.
-	Sender        *Sender `protobuf:"bytes,1,opt,name=sender,proto3" json:"sender,omitempty"`
+	// The sender, as stored, without its credential, and its health now;
+	// with validate_only, as the change would leave it, without a health.
+	Sender *Sender `protobuf:"bytes,1,opt,name=sender,proto3" json:"sender,omitempty"`
+	// With validate_only, the steps of the test run on the sender as the
+	// change would leave it; absent otherwise.
+	Test          *TestSenderResponse `protobuf:"bytes,2,opt,name=test,proto3" json:"test,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SetSenderResponse) Reset() {
-	*x = SetSenderResponse{}
+func (x *UpdateSenderResponse) Reset() {
+	*x = UpdateSenderResponse{}
 	mi := &file_nopacs_v1_sender_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SetSenderResponse) String() string {
+func (x *UpdateSenderResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SetSenderResponse) ProtoMessage() {}
+func (*UpdateSenderResponse) ProtoMessage() {}
 
-func (x *SetSenderResponse) ProtoReflect() protoreflect.Message {
+func (x *UpdateSenderResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_sender_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1670,20 +1759,27 @@ func (x *SetSenderResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetSenderResponse.ProtoReflect.Descriptor instead.
-func (*SetSenderResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use UpdateSenderResponse.ProtoReflect.Descriptor instead.
+func (*UpdateSenderResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{13}
 }
 
-func (x *SetSenderResponse) GetSender() *Sender {
+func (x *UpdateSenderResponse) GetSender() *Sender {
 	if x != nil {
 		return x.Sender
 	}
 	return nil
 }
 
-// RemoveSenderRequest names the sender to remove.
-type RemoveSenderRequest struct {
+func (x *UpdateSenderResponse) GetTest() *TestSenderResponse {
+	if x != nil {
+		return x.Test
+	}
+	return nil
+}
+
+// DeleteSenderRequest names the sender to remove.
+type DeleteSenderRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
@@ -1698,20 +1794,20 @@ type RemoveSenderRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RemoveSenderRequest) Reset() {
-	*x = RemoveSenderRequest{}
+func (x *DeleteSenderRequest) Reset() {
+	*x = DeleteSenderRequest{}
 	mi := &file_nopacs_v1_sender_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RemoveSenderRequest) String() string {
+func (x *DeleteSenderRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RemoveSenderRequest) ProtoMessage() {}
+func (*DeleteSenderRequest) ProtoMessage() {}
 
-func (x *RemoveSenderRequest) ProtoReflect() protoreflect.Message {
+func (x *DeleteSenderRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_sender_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1723,34 +1819,34 @@ func (x *RemoveSenderRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveSenderRequest.ProtoReflect.Descriptor instead.
-func (*RemoveSenderRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use DeleteSenderRequest.ProtoReflect.Descriptor instead.
+func (*DeleteSenderRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *RemoveSenderRequest) GetTenant() string {
+func (x *DeleteSenderRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *RemoveSenderRequest) GetName() string {
+func (x *DeleteSenderRequest) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *RemoveSenderRequest) GetCancelJobs() bool {
+func (x *DeleteSenderRequest) GetCancelJobs() bool {
 	if x != nil {
 		return x.CancelJobs
 	}
 	return false
 }
 
-// RemoveSenderResponse is the configuration that was removed.
-type RemoveSenderResponse struct {
+// DeleteSenderResponse is the configuration that was removed.
+type DeleteSenderResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The sender as it was, without its credential.
 	Sender *Sender `protobuf:"bytes,1,opt,name=sender,proto3" json:"sender,omitempty"`
@@ -1761,20 +1857,20 @@ type RemoveSenderResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RemoveSenderResponse) Reset() {
-	*x = RemoveSenderResponse{}
+func (x *DeleteSenderResponse) Reset() {
+	*x = DeleteSenderResponse{}
 	mi := &file_nopacs_v1_sender_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RemoveSenderResponse) String() string {
+func (x *DeleteSenderResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RemoveSenderResponse) ProtoMessage() {}
+func (*DeleteSenderResponse) ProtoMessage() {}
 
-func (x *RemoveSenderResponse) ProtoReflect() protoreflect.Message {
+func (x *DeleteSenderResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_sender_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1786,19 +1882,19 @@ func (x *RemoveSenderResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveSenderResponse.ProtoReflect.Descriptor instead.
-func (*RemoveSenderResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use DeleteSenderResponse.ProtoReflect.Descriptor instead.
+func (*DeleteSenderResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{15}
 }
 
-func (x *RemoveSenderResponse) GetSender() *Sender {
+func (x *DeleteSenderResponse) GetSender() *Sender {
 	if x != nil {
 		return x.Sender
 	}
 	return nil
 }
 
-func (x *RemoveSenderResponse) GetJobsCanceled() int64 {
+func (x *DeleteSenderResponse) GetJobsCanceled() int64 {
 	if x != nil {
 		return x.JobsCanceled
 	}
@@ -1920,7 +2016,7 @@ var File_nopacs_v1_sender_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_sender_proto_rawDesc = "" +
 	"\n" +
-	"\x16nopacs/v1/sender.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd7\x04\n" +
+	"\x16nopacs/v1/sender.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xeb\x04\n" +
 	"\x06Sender\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12.\n" +
 	"\x05dimse\x18\x02 \x01(\v2\x16.nopacs.v1.DimseSenderH\x00R\x05dimse\x12+\n" +
@@ -1935,7 +2031,8 @@ const file_nopacs_v1_sender_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\x12)\n" +
+	"updateTime\x12\x12\n" +
+	"\x04etag\x18\r \x01(\tR\x04etag\x12)\n" +
 	"\x10allow_identified\x18\f \x01(\bR\x0fallowIdentifiedB\x06\n" +
 	"\x04type\"\xaf\x01\n" +
 	"\vDimseSender\x12\x12\n" +
@@ -1943,7 +2040,7 @@ const file_nopacs_v1_sender_proto_rawDesc = "" +
 	"\x04port\x18\x02 \x01(\x05R\x04port\x12&\n" +
 	"\x0fcalled_ae_title\x18\x03 \x01(\tR\rcalledAeTitle\x12(\n" +
 	"\x10calling_ae_title\x18\x04 \x01(\tR\x0ecallingAeTitle\x12&\n" +
-	"\x03tls\x18\x05 \x01(\v2\x14.nopacs.v1.SenderTlsR\x03tls\"\xfd\x02\n" +
+	"\x03tls\x18\x05 \x01(\v2\x14.nopacs.v1.SenderTlsR\x03tls\"\xa0\x03\n" +
 	"\n" +
 	"StowSender\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12E\n" +
@@ -1957,7 +2054,9 @@ const file_nopacs_v1_sender_proto_rawDesc = "" +
 	"\x0ecredential_set\x18\x06 \x01(\bR\rcredentialSet\x12&\n" +
 	"\x03tls\x18\a \x01(\v2\x14.nopacs.v1.SenderTlsR\x03tls\x129\n" +
 	"\x19max_instances_per_request\x18\b \x01(\x05R\x16maxInstancesPerRequest\x12*\n" +
-	"\x11max_request_bytes\x18\t \x01(\x03R\x0fmaxRequestBytes\"\x9a\x01\n" +
+	"\x11max_request_bytes\x18\t \x01(\x03R\x0fmaxRequestBytes\x12!\n" +
+	"\furl_withheld\x18\n" +
+	" \x01(\bR\vurlWithheld\"\x9a\x01\n" +
 	"\tSenderTls\x12\x17\n" +
 	"\aca_file\x18\x01 \x01(\tR\x06caFile\x12)\n" +
 	"\x10certificate_file\x18\x02 \x01(\tR\x0fcertificateFile\x12(\n" +
@@ -1979,12 +2078,15 @@ const file_nopacs_v1_sender_proto_rawDesc = "" +
 	"\aoutcome\x18\x02 \x01(\x0e2\x1c.nopacs.v1.SenderTestOutcomeR\aoutcome\x125\n" +
 	"\bduration\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\bduration\x12,\n" +
 	"\x05fault\x18\x04 \x01(\x0e2\x16.nopacs.v1.SenderFaultR\x05fault\x12\x16\n" +
-	"\x06detail\x18\x05 \x01(\tR\x06detail\"U\n" +
-	"\x10AddSenderRequest\x12\x16\n" +
+	"\x06detail\x18\x05 \x01(\tR\x06detail\"\xa6\x01\n" +
+	"\x13CreateSenderRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12)\n" +
-	"\x06sender\x18\x02 \x01(\v2\x11.nopacs.v1.SenderR\x06sender\">\n" +
-	"\x11AddSenderResponse\x12)\n" +
-	"\x06sender\x18\x01 \x01(\v2\x11.nopacs.v1.SenderR\x06sender\">\n" +
+	"\x06sender\x18\x02 \x01(\v2\x11.nopacs.v1.SenderR\x06sender\x12#\n" +
+	"\rvalidate_only\x18\x03 \x01(\bR\fvalidateOnly\x12'\n" +
+	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\"t\n" +
+	"\x14CreateSenderResponse\x12)\n" +
+	"\x06sender\x18\x01 \x01(\v2\x11.nopacs.v1.SenderR\x06sender\x121\n" +
+	"\x04test\x18\x02 \x01(\v2\x1d.nopacs.v1.TestSenderResponseR\x04test\">\n" +
 	"\x10GetSenderRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\">\n" +
@@ -1997,20 +2099,23 @@ const file_nopacs_v1_sender_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tR\tpageToken\"j\n" +
 	"\x13ListSendersResponse\x12+\n" +
 	"\asenders\x18\x01 \x03(\v2\x11.nopacs.v1.SenderR\asenders\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x92\x01\n" +
-	"\x10SetSenderRequest\x12\x16\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xce\x01\n" +
+	"\x13UpdateSenderRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12)\n" +
 	"\x06sender\x18\x02 \x01(\v2\x11.nopacs.v1.SenderR\x06sender\x12;\n" +
 	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\">\n" +
-	"\x11SetSenderResponse\x12)\n" +
-	"\x06sender\x18\x01 \x01(\v2\x11.nopacs.v1.SenderR\x06sender\"b\n" +
-	"\x13RemoveSenderRequest\x12\x16\n" +
+	"updateMask\x12#\n" +
+	"\rvalidate_only\x18\x04 \x01(\bR\fvalidateOnly\x12\x12\n" +
+	"\x04etag\x18\x05 \x01(\tR\x04etag\"t\n" +
+	"\x14UpdateSenderResponse\x12)\n" +
+	"\x06sender\x18\x01 \x01(\v2\x11.nopacs.v1.SenderR\x06sender\x121\n" +
+	"\x04test\x18\x02 \x01(\v2\x1d.nopacs.v1.TestSenderResponseR\x04test\"b\n" +
+	"\x13DeleteSenderRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1f\n" +
 	"\vcancel_jobs\x18\x03 \x01(\bR\n" +
 	"cancelJobs\"f\n" +
-	"\x14RemoveSenderResponse\x12)\n" +
+	"\x14DeleteSenderResponse\x12)\n" +
 	"\x06sender\x18\x01 \x01(\v2\x11.nopacs.v1.SenderR\x06sender\x12#\n" +
 	"\rjobs_canceled\x18\x02 \x01(\x03R\fjobsCanceled\"?\n" +
 	"\x11TestSenderRequest\x12\x16\n" +
@@ -2057,13 +2162,13 @@ const file_nopacs_v1_sender_proto_rawDesc = "" +
 	"\x1fSENDER_TEST_OUTCOME_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aSENDER_TEST_OUTCOME_PASSED\x10\x01\x12\x1e\n" +
 	"\x1aSENDER_TEST_OUTCOME_FAILED\x10\x02\x12\x1f\n" +
-	"\x1bSENDER_TEST_OUTCOME_SKIPPED\x10\x032\xea\x03\n" +
-	"\rSenderService\x12F\n" +
-	"\tAddSender\x12\x1b.nopacs.v1.AddSenderRequest\x1a\x1c.nopacs.v1.AddSenderResponse\x12K\n" +
+	"\x1bSENDER_TEST_OUTCOME_SKIPPED\x10\x032\xfc\x03\n" +
+	"\rSenderService\x12O\n" +
+	"\fCreateSender\x12\x1e.nopacs.v1.CreateSenderRequest\x1a\x1f.nopacs.v1.CreateSenderResponse\x12K\n" +
 	"\tGetSender\x12\x1b.nopacs.v1.GetSenderRequest\x1a\x1c.nopacs.v1.GetSenderResponse\"\x03\x90\x02\x01\x12Q\n" +
-	"\vListSenders\x12\x1d.nopacs.v1.ListSendersRequest\x1a\x1e.nopacs.v1.ListSendersResponse\"\x03\x90\x02\x01\x12K\n" +
-	"\tSetSender\x12\x1b.nopacs.v1.SetSenderRequest\x1a\x1c.nopacs.v1.SetSenderResponse\"\x03\x90\x02\x02\x12T\n" +
-	"\fRemoveSender\x12\x1e.nopacs.v1.RemoveSenderRequest\x1a\x1f.nopacs.v1.RemoveSenderResponse\"\x03\x90\x02\x02\x12N\n" +
+	"\vListSenders\x12\x1d.nopacs.v1.ListSendersRequest\x1a\x1e.nopacs.v1.ListSendersResponse\"\x03\x90\x02\x01\x12T\n" +
+	"\fUpdateSender\x12\x1e.nopacs.v1.UpdateSenderRequest\x1a\x1f.nopacs.v1.UpdateSenderResponse\"\x03\x90\x02\x02\x12T\n" +
+	"\fDeleteSender\x12\x1e.nopacs.v1.DeleteSenderRequest\x1a\x1f.nopacs.v1.DeleteSenderResponse\"\x03\x90\x02\x02\x12N\n" +
 	"\n" +
 	"TestSender\x12\x1c.nopacs.v1.TestSenderRequest\x1a\x1d.nopacs.v1.TestSenderResponse\"\x03\x90\x02\x02B\x95\x01\n" +
 	"\rcom.nopacs.v1B\vSenderProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
@@ -2096,16 +2201,16 @@ var file_nopacs_v1_sender_proto_goTypes = []any{
 	(*SenderTls)(nil),             // 9: nopacs.v1.SenderTls
 	(*SenderHealth)(nil),          // 10: nopacs.v1.SenderHealth
 	(*SenderTestResult)(nil),      // 11: nopacs.v1.SenderTestResult
-	(*AddSenderRequest)(nil),      // 12: nopacs.v1.AddSenderRequest
-	(*AddSenderResponse)(nil),     // 13: nopacs.v1.AddSenderResponse
+	(*CreateSenderRequest)(nil),   // 12: nopacs.v1.CreateSenderRequest
+	(*CreateSenderResponse)(nil),  // 13: nopacs.v1.CreateSenderResponse
 	(*GetSenderRequest)(nil),      // 14: nopacs.v1.GetSenderRequest
 	(*GetSenderResponse)(nil),     // 15: nopacs.v1.GetSenderResponse
 	(*ListSendersRequest)(nil),    // 16: nopacs.v1.ListSendersRequest
 	(*ListSendersResponse)(nil),   // 17: nopacs.v1.ListSendersResponse
-	(*SetSenderRequest)(nil),      // 18: nopacs.v1.SetSenderRequest
-	(*SetSenderResponse)(nil),     // 19: nopacs.v1.SetSenderResponse
-	(*RemoveSenderRequest)(nil),   // 20: nopacs.v1.RemoveSenderRequest
-	(*RemoveSenderResponse)(nil),  // 21: nopacs.v1.RemoveSenderResponse
+	(*UpdateSenderRequest)(nil),   // 18: nopacs.v1.UpdateSenderRequest
+	(*UpdateSenderResponse)(nil),  // 19: nopacs.v1.UpdateSenderResponse
+	(*DeleteSenderRequest)(nil),   // 20: nopacs.v1.DeleteSenderRequest
+	(*DeleteSenderResponse)(nil),  // 21: nopacs.v1.DeleteSenderResponse
 	(*TestSenderRequest)(nil),     // 22: nopacs.v1.TestSenderRequest
 	(*TestSenderResponse)(nil),    // 23: nopacs.v1.TestSenderResponse
 	(*durationpb.Duration)(nil),   // 24: google.protobuf.Duration
@@ -2133,32 +2238,34 @@ var file_nopacs_v1_sender_proto_depIdxs = []int32{
 	5,  // 17: nopacs.v1.SenderTestResult.outcome:type_name -> nopacs.v1.SenderTestOutcome
 	24, // 18: nopacs.v1.SenderTestResult.duration:type_name -> google.protobuf.Duration
 	3,  // 19: nopacs.v1.SenderTestResult.fault:type_name -> nopacs.v1.SenderFault
-	6,  // 20: nopacs.v1.AddSenderRequest.sender:type_name -> nopacs.v1.Sender
-	6,  // 21: nopacs.v1.AddSenderResponse.sender:type_name -> nopacs.v1.Sender
-	6,  // 22: nopacs.v1.GetSenderResponse.sender:type_name -> nopacs.v1.Sender
-	6,  // 23: nopacs.v1.ListSendersResponse.senders:type_name -> nopacs.v1.Sender
-	6,  // 24: nopacs.v1.SetSenderRequest.sender:type_name -> nopacs.v1.Sender
-	26, // 25: nopacs.v1.SetSenderRequest.update_mask:type_name -> google.protobuf.FieldMask
-	6,  // 26: nopacs.v1.SetSenderResponse.sender:type_name -> nopacs.v1.Sender
-	6,  // 27: nopacs.v1.RemoveSenderResponse.sender:type_name -> nopacs.v1.Sender
-	11, // 28: nopacs.v1.TestSenderResponse.results:type_name -> nopacs.v1.SenderTestResult
-	12, // 29: nopacs.v1.SenderService.AddSender:input_type -> nopacs.v1.AddSenderRequest
-	14, // 30: nopacs.v1.SenderService.GetSender:input_type -> nopacs.v1.GetSenderRequest
-	16, // 31: nopacs.v1.SenderService.ListSenders:input_type -> nopacs.v1.ListSendersRequest
-	18, // 32: nopacs.v1.SenderService.SetSender:input_type -> nopacs.v1.SetSenderRequest
-	20, // 33: nopacs.v1.SenderService.RemoveSender:input_type -> nopacs.v1.RemoveSenderRequest
-	22, // 34: nopacs.v1.SenderService.TestSender:input_type -> nopacs.v1.TestSenderRequest
-	13, // 35: nopacs.v1.SenderService.AddSender:output_type -> nopacs.v1.AddSenderResponse
-	15, // 36: nopacs.v1.SenderService.GetSender:output_type -> nopacs.v1.GetSenderResponse
-	17, // 37: nopacs.v1.SenderService.ListSenders:output_type -> nopacs.v1.ListSendersResponse
-	19, // 38: nopacs.v1.SenderService.SetSender:output_type -> nopacs.v1.SetSenderResponse
-	21, // 39: nopacs.v1.SenderService.RemoveSender:output_type -> nopacs.v1.RemoveSenderResponse
-	23, // 40: nopacs.v1.SenderService.TestSender:output_type -> nopacs.v1.TestSenderResponse
-	35, // [35:41] is the sub-list for method output_type
-	29, // [29:35] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	6,  // 20: nopacs.v1.CreateSenderRequest.sender:type_name -> nopacs.v1.Sender
+	6,  // 21: nopacs.v1.CreateSenderResponse.sender:type_name -> nopacs.v1.Sender
+	23, // 22: nopacs.v1.CreateSenderResponse.test:type_name -> nopacs.v1.TestSenderResponse
+	6,  // 23: nopacs.v1.GetSenderResponse.sender:type_name -> nopacs.v1.Sender
+	6,  // 24: nopacs.v1.ListSendersResponse.senders:type_name -> nopacs.v1.Sender
+	6,  // 25: nopacs.v1.UpdateSenderRequest.sender:type_name -> nopacs.v1.Sender
+	26, // 26: nopacs.v1.UpdateSenderRequest.update_mask:type_name -> google.protobuf.FieldMask
+	6,  // 27: nopacs.v1.UpdateSenderResponse.sender:type_name -> nopacs.v1.Sender
+	23, // 28: nopacs.v1.UpdateSenderResponse.test:type_name -> nopacs.v1.TestSenderResponse
+	6,  // 29: nopacs.v1.DeleteSenderResponse.sender:type_name -> nopacs.v1.Sender
+	11, // 30: nopacs.v1.TestSenderResponse.results:type_name -> nopacs.v1.SenderTestResult
+	12, // 31: nopacs.v1.SenderService.CreateSender:input_type -> nopacs.v1.CreateSenderRequest
+	14, // 32: nopacs.v1.SenderService.GetSender:input_type -> nopacs.v1.GetSenderRequest
+	16, // 33: nopacs.v1.SenderService.ListSenders:input_type -> nopacs.v1.ListSendersRequest
+	18, // 34: nopacs.v1.SenderService.UpdateSender:input_type -> nopacs.v1.UpdateSenderRequest
+	20, // 35: nopacs.v1.SenderService.DeleteSender:input_type -> nopacs.v1.DeleteSenderRequest
+	22, // 36: nopacs.v1.SenderService.TestSender:input_type -> nopacs.v1.TestSenderRequest
+	13, // 37: nopacs.v1.SenderService.CreateSender:output_type -> nopacs.v1.CreateSenderResponse
+	15, // 38: nopacs.v1.SenderService.GetSender:output_type -> nopacs.v1.GetSenderResponse
+	17, // 39: nopacs.v1.SenderService.ListSenders:output_type -> nopacs.v1.ListSendersResponse
+	19, // 40: nopacs.v1.SenderService.UpdateSender:output_type -> nopacs.v1.UpdateSenderResponse
+	21, // 41: nopacs.v1.SenderService.DeleteSender:output_type -> nopacs.v1.DeleteSenderResponse
+	23, // 42: nopacs.v1.SenderService.TestSender:output_type -> nopacs.v1.TestSenderResponse
+	37, // [37:43] is the sub-list for method output_type
+	31, // [31:37] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_sender_proto_init() }

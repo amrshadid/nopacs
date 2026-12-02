@@ -42,6 +42,33 @@ var knownDerived = []struct {
 	{2, DownloadLink, "f83adb754593273539420b7b9765b9d08b8bb4f10076e0f7ba3c1684e052ae5d", ""},
 	{1, AuditURL, "3406dc4bf663761127fa45fa01ec88bbb07223b84de538138bc2980be4c2161c", ""},
 	{2, AuditURL, "e9b3380f45adba7bc48f91004ffe1318871bc913415726c3cd4fc049e815ec4a", ""},
+	{1, RequestFingerprint, "f753999d1d0800b3d14ec152285a85376cdeffc5a72cc5a783d107ffae56bd45", ""},
+	{2, RequestFingerprint, "38dd81435898e56faff8ba2468190c8e40a1ae3c10e8e7c164f53c235e146e1e", ""},
+}
+
+// TestFingerprintMACKnownAnswer guards that FingerprintMAC is HMAC-SHA-256
+// under the key derived for RequestFingerprint from the version named:
+// each value equals Python's hmac.new(okm, message, hashlib.sha256) with
+// okm computed as above, and differs from a URL's digest of the same
+// message.
+func TestFingerprintMACKnownAnswer(t *testing.T) {
+	keys := mustKeys(t, keyLine(1, 1)+keyLine(2, 2))
+	msg := []byte("nopacs.v1.StorageService/CreateStorage\x00request")
+	for v, want := range map[uint32]string{
+		1: "432718c3b8f83cf5dabc13828d1ffbdb372b964e6a16274fe08d44e01ed9a8bc",
+		2: "db15df26f5dcfb5d6544e08fc4541de418fee59796062886dc8432c582c1f193",
+	} {
+		got, err := keys.FingerprintMAC(v, msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hex.EncodeToString(got) != want {
+			t.Errorf("version %d: FingerprintMAC = %x, want %s", v, got, want)
+		}
+		if url, _ := keys.URLMAC(v, msg); bytes.Equal(url, got) {
+			t.Errorf("version %d: a fingerprint equals a URL's digest of the same message", v)
+		}
+	}
 }
 
 // TestURLMACKnownAnswer guards that URLMAC is HMAC-SHA-256 under the key
@@ -313,7 +340,7 @@ func TestPurposesNeverShareAKey(t *testing.T) {
 // version is missing), and no key at all.
 func TestDeriveRefuses(t *testing.T) {
 	keys := mustKeys(t, keyLine(1, 1))
-	for _, p := range []Purpose{0, AuditURL + 1, 255} {
+	for _, p := range []Purpose{0, RequestFingerprint + 1, 255} {
 		if _, err := keys.DeriveVersion(p, 1); fault.KindOf(err) != fault.Internal {
 			t.Errorf("purpose %d: err = %v, want Internal", p, err)
 		}

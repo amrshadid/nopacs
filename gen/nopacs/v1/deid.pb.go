@@ -44,7 +44,20 @@ type PixelTemplate struct {
 	SopClass string `protobuf:"bytes,5,opt,name=sop_class,json=sopClass,proto3" json:"sop_class,omitempty"`
 	// What is filled, in every frame: 1 to 64 rectangles, each inside the
 	// image's size.
-	Rectangles    []*PixelRectangle `protobuf:"bytes,6,rep,name=rectangles,proto3" json:"rectangles,omitempty"`
+	Rectangles []*PixelRectangle `protobuf:"bytes,6,rep,name=rectangles,proto3" json:"rectangles,omitempty"`
+	// Station Name (0008,1010) of the one station the template is for,
+	// compared as the manufacturer is; empty for any station of the device.
+	// A template of the image's station is used before one for any station,
+	// and then one of its SOP class before one for any class: (station,
+	// class), (station, any class), (any station, class), (any, any). A
+	// template's key is unique, so no two tie. An image with no Station Name
+	// meets only templates for any station. At most 256 bytes.
+	Station string `protobuf:"bytes,7,opt,name=station,proto3" json:"station,omitempty"`
+	// The etag of the template as stored (AIP-154): it changes with every
+	// change of the template and stays the same while nothing changes it. Give
+	// it to UpdatePixelTemplate as etag, and the change is made only on the
+	// template as it was read. Output only.
+	Etag          string `protobuf:"bytes,8,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -121,31 +134,53 @@ func (x *PixelTemplate) GetRectangles() []*PixelRectangle {
 	return nil
 }
 
-// AddPixelTemplatesRequest is the templates to store.
-type AddPixelTemplatesRequest struct {
+func (x *PixelTemplate) GetStation() string {
+	if x != nil {
+		return x.Station
+	}
+	return ""
+}
+
+func (x *PixelTemplate) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+// UpdatePixelTemplateRequest is the template to put in place of the one
+// of its key.
+type UpdatePixelTemplateRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The templates: 1 to 1000.
-	Templates     []*PixelTemplate `protobuf:"bytes,2,rep,name=templates,proto3" json:"templates,omitempty"`
+	// The template: its manufacturer, model, rows, columns, SOP class and
+	// station name the template replaced. Required.
+	Template *PixelTemplate `protobuf:"bytes,2,opt,name=template,proto3" json:"template,omitempty"`
+	// When set, the template's etag as the caller read it: the change is made
+	// only while the stored template still has it, and is otherwise refused as
+	// ABORTED with the reason STALE_ETAG, so a caller that reads the template,
+	// changes a part of it and writes it back loses no change another made
+	// meanwhile. Empty changes whatever is stored.
+	Etag          string `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AddPixelTemplatesRequest) Reset() {
-	*x = AddPixelTemplatesRequest{}
+func (x *UpdatePixelTemplateRequest) Reset() {
+	*x = UpdatePixelTemplateRequest{}
 	mi := &file_nopacs_v1_deid_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AddPixelTemplatesRequest) String() string {
+func (x *UpdatePixelTemplateRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AddPixelTemplatesRequest) ProtoMessage() {}
+func (*UpdatePixelTemplateRequest) ProtoMessage() {}
 
-func (x *AddPixelTemplatesRequest) ProtoReflect() protoreflect.Message {
+func (x *UpdatePixelTemplateRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_deid_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -157,27 +192,152 @@ func (x *AddPixelTemplatesRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AddPixelTemplatesRequest.ProtoReflect.Descriptor instead.
-func (*AddPixelTemplatesRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use UpdatePixelTemplateRequest.ProtoReflect.Descriptor instead.
+func (*UpdatePixelTemplateRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *AddPixelTemplatesRequest) GetTenant() string {
+func (x *UpdatePixelTemplateRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *AddPixelTemplatesRequest) GetTemplates() []*PixelTemplate {
+func (x *UpdatePixelTemplateRequest) GetTemplate() *PixelTemplate {
+	if x != nil {
+		return x.Template
+	}
+	return nil
+}
+
+func (x *UpdatePixelTemplateRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+// UpdatePixelTemplateResponse is empty: the template is replaced.
+type UpdatePixelTemplateResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The template's etag as it is stored now, to name in its next change.
+	Etag          string `protobuf:"bytes,1,opt,name=etag,proto3" json:"etag,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdatePixelTemplateResponse) Reset() {
+	*x = UpdatePixelTemplateResponse{}
+	mi := &file_nopacs_v1_deid_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdatePixelTemplateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdatePixelTemplateResponse) ProtoMessage() {}
+
+func (x *UpdatePixelTemplateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_deid_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdatePixelTemplateResponse.ProtoReflect.Descriptor instead.
+func (*UpdatePixelTemplateResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *UpdatePixelTemplateResponse) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+// CreatePixelTemplatesRequest is the templates to store.
+type CreatePixelTemplatesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tenant, by name. Required.
+	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// The templates: 1 to 1000.
+	Templates []*PixelTemplate `protobuf:"bytes,2,rep,name=templates,proto3" json:"templates,omitempty"`
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+	// ":" and "-"; empty for none. The same key from the same caller within 24
+	// hours answers the templates the first request made instead of making it
+	// again. The key is kept with the audit entry, so it is never a value a
+	// patient could be known by. The same key with another request (one whose
+	// fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+	// reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+	// answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *CreatePixelTemplatesRequest) Reset() {
+	*x = CreatePixelTemplatesRequest{}
+	mi := &file_nopacs_v1_deid_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreatePixelTemplatesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreatePixelTemplatesRequest) ProtoMessage() {}
+
+func (x *CreatePixelTemplatesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_deid_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreatePixelTemplatesRequest.ProtoReflect.Descriptor instead.
+func (*CreatePixelTemplatesRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *CreatePixelTemplatesRequest) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *CreatePixelTemplatesRequest) GetTemplates() []*PixelTemplate {
 	if x != nil {
 		return x.Templates
 	}
 	return nil
 }
 
-// AddPixelTemplatesResponse says what was stored.
-type AddPixelTemplatesResponse struct {
+func (x *CreatePixelTemplatesRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+// CreatePixelTemplatesResponse says what was stored.
+type CreatePixelTemplatesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// How many templates were stored.
 	Added         int32 `protobuf:"varint,1,opt,name=added,proto3" json:"added,omitempty"`
@@ -185,21 +345,21 @@ type AddPixelTemplatesResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AddPixelTemplatesResponse) Reset() {
-	*x = AddPixelTemplatesResponse{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[2]
+func (x *CreatePixelTemplatesResponse) Reset() {
+	*x = CreatePixelTemplatesResponse{}
+	mi := &file_nopacs_v1_deid_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AddPixelTemplatesResponse) String() string {
+func (x *CreatePixelTemplatesResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AddPixelTemplatesResponse) ProtoMessage() {}
+func (*CreatePixelTemplatesResponse) ProtoMessage() {}
 
-func (x *AddPixelTemplatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[2]
+func (x *CreatePixelTemplatesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_deid_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -210,21 +370,21 @@ func (x *AddPixelTemplatesResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AddPixelTemplatesResponse.ProtoReflect.Descriptor instead.
-func (*AddPixelTemplatesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{2}
+// Deprecated: Use CreatePixelTemplatesResponse.ProtoReflect.Descriptor instead.
+func (*CreatePixelTemplatesResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *AddPixelTemplatesResponse) GetAdded() int32 {
+func (x *CreatePixelTemplatesResponse) GetAdded() int32 {
 	if x != nil {
 		return x.Added
 	}
 	return 0
 }
 
-// RemovePixelTemplateRequest names the template to remove by its match
+// DeletePixelTemplateRequest names the template to remove by its match
 // keys.
-type RemovePixelTemplateRequest struct {
+type DeletePixelTemplateRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
@@ -237,26 +397,29 @@ type RemovePixelTemplateRequest struct {
 	// The template's columns, 1 to 65535.
 	Columns int32 `protobuf:"varint,5,opt,name=columns,proto3" json:"columns,omitempty"`
 	// The template's SOP class, or empty for the template of any class.
-	SopClass      string `protobuf:"bytes,6,opt,name=sop_class,json=sopClass,proto3" json:"sop_class,omitempty"`
+	SopClass string `protobuf:"bytes,6,opt,name=sop_class,json=sopClass,proto3" json:"sop_class,omitempty"`
+	// The template's station, compared as the manufacturer is, or empty for
+	// the template of any station.
+	Station       string `protobuf:"bytes,7,opt,name=station,proto3" json:"station,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RemovePixelTemplateRequest) Reset() {
-	*x = RemovePixelTemplateRequest{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[3]
+func (x *DeletePixelTemplateRequest) Reset() {
+	*x = DeletePixelTemplateRequest{}
+	mi := &file_nopacs_v1_deid_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RemovePixelTemplateRequest) String() string {
+func (x *DeletePixelTemplateRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RemovePixelTemplateRequest) ProtoMessage() {}
+func (*DeletePixelTemplateRequest) ProtoMessage() {}
 
-func (x *RemovePixelTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[3]
+func (x *DeletePixelTemplateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_deid_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -267,75 +430,82 @@ func (x *RemovePixelTemplateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemovePixelTemplateRequest.ProtoReflect.Descriptor instead.
-func (*RemovePixelTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{3}
+// Deprecated: Use DeletePixelTemplateRequest.ProtoReflect.Descriptor instead.
+func (*DeletePixelTemplateRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *RemovePixelTemplateRequest) GetTenant() string {
+func (x *DeletePixelTemplateRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *RemovePixelTemplateRequest) GetManufacturer() string {
+func (x *DeletePixelTemplateRequest) GetManufacturer() string {
 	if x != nil {
 		return x.Manufacturer
 	}
 	return ""
 }
 
-func (x *RemovePixelTemplateRequest) GetModel() string {
+func (x *DeletePixelTemplateRequest) GetModel() string {
 	if x != nil {
 		return x.Model
 	}
 	return ""
 }
 
-func (x *RemovePixelTemplateRequest) GetRows() int32 {
+func (x *DeletePixelTemplateRequest) GetRows() int32 {
 	if x != nil {
 		return x.Rows
 	}
 	return 0
 }
 
-func (x *RemovePixelTemplateRequest) GetColumns() int32 {
+func (x *DeletePixelTemplateRequest) GetColumns() int32 {
 	if x != nil {
 		return x.Columns
 	}
 	return 0
 }
 
-func (x *RemovePixelTemplateRequest) GetSopClass() string {
+func (x *DeletePixelTemplateRequest) GetSopClass() string {
 	if x != nil {
 		return x.SopClass
 	}
 	return ""
 }
 
-// RemovePixelTemplateResponse is empty: the template is gone.
-type RemovePixelTemplateResponse struct {
+func (x *DeletePixelTemplateRequest) GetStation() string {
+	if x != nil {
+		return x.Station
+	}
+	return ""
+}
+
+// DeletePixelTemplateResponse is empty: the template is gone.
+type DeletePixelTemplateResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RemovePixelTemplateResponse) Reset() {
-	*x = RemovePixelTemplateResponse{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[4]
+func (x *DeletePixelTemplateResponse) Reset() {
+	*x = DeletePixelTemplateResponse{}
+	mi := &file_nopacs_v1_deid_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RemovePixelTemplateResponse) String() string {
+func (x *DeletePixelTemplateResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RemovePixelTemplateResponse) ProtoMessage() {}
+func (*DeletePixelTemplateResponse) ProtoMessage() {}
 
-func (x *RemovePixelTemplateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[4]
+func (x *DeletePixelTemplateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_deid_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -346,9 +516,9 @@ func (x *RemovePixelTemplateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemovePixelTemplateResponse.ProtoReflect.Descriptor instead.
-func (*RemovePixelTemplateResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{4}
+// Deprecated: Use DeletePixelTemplateResponse.ProtoReflect.Descriptor instead.
+func (*DeletePixelTemplateResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{6}
 }
 
 // ListPixelTemplatesRequest asks for a page of a tenant's pixel templates.
@@ -369,7 +539,7 @@ type ListPixelTemplatesRequest struct {
 
 func (x *ListPixelTemplatesRequest) Reset() {
 	*x = ListPixelTemplatesRequest{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[5]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -381,7 +551,7 @@ func (x *ListPixelTemplatesRequest) String() string {
 func (*ListPixelTemplatesRequest) ProtoMessage() {}
 
 func (x *ListPixelTemplatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[5]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -394,7 +564,7 @@ func (x *ListPixelTemplatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPixelTemplatesRequest.ProtoReflect.Descriptor instead.
 func (*ListPixelTemplatesRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{5}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListPixelTemplatesRequest) GetTenant() string {
@@ -425,13 +595,17 @@ type ListPixelTemplatesResponse struct {
 	Templates []*PixelTemplate `protobuf:"bytes,1,rep,name=templates,proto3" json:"templates,omitempty"`
 	// The page_token that asks for the next page. Empty on the last page.
 	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	// The profile versions in force that fill by template, in order of
+	// profile name and version; the same on every page. Empty when no
+	// receiver runs one, and then no template is in use.
+	UsedBy        []*PixelTemplateUse `protobuf:"bytes,3,rep,name=used_by,json=usedBy,proto3" json:"used_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListPixelTemplatesResponse) Reset() {
 	*x = ListPixelTemplatesResponse{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[6]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -443,7 +617,7 @@ func (x *ListPixelTemplatesResponse) String() string {
 func (*ListPixelTemplatesResponse) ProtoMessage() {}
 
 func (x *ListPixelTemplatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[6]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -456,7 +630,7 @@ func (x *ListPixelTemplatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPixelTemplatesResponse.ProtoReflect.Descriptor instead.
 func (*ListPixelTemplatesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{6}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListPixelTemplatesResponse) GetTemplates() []*PixelTemplate {
@@ -471,6 +645,72 @@ func (x *ListPixelTemplatesResponse) GetNextPageToken() string {
 		return x.NextPageToken
 	}
 	return ""
+}
+
+func (x *ListPixelTemplatesResponse) GetUsedBy() []*PixelTemplateUse {
+	if x != nil {
+		return x.UsedBy
+	}
+	return nil
+}
+
+// PixelTemplateUse is one profile version in force that fills images by
+// the tenant's pixel templates.
+type PixelTemplateUse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The profile version.
+	Profile *ProfileVersionName `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
+	// The receivers whose files it decides, by name, in order: those that
+	// de-identify with it, those whose running rule set has a route naming
+	// it, and, for the tenant's base profile, every receiver that
+	// de-identifies.
+	Receivers     []string `protobuf:"bytes,2,rep,name=receivers,proto3" json:"receivers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PixelTemplateUse) Reset() {
+	*x = PixelTemplateUse{}
+	mi := &file_nopacs_v1_deid_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PixelTemplateUse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PixelTemplateUse) ProtoMessage() {}
+
+func (x *PixelTemplateUse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_deid_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PixelTemplateUse.ProtoReflect.Descriptor instead.
+func (*PixelTemplateUse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *PixelTemplateUse) GetProfile() *ProfileVersionName {
+	if x != nil {
+		return x.Profile
+	}
+	return nil
+}
+
+func (x *PixelTemplateUse) GetReceivers() []string {
+	if x != nil {
+		return x.Receivers
+	}
+	return nil
 }
 
 // GetCoverageRequest asks for a page of the coverage report.
@@ -491,7 +731,7 @@ type GetCoverageRequest struct {
 
 func (x *GetCoverageRequest) Reset() {
 	*x = GetCoverageRequest{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[7]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -503,7 +743,7 @@ func (x *GetCoverageRequest) String() string {
 func (*GetCoverageRequest) ProtoMessage() {}
 
 func (x *GetCoverageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[7]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -516,7 +756,7 @@ func (x *GetCoverageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCoverageRequest.ProtoReflect.Descriptor instead.
 func (*GetCoverageRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{7}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetCoverageRequest) GetTenant() string {
@@ -558,7 +798,7 @@ type GetCoverageResponse struct {
 
 func (x *GetCoverageResponse) Reset() {
 	*x = GetCoverageResponse{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[8]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -570,7 +810,7 @@ func (x *GetCoverageResponse) String() string {
 func (*GetCoverageResponse) ProtoMessage() {}
 
 func (x *GetCoverageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[8]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -583,7 +823,7 @@ func (x *GetCoverageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCoverageResponse.ProtoReflect.Descriptor instead.
 func (*GetCoverageResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{8}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetCoverageResponse) GetReport() *CoverageReport {
@@ -645,7 +885,7 @@ type CoverageReport struct {
 
 func (x *CoverageReport) Reset() {
 	*x = CoverageReport{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[9]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -657,7 +897,7 @@ func (x *CoverageReport) String() string {
 func (*CoverageReport) ProtoMessage() {}
 
 func (x *CoverageReport) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[9]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -670,7 +910,7 @@ func (x *CoverageReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoverageReport.ProtoReflect.Descriptor instead.
 func (*CoverageReport) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{9}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CoverageReport) GetJobId() string {
@@ -768,7 +1008,7 @@ type CoverageElement struct {
 
 func (x *CoverageElement) Reset() {
 	*x = CoverageElement{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[10]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -780,7 +1020,7 @@ func (x *CoverageElement) String() string {
 func (*CoverageElement) ProtoMessage() {}
 
 func (x *CoverageElement) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[10]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -793,7 +1033,7 @@ func (x *CoverageElement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoverageElement.ProtoReflect.Descriptor instead.
 func (*CoverageElement) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{10}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CoverageElement) GetTag() string {
@@ -856,7 +1096,7 @@ type RefreshCoverageRequest struct {
 
 func (x *RefreshCoverageRequest) Reset() {
 	*x = RefreshCoverageRequest{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[11]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -868,7 +1108,7 @@ func (x *RefreshCoverageRequest) String() string {
 func (*RefreshCoverageRequest) ProtoMessage() {}
 
 func (x *RefreshCoverageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[11]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -881,7 +1121,7 @@ func (x *RefreshCoverageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshCoverageRequest.ProtoReflect.Descriptor instead.
 func (*RefreshCoverageRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{11}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RefreshCoverageRequest) GetTenant() string {
@@ -902,7 +1142,7 @@ type RefreshCoverageResponse struct {
 
 func (x *RefreshCoverageResponse) Reset() {
 	*x = RefreshCoverageResponse{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[12]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -914,7 +1154,7 @@ func (x *RefreshCoverageResponse) String() string {
 func (*RefreshCoverageResponse) ProtoMessage() {}
 
 func (x *RefreshCoverageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[12]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -927,7 +1167,7 @@ func (x *RefreshCoverageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshCoverageResponse.ProtoReflect.Descriptor instead.
 func (*RefreshCoverageResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{12}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RefreshCoverageResponse) GetJob() *Job {
@@ -971,7 +1211,7 @@ type CodeRequest struct {
 
 func (x *CodeRequest) Reset() {
 	*x = CodeRequest{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[13]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -983,7 +1223,7 @@ func (x *CodeRequest) String() string {
 func (*CodeRequest) ProtoMessage() {}
 
 func (x *CodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[13]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -996,7 +1236,7 @@ func (x *CodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodeRequest.ProtoReflect.Descriptor instead.
 func (*CodeRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{13}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CodeRequest) GetTenant() string {
@@ -1066,7 +1306,7 @@ type PatientIDIssuer struct {
 
 func (x *PatientIDIssuer) Reset() {
 	*x = PatientIDIssuer{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[14]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1078,7 +1318,7 @@ func (x *PatientIDIssuer) String() string {
 func (*PatientIDIssuer) ProtoMessage() {}
 
 func (x *PatientIDIssuer) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[14]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1091,7 +1331,7 @@ func (x *PatientIDIssuer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PatientIDIssuer.ProtoReflect.Descriptor instead.
 func (*PatientIDIssuer) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{14}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *PatientIDIssuer) GetIssuer() string {
@@ -1158,7 +1398,7 @@ type IssuerDesignator struct {
 
 func (x *IssuerDesignator) Reset() {
 	*x = IssuerDesignator{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[15]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1170,7 +1410,7 @@ func (x *IssuerDesignator) String() string {
 func (*IssuerDesignator) ProtoMessage() {}
 
 func (x *IssuerDesignator) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[15]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1183,7 +1423,7 @@ func (x *IssuerDesignator) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssuerDesignator.ProtoReflect.Descriptor instead.
 func (*IssuerDesignator) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{15}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *IssuerDesignator) GetLocalNamespaceEntityId() string {
@@ -1226,7 +1466,7 @@ type IssuerCode struct {
 
 func (x *IssuerCode) Reset() {
 	*x = IssuerCode{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[16]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1238,7 +1478,7 @@ func (x *IssuerCode) String() string {
 func (*IssuerCode) ProtoMessage() {}
 
 func (x *IssuerCode) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[16]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1251,7 +1491,7 @@ func (x *IssuerCode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssuerCode.ProtoReflect.Descriptor instead.
 func (*IssuerCode) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{16}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *IssuerCode) GetCodeValue() string {
@@ -1308,7 +1548,7 @@ type CodeResponse struct {
 
 func (x *CodeResponse) Reset() {
 	*x = CodeResponse{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[17]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1320,7 +1560,7 @@ func (x *CodeResponse) String() string {
 func (*CodeResponse) ProtoMessage() {}
 
 func (x *CodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[17]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1333,7 +1573,7 @@ func (x *CodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodeResponse.ProtoReflect.Descriptor instead.
 func (*CodeResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{17}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CodeResponse) GetAttribute() string {
@@ -1379,7 +1619,7 @@ type SubjectLabelCode struct {
 
 func (x *SubjectLabelCode) Reset() {
 	*x = SubjectLabelCode{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[18]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1391,7 +1631,7 @@ func (x *SubjectLabelCode) String() string {
 func (*SubjectLabelCode) ProtoMessage() {}
 
 func (x *SubjectLabelCode) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[18]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1404,7 +1644,7 @@ func (x *SubjectLabelCode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubjectLabelCode.ProtoReflect.Descriptor instead.
 func (*SubjectLabelCode) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{18}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SubjectLabelCode) GetReceiver() string {
@@ -1441,7 +1681,7 @@ type LookupTableCode struct {
 
 func (x *LookupTableCode) Reset() {
 	*x = LookupTableCode{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[19]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1453,7 +1693,7 @@ func (x *LookupTableCode) String() string {
 func (*LookupTableCode) ProtoMessage() {}
 
 func (x *LookupTableCode) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[19]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1466,7 +1706,7 @@ func (x *LookupTableCode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupTableCode.ProtoReflect.Descriptor instead.
 func (*LookupTableCode) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{19}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *LookupTableCode) GetTable() string {
@@ -1498,7 +1738,7 @@ type ImportLookupCodesRequest struct {
 
 func (x *ImportLookupCodesRequest) Reset() {
 	*x = ImportLookupCodesRequest{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[20]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1510,7 +1750,7 @@ func (x *ImportLookupCodesRequest) String() string {
 func (*ImportLookupCodesRequest) ProtoMessage() {}
 
 func (x *ImportLookupCodesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[20]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1523,7 +1763,7 @@ func (x *ImportLookupCodesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportLookupCodesRequest.ProtoReflect.Descriptor instead.
 func (*ImportLookupCodesRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{20}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ImportLookupCodesRequest) GetTenant() string {
@@ -1575,7 +1815,7 @@ type LookupEntry struct {
 
 func (x *LookupEntry) Reset() {
 	*x = LookupEntry{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[21]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1587,7 +1827,7 @@ func (x *LookupEntry) String() string {
 func (*LookupEntry) ProtoMessage() {}
 
 func (x *LookupEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[21]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1600,7 +1840,7 @@ func (x *LookupEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupEntry.ProtoReflect.Descriptor instead.
 func (*LookupEntry) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{21}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *LookupEntry) GetValue() string {
@@ -1649,7 +1889,7 @@ type ImportLookupCodesResponse struct {
 
 func (x *ImportLookupCodesResponse) Reset() {
 	*x = ImportLookupCodesResponse{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[22]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1661,7 +1901,7 @@ func (x *ImportLookupCodesResponse) String() string {
 func (*ImportLookupCodesResponse) ProtoMessage() {}
 
 func (x *ImportLookupCodesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[22]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1674,7 +1914,7 @@ func (x *ImportLookupCodesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportLookupCodesResponse.ProtoReflect.Descriptor instead.
 func (*ImportLookupCodesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{22}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ImportLookupCodesResponse) GetTable() string {
@@ -1723,7 +1963,7 @@ type ListLookupTablesRequest struct {
 
 func (x *ListLookupTablesRequest) Reset() {
 	*x = ListLookupTablesRequest{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[23]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1735,7 +1975,7 @@ func (x *ListLookupTablesRequest) String() string {
 func (*ListLookupTablesRequest) ProtoMessage() {}
 
 func (x *ListLookupTablesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[23]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1748,7 +1988,7 @@ func (x *ListLookupTablesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLookupTablesRequest.ProtoReflect.Descriptor instead.
 func (*ListLookupTablesRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{23}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListLookupTablesRequest) GetTenant() string {
@@ -1785,7 +2025,7 @@ type ListLookupTablesResponse struct {
 
 func (x *ListLookupTablesResponse) Reset() {
 	*x = ListLookupTablesResponse{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[24]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1797,7 +2037,7 @@ func (x *ListLookupTablesResponse) String() string {
 func (*ListLookupTablesResponse) ProtoMessage() {}
 
 func (x *ListLookupTablesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[24]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1810,7 +2050,7 @@ func (x *ListLookupTablesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLookupTablesResponse.ProtoReflect.Descriptor instead.
 func (*ListLookupTablesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{24}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ListLookupTablesResponse) GetTables() []*LookupTable {
@@ -1840,7 +2080,7 @@ type LookupTable struct {
 
 func (x *LookupTable) Reset() {
 	*x = LookupTable{}
-	mi := &file_nopacs_v1_deid_proto_msgTypes[25]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1852,7 +2092,7 @@ func (x *LookupTable) String() string {
 func (*LookupTable) ProtoMessage() {}
 
 func (x *LookupTable) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_deid_proto_msgTypes[25]
+	mi := &file_nopacs_v1_deid_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1865,7 +2105,7 @@ func (x *LookupTable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupTable.ProtoReflect.Descriptor instead.
 func (*LookupTable) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{25}
+	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *LookupTable) GetName() string {
@@ -1886,7 +2126,7 @@ var File_nopacs_v1_deid_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_deid_proto_rawDesc = "" +
 	"\n" +
-	"\x14nopacs/v1/deid.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x13nopacs/v1/job.proto\x1a\x17nopacs/v1/profile.proto\"\xcf\x01\n" +
+	"\x14nopacs/v1/deid.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x13nopacs/v1/job.proto\x1a\x17nopacs/v1/profile.proto\"\xfd\x01\n" +
 	"\rPixelTemplate\x12\"\n" +
 	"\fmanufacturer\x18\x01 \x01(\tR\fmanufacturer\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x12\n" +
@@ -1895,28 +2135,42 @@ const file_nopacs_v1_deid_proto_rawDesc = "" +
 	"\tsop_class\x18\x05 \x01(\tR\bsopClass\x129\n" +
 	"\n" +
 	"rectangles\x18\x06 \x03(\v2\x19.nopacs.v1.PixelRectangleR\n" +
-	"rectangles\"j\n" +
-	"\x18AddPixelTemplatesRequest\x12\x16\n" +
+	"rectangles\x12\x18\n" +
+	"\astation\x18\a \x01(\tR\astation\x12\x12\n" +
+	"\x04etag\x18\b \x01(\tR\x04etag\"~\n" +
+	"\x1aUpdatePixelTemplateRequest\x12\x16\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x124\n" +
+	"\btemplate\x18\x02 \x01(\v2\x18.nopacs.v1.PixelTemplateR\btemplate\x12\x12\n" +
+	"\x04etag\x18\x03 \x01(\tR\x04etag\"1\n" +
+	"\x1bUpdatePixelTemplateResponse\x12\x12\n" +
+	"\x04etag\x18\x01 \x01(\tR\x04etag\"\x96\x01\n" +
+	"\x1bCreatePixelTemplatesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x126\n" +
-	"\ttemplates\x18\x02 \x03(\v2\x18.nopacs.v1.PixelTemplateR\ttemplates\"1\n" +
-	"\x19AddPixelTemplatesResponse\x12\x14\n" +
-	"\x05added\x18\x01 \x01(\x05R\x05added\"\xb9\x01\n" +
-	"\x1aRemovePixelTemplateRequest\x12\x16\n" +
+	"\ttemplates\x18\x02 \x03(\v2\x18.nopacs.v1.PixelTemplateR\ttemplates\x12'\n" +
+	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKey\"4\n" +
+	"\x1cCreatePixelTemplatesResponse\x12\x14\n" +
+	"\x05added\x18\x01 \x01(\x05R\x05added\"\xd3\x01\n" +
+	"\x1aDeletePixelTemplateRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\"\n" +
 	"\fmanufacturer\x18\x02 \x01(\tR\fmanufacturer\x12\x14\n" +
 	"\x05model\x18\x03 \x01(\tR\x05model\x12\x12\n" +
 	"\x04rows\x18\x04 \x01(\x05R\x04rows\x12\x18\n" +
 	"\acolumns\x18\x05 \x01(\x05R\acolumns\x12\x1b\n" +
-	"\tsop_class\x18\x06 \x01(\tR\bsopClass\"\x1d\n" +
-	"\x1bRemovePixelTemplateResponse\"o\n" +
+	"\tsop_class\x18\x06 \x01(\tR\bsopClass\x12\x18\n" +
+	"\astation\x18\a \x01(\tR\astation\"\x1d\n" +
+	"\x1bDeletePixelTemplateResponse\"o\n" +
 	"\x19ListPixelTemplatesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x03 \x01(\tR\tpageToken\"|\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\"\xb2\x01\n" +
 	"\x1aListPixelTemplatesResponse\x126\n" +
 	"\ttemplates\x18\x01 \x03(\v2\x18.nopacs.v1.PixelTemplateR\ttemplates\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"h\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x124\n" +
+	"\aused_by\x18\x03 \x03(\v2\x1b.nopacs.v1.PixelTemplateUseR\x06usedBy\"i\n" +
+	"\x10PixelTemplateUse\x127\n" +
+	"\aprofile\x18\x01 \x01(\v2\x1d.nopacs.v1.ProfileVersionNameR\aprofile\x12\x1c\n" +
+	"\treceivers\x18\x02 \x03(\tR\treceivers\"h\n" +
 	"\x12GetCoverageRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
@@ -2013,15 +2267,16 @@ const file_nopacs_v1_deid_proto_rawDesc = "" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"7\n" +
 	"\vLookupTable\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05codes\x18\x02 \x01(\x03R\x05codes2\xf2\x05\n" +
+	"\x05codes\x18\x02 \x01(\x03R\x05codes2\xe6\x06\n" +
 	"\vDeidService\x127\n" +
 	"\x04Code\x12\x16.nopacs.v1.CodeRequest\x1a\x17.nopacs.v1.CodeResponse\x12c\n" +
 	"\x11ImportLookupCodes\x12#.nopacs.v1.ImportLookupCodesRequest\x1a$.nopacs.v1.ImportLookupCodesResponse\"\x03\x90\x02\x02\x12`\n" +
 	"\x10ListLookupTables\x12\".nopacs.v1.ListLookupTablesRequest\x1a#.nopacs.v1.ListLookupTablesResponse\"\x03\x90\x02\x01\x12Q\n" +
 	"\vGetCoverage\x12\x1d.nopacs.v1.GetCoverageRequest\x1a\x1e.nopacs.v1.GetCoverageResponse\"\x03\x90\x02\x01\x12X\n" +
-	"\x0fRefreshCoverage\x12!.nopacs.v1.RefreshCoverageRequest\x1a\".nopacs.v1.RefreshCoverageResponse\x12c\n" +
-	"\x11AddPixelTemplates\x12#.nopacs.v1.AddPixelTemplatesRequest\x1a$.nopacs.v1.AddPixelTemplatesResponse\"\x03\x90\x02\x02\x12i\n" +
-	"\x13RemovePixelTemplate\x12%.nopacs.v1.RemovePixelTemplateRequest\x1a&.nopacs.v1.RemovePixelTemplateResponse\"\x03\x90\x02\x02\x12f\n" +
+	"\x0fRefreshCoverage\x12!.nopacs.v1.RefreshCoverageRequest\x1a\".nopacs.v1.RefreshCoverageResponse\x12l\n" +
+	"\x14CreatePixelTemplates\x12&.nopacs.v1.CreatePixelTemplatesRequest\x1a'.nopacs.v1.CreatePixelTemplatesResponse\"\x03\x90\x02\x02\x12i\n" +
+	"\x13UpdatePixelTemplate\x12%.nopacs.v1.UpdatePixelTemplateRequest\x1a&.nopacs.v1.UpdatePixelTemplateResponse\"\x03\x90\x02\x02\x12i\n" +
+	"\x13DeletePixelTemplate\x12%.nopacs.v1.DeletePixelTemplateRequest\x1a&.nopacs.v1.DeletePixelTemplateResponse\"\x03\x90\x02\x02\x12f\n" +
 	"\x12ListPixelTemplates\x12$.nopacs.v1.ListPixelTemplatesRequest\x1a%.nopacs.v1.ListPixelTemplatesResponse\"\x03\x90\x02\x01B\x93\x01\n" +
 	"\rcom.nopacs.v1B\tDeidProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
@@ -2038,77 +2293,86 @@ func file_nopacs_v1_deid_proto_rawDescGZIP() []byte {
 	return file_nopacs_v1_deid_proto_rawDescData
 }
 
-var file_nopacs_v1_deid_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_nopacs_v1_deid_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_nopacs_v1_deid_proto_goTypes = []any{
-	(*PixelTemplate)(nil),               // 0: nopacs.v1.PixelTemplate
-	(*AddPixelTemplatesRequest)(nil),    // 1: nopacs.v1.AddPixelTemplatesRequest
-	(*AddPixelTemplatesResponse)(nil),   // 2: nopacs.v1.AddPixelTemplatesResponse
-	(*RemovePixelTemplateRequest)(nil),  // 3: nopacs.v1.RemovePixelTemplateRequest
-	(*RemovePixelTemplateResponse)(nil), // 4: nopacs.v1.RemovePixelTemplateResponse
-	(*ListPixelTemplatesRequest)(nil),   // 5: nopacs.v1.ListPixelTemplatesRequest
-	(*ListPixelTemplatesResponse)(nil),  // 6: nopacs.v1.ListPixelTemplatesResponse
-	(*GetCoverageRequest)(nil),          // 7: nopacs.v1.GetCoverageRequest
-	(*GetCoverageResponse)(nil),         // 8: nopacs.v1.GetCoverageResponse
-	(*CoverageReport)(nil),              // 9: nopacs.v1.CoverageReport
-	(*CoverageElement)(nil),             // 10: nopacs.v1.CoverageElement
-	(*RefreshCoverageRequest)(nil),      // 11: nopacs.v1.RefreshCoverageRequest
-	(*RefreshCoverageResponse)(nil),     // 12: nopacs.v1.RefreshCoverageResponse
-	(*CodeRequest)(nil),                 // 13: nopacs.v1.CodeRequest
-	(*PatientIDIssuer)(nil),             // 14: nopacs.v1.PatientIDIssuer
-	(*IssuerDesignator)(nil),            // 15: nopacs.v1.IssuerDesignator
-	(*IssuerCode)(nil),                  // 16: nopacs.v1.IssuerCode
-	(*CodeResponse)(nil),                // 17: nopacs.v1.CodeResponse
-	(*SubjectLabelCode)(nil),            // 18: nopacs.v1.SubjectLabelCode
-	(*LookupTableCode)(nil),             // 19: nopacs.v1.LookupTableCode
-	(*ImportLookupCodesRequest)(nil),    // 20: nopacs.v1.ImportLookupCodesRequest
-	(*LookupEntry)(nil),                 // 21: nopacs.v1.LookupEntry
-	(*ImportLookupCodesResponse)(nil),   // 22: nopacs.v1.ImportLookupCodesResponse
-	(*ListLookupTablesRequest)(nil),     // 23: nopacs.v1.ListLookupTablesRequest
-	(*ListLookupTablesResponse)(nil),    // 24: nopacs.v1.ListLookupTablesResponse
-	(*LookupTable)(nil),                 // 25: nopacs.v1.LookupTable
-	(*PixelRectangle)(nil),              // 26: nopacs.v1.PixelRectangle
-	(*Job)(nil),                         // 27: nopacs.v1.Job
-	(*timestamppb.Timestamp)(nil),       // 28: google.protobuf.Timestamp
+	(*PixelTemplate)(nil),                // 0: nopacs.v1.PixelTemplate
+	(*UpdatePixelTemplateRequest)(nil),   // 1: nopacs.v1.UpdatePixelTemplateRequest
+	(*UpdatePixelTemplateResponse)(nil),  // 2: nopacs.v1.UpdatePixelTemplateResponse
+	(*CreatePixelTemplatesRequest)(nil),  // 3: nopacs.v1.CreatePixelTemplatesRequest
+	(*CreatePixelTemplatesResponse)(nil), // 4: nopacs.v1.CreatePixelTemplatesResponse
+	(*DeletePixelTemplateRequest)(nil),   // 5: nopacs.v1.DeletePixelTemplateRequest
+	(*DeletePixelTemplateResponse)(nil),  // 6: nopacs.v1.DeletePixelTemplateResponse
+	(*ListPixelTemplatesRequest)(nil),    // 7: nopacs.v1.ListPixelTemplatesRequest
+	(*ListPixelTemplatesResponse)(nil),   // 8: nopacs.v1.ListPixelTemplatesResponse
+	(*PixelTemplateUse)(nil),             // 9: nopacs.v1.PixelTemplateUse
+	(*GetCoverageRequest)(nil),           // 10: nopacs.v1.GetCoverageRequest
+	(*GetCoverageResponse)(nil),          // 11: nopacs.v1.GetCoverageResponse
+	(*CoverageReport)(nil),               // 12: nopacs.v1.CoverageReport
+	(*CoverageElement)(nil),              // 13: nopacs.v1.CoverageElement
+	(*RefreshCoverageRequest)(nil),       // 14: nopacs.v1.RefreshCoverageRequest
+	(*RefreshCoverageResponse)(nil),      // 15: nopacs.v1.RefreshCoverageResponse
+	(*CodeRequest)(nil),                  // 16: nopacs.v1.CodeRequest
+	(*PatientIDIssuer)(nil),              // 17: nopacs.v1.PatientIDIssuer
+	(*IssuerDesignator)(nil),             // 18: nopacs.v1.IssuerDesignator
+	(*IssuerCode)(nil),                   // 19: nopacs.v1.IssuerCode
+	(*CodeResponse)(nil),                 // 20: nopacs.v1.CodeResponse
+	(*SubjectLabelCode)(nil),             // 21: nopacs.v1.SubjectLabelCode
+	(*LookupTableCode)(nil),              // 22: nopacs.v1.LookupTableCode
+	(*ImportLookupCodesRequest)(nil),     // 23: nopacs.v1.ImportLookupCodesRequest
+	(*LookupEntry)(nil),                  // 24: nopacs.v1.LookupEntry
+	(*ImportLookupCodesResponse)(nil),    // 25: nopacs.v1.ImportLookupCodesResponse
+	(*ListLookupTablesRequest)(nil),      // 26: nopacs.v1.ListLookupTablesRequest
+	(*ListLookupTablesResponse)(nil),     // 27: nopacs.v1.ListLookupTablesResponse
+	(*LookupTable)(nil),                  // 28: nopacs.v1.LookupTable
+	(*PixelRectangle)(nil),               // 29: nopacs.v1.PixelRectangle
+	(*ProfileVersionName)(nil),           // 30: nopacs.v1.ProfileVersionName
+	(*Job)(nil),                          // 31: nopacs.v1.Job
+	(*timestamppb.Timestamp)(nil),        // 32: google.protobuf.Timestamp
 }
 var file_nopacs_v1_deid_proto_depIdxs = []int32{
-	26, // 0: nopacs.v1.PixelTemplate.rectangles:type_name -> nopacs.v1.PixelRectangle
-	0,  // 1: nopacs.v1.AddPixelTemplatesRequest.templates:type_name -> nopacs.v1.PixelTemplate
-	0,  // 2: nopacs.v1.ListPixelTemplatesResponse.templates:type_name -> nopacs.v1.PixelTemplate
-	9,  // 3: nopacs.v1.GetCoverageResponse.report:type_name -> nopacs.v1.CoverageReport
-	27, // 4: nopacs.v1.GetCoverageResponse.refreshing:type_name -> nopacs.v1.Job
-	10, // 5: nopacs.v1.GetCoverageResponse.elements:type_name -> nopacs.v1.CoverageElement
-	28, // 6: nopacs.v1.CoverageReport.end_time:type_name -> google.protobuf.Timestamp
-	27, // 7: nopacs.v1.RefreshCoverageResponse.job:type_name -> nopacs.v1.Job
-	14, // 8: nopacs.v1.CodeRequest.issuer:type_name -> nopacs.v1.PatientIDIssuer
-	15, // 9: nopacs.v1.PatientIDIssuer.assigning_facility:type_name -> nopacs.v1.IssuerDesignator
-	16, // 10: nopacs.v1.PatientIDIssuer.assigning_jurisdiction:type_name -> nopacs.v1.IssuerCode
-	16, // 11: nopacs.v1.PatientIDIssuer.assigning_agency:type_name -> nopacs.v1.IssuerCode
-	18, // 12: nopacs.v1.CodeResponse.subjects:type_name -> nopacs.v1.SubjectLabelCode
-	19, // 13: nopacs.v1.CodeResponse.lookups:type_name -> nopacs.v1.LookupTableCode
-	21, // 14: nopacs.v1.ImportLookupCodesRequest.entries:type_name -> nopacs.v1.LookupEntry
-	14, // 15: nopacs.v1.LookupEntry.issuer:type_name -> nopacs.v1.PatientIDIssuer
-	25, // 16: nopacs.v1.ListLookupTablesResponse.tables:type_name -> nopacs.v1.LookupTable
-	13, // 17: nopacs.v1.DeidService.Code:input_type -> nopacs.v1.CodeRequest
-	20, // 18: nopacs.v1.DeidService.ImportLookupCodes:input_type -> nopacs.v1.ImportLookupCodesRequest
-	23, // 19: nopacs.v1.DeidService.ListLookupTables:input_type -> nopacs.v1.ListLookupTablesRequest
-	7,  // 20: nopacs.v1.DeidService.GetCoverage:input_type -> nopacs.v1.GetCoverageRequest
-	11, // 21: nopacs.v1.DeidService.RefreshCoverage:input_type -> nopacs.v1.RefreshCoverageRequest
-	1,  // 22: nopacs.v1.DeidService.AddPixelTemplates:input_type -> nopacs.v1.AddPixelTemplatesRequest
-	3,  // 23: nopacs.v1.DeidService.RemovePixelTemplate:input_type -> nopacs.v1.RemovePixelTemplateRequest
-	5,  // 24: nopacs.v1.DeidService.ListPixelTemplates:input_type -> nopacs.v1.ListPixelTemplatesRequest
-	17, // 25: nopacs.v1.DeidService.Code:output_type -> nopacs.v1.CodeResponse
-	22, // 26: nopacs.v1.DeidService.ImportLookupCodes:output_type -> nopacs.v1.ImportLookupCodesResponse
-	24, // 27: nopacs.v1.DeidService.ListLookupTables:output_type -> nopacs.v1.ListLookupTablesResponse
-	8,  // 28: nopacs.v1.DeidService.GetCoverage:output_type -> nopacs.v1.GetCoverageResponse
-	12, // 29: nopacs.v1.DeidService.RefreshCoverage:output_type -> nopacs.v1.RefreshCoverageResponse
-	2,  // 30: nopacs.v1.DeidService.AddPixelTemplates:output_type -> nopacs.v1.AddPixelTemplatesResponse
-	4,  // 31: nopacs.v1.DeidService.RemovePixelTemplate:output_type -> nopacs.v1.RemovePixelTemplateResponse
-	6,  // 32: nopacs.v1.DeidService.ListPixelTemplates:output_type -> nopacs.v1.ListPixelTemplatesResponse
-	25, // [25:33] is the sub-list for method output_type
-	17, // [17:25] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	29, // 0: nopacs.v1.PixelTemplate.rectangles:type_name -> nopacs.v1.PixelRectangle
+	0,  // 1: nopacs.v1.UpdatePixelTemplateRequest.template:type_name -> nopacs.v1.PixelTemplate
+	0,  // 2: nopacs.v1.CreatePixelTemplatesRequest.templates:type_name -> nopacs.v1.PixelTemplate
+	0,  // 3: nopacs.v1.ListPixelTemplatesResponse.templates:type_name -> nopacs.v1.PixelTemplate
+	9,  // 4: nopacs.v1.ListPixelTemplatesResponse.used_by:type_name -> nopacs.v1.PixelTemplateUse
+	30, // 5: nopacs.v1.PixelTemplateUse.profile:type_name -> nopacs.v1.ProfileVersionName
+	12, // 6: nopacs.v1.GetCoverageResponse.report:type_name -> nopacs.v1.CoverageReport
+	31, // 7: nopacs.v1.GetCoverageResponse.refreshing:type_name -> nopacs.v1.Job
+	13, // 8: nopacs.v1.GetCoverageResponse.elements:type_name -> nopacs.v1.CoverageElement
+	32, // 9: nopacs.v1.CoverageReport.end_time:type_name -> google.protobuf.Timestamp
+	31, // 10: nopacs.v1.RefreshCoverageResponse.job:type_name -> nopacs.v1.Job
+	17, // 11: nopacs.v1.CodeRequest.issuer:type_name -> nopacs.v1.PatientIDIssuer
+	18, // 12: nopacs.v1.PatientIDIssuer.assigning_facility:type_name -> nopacs.v1.IssuerDesignator
+	19, // 13: nopacs.v1.PatientIDIssuer.assigning_jurisdiction:type_name -> nopacs.v1.IssuerCode
+	19, // 14: nopacs.v1.PatientIDIssuer.assigning_agency:type_name -> nopacs.v1.IssuerCode
+	21, // 15: nopacs.v1.CodeResponse.subjects:type_name -> nopacs.v1.SubjectLabelCode
+	22, // 16: nopacs.v1.CodeResponse.lookups:type_name -> nopacs.v1.LookupTableCode
+	24, // 17: nopacs.v1.ImportLookupCodesRequest.entries:type_name -> nopacs.v1.LookupEntry
+	17, // 18: nopacs.v1.LookupEntry.issuer:type_name -> nopacs.v1.PatientIDIssuer
+	28, // 19: nopacs.v1.ListLookupTablesResponse.tables:type_name -> nopacs.v1.LookupTable
+	16, // 20: nopacs.v1.DeidService.Code:input_type -> nopacs.v1.CodeRequest
+	23, // 21: nopacs.v1.DeidService.ImportLookupCodes:input_type -> nopacs.v1.ImportLookupCodesRequest
+	26, // 22: nopacs.v1.DeidService.ListLookupTables:input_type -> nopacs.v1.ListLookupTablesRequest
+	10, // 23: nopacs.v1.DeidService.GetCoverage:input_type -> nopacs.v1.GetCoverageRequest
+	14, // 24: nopacs.v1.DeidService.RefreshCoverage:input_type -> nopacs.v1.RefreshCoverageRequest
+	3,  // 25: nopacs.v1.DeidService.CreatePixelTemplates:input_type -> nopacs.v1.CreatePixelTemplatesRequest
+	1,  // 26: nopacs.v1.DeidService.UpdatePixelTemplate:input_type -> nopacs.v1.UpdatePixelTemplateRequest
+	5,  // 27: nopacs.v1.DeidService.DeletePixelTemplate:input_type -> nopacs.v1.DeletePixelTemplateRequest
+	7,  // 28: nopacs.v1.DeidService.ListPixelTemplates:input_type -> nopacs.v1.ListPixelTemplatesRequest
+	20, // 29: nopacs.v1.DeidService.Code:output_type -> nopacs.v1.CodeResponse
+	25, // 30: nopacs.v1.DeidService.ImportLookupCodes:output_type -> nopacs.v1.ImportLookupCodesResponse
+	27, // 31: nopacs.v1.DeidService.ListLookupTables:output_type -> nopacs.v1.ListLookupTablesResponse
+	11, // 32: nopacs.v1.DeidService.GetCoverage:output_type -> nopacs.v1.GetCoverageResponse
+	15, // 33: nopacs.v1.DeidService.RefreshCoverage:output_type -> nopacs.v1.RefreshCoverageResponse
+	4,  // 34: nopacs.v1.DeidService.CreatePixelTemplates:output_type -> nopacs.v1.CreatePixelTemplatesResponse
+	2,  // 35: nopacs.v1.DeidService.UpdatePixelTemplate:output_type -> nopacs.v1.UpdatePixelTemplateResponse
+	6,  // 36: nopacs.v1.DeidService.DeletePixelTemplate:output_type -> nopacs.v1.DeletePixelTemplateResponse
+	8,  // 37: nopacs.v1.DeidService.ListPixelTemplates:output_type -> nopacs.v1.ListPixelTemplatesResponse
+	29, // [29:38] is the sub-list for method output_type
+	20, // [20:29] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_deid_proto_init() }
@@ -2124,7 +2388,7 @@ func file_nopacs_v1_deid_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_deid_proto_rawDesc), len(file_nopacs_v1_deid_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   26,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

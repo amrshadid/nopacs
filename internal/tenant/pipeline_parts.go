@@ -18,7 +18,7 @@ import (
 // never answers.
 type StorageSecrets interface {
 	// StorageSecret returns the sealed secret access key of the S3 storage
-	// of that name, the bytes AddStorage or SetStorage was given, still
+	// of that name, the bytes CreateStorage or UpdateStorage was given, still
 	// sealed: the store neither opens nor logs them, and only the caller
 	// that holds the installation key can. A storage not there, or not of
 	// type S3, is NotFound.

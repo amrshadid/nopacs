@@ -44,7 +44,7 @@ func noOriginal(t *testing.T, e *env, r tenant.Reception) {
 // archive holds no value of the original.
 func TestAReleaseAfterSwitchToDeidIsDeidentified(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{}, sopClasses: []string{"1.2.3.4"}})
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.Advance(2 * time.Second)
@@ -54,7 +54,7 @@ func TestAReleaseAfterSwitchToDeidIsDeidentified(t *testing.T) {
 	if q.Reason != tenant.QuarantineSOPClassNotAccepted || q.Deidentified {
 		t.Fatalf("held %s, de-identified %v", q.Reason, q.Deidentified)
 	}
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse", Profile: testProfile},
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse", Profile: testProfile},
 		[]tenant.ReceiverField{tenant.FieldDeidentification, tenant.FieldDIMSESOPClasses}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -86,13 +86,13 @@ func TestAReleaseAfterSwitchToDeidIsDeidentified(t *testing.T) {
 // is put on the storage, and a release lands it again, de-identified.
 func TestFilesInFlightAtASwitchAreHeld(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{}})
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.Advance(2 * time.Second)
 	e.send(studyFiles[0])
 	e.waitFor("the file to be recorded", time.Second, func() bool { return e.p.stats.Recorded.Load() == 1 })
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse", Profile: testProfile},
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse", Profile: testProfile},
 		[]tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -253,10 +253,10 @@ func TestTheBytesCheckedAreTheBytesPut(t *testing.T) {
 // never archived as received by the receiver it first came to.
 func TestAReleaseViaADeidentifyingReceiverStoppedBeforeIntake(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{}, sopClasses: []string{"1.2.3.4"}})
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.AddReceiver(e.ctx, tenant.Receiver{
+	if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{
 		Name: "deidb", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main", Profile: testProfile,
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
 		DIMSE: tenant.DIMSEReceiver{Port: 11113, AETitle: "DEIDB", AnyCaller: true},
@@ -285,7 +285,7 @@ func TestAReleaseViaADeidentifyingReceiverStoppedBeforeIntake(t *testing.T) {
 	_ = e.p.area.Close()
 	e.manual = false
 	// The first receiver would take the file now, were it checked by it.
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDIMSESOPClasses}, t0, e.audit(), nil); err != nil {
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDIMSESOPClasses}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	e.start()

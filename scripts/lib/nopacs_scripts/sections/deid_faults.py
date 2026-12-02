@@ -236,7 +236,7 @@ def recorded_as_received(p, d):
     h = held_by_name(p, recs, {"flipped": path}).get("flipped")
     details = json.loads(h["details"] or "{}") if h else {}
     good_bytes, how = kept(p, h, path) if h else (False, "no record")
-    p.result("2 recorded_as_received: a file received as received, its receiver set to de-identify before archiving, is held",
+    p.result("2 recorded_as_received: a file received as received, its receiver update to de-identify before archiving, is held",
              st == [0] and h is not None and h["reason"] == "deid_failed" and details.get("cause") == "recorded_as_received" and good_bytes
              and not p.archived(recs), "status %s; record: %s %s; %s; archived %d"
              % (st, h["reason"] if h else "-", json.dumps(details), how, len(p.archived(recs))))

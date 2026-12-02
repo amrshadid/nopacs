@@ -229,7 +229,7 @@ func newRig(t *testing.T) *rig {
 	r.free.Store(1 << 39)
 	r.storage.Store(-1)
 	r.ts.store = openStore(t, dir)
-	if _, err := r.ts.pipe().AddStorage(context.Background(), tenant.Storage{Name: "main", Type: tenant.StorageDirectory,
+	if _, err := r.ts.pipe().CreateStorage(context.Background(), tenant.Storage{Name: "main", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "archive"}}, t0, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func (r *rig) audit() master.AuditEntry {
 // add adds a receiver on port.
 func (r *rig) add(name string, port int, enabled bool) tenant.Receiver {
 	r.t.Helper()
-	row, err := r.ts.pipe().AddReceiver(context.Background(), tenant.Receiver{
+	row, err := r.ts.pipe().CreateReceiver(context.Background(), tenant.Receiver{
 		Name: name, Type: tenant.ReceiverDIMSE, Enabled: enabled, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
 		DIMSE: tenant.DIMSEReceiver{Port: port, AETitle: "ARCHIVE", AnyCaller: true},
@@ -324,7 +324,7 @@ func (r *rig) add(name string, port int, enabled bool) tenant.Receiver {
 func (r *rig) set(change tenant.Receiver, fields ...tenant.ReceiverField) tenant.Receiver {
 	r.t.Helper()
 	r.clock.advance(time.Second)
-	row, err := r.ts.pipe().SetReceiver(context.Background(), change, fields, r.clock.Now(), r.audit(), nil)
+	row, err := r.ts.pipe().UpdateReceiver(context.Background(), change, fields, r.clock.Now(), r.audit(), nil)
 	if err != nil {
 		r.t.Fatal(err)
 	}

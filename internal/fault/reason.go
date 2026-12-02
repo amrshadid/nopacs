@@ -25,8 +25,13 @@ const (
 	// ReasonRetentionMinimum is a person's delete of data a retention rule
 	// keeps at least until a time to come.
 	ReasonRetentionMinimum = "RETENTION_MINIMUM"
+	// ReasonNotDue is a retention disposal that names a session not due
+	// under its rule now.
+	ReasonNotDue = "NOT_DUE"
 	// ReasonRelabeled is a lookup by labels a committed relabel moved.
 	ReasonRelabeled = "RELABELED"
+	// ReasonMerged is a lookup by the id of a subject a merge absorbed.
+	ReasonMerged = "MERGED"
 	// ReasonTenantRestoring is a tenant being reconciled after a restore.
 	ReasonTenantRestoring = "TENANT_RESTORING"
 	// ReasonNotOnline is an object its storage holds in a tier it cannot
@@ -40,6 +45,13 @@ const (
 	// ReasonHistoryChanged is an event cursor of another history of the
 	// tenant's feed, or past its newest event.
 	ReasonHistoryChanged = "EVENT_HISTORY_CHANGED"
+	// ReasonStaleETag is a change that named an etag the thing it changes no
+	// longer has: another change came between the caller's read and its
+	// write.
+	ReasonStaleETag = "STALE_ETAG"
+	// ReasonIdempotencyKeyReused is a create whose idempotency key the same
+	// caller gave the same method with another request within the window.
+	ReasonIdempotencyKeyReused = "IDEMPOTENCY_KEY_REUSED"
 )
 
 // Case is one entry of the table of reasons: the reason, the one kind it is
@@ -62,12 +74,16 @@ var cases = [...]Case{
 	{ReasonTenantFenced, Precondition, nil},
 	{ReasonHeld, Precondition, []string{"hold"}},
 	{ReasonRetentionMinimum, Precondition, []string{"keep_until"}},
+	{ReasonNotDue, Precondition, nil},
 	{ReasonRelabeled, NotFound, []string{"correction", "to_label"}},
+	{ReasonMerged, NotFound, []string{"correction", "into_id"}},
 	{ReasonTenantRestoring, Unavailable, nil},
 	{ReasonNotOnline, Unavailable, []string{"recall_state"}},
 	{ReasonStorageSwitching, Unavailable, nil},
 	{ReasonCursorExpired, OutOfRange, nil},
 	{ReasonHistoryChanged, OutOfRange, nil},
+	{ReasonStaleETag, Aborted, nil},
+	{ReasonIdempotencyKeyReused, Precondition, nil},
 }
 
 // Cases returns every reason of the table, in its order. The slice is a

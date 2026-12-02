@@ -103,7 +103,7 @@ func testPagingWithDeletes(e *env) {
 			var del []string
 			for _, ahead := range []bool{true, false} {
 				if name := pick(names, seen, used, ahead); name != "" {
-					e.ok("RemoveTenant", e.s.RemoveTenant(e.ctx, ids[name], e.audit(), master.LocalOperator()))
+					e.ok("DeleteTenant", e.s.DeleteTenant(e.ctx, ids[name], e.audit(), master.LocalOperator()))
 					del = append(del, name)
 				}
 			}
@@ -140,15 +140,15 @@ func testPagingWithDeletes(e *env) {
 	checkChurnGrants("GrantsByKey", func(p master.Page) ([]master.Grant, string, error) { return e.s.GrantsByKey(e.ctx, k.ID, p) },
 		func(g master.Grant) string { return g.Scope.TenantID }, scopes,
 		func(id string) {
-			_, err := e.s.RemoveGrant(e.ctx, k.ID, master.TenantScope(id), e.audit(), master.LocalOperator())
-			e.ok("RemoveGrant", err)
+			_, err := e.s.UnsetGrant(e.ctx, k.ID, master.TenantScope(id), e.audit(), master.LocalOperator())
+			e.ok("UnsetGrant", err)
 		})
 	checkChurnGrants("GrantsByScope", func(p master.Page) ([]master.Grant, string, error) {
 		return e.s.GrantsByScope(e.ctx, master.TenantScope(tenant.ID), p)
 	}, func(g master.Grant) string { return g.KeyID }, keyIDs,
 		func(id string) {
-			_, err := e.s.RemoveGrant(e.ctx, id, master.TenantScope(tenant.ID), e.audit(), master.LocalOperator())
-			e.ok("RemoveGrant", err)
+			_, err := e.s.UnsetGrant(e.ctx, id, master.TenantScope(tenant.ID), e.audit(), master.LocalOperator())
+			e.ok("UnsetGrant", err)
 		})
 
 	// Settings.

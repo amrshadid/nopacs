@@ -213,12 +213,12 @@ func setGrant(c *ctx, owner int, keyID string, scope *v1.Scope, role v1.Role) te
 	})
 }
 
-// removeGrant takes a key's role on a scope back.
-func removeGrant(c *ctx, owner int, keyID string, scope *v1.Scope) tea.Cmd {
+// unsetGrant takes a key's role on a scope back.
+func unsetGrant(c *ctx, owner int, keyID string, scope *v1.Scope) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		_, err := client.Call(ctx, cl, "grant remove", func(ctx context.Context) (*v1.RemoveGrantResponse, error) {
-			return cl.Access.RemoveGrant(ctx, &v1.RemoveGrantRequest{KeyId: keyID, Scope: scope})
+		_, err := client.Call(ctx, cl, "grant unset", func(ctx context.Context) (*v1.UnsetGrantResponse, error) {
+			return cl.Access.UnsetGrant(ctx, &v1.UnsetGrantRequest{KeyId: keyID, Scope: scope})
 		})
 		if err != nil {
 			return failMsg{err}
@@ -254,16 +254,16 @@ func unsetSetting(c *ctx, owner int, name string, scope *v1.Scope) tea.Cmd {
 	})
 }
 
-// removeTenant unregisters a tenant. The name is sent twice, as the contract
+// deleteTenant unregisters a tenant. The name is sent twice, as the contract
 // requires, so a name altered on the way refuses instead of removing another
 // tenant.
-func removeTenant(c *ctx, owner int, name string) tea.Cmd {
+func deleteTenant(c *ctx, owner int, name string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "tenant remove", func(ctx context.Context) (*v1.RemoveTenantResponse, error) {
-			return cl.Tenants.RemoveTenant(ctx, &v1.RemoveTenantRequest{Name: name, ConfirmName: name})
+		res, err := client.Call(ctx, cl, "tenant delete", func(ctx context.Context) (*v1.DeleteTenantResponse, error) {
+			return cl.Tenants.DeleteTenant(ctx, &v1.DeleteTenantRequest{Name: name, ConfirmName: name})
 		})
-		return answer(res, err, func(r *v1.RemoveTenantResponse) tea.Msg {
+		return answer(res, err, func(r *v1.DeleteTenantResponse) tea.Msg {
 			return actionDoneMsg{note: "tenant " + name + " unregistered; no data was deleted, it is at " + r.GetDataLocation()}
 		})
 	})

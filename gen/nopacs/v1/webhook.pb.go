@@ -219,6 +219,11 @@ type Webhook struct {
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When a person last changed it. Read-only.
 	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// The etag of the webhook as stored (AIP-154): it changes with every
+	// change of the webhook and stays the same while nothing changes it. Give
+	// it to UpdateWebhook as etag, and the change is made only on the webhook
+	// as it was read. Output only.
+	Etag string `protobuf:"bytes,23,opt,name=etag,proto3" json:"etag,omitempty"`
 	// What a delivery's body holds; unspecified in a request for
 	// WEBHOOK_FORMAT_EVENT_JSON, which an answer names. A webhook of the
 	// installation is always WEBHOOK_FORMAT_EVENT_JSON: its feed names no
@@ -248,8 +253,14 @@ type Webhook struct {
 	// URL of a webhook that has it, as a sender's allow_identified; never a
 	// masked key. Never on the installation's webhooks.
 	AllowIdentified bool `protobuf:"varint,21,opt,name=allow_identified,json=allowIdentified,proto3" json:"allow_identified,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Whether url is answered shortened to its origin (scheme, host and
+	// port): true when the caller may not read the whole URL, which may carry
+	// a token in its path, and the URL has more than its origin; false for an
+	// admin on the installation or the tenant whose key is not masked, who is answered it
+	// whole. Answered by the server; ignored in a request.
+	UrlWithheld   bool `protobuf:"varint,22,opt,name=url_withheld,json=urlWithheld,proto3" json:"url_withheld,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Webhook) Reset() {
@@ -394,6 +405,13 @@ func (x *Webhook) GetUpdateTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Webhook) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
 func (x *Webhook) GetFormat() WebhookFormat {
 	if x != nil {
 		return x.Format
@@ -425,6 +443,13 @@ func (x *Webhook) GetCredentialSet() bool {
 func (x *Webhook) GetAllowIdentified() bool {
 	if x != nil {
 		return x.AllowIdentified
+	}
+	return false
+}
+
+func (x *Webhook) GetUrlWithheld() bool {
+	if x != nil {
+		return x.UrlWithheld
 	}
 	return false
 }
@@ -506,8 +531,22 @@ type CreateWebhookRequest struct {
 	Credential string `protobuf:"bytes,7,opt,name=credential,proto3" json:"credential,omitempty"`
 	// Webhook.allow_identified: an admin on the installation's alone.
 	AllowIdentified bool `protobuf:"varint,8,opt,name=allow_identified,json=allowIdentified,proto3" json:"allow_identified,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Check the webhook and make one test delivery to it, and save nothing
+	// (AIP-163).
+	ValidateOnly bool `protobuf:"varint,9,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+	// ":" and "-"; empty for none. The same key from the same caller within 24
+	// hours answers the webhook the first request made instead of making it
+	// again, without its secret, which is shown once and never kept; a
+	// validate_only request claims nothing. The key is kept with the audit
+	// entry, so it is never a value a patient could be known by. The same key
+	// with another request (one whose fields, the key aside, differ) is refused
+	// as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED; two
+	// requests with the key at once are each answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,10,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateWebhookRequest) Reset() {
@@ -596,14 +635,35 @@ func (x *CreateWebhookRequest) GetAllowIdentified() bool {
 	return false
 }
 
+func (x *CreateWebhookRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *CreateWebhookRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
 // CreateWebhookResponse answers the webhook made, and its secret, once.
 type CreateWebhookResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The webhook as stored.
+	// The webhook as stored; with validate_only, as it would be stored,
+	// without its times and place in the feed.
 	Webhook *Webhook `protobuf:"bytes,1,opt,name=webhook,proto3" json:"webhook,omitempty"`
 	// Its secret, "whsec_" and the standard base64 of its 32 bytes: the one
 	// time it is answered. A platform keeps it to verify each delivery.
-	Secret        string `protobuf:"bytes,2,opt,name=secret,proto3" json:"secret,omitempty"`
+	// Empty with validate_only, which makes no webhook, and for a request
+	// answered by its idempotency key: the webhook the first request made is
+	// answered without it, since a secret is never kept to be shown again.
+	Secret string `protobuf:"bytes,2,opt,name=secret,proto3" json:"secret,omitempty"`
+	// With validate_only, what the test delivery was answered; absent
+	// otherwise.
+	Test          *TestWebhookResponse `protobuf:"bytes,3,opt,name=test,proto3" json:"test,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -650,6 +710,13 @@ func (x *CreateWebhookResponse) GetSecret() string {
 		return x.Secret
 	}
 	return ""
+}
+
+func (x *CreateWebhookResponse) GetTest() *TestWebhookResponse {
+	if x != nil {
+		return x.Test
+	}
+	return nil
 }
 
 // GetWebhookRequest names one webhook.
@@ -882,7 +949,16 @@ type UpdateWebhookRequest struct {
 	Webhook *Webhook `protobuf:"bytes,2,opt,name=webhook,proto3" json:"webhook,omitempty"`
 	// The fields to change: "url", "event_types", "format", "mode",
 	// "credential", "allow_identified". Required, not empty.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Check the change and make one test delivery to the webhook as it would
+	// leave it, and save nothing (AIP-163).
+	ValidateOnly bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// When set, the webhook's etag as the caller read it: the change is made
+	// only while the stored webhook still has it, and is otherwise refused as
+	// ABORTED with the reason STALE_ETAG, so a caller that reads the webhook,
+	// changes a part of it and writes it back loses no change another made
+	// meanwhile. Empty changes whatever is stored.
+	Etag          string `protobuf:"bytes,5,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -938,11 +1014,29 @@ func (x *UpdateWebhookRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+func (x *UpdateWebhookRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *UpdateWebhookRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
 // UpdateWebhookResponse answers the webhook changed.
 type UpdateWebhookResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The webhook as stored.
-	Webhook       *Webhook `protobuf:"bytes,1,opt,name=webhook,proto3" json:"webhook,omitempty"`
+	// The webhook as stored; with validate_only, as the change would leave
+	// it.
+	Webhook *Webhook `protobuf:"bytes,1,opt,name=webhook,proto3" json:"webhook,omitempty"`
+	// With validate_only, what the test delivery was answered; absent
+	// otherwise.
+	Test          *TestWebhookResponse `protobuf:"bytes,2,opt,name=test,proto3" json:"test,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -980,6 +1074,13 @@ func (*UpdateWebhookResponse) Descriptor() ([]byte, []int) {
 func (x *UpdateWebhookResponse) GetWebhook() *Webhook {
 	if x != nil {
 		return x.Webhook
+	}
+	return nil
+}
+
+func (x *UpdateWebhookResponse) GetTest() *TestWebhookResponse {
+	if x != nil {
+		return x.Test
 	}
 	return nil
 }
@@ -1902,7 +2003,7 @@ var File_nopacs_v1_webhook_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_webhook_proto_rawDesc = "" +
 	"\n" +
-	"\x17nopacs/v1/webhook.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/monitor.proto\"\xad\a\n" +
+	"\x17nopacs/v1/webhook.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/monitor.proto\"\xe4\a\n" +
 	"\aWebhook\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x125\n" +
@@ -1924,17 +2025,19 @@ const file_nopacs_v1_webhook_proto_rawDesc = "" +
 	"\vcreate_time\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\x120\n" +
+	"updateTime\x12\x12\n" +
+	"\x04etag\x18\x17 \x01(\tR\x04etag\x120\n" +
 	"\x06format\x18\x11 \x01(\x0e2\x18.nopacs.v1.WebhookFormatR\x06format\x12*\n" +
 	"\x04mode\x18\x12 \x01(\x0e2\x16.nopacs.v1.WebhookModeR\x04mode\x12#\n" +
 	"\n" +
 	"credential\x18\x13 \x01(\tB\x03\x80\x01\x01R\n" +
 	"credential\x12%\n" +
 	"\x0ecredential_set\x18\x14 \x01(\bR\rcredentialSet\x12)\n" +
-	"\x10allow_identified\x18\x15 \x01(\bR\x0fallowIdentified\"r\n" +
+	"\x10allow_identified\x18\x15 \x01(\bR\x0fallowIdentified\x12!\n" +
+	"\furl_withheld\x18\x16 \x01(\bR\vurlWithheld\"r\n" +
 	"\x14WebhookSecretVersion\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x05R\aversion\x12@\n" +
-	"\x0enot_after_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\fnotAfterTime\"\xb9\x02\n" +
+	"\x0enot_after_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\fnotAfterTime\"\x87\x03\n" +
 	"\x14CreateWebhookRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x10\n" +
@@ -1946,10 +2049,14 @@ const file_nopacs_v1_webhook_proto_rawDesc = "" +
 	"\n" +
 	"credential\x18\a \x01(\tB\x03\x80\x01\x01R\n" +
 	"credential\x12)\n" +
-	"\x10allow_identified\x18\b \x01(\bR\x0fallowIdentified\"b\n" +
+	"\x10allow_identified\x18\b \x01(\bR\x0fallowIdentified\x12#\n" +
+	"\rvalidate_only\x18\t \x01(\bR\fvalidateOnly\x12'\n" +
+	"\x0fidempotency_key\x18\n" +
+	" \x01(\tR\x0eidempotencyKey\"\x96\x01\n" +
 	"\x15CreateWebhookResponse\x12,\n" +
 	"\awebhook\x18\x01 \x01(\v2\x12.nopacs.v1.WebhookR\awebhook\x12\x1b\n" +
-	"\x06secret\x18\x02 \x01(\tB\x03\x80\x01\x01R\x06secret\"?\n" +
+	"\x06secret\x18\x02 \x01(\tB\x03\x80\x01\x01R\x06secret\x122\n" +
+	"\x04test\x18\x03 \x01(\v2\x1e.nopacs.v1.TestWebhookResponseR\x04test\"?\n" +
 	"\x11GetWebhookRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"B\n" +
@@ -1962,14 +2069,17 @@ const file_nopacs_v1_webhook_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tR\tpageToken\"n\n" +
 	"\x14ListWebhooksResponse\x12.\n" +
 	"\bwebhooks\x18\x01 \x03(\v2\x12.nopacs.v1.WebhookR\bwebhooks\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x99\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xd2\x01\n" +
 	"\x14UpdateWebhookRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12,\n" +
 	"\awebhook\x18\x02 \x01(\v2\x12.nopacs.v1.WebhookR\awebhook\x12;\n" +
 	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"E\n" +
+	"updateMask\x12#\n" +
+	"\rvalidate_only\x18\x04 \x01(\bR\fvalidateOnly\x12\x12\n" +
+	"\x04etag\x18\x05 \x01(\tR\x04etag\"y\n" +
 	"\x15UpdateWebhookResponse\x12,\n" +
-	"\awebhook\x18\x01 \x01(\v2\x12.nopacs.v1.WebhookR\awebhook\"B\n" +
+	"\awebhook\x18\x01 \x01(\v2\x12.nopacs.v1.WebhookR\awebhook\x122\n" +
+	"\x04test\x18\x02 \x01(\v2\x1e.nopacs.v1.TestWebhookResponseR\x04test\"B\n" +
 	"\x14DeleteWebhookRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"E\n" +
@@ -2117,49 +2227,51 @@ var file_nopacs_v1_webhook_proto_depIdxs = []int32{
 	0,  // 12: nopacs.v1.CreateWebhookRequest.format:type_name -> nopacs.v1.WebhookFormat
 	1,  // 13: nopacs.v1.CreateWebhookRequest.mode:type_name -> nopacs.v1.WebhookMode
 	2,  // 14: nopacs.v1.CreateWebhookResponse.webhook:type_name -> nopacs.v1.Webhook
-	2,  // 15: nopacs.v1.GetWebhookResponse.webhook:type_name -> nopacs.v1.Webhook
-	2,  // 16: nopacs.v1.ListWebhooksResponse.webhooks:type_name -> nopacs.v1.Webhook
-	2,  // 17: nopacs.v1.UpdateWebhookRequest.webhook:type_name -> nopacs.v1.Webhook
-	31, // 18: nopacs.v1.UpdateWebhookRequest.update_mask:type_name -> google.protobuf.FieldMask
-	2,  // 19: nopacs.v1.UpdateWebhookResponse.webhook:type_name -> nopacs.v1.Webhook
-	2,  // 20: nopacs.v1.DeleteWebhookResponse.webhook:type_name -> nopacs.v1.Webhook
-	32, // 21: nopacs.v1.RotateWebhookSecretRequest.overlap:type_name -> google.protobuf.Duration
-	2,  // 22: nopacs.v1.RotateWebhookSecretResponse.webhook:type_name -> nopacs.v1.Webhook
-	2,  // 23: nopacs.v1.PauseWebhookResponse.webhook:type_name -> nopacs.v1.Webhook
-	2,  // 24: nopacs.v1.ResumeWebhookResponse.webhook:type_name -> nopacs.v1.Webhook
-	2,  // 25: nopacs.v1.SkipWebhookEventResponse.webhook:type_name -> nopacs.v1.Webhook
-	27, // 26: nopacs.v1.SkipWebhookEventResponse.skipped_type:type_name -> nopacs.v1.EventType
-	32, // 27: nopacs.v1.TestWebhookResponse.duration:type_name -> google.protobuf.Duration
-	30, // 28: nopacs.v1.WebhookDelivery.attempt_time:type_name -> google.protobuf.Timestamp
-	32, // 29: nopacs.v1.WebhookDelivery.latency:type_name -> google.protobuf.Duration
-	24, // 30: nopacs.v1.ListWebhookDeliveriesResponse.deliveries:type_name -> nopacs.v1.WebhookDelivery
-	4,  // 31: nopacs.v1.WebhookService.CreateWebhook:input_type -> nopacs.v1.CreateWebhookRequest
-	6,  // 32: nopacs.v1.WebhookService.GetWebhook:input_type -> nopacs.v1.GetWebhookRequest
-	8,  // 33: nopacs.v1.WebhookService.ListWebhooks:input_type -> nopacs.v1.ListWebhooksRequest
-	10, // 34: nopacs.v1.WebhookService.UpdateWebhook:input_type -> nopacs.v1.UpdateWebhookRequest
-	12, // 35: nopacs.v1.WebhookService.DeleteWebhook:input_type -> nopacs.v1.DeleteWebhookRequest
-	14, // 36: nopacs.v1.WebhookService.RotateWebhookSecret:input_type -> nopacs.v1.RotateWebhookSecretRequest
-	16, // 37: nopacs.v1.WebhookService.PauseWebhook:input_type -> nopacs.v1.PauseWebhookRequest
-	18, // 38: nopacs.v1.WebhookService.ResumeWebhook:input_type -> nopacs.v1.ResumeWebhookRequest
-	20, // 39: nopacs.v1.WebhookService.SkipWebhookEvent:input_type -> nopacs.v1.SkipWebhookEventRequest
-	22, // 40: nopacs.v1.WebhookService.TestWebhook:input_type -> nopacs.v1.TestWebhookRequest
-	25, // 41: nopacs.v1.WebhookService.ListWebhookDeliveries:input_type -> nopacs.v1.ListWebhookDeliveriesRequest
-	5,  // 42: nopacs.v1.WebhookService.CreateWebhook:output_type -> nopacs.v1.CreateWebhookResponse
-	7,  // 43: nopacs.v1.WebhookService.GetWebhook:output_type -> nopacs.v1.GetWebhookResponse
-	9,  // 44: nopacs.v1.WebhookService.ListWebhooks:output_type -> nopacs.v1.ListWebhooksResponse
-	11, // 45: nopacs.v1.WebhookService.UpdateWebhook:output_type -> nopacs.v1.UpdateWebhookResponse
-	13, // 46: nopacs.v1.WebhookService.DeleteWebhook:output_type -> nopacs.v1.DeleteWebhookResponse
-	15, // 47: nopacs.v1.WebhookService.RotateWebhookSecret:output_type -> nopacs.v1.RotateWebhookSecretResponse
-	17, // 48: nopacs.v1.WebhookService.PauseWebhook:output_type -> nopacs.v1.PauseWebhookResponse
-	19, // 49: nopacs.v1.WebhookService.ResumeWebhook:output_type -> nopacs.v1.ResumeWebhookResponse
-	21, // 50: nopacs.v1.WebhookService.SkipWebhookEvent:output_type -> nopacs.v1.SkipWebhookEventResponse
-	23, // 51: nopacs.v1.WebhookService.TestWebhook:output_type -> nopacs.v1.TestWebhookResponse
-	26, // 52: nopacs.v1.WebhookService.ListWebhookDeliveries:output_type -> nopacs.v1.ListWebhookDeliveriesResponse
-	42, // [42:53] is the sub-list for method output_type
-	31, // [31:42] is the sub-list for method input_type
-	31, // [31:31] is the sub-list for extension type_name
-	31, // [31:31] is the sub-list for extension extendee
-	0,  // [0:31] is the sub-list for field type_name
+	23, // 15: nopacs.v1.CreateWebhookResponse.test:type_name -> nopacs.v1.TestWebhookResponse
+	2,  // 16: nopacs.v1.GetWebhookResponse.webhook:type_name -> nopacs.v1.Webhook
+	2,  // 17: nopacs.v1.ListWebhooksResponse.webhooks:type_name -> nopacs.v1.Webhook
+	2,  // 18: nopacs.v1.UpdateWebhookRequest.webhook:type_name -> nopacs.v1.Webhook
+	31, // 19: nopacs.v1.UpdateWebhookRequest.update_mask:type_name -> google.protobuf.FieldMask
+	2,  // 20: nopacs.v1.UpdateWebhookResponse.webhook:type_name -> nopacs.v1.Webhook
+	23, // 21: nopacs.v1.UpdateWebhookResponse.test:type_name -> nopacs.v1.TestWebhookResponse
+	2,  // 22: nopacs.v1.DeleteWebhookResponse.webhook:type_name -> nopacs.v1.Webhook
+	32, // 23: nopacs.v1.RotateWebhookSecretRequest.overlap:type_name -> google.protobuf.Duration
+	2,  // 24: nopacs.v1.RotateWebhookSecretResponse.webhook:type_name -> nopacs.v1.Webhook
+	2,  // 25: nopacs.v1.PauseWebhookResponse.webhook:type_name -> nopacs.v1.Webhook
+	2,  // 26: nopacs.v1.ResumeWebhookResponse.webhook:type_name -> nopacs.v1.Webhook
+	2,  // 27: nopacs.v1.SkipWebhookEventResponse.webhook:type_name -> nopacs.v1.Webhook
+	27, // 28: nopacs.v1.SkipWebhookEventResponse.skipped_type:type_name -> nopacs.v1.EventType
+	32, // 29: nopacs.v1.TestWebhookResponse.duration:type_name -> google.protobuf.Duration
+	30, // 30: nopacs.v1.WebhookDelivery.attempt_time:type_name -> google.protobuf.Timestamp
+	32, // 31: nopacs.v1.WebhookDelivery.latency:type_name -> google.protobuf.Duration
+	24, // 32: nopacs.v1.ListWebhookDeliveriesResponse.deliveries:type_name -> nopacs.v1.WebhookDelivery
+	4,  // 33: nopacs.v1.WebhookService.CreateWebhook:input_type -> nopacs.v1.CreateWebhookRequest
+	6,  // 34: nopacs.v1.WebhookService.GetWebhook:input_type -> nopacs.v1.GetWebhookRequest
+	8,  // 35: nopacs.v1.WebhookService.ListWebhooks:input_type -> nopacs.v1.ListWebhooksRequest
+	10, // 36: nopacs.v1.WebhookService.UpdateWebhook:input_type -> nopacs.v1.UpdateWebhookRequest
+	12, // 37: nopacs.v1.WebhookService.DeleteWebhook:input_type -> nopacs.v1.DeleteWebhookRequest
+	14, // 38: nopacs.v1.WebhookService.RotateWebhookSecret:input_type -> nopacs.v1.RotateWebhookSecretRequest
+	16, // 39: nopacs.v1.WebhookService.PauseWebhook:input_type -> nopacs.v1.PauseWebhookRequest
+	18, // 40: nopacs.v1.WebhookService.ResumeWebhook:input_type -> nopacs.v1.ResumeWebhookRequest
+	20, // 41: nopacs.v1.WebhookService.SkipWebhookEvent:input_type -> nopacs.v1.SkipWebhookEventRequest
+	22, // 42: nopacs.v1.WebhookService.TestWebhook:input_type -> nopacs.v1.TestWebhookRequest
+	25, // 43: nopacs.v1.WebhookService.ListWebhookDeliveries:input_type -> nopacs.v1.ListWebhookDeliveriesRequest
+	5,  // 44: nopacs.v1.WebhookService.CreateWebhook:output_type -> nopacs.v1.CreateWebhookResponse
+	7,  // 45: nopacs.v1.WebhookService.GetWebhook:output_type -> nopacs.v1.GetWebhookResponse
+	9,  // 46: nopacs.v1.WebhookService.ListWebhooks:output_type -> nopacs.v1.ListWebhooksResponse
+	11, // 47: nopacs.v1.WebhookService.UpdateWebhook:output_type -> nopacs.v1.UpdateWebhookResponse
+	13, // 48: nopacs.v1.WebhookService.DeleteWebhook:output_type -> nopacs.v1.DeleteWebhookResponse
+	15, // 49: nopacs.v1.WebhookService.RotateWebhookSecret:output_type -> nopacs.v1.RotateWebhookSecretResponse
+	17, // 50: nopacs.v1.WebhookService.PauseWebhook:output_type -> nopacs.v1.PauseWebhookResponse
+	19, // 51: nopacs.v1.WebhookService.ResumeWebhook:output_type -> nopacs.v1.ResumeWebhookResponse
+	21, // 52: nopacs.v1.WebhookService.SkipWebhookEvent:output_type -> nopacs.v1.SkipWebhookEventResponse
+	23, // 53: nopacs.v1.WebhookService.TestWebhook:output_type -> nopacs.v1.TestWebhookResponse
+	26, // 54: nopacs.v1.WebhookService.ListWebhookDeliveries:output_type -> nopacs.v1.ListWebhookDeliveriesResponse
+	44, // [44:55] is the sub-list for method output_type
+	33, // [33:44] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_webhook_proto_init() }

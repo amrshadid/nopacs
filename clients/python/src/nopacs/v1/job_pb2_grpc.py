@@ -1090,9 +1090,9 @@ class JobServiceServicer:
 
         A batch send (SendBatchJob) makes one send job per target, all in one
         transaction or none; its search, when it names one, is read when the
-        request is served, a page at a time, with the rows a search by the
-        same key would answer. A request_id sent again answers every job of
-        the batch.
+        request is served, a page at a time, with the rows a search by the same
+        key would answer. An idempotency_key sent again with the same request
+        answers every job of the batch.
 
         A send job and a batch send are refused to a masked key (Key.masked):
         what leaves the archive, and for whom, is a person's choice.
@@ -1110,44 +1110,44 @@ class JobServiceServicer:
         and as many numbered pieces as the entry has room for.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant; also a send
-        job or a batch send from a masked key), invalid
-        (also no kind, a label that does not pass the label rule, a level named
-        without the one above it, and a reception given, which only the
-        server sets; for an import, a path or map file that breaks the path
-        rule, both a map file and an inline map, an inline map past 3 MiB,
-        counts given, which only the server sets, and a map configuration
-        given in part or that breaks its rule; for a batch send, both targets
-        and a query, neither, a level without a query or not one of the three
-        words, and a query that does not parse or is longer than 4096 bytes), not found (the tenant holds no subject, session or scan
+        job or a batch send from a masked key), invalid (also no kind, a label
+        that does not pass the label rule, a level named without the one above
+        it, and a reception given, which only the server sets; for an import, a
+        path or map file that breaks the path rule, both a map file and an inline
+        map, an inline map past 3 MiB, counts given, which only the server sets,
+        and a map configuration given in part or that breaks its rule; for a
+        batch send, both targets and a query, neither, a level without a query or
+        not one of the three words, and a query that does not parse or is longer
+        than 4096 bytes), not found (the tenant holds no subject, session or scan
         with those labels, for a batch send naming the target's place, "target
-        3"; a batch send's search that matches no row; the tenant has no profile version of that name and
-        number; a tenant that does not exist, for a caller who may list every
-        tenant), precondition (a sender the tenant does not have; a batch send
-        of more targets than job.send-batch-max; a search naming an attribute
-        still being filled; a scrub of a
-        storage the tenant does not have, or while another scrub of it is
-        queued or running; a rebuild while another rebuild is queued or
-        running, or whose scratch_schema does not exist, holds a table, is the
-        tenant's own schema or is on its search_path, or whose from_storage the
-        tenant does not have; for an import, a
-        receiver the tenant does not have or that is not an import receiver,
-        a retention_start after the job's create_time or before 1970,
-        a root import.roots no longer names or import.allowed-roots no longer
-        allots to the tenant, a root whose path now resolves to another
-        directory than when it was set (a link in it changed), a path that is
-        not a directory under the root, a map file that cannot be read, is
-        larger than 3 MiB, is not UTF-8, lacks a configured column or names
-        two values for one key, a map with no map configuration (the job's or
-        the receiver's), a map key part the layout does not give or a
-        map_gives part it already gives, a receiver whose naming rule uses the
-        part a map gives with no map, or a queued or running
-        import job of the same receiver whose path overlaps this one's by
-        segment; for every kind, a tenant moved or fenced,
-        with ErrorInfo reason TENANT_MOVED or TENANT_FENCED), unavailable (the tenant's database does not answer, or the
-        tenant is not ready; for an import, the file system under the root
-        does not answer the job's check within 30 seconds, or the receiver or
-        its root changed while the job was checked, and the same request may
-        be sent again).
+        3"; a batch send's search that matches no row; the tenant has no profile
+        version of that name and number; a tenant that does not exist, for a
+        caller who may list every tenant), precondition (a sender the tenant does
+        not have; a batch send of more targets than job.send-batch-max; a search
+        naming an attribute still being filled; a scrub of a storage the tenant
+        does not have, or while another scrub of it is queued or running; a
+        rebuild while another rebuild is queued or running, or whose
+        scratch_schema does not exist, holds a table, is the tenant's own schema
+        or is on its search_path, or whose from_storage the tenant does not have;
+        for an import, a receiver the tenant does not have or that is not an
+        import receiver, a retention_start after the job's create_time or before
+        1970, a root import.roots no longer names or import.allowed-roots no
+        longer allots to the tenant, a root whose path now resolves to another
+        directory than when it was set (a link in it changed), a path that is not
+        a directory under the root, a map file that cannot be read, is larger
+        than 3 MiB, is not UTF-8, lacks a configured column or names two values
+        for one key, a map with no map configuration (the job's or the
+        receiver's), a map key part the layout does not give or a map_gives part
+        it already gives, a receiver whose naming rule uses the part a map gives
+        with no map, or a queued or running import job of the same receiver whose
+        path overlaps this one's by segment; for every kind, a tenant moved or
+        fenced, with ErrorInfo reason TENANT_MOVED or TENANT_FENCED),
+        precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
+        with another request within the last day), unavailable (the tenant's
+        database does not answer, or the tenant is not ready; for an import, the
+        file system under the root does not answer the job's check within 30
+        seconds, or the receiver or its root changed while the job was checked,
+        and the same request may be sent again).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

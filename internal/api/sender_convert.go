@@ -15,8 +15,8 @@ import (
 // contract's 4096 bytes before it is sealed.
 const MaxCredentialLength = 4096
 
-// senderMask is what SetSender's update_mask may name (sender.proto,
-// SetSenderRequest.update_mask).
+// senderMask is what UpdateSender's update_mask may name (sender.proto,
+// UpdateSenderRequest.update_mask).
 var senderMask = maskRules{
 	fields: []string{
 		string(tenant.FieldSenderEnabled), string(tenant.FieldSenderAllowIdentified), string(tenant.FieldSenderAssociations),
@@ -129,7 +129,7 @@ func senderCredential(field, credential string) error {
 	return nil
 }
 
-// senderFromRequest returns the sender an AddSender request gives, with the
+// senderFromRequest returns the sender an CreateSender request gives, with the
 // contract's defaults filled in and stored, and its credential, unsealed,
 // checked by every rule that does not depend on what exists or on what the
 // installation allows. The credential is returned apart and never put in a
@@ -198,10 +198,10 @@ func checkURLPort(field string, s tenant.Sender) error {
 	return nil
 }
 
-// senderChange returns the values a SetSender request gives, refusing a
+// senderChange returns the values a UpdateSender request gives, refusing a
 // duration, max_associations or size of a stow sender its mask names with
 // no value: such a field is not reset to its default (sender.proto,
-// SetSenderRequest.update_mask).
+// UpdateSenderRequest.update_mask).
 func senderChange(m *v1.Sender, fields []tenant.SenderField) (tenant.Sender, string, error) {
 	s, credential, connect, response, err := senderValues("sender", m, false)
 	if err != nil {
@@ -283,7 +283,7 @@ func senderMessage(s tenant.Sender, h SenderHealth) *v1.Sender {
 		Name: s.Name, Enabled: s.Enabled, MaxAssociations: int32(s.MaxAssociations), //nolint:gosec // G115: 1 to 16.
 		MaxBytesPerSecond: s.MaxBytesPerSecond, ConnectTimeout: seconds(s.ConnectTimeout),
 		ResponseTimeout: seconds(s.ResponseTimeout), Health: senderHealthMessage(h),
-		CreateTime: timestamp(s.Created), UpdateTime: timestamp(s.Updated), AllowIdentified: s.AllowIdentified,
+		CreateTime: timestamp(s.Created), UpdateTime: timestamp(s.Updated), Etag: tenant.ETag(s.Updated), AllowIdentified: s.AllowIdentified,
 	}
 	switch s.Type {
 	case tenant.SenderDIMSE:

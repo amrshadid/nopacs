@@ -405,7 +405,7 @@ class DataServiceServicer:
         browser, a tool, a pipeline's node) for a short time. A link is the
         plain HTTP download above with a signed token in its query,
 
-        GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?link=<token>
+        	GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?link=<token>
 
         fetched on the API's port with no Authorization header (a request that
         carries both a link and a key is refused as a malformed key). The token

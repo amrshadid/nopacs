@@ -230,14 +230,14 @@ func newWorklistSite(t *testing.T, python, corpus, tenantFields string) *worklis
 	w.setting(t, "receiver.ports", strconv.Itoa(ports[0])+","+strconv.Itoa(ports[1]))
 	w.setting(t, "receiver.allow-as-received", "true")
 	w.setting(t, "worklist.max-matches", "8")
-	post(t, hc, "/nopacs.v1.StorageService/AddStorage", `{"tenant":"`+worklistTenant+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
+	post(t, hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+worklistTenant+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
 	post(t, hc, "/nopacs.v1.ProfileService/CreateProfileVersion", `{"tenant":"`+worklistTenant+`","name":"research","document":{"bases":["annex-e/basic:2026d"]}}`)
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+worklistTenant+`","receiver":{"name":"plain","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+worklistTenant+`","receiver":{"name":"plain","enabled":true,"storage":"main",`+
 		`"quietPeriod":"5s","asReceived":{},"dimse":{"port":`+strconv.Itoa(w.plainPort)+`,"aeTitle":"ARCHIVE","allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]},`+
 		`"worklist":{"find":true,"mpps":true,"callers":[{"rule":{"callingAeTitle":"CT1","addressRange":"127.0.0.1/32"}},`+
 		`{"rule":{"callingAeTitle":"ALLSEE","addressRange":"127.0.0.1/32"},"stations":["*"]},`+
 		`{"rule":{"callingAeTitle":"FINDSCU","addressRange":"127.0.0.1/32"},"stations":["*"]}]}}}}`)
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+worklistTenant+`","receiver":{"name":"deid","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+worklistTenant+`","receiver":{"name":"deid","enabled":true,"storage":"main",`+
 		`"quietPeriod":"5s","profile":{"name":"research","version":1},"dimse":{"port":`+strconv.Itoa(w.deidPort)+`,"aeTitle":"ARCHIVE",`+
 		`"allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]},`+
 		`"worklist":{"mpps":true,"callers":[{"rule":{"callingAeTitle":"SCANNER2","addressRange":"127.0.0.1/32"},"stations":["*"]}]}}}}`)

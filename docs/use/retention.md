@@ -24,10 +24,10 @@ are in the comments of
 ## Rules
 
 ```
-nopacs retention rule add lab1 trial7 --receiver scanner1 --keep-at-least 10y --dispose-after 15y --action review
+nopacs retention rule create lab1 trial7 --receiver scanner1 --keep-at-least 10y --dispose-after 15y --action review
 nopacs retention rule list lab1
-nopacs retention rule set lab1 trial7 --dispose-after 20y
-nopacs retention rule remove lab1 trial7
+nopacs retention rule update lab1 trial7 --dispose-after 20y
+nopacs retention rule delete lab1 trial7
 ```
 
 A rule has a name and:
@@ -76,15 +76,42 @@ admin sets a tenant's own). A mistyped rule cannot make a year's data due tonigh
 change that keeps data longer takes effect now. A rule that is removed keeps what it kept
 until the notice ends; adding it again keeps it at once.
 
+### See what a change does before you make it
+
+`--test-only` on `rule create`, `rule update` and `rule delete` saves nothing. It answers what the
+change would make due, computed by the same rules and the same notice the change applies,
+from the sessions held now:
+
+```
+nopacs retention rule create lab1 trial-end --dispose-after 2y --action delete --test-only
+nopacs retention rule update lab1 trial7 --dispose-after 5y --test-only
+nopacs retention rule delete lab1 trial7 --test-only
+```
+
+It shows the sessions due now after the change and as the rules stand, how many the notice
+would hold back and until when, the sessions coming due in each of the next 12 calendar
+months (UTC) after the change and as the rules stand, and the first 20 sessions whose due time
+would move, with both times. For a removal, it shows what would stop being due, and what would
+become due once the notice ends. The counts take every session of the tenant under every rule,
+held ones included (a hold is released by a person; the rules still make them due). Sessions
+archived later and holds placed later are not foreseen. Made right after, the change stores
+exactly what the preview showed.
+
 ## What is due
 
 ```
 nopacs retention due lab1
 nopacs retention due lab1 --rule trial7 --held
+nopacs retention due lab1 --before 90d
 ```
 
 This lists the sessions due now, oldest first. Held sessions are left out unless `--held`,
 and then marked. It changes nothing.
+
+`--before` lists what comes due by then instead, those due now among them: a span from now
+(`90d`, `1y`), a date (`2027-01-01`, from its first instant in UTC) or a time with its offset.
+It is a forecast from the due times stored now; a rule changed, a session archived or a hold
+placed later changes it, and while retention is paused nothing it lists becomes due.
 
 A platform need not ask: when a session becomes due under a rule, the server writes a
 `RETENTION_DUE` event ([events](../reference/events.md)) naming the session's subject and
@@ -125,6 +152,11 @@ check confirms nothing. A time that differs from the server's clock by more than
 is refused: the server's time is wrong, or you misread yours. Through the API an admin on
 the installation may confirm every paused tenant at once; each is audited.
 
+The state shows when the daily pass runs next: a day after the last one. The server checks
+the clock every hour, so the pass runs at the first check at or after that time, at most an
+hour later. Before the first pass the next hourly check makes it; while retention is paused
+no pass runs.
+
 ## Disposal
 
 Due data is deleted by a **dispose job** that deletes each due, unheld session through the
@@ -144,6 +176,21 @@ due first, none held. The token digests the rule, the sessions and their counts 
 of the preview, and is good for an hour. The disposal is refused if a preview made now would
 list others (data that became due, a hold placed, a rule changed), so a disposal deletes
 exactly what a person saw. Each delete carries your key and your reason.
+
+To dispose of some of a rule's due sessions and not the rest, name each with `--session`,
+by `SUBJECT/SESSION` or by the session's id, in the preview and again in the confirmation:
+
+```
+nopacs retention dispose lab1 --rule trial7 --reason "consent withdrawn" --session P001/visit1 --preview
+nopacs retention dispose lab1 --rule trial7 --reason "consent withdrawn" --session P001/visit1 --confirm <token>
+```
+
+The preview lists exactly those sessions; the others due under the rule are counted as not
+listed (or held). A session named that is not due under the rule now, or that a hold covers
+(refused with `HELD`), refuses the whole command, so you never dispose of fewer than you
+named without being told. The token binds the sessions named: it is refused for a disposal
+of other sessions, or of the rule's oldest due. In the interactive program, `x` on a row of
+the due list disposes of that session, and `X` of every session due under its rule.
 
 **The daily pass** handles rules whose action is `delete`: once a day, for each such rule
 with due sessions and no dispose job already queued or running, it queues one that deletes up

@@ -12,7 +12,7 @@ import (
 // every file for its retry and its discard, and one in progress keeps
 // them all; a reception's counts stay as they were whichever it is.
 func testReceivedFilesAtEnd(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	type end struct {
 		state reception.State
 		keeps bool

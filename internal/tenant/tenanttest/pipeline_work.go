@@ -94,7 +94,7 @@ func testWorkUniqueKey(e *penv) {
 // drivers must answer alike: the caller's repair of a reception queues its
 // unit by key and relies on the held unit coming back.
 func testWorkUniqueKeyFirst(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	w := tenant.Work{ID: "k1", Kind: "reception", ReceptionID: r.ID, UniqueKey: "reception/" + r.ID + "/next", Due: at(5)}
 	_, created, err := e.p.EnqueueWork(e.ctx, w, T0)
@@ -270,7 +270,7 @@ func testWorkChain(e *penv) {
 // batch, a list's limit, a lease, a reason, one past its bound is Invalid,
 // and the bound itself is accepted.
 func testPipelineBounds(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	var batch []tenant.ReceivedFile
 	var queries []tenant.DuplicateQuery
@@ -326,8 +326,8 @@ func testPipelineBounds(e *penv) {
 // tenant's list is refused by the other's.
 func testPipelineTenantsApart(e *penv) {
 	other := e.open(e.T, OtherTenant)
-	e.addReceiver("a", "store", 11112)
-	e.addStorage("second")
+	e.createReceiver("a", "store", 11112)
+	e.createStorage("second")
 	if _, err := other.Storage(e.ctx, "store"); fault.KindOf(err) != fault.NotFound {
 		e.Errorf("another tenant reads this tenant's storage (%v)", err)
 	}
@@ -390,7 +390,7 @@ func testClaimsShared(e *penv, other tenant.Pipeline) {
 // testOpenShared guards that opens of one study at one receiver through two
 // instances at once open one reception.
 func testOpenShared(e *penv, other tenant.Pipeline) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	stores := []tenant.Pipeline{e.p, other}
 	ids := make([]string, 8)
 	errs := make([]error, 8)
@@ -417,7 +417,7 @@ func testOpenShared(e *penv, other tenant.Pipeline) {
 // written again through the other, as after a crash and a restart, changes
 // nothing the second time.
 func testBatchShared(e *penv, other tenant.Pipeline) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	batch := []tenant.ReceivedFile{file(r, 1, 1), file(r, 1, 2)}
 	_, err := e.p.AddReceivedFiles(e.ctx, batch, at(2), nil)
@@ -437,8 +437,8 @@ func testBatchShared(e *penv, other tenant.Pipeline) {
 // ordered by its one writer; a Postgres run shows it with the two
 // transactions truly at once, where the second insert waits for the first.
 func testInstanceClaimsShared(e *penv, other tenant.Pipeline) {
-	e.addReceiver("a", "store", 11112)
-	e.addReceiver("b", "store", 11113)
+	e.createReceiver("a", "store", 11112)
+	e.createReceiver("b", "store", 11113)
 	ns := make([]int, 50)
 	for n := range ns {
 		ns[n] = n
@@ -488,7 +488,7 @@ func testInstanceClaimsShared(e *penv, other tenant.Pipeline) {
 // ended already changes nothing of it, and one naming no reception the
 // tenant has is refused.
 func testWorkGivesUpItsReception(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r, f := e.identified("a", 1, 1)
 	_, _, err := e.p.EnqueueWork(e.ctx, tenant.Work{ID: "archive-1", Kind: "archive", ReceptionID: r.ID, Due: at(0), MaxAttempts: 1}, T0)
 	e.ok("EnqueueWork", err)
@@ -542,7 +542,7 @@ func testWorkGivesUpItsReception(e *penv) {
 // and no unit queued or leased naming it. A receiving reception, an ended
 // one and one with a live unit are not listed; one whose unit finished is.
 func testReceptionsWithoutWork(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	alone, _ := e.identified("a", 1)
 	withUnit, _ := e.identified("a", 2)
 	e.openReception("a", 3, at(1))

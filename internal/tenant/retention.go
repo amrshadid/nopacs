@@ -64,21 +64,29 @@ import (
 // first committed, so a keep-at-least a change adds is never lost for a
 // session a commit beside it makes.
 type Retention interface {
-	// AddRetentionRule adds rule r (CheckRetentionSelector, r.Validate)
+	// CreateRetentionRule adds rule r (CheckRetentionSelector, r.Validate)
 	// and stores again the times of every session in the same transaction
 	// with its audit entry, clamped by ch. A name the tenant has is a
 	// Conflict.
-	AddRetentionRule(ctx context.Context, r RetentionRule, ch RetentionChange, audit master.AuditEntry, guard Guard) (RetentionRule, error)
-	// SetRetentionRule replaces the selector, periods and action of the
+	CreateRetentionRule(ctx context.Context, r RetentionRule, ch RetentionChange, audit master.AuditEntry, guard Guard) (RetentionRule, error)
+	// UpdateRetentionRule replaces the selector, periods and action of the
 	// rule r names with r's, and stores the times again as
-	// AddRetentionRule does. A rule that would stand as it stands changes
+	// CreateRetentionRule does. A rule that would stand as it stands changes
 	// nothing (its update time kept); its audit entry is written all the
 	// same. Any change ends the exemptions a person's undo gave under it.
-	SetRetentionRule(ctx context.Context, r RetentionRule, ch RetentionChange, audit master.AuditEntry, guard Guard) (RetentionRule, error)
-	// RemoveRetentionRule removes the rule named at once, storing the
+	UpdateRetentionRule(ctx context.Context, r RetentionRule, ch RetentionChange, audit master.AuditEntry, guard Guard) (RetentionRule, error)
+	// DeleteRetentionRule removes the rule named at once, storing the
 	// times again clamped by ch, and answers it as it was. A name the
 	// tenant does not have is NotFound.
-	RemoveRetentionRule(ctx context.Context, name string, ch RetentionChange, audit master.AuditEntry, guard Guard) (RetentionRule, error)
+	DeleteRetentionRule(ctx context.Context, name string, ch RetentionChange, audit master.AuditEntry, guard Guard) (RetentionRule, error)
+	// PreviewRetentionChange answers what the change c would store at ch,
+	// writing nothing: it checks c as CreateRetentionRule, UpdateRetentionRule
+	// or DeleteRetentionRule would (the same Conflict, NotFound and
+	// preconditions), computes every session's times by the same rules and
+	// clamp, and summarizes them beside the times stored now
+	// (BuildRetentionPreview). A change made after it at the same time,
+	// with nothing else changed between, stores exactly what it answers.
+	PreviewRetentionChange(ctx context.Context, c RetentionRuleChange, ch RetentionChange) (RetentionPreview, error)
 	// RetentionRule answers the rule named, with the sessions due under it
 	// at now, held ones included; NotFound when there is none.
 	RetentionRule(ctx context.Context, name string, now time.Time) (RetentionRule, error)
@@ -169,12 +177,22 @@ type DueFilter struct {
 	IncludeHeld bool
 	// Now is the time they are due at.
 	Now time.Time
+	// Before, when not zero, lists the sessions whose due time stored is at
+	// or before it, due yet or not, in place of those due at Now: a forecast
+	// of what comes due by a date, read as stored, so a pause of retention
+	// does not hide what is coming.
+	Before time.Time
 }
 
 // Validate returns an Invalid error unless f is well formed.
 func (f DueFilter) Validate() error {
 	if f.Rule != "" {
 		if err := ValidateName("rule", f.Rule); err != nil {
+			return err
+		}
+	}
+	if !f.Before.IsZero() {
+		if err := master.ValidateTime("due before", f.Before); err != nil {
 			return err
 		}
 	}
@@ -330,6 +348,27 @@ func (c RetentionClock) Effective(now time.Time) time.Time {
 		return c.Trusted.Add(c.MaxStep)
 	}
 	return now
+}
+
+// RetentionPassInterval is how long after its last pass a tenant's daily
+// pass is made: the server checks the clock every RetentionCheckInterval
+// and makes the check the pass once this much has gone by.
+const RetentionPassInterval = 24 * time.Hour
+
+// RetentionCheckInterval is how often the server checks a tenant's
+// retention clock: at least hourly, so a clock that jumped pauses
+// retention within the hour.
+const RetentionCheckInterval = time.Hour
+
+// NextPass returns when the daily pass is next made: RetentionPassInterval
+// after the last, run at the first hourly check at or after it. Zero
+// before the first pass (the next check makes it) and while paused (no
+// pass runs until a person confirms the time).
+func (c RetentionClock) NextPass() time.Time {
+	if c.Paused || c.LastPass.IsZero() {
+		return time.Time{}
+	}
+	return c.LastPass.Add(RetentionPassInterval)
 }
 
 // StoreTime returns the time a change at now stores retention times at (a

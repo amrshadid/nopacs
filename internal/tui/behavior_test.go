@@ -58,24 +58,24 @@ func TestRevokeNeedsTheKeyIDTyped(t *testing.T) {
 	})
 }
 
-// TestRemoveTenantNeedsTheNameTyped guards the same rule for tenants, from the
+// TestDeleteTenantNeedsTheNameTyped guards the same rule for tenants, from the
 // list and from the tenant's screen: the name must be typed whole, the screen
 // says nothing is deleted, and afterwards the tenant is gone from the list.
-func TestRemoveTenantNeedsTheNameTyped(t *testing.T) {
+func TestDeleteTenantNeedsTheNameTyped(t *testing.T) {
 	r := newRig(t, 80, 24, func(f *fakeserver.Server) { addTenants(f, 3) })
 	r.key("1", "d")
-	r.expect("Remove tenant t000", "Nothing is deleted: its database and files stay where they are", "Type the name")
+	r.expect("Delete tenant t000", "Nothing is deleted: its database and files stay where they are", "Type the name")
 	r.key("enter")
 	r.expect("not done: type t000 exactly")
 	r.typeText("t00")
 	r.key("enter")
-	if got := r.calls("RemoveTenant"); got != 0 {
-		t.Fatalf("RemoveTenant was called %d times before the name was typed whole", got)
+	if got := r.calls("DeleteTenant"); got != 0 {
+		t.Fatalf("DeleteTenant was called %d times before the name was typed whole", got)
 	}
 	r.typeText("0")
 	r.key("enter")
-	if got := r.calls("RemoveTenant"); got != 1 {
-		t.Errorf("RemoveTenant calls = %d, want 1", got)
+	if got := r.calls("DeleteTenant"); got != 1 {
+		t.Errorf("DeleteTenant calls = %d, want 1", got)
 	}
 	r.expect("Tenants  [2 rows]", "tenant t000 unregistered; no data was deleted, it is at /var/lib")
 	r.refuse("t000  ")

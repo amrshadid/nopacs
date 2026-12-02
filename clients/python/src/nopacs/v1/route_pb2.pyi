@@ -95,20 +95,22 @@ class ForwardRule(_message.Message):
     def __init__(self, name: _Optional[str] = ..., when: _Optional[str] = ..., series: _Optional[str] = ..., senders: _Optional[_Iterable[str]] = ..., destination_profile: _Optional[_Union[_receiver_pb2.ProfileVersionRef, _Mapping]] = ...) -> None: ...
 
 class CreateRuleSetRequest(_message.Message):
-    __slots__ = ("tenant", "receiver", "rule_set", "activate", "force", "force_reason")
+    __slots__ = ("tenant", "receiver", "rule_set", "activate", "force", "force_reason", "idempotency_key")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     RULE_SET_FIELD_NUMBER: _ClassVar[int]
     ACTIVATE_FIELD_NUMBER: _ClassVar[int]
     FORCE_FIELD_NUMBER: _ClassVar[int]
     FORCE_REASON_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     receiver: str
     rule_set: RuleSet
     activate: bool
     force: bool
     force_reason: str
-    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., rule_set: _Optional[_Union[RuleSet, _Mapping]] = ..., activate: _Optional[bool] = ..., force: _Optional[bool] = ..., force_reason: _Optional[str] = ...) -> None: ...
+    idempotency_key: str
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., rule_set: _Optional[_Union[RuleSet, _Mapping]] = ..., activate: _Optional[bool] = ..., force: _Optional[bool] = ..., force_reason: _Optional[str] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
 
 class CreateRuleSetResponse(_message.Message):
     __slots__ = ("rule_set",)

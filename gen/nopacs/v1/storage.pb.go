@@ -460,12 +460,17 @@ type Storage struct {
 	// request.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When the storage's configuration last changed: its create_time until
-	// the first SetStorage. Answered by the server; ignored in a request.
+	// the first UpdateStorage. Answered by the server; ignored in a request.
 	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// The etag of the storage as stored (AIP-154): it changes with every
+	// change of the storage and stays the same while nothing changes it. Give
+	// it to UpdateStorage as etag, and the change is made only on the storage
+	// as it was read. Output only.
+	Etag string `protobuf:"bytes,10,opt,name=etag,proto3" json:"etag,omitempty"`
 	// The name of the primary this storage is a replica of; empty for a
-	// storage that is not a replica. Set by AddStorage or
+	// storage that is not a replica. Set by CreateStorage or
 	// ReplicaService.AttachReplica, cleared by ReplicaService.DetachReplica,
-	// and never changed by SetStorage. The primary is a storage of the same
+	// and never changed by UpdateStorage. The primary is a storage of the same
 	// tenant that is not itself a replica and has fewer than two replicas. A
 	// replica is never named by a receiver or a route, so nothing is ever
 	// archived to it first.
@@ -474,8 +479,8 @@ type Storage struct {
 	// must first recall. STORAGE_TIER_UNSPECIFIED in a request is read as
 	// online, and answered STORAGE_TIER_ONLINE; a value this version does not
 	// know is invalid. A directory storage is always online: archive is
-	// invalid for it. The archive tier is only for a replica: AddStorage
-	// takes it only with replica_of, and SetStorage only on a storage that is
+	// invalid for it. The archive tier is only for a replica: CreateStorage
+	// takes it only with replica_of, and UpdateStorage only on a storage that is
 	// a replica; elsewhere it is a precondition failure. A replica detached
 	// later keeps its tier, and since no receiver, route or release may name
 	// an archive-tier storage, nothing is archived to it.
@@ -574,6 +579,13 @@ func (x *Storage) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *Storage) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
 }
 
 func (x *Storage) GetReplicaOf() string {
@@ -954,14 +966,14 @@ type S3Storage struct {
 	// The access key id of the credentials the server uses, as the store
 	// issued it; at most 128 bytes of printable ASCII. Required. It names the
 	// credentials and is not a secret: it is answered, so a person can tell
-	// which credentials a storage uses when they are rotated. SetStorage
+	// which credentials a storage uses when they are rotated. UpdateStorage
 	// changes it only together with secret_access_key.
 	AccessKeyId string `protobuf:"bytes,6,opt,name=access_key_id,json=accessKeyId,proto3" json:"access_key_id,omitempty"`
 	// SECRET. The secret access key that goes with access_key_id; at most 128
-	// bytes of printable ASCII. Required by AddStorage. It only comes in: the
+	// bytes of printable ASCII. Required by CreateStorage. It only comes in: the
 	// server seals it with the installation key, and no answer, log or audit
 	// entry ever holds it; it is always empty in an answer, and
-	// secret_access_key_set says whether one is held. SetStorage keeps the
+	// secret_access_key_set says whether one is held. UpdateStorage keeps the
 	// held secret unless its mask names s3.secret_access_key, and then the
 	// new one must not be empty and the mask must name s3.access_key_id too.
 	// The debug_redact mark is read by the server's redactor; the protobuf
@@ -1173,33 +1185,45 @@ func (x *StorageTestResult) GetFault() StorageFault {
 	return StorageFault_STORAGE_FAULT_UNSPECIFIED
 }
 
-// AddStorageRequest is the storage to add.
-type AddStorageRequest struct {
+// CreateStorageRequest is the storage to add.
+type CreateStorageRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant to add it to, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	// The storage. Its name and type are required, with what its type's
 	// message requires; create_time, update_time and secret_access_key_set
 	// are ignored.
-	Storage       *Storage `protobuf:"bytes,2,opt,name=storage,proto3" json:"storage,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Storage *Storage `protobuf:"bytes,2,opt,name=storage,proto3" json:"storage,omitempty"`
+	// Check and test the storage, and save nothing (AIP-163).
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+	// ":" and "-"; empty for none. The same key from the same caller within 24
+	// hours answers the storage the first request made instead of making it
+	// again; a validate_only request claims nothing. The key is kept with the
+	// audit entry, so it is never a value a patient could be known by. The same
+	// key with another request (one whose fields, the key aside, differ) is
+	// refused as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED;
+	// two requests with the key at once are each answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
-func (x *AddStorageRequest) Reset() {
-	*x = AddStorageRequest{}
+func (x *CreateStorageRequest) Reset() {
+	*x = CreateStorageRequest{}
 	mi := &file_nopacs_v1_storage_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AddStorageRequest) String() string {
+func (x *CreateStorageRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AddStorageRequest) ProtoMessage() {}
+func (*CreateStorageRequest) ProtoMessage() {}
 
-func (x *AddStorageRequest) ProtoReflect() protoreflect.Message {
+func (x *CreateStorageRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_storage_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1211,48 +1235,66 @@ func (x *AddStorageRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AddStorageRequest.ProtoReflect.Descriptor instead.
-func (*AddStorageRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreateStorageRequest.ProtoReflect.Descriptor instead.
+func (*CreateStorageRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_storage_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *AddStorageRequest) GetTenant() string {
+func (x *CreateStorageRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *AddStorageRequest) GetStorage() *Storage {
+func (x *CreateStorageRequest) GetStorage() *Storage {
 	if x != nil {
 		return x.Storage
 	}
 	return nil
 }
 
-// AddStorageResponse is the storage added.
-type AddStorageResponse struct {
+func (x *CreateStorageRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *CreateStorageRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+// CreateStorageResponse is the storage added.
+type CreateStorageResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The storage, as stored, without its secret.
-	Storage       *Storage `protobuf:"bytes,1,opt,name=storage,proto3" json:"storage,omitempty"`
+	// The storage, as stored, without its secret; with validate_only, as it
+	// would be stored, without create_time and update_time.
+	Storage *Storage `protobuf:"bytes,1,opt,name=storage,proto3" json:"storage,omitempty"`
+	// With validate_only, the steps of the test run on the storage given;
+	// absent otherwise.
+	Test          *TestStorageResponse `protobuf:"bytes,2,opt,name=test,proto3" json:"test,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AddStorageResponse) Reset() {
-	*x = AddStorageResponse{}
+func (x *CreateStorageResponse) Reset() {
+	*x = CreateStorageResponse{}
 	mi := &file_nopacs_v1_storage_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AddStorageResponse) String() string {
+func (x *CreateStorageResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AddStorageResponse) ProtoMessage() {}
+func (*CreateStorageResponse) ProtoMessage() {}
 
-func (x *AddStorageResponse) ProtoReflect() protoreflect.Message {
+func (x *CreateStorageResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_storage_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1264,14 +1306,21 @@ func (x *AddStorageResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AddStorageResponse.ProtoReflect.Descriptor instead.
-func (*AddStorageResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreateStorageResponse.ProtoReflect.Descriptor instead.
+func (*CreateStorageResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_storage_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *AddStorageResponse) GetStorage() *Storage {
+func (x *CreateStorageResponse) GetStorage() *Storage {
 	if x != nil {
 		return x.Storage
+	}
+	return nil
+}
+
+func (x *CreateStorageResponse) GetTest() *TestStorageResponse {
+	if x != nil {
+		return x.Test
 	}
 	return nil
 }
@@ -1499,8 +1548,8 @@ func (x *ListStoragesResponse) GetNextPageToken() string {
 	return ""
 }
 
-// SetStorageRequest is the change to a storage.
-type SetStorageRequest struct {
+// UpdateStorageRequest is the change to a storage.
+type UpdateStorageRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
@@ -1521,25 +1570,34 @@ type SetStorageRequest struct {
 	// not empty; "*" is refused, so every field a call changes is named. A
 	// named field is set to the value given, its zero value included, except
 	// a secret, which must not be empty.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Check the change and test the storage as it would leave it, and save
+	// nothing (AIP-163).
+	ValidateOnly bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// When set, the storage's etag as the caller read it: the change is made
+	// only while the stored storage still has it, and is otherwise refused as
+	// ABORTED with the reason STALE_ETAG, so a caller that reads the storage,
+	// changes a part of it and writes it back loses no change another made
+	// meanwhile. Empty changes whatever is stored.
+	Etag          string `protobuf:"bytes,5,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SetStorageRequest) Reset() {
-	*x = SetStorageRequest{}
+func (x *UpdateStorageRequest) Reset() {
+	*x = UpdateStorageRequest{}
 	mi := &file_nopacs_v1_storage_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SetStorageRequest) String() string {
+func (x *UpdateStorageRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SetStorageRequest) ProtoMessage() {}
+func (*UpdateStorageRequest) ProtoMessage() {}
 
-func (x *SetStorageRequest) ProtoReflect() protoreflect.Message {
+func (x *UpdateStorageRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_storage_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1551,55 +1609,73 @@ func (x *SetStorageRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetStorageRequest.ProtoReflect.Descriptor instead.
-func (*SetStorageRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use UpdateStorageRequest.ProtoReflect.Descriptor instead.
+func (*UpdateStorageRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_storage_proto_rawDescGZIP(), []int{11}
 }
 
-func (x *SetStorageRequest) GetTenant() string {
+func (x *UpdateStorageRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *SetStorageRequest) GetStorage() *Storage {
+func (x *UpdateStorageRequest) GetStorage() *Storage {
 	if x != nil {
 		return x.Storage
 	}
 	return nil
 }
 
-func (x *SetStorageRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+func (x *UpdateStorageRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.UpdateMask
 	}
 	return nil
 }
 
-// SetStorageResponse is the storage as changed.
-type SetStorageResponse struct {
+func (x *UpdateStorageRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *UpdateStorageRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+// UpdateStorageResponse is the storage as changed.
+type UpdateStorageResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The storage, as stored, without its secret.
-	Storage       *Storage `protobuf:"bytes,1,opt,name=storage,proto3" json:"storage,omitempty"`
+	// The storage, as stored, without its secret; with validate_only, as the
+	// change would leave it.
+	Storage *Storage `protobuf:"bytes,1,opt,name=storage,proto3" json:"storage,omitempty"`
+	// With validate_only, the steps of the test run on the storage as the
+	// change would leave it; absent otherwise.
+	Test          *TestStorageResponse `protobuf:"bytes,2,opt,name=test,proto3" json:"test,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SetStorageResponse) Reset() {
-	*x = SetStorageResponse{}
+func (x *UpdateStorageResponse) Reset() {
+	*x = UpdateStorageResponse{}
 	mi := &file_nopacs_v1_storage_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SetStorageResponse) String() string {
+func (x *UpdateStorageResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SetStorageResponse) ProtoMessage() {}
+func (*UpdateStorageResponse) ProtoMessage() {}
 
-func (x *SetStorageResponse) ProtoReflect() protoreflect.Message {
+func (x *UpdateStorageResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_storage_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1611,20 +1687,27 @@ func (x *SetStorageResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetStorageResponse.ProtoReflect.Descriptor instead.
-func (*SetStorageResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use UpdateStorageResponse.ProtoReflect.Descriptor instead.
+func (*UpdateStorageResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_storage_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *SetStorageResponse) GetStorage() *Storage {
+func (x *UpdateStorageResponse) GetStorage() *Storage {
 	if x != nil {
 		return x.Storage
 	}
 	return nil
 }
 
-// RemoveStorageRequest names the storage to remove.
-type RemoveStorageRequest struct {
+func (x *UpdateStorageResponse) GetTest() *TestStorageResponse {
+	if x != nil {
+		return x.Test
+	}
+	return nil
+}
+
+// DeleteStorageRequest names the storage to remove.
+type DeleteStorageRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
@@ -1634,20 +1717,20 @@ type RemoveStorageRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RemoveStorageRequest) Reset() {
-	*x = RemoveStorageRequest{}
+func (x *DeleteStorageRequest) Reset() {
+	*x = DeleteStorageRequest{}
 	mi := &file_nopacs_v1_storage_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RemoveStorageRequest) String() string {
+func (x *DeleteStorageRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RemoveStorageRequest) ProtoMessage() {}
+func (*DeleteStorageRequest) ProtoMessage() {}
 
-func (x *RemoveStorageRequest) ProtoReflect() protoreflect.Message {
+func (x *DeleteStorageRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_storage_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1659,27 +1742,27 @@ func (x *RemoveStorageRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveStorageRequest.ProtoReflect.Descriptor instead.
-func (*RemoveStorageRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use DeleteStorageRequest.ProtoReflect.Descriptor instead.
+func (*DeleteStorageRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_storage_proto_rawDescGZIP(), []int{13}
 }
 
-func (x *RemoveStorageRequest) GetTenant() string {
+func (x *DeleteStorageRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *RemoveStorageRequest) GetName() string {
+func (x *DeleteStorageRequest) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-// RemoveStorageResponse is the configuration that was removed.
-type RemoveStorageResponse struct {
+// DeleteStorageResponse is the configuration that was removed.
+type DeleteStorageResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The storage as it was, without its secret.
 	Storage       *Storage `protobuf:"bytes,1,opt,name=storage,proto3" json:"storage,omitempty"`
@@ -1687,20 +1770,20 @@ type RemoveStorageResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RemoveStorageResponse) Reset() {
-	*x = RemoveStorageResponse{}
+func (x *DeleteStorageResponse) Reset() {
+	*x = DeleteStorageResponse{}
 	mi := &file_nopacs_v1_storage_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RemoveStorageResponse) String() string {
+func (x *DeleteStorageResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RemoveStorageResponse) ProtoMessage() {}
+func (*DeleteStorageResponse) ProtoMessage() {}
 
-func (x *RemoveStorageResponse) ProtoReflect() protoreflect.Message {
+func (x *DeleteStorageResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_storage_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1712,12 +1795,12 @@ func (x *RemoveStorageResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveStorageResponse.ProtoReflect.Descriptor instead.
-func (*RemoveStorageResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use DeleteStorageResponse.ProtoReflect.Descriptor instead.
+func (*DeleteStorageResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_storage_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *RemoveStorageResponse) GetStorage() *Storage {
+func (x *DeleteStorageResponse) GetStorage() *Storage {
 	if x != nil {
 		return x.Storage
 	}
@@ -1839,7 +1922,7 @@ var File_nopacs_v1_storage_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_storage_proto_rawDesc = "" +
 	"\n" +
-	"\x17nopacs/v1/storage.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa3\x03\n" +
+	"\x17nopacs/v1/storage.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb7\x03\n" +
 	"\aStorage\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12;\n" +
 	"\tdirectory\x18\x02 \x01(\v2\x1b.nopacs.v1.DirectoryStorageH\x00R\tdirectory\x12&\n" +
@@ -1848,7 +1931,9 @@ const file_nopacs_v1_storage_proto_rawDesc = "" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\x12\x1d\n" +
+	"updateTime\x12\x12\n" +
+	"\x04etag\x18\n" +
+	" \x01(\tR\x04etag\x12\x1d\n" +
 	"\n" +
 	"replica_of\x18\a \x01(\tR\treplicaOf\x12*\n" +
 	"\x04tier\x18\b \x01(\x0e2\x16.nopacs.v1.StorageTierR\x04tier\x12+\n" +
@@ -1897,12 +1982,15 @@ const file_nopacs_v1_storage_proto_rawDesc = "" +
 	"\x04step\x18\x01 \x01(\x0e2\x1a.nopacs.v1.StorageTestStepR\x04step\x127\n" +
 	"\aoutcome\x18\x02 \x01(\x0e2\x1d.nopacs.v1.StorageTestOutcomeR\aoutcome\x125\n" +
 	"\bduration\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\bduration\x12-\n" +
-	"\x05fault\x18\x04 \x01(\x0e2\x17.nopacs.v1.StorageFaultR\x05fault\"Y\n" +
-	"\x11AddStorageRequest\x12\x16\n" +
+	"\x05fault\x18\x04 \x01(\x0e2\x17.nopacs.v1.StorageFaultR\x05fault\"\xaa\x01\n" +
+	"\x14CreateStorageRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12,\n" +
-	"\astorage\x18\x02 \x01(\v2\x12.nopacs.v1.StorageR\astorage\"B\n" +
-	"\x12AddStorageResponse\x12,\n" +
-	"\astorage\x18\x01 \x01(\v2\x12.nopacs.v1.StorageR\astorage\"?\n" +
+	"\astorage\x18\x02 \x01(\v2\x12.nopacs.v1.StorageR\astorage\x12#\n" +
+	"\rvalidate_only\x18\x03 \x01(\bR\fvalidateOnly\x12'\n" +
+	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\"y\n" +
+	"\x15CreateStorageResponse\x12,\n" +
+	"\astorage\x18\x01 \x01(\v2\x12.nopacs.v1.StorageR\astorage\x122\n" +
+	"\x04test\x18\x02 \x01(\v2\x1e.nopacs.v1.TestStorageResponseR\x04test\"?\n" +
 	"\x11GetStorageRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"B\n" +
@@ -1915,18 +2003,21 @@ const file_nopacs_v1_storage_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tR\tpageToken\"n\n" +
 	"\x14ListStoragesResponse\x12.\n" +
 	"\bstorages\x18\x01 \x03(\v2\x12.nopacs.v1.StorageR\bstorages\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x96\x01\n" +
-	"\x11SetStorageRequest\x12\x16\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xd2\x01\n" +
+	"\x14UpdateStorageRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12,\n" +
 	"\astorage\x18\x02 \x01(\v2\x12.nopacs.v1.StorageR\astorage\x12;\n" +
 	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"B\n" +
-	"\x12SetStorageResponse\x12,\n" +
-	"\astorage\x18\x01 \x01(\v2\x12.nopacs.v1.StorageR\astorage\"B\n" +
-	"\x14RemoveStorageRequest\x12\x16\n" +
+	"updateMask\x12#\n" +
+	"\rvalidate_only\x18\x04 \x01(\bR\fvalidateOnly\x12\x12\n" +
+	"\x04etag\x18\x05 \x01(\tR\x04etag\"y\n" +
+	"\x15UpdateStorageResponse\x12,\n" +
+	"\astorage\x18\x01 \x01(\v2\x12.nopacs.v1.StorageR\astorage\x122\n" +
+	"\x04test\x18\x02 \x01(\v2\x1e.nopacs.v1.TestStorageResponseR\x04test\"B\n" +
+	"\x14DeleteStorageRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"E\n" +
-	"\x15RemoveStorageResponse\x12,\n" +
+	"\x15DeleteStorageResponse\x12,\n" +
 	"\astorage\x18\x01 \x01(\v2\x12.nopacs.v1.StorageR\astorage\"@\n" +
 	"\x12TestStorageRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
@@ -1968,16 +2059,14 @@ const file_nopacs_v1_storage_proto_rawDesc = "" +
 	"\x15STORAGE_FAULT_REFUSED\x10\x03\x12\x1b\n" +
 	"\x17STORAGE_FAULT_NOT_FOUND\x10\x04\x12\x1e\n" +
 	"\x1aSTORAGE_FAULT_WRONG_ANSWER\x10\x05\x12%\n" +
-	"!STORAGE_FAULT_ADDRESS_NOT_ALLOWED\x10\x062\xfd\x03\n" +
-	"\x0eStorageService\x12I\n" +
-	"\n" +
-	"AddStorage\x12\x1c.nopacs.v1.AddStorageRequest\x1a\x1d.nopacs.v1.AddStorageResponse\x12N\n" +
+	"!STORAGE_FAULT_ADDRESS_NOT_ALLOWED\x10\x062\x8f\x04\n" +
+	"\x0eStorageService\x12R\n" +
+	"\rCreateStorage\x12\x1f.nopacs.v1.CreateStorageRequest\x1a .nopacs.v1.CreateStorageResponse\x12N\n" +
 	"\n" +
 	"GetStorage\x12\x1c.nopacs.v1.GetStorageRequest\x1a\x1d.nopacs.v1.GetStorageResponse\"\x03\x90\x02\x01\x12T\n" +
-	"\fListStorages\x12\x1e.nopacs.v1.ListStoragesRequest\x1a\x1f.nopacs.v1.ListStoragesResponse\"\x03\x90\x02\x01\x12N\n" +
-	"\n" +
-	"SetStorage\x12\x1c.nopacs.v1.SetStorageRequest\x1a\x1d.nopacs.v1.SetStorageResponse\"\x03\x90\x02\x02\x12W\n" +
-	"\rRemoveStorage\x12\x1f.nopacs.v1.RemoveStorageRequest\x1a .nopacs.v1.RemoveStorageResponse\"\x03\x90\x02\x02\x12Q\n" +
+	"\fListStorages\x12\x1e.nopacs.v1.ListStoragesRequest\x1a\x1f.nopacs.v1.ListStoragesResponse\"\x03\x90\x02\x01\x12W\n" +
+	"\rUpdateStorage\x12\x1f.nopacs.v1.UpdateStorageRequest\x1a .nopacs.v1.UpdateStorageResponse\"\x03\x90\x02\x02\x12W\n" +
+	"\rDeleteStorage\x12\x1f.nopacs.v1.DeleteStorageRequest\x1a .nopacs.v1.DeleteStorageResponse\"\x03\x90\x02\x02\x12Q\n" +
 	"\vTestStorage\x12\x1d.nopacs.v1.TestStorageRequest\x1a\x1e.nopacs.v1.TestStorageResponse\"\x03\x90\x02\x02B\x96\x01\n" +
 	"\rcom.nopacs.v1B\fStorageProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
@@ -2008,16 +2097,16 @@ var file_nopacs_v1_storage_proto_goTypes = []any{
 	(*DirectoryStorage)(nil),      // 8: nopacs.v1.DirectoryStorage
 	(*S3Storage)(nil),             // 9: nopacs.v1.S3Storage
 	(*StorageTestResult)(nil),     // 10: nopacs.v1.StorageTestResult
-	(*AddStorageRequest)(nil),     // 11: nopacs.v1.AddStorageRequest
-	(*AddStorageResponse)(nil),    // 12: nopacs.v1.AddStorageResponse
+	(*CreateStorageRequest)(nil),  // 11: nopacs.v1.CreateStorageRequest
+	(*CreateStorageResponse)(nil), // 12: nopacs.v1.CreateStorageResponse
 	(*GetStorageRequest)(nil),     // 13: nopacs.v1.GetStorageRequest
 	(*GetStorageResponse)(nil),    // 14: nopacs.v1.GetStorageResponse
 	(*ListStoragesRequest)(nil),   // 15: nopacs.v1.ListStoragesRequest
 	(*ListStoragesResponse)(nil),  // 16: nopacs.v1.ListStoragesResponse
-	(*SetStorageRequest)(nil),     // 17: nopacs.v1.SetStorageRequest
-	(*SetStorageResponse)(nil),    // 18: nopacs.v1.SetStorageResponse
-	(*RemoveStorageRequest)(nil),  // 19: nopacs.v1.RemoveStorageRequest
-	(*RemoveStorageResponse)(nil), // 20: nopacs.v1.RemoveStorageResponse
+	(*UpdateStorageRequest)(nil),  // 17: nopacs.v1.UpdateStorageRequest
+	(*UpdateStorageResponse)(nil), // 18: nopacs.v1.UpdateStorageResponse
+	(*DeleteStorageRequest)(nil),  // 19: nopacs.v1.DeleteStorageRequest
+	(*DeleteStorageResponse)(nil), // 20: nopacs.v1.DeleteStorageResponse
 	(*TestStorageRequest)(nil),    // 21: nopacs.v1.TestStorageRequest
 	(*TestStorageResponse)(nil),   // 22: nopacs.v1.TestStorageResponse
 	(*timestamppb.Timestamp)(nil), // 23: google.protobuf.Timestamp
@@ -2040,32 +2129,34 @@ var file_nopacs_v1_storage_proto_depIdxs = []int32{
 	4,  // 12: nopacs.v1.StorageTestResult.outcome:type_name -> nopacs.v1.StorageTestOutcome
 	24, // 13: nopacs.v1.StorageTestResult.duration:type_name -> google.protobuf.Duration
 	5,  // 14: nopacs.v1.StorageTestResult.fault:type_name -> nopacs.v1.StorageFault
-	6,  // 15: nopacs.v1.AddStorageRequest.storage:type_name -> nopacs.v1.Storage
-	6,  // 16: nopacs.v1.AddStorageResponse.storage:type_name -> nopacs.v1.Storage
-	6,  // 17: nopacs.v1.GetStorageResponse.storage:type_name -> nopacs.v1.Storage
-	6,  // 18: nopacs.v1.ListStoragesResponse.storages:type_name -> nopacs.v1.Storage
-	6,  // 19: nopacs.v1.SetStorageRequest.storage:type_name -> nopacs.v1.Storage
-	25, // 20: nopacs.v1.SetStorageRequest.update_mask:type_name -> google.protobuf.FieldMask
-	6,  // 21: nopacs.v1.SetStorageResponse.storage:type_name -> nopacs.v1.Storage
-	6,  // 22: nopacs.v1.RemoveStorageResponse.storage:type_name -> nopacs.v1.Storage
-	10, // 23: nopacs.v1.TestStorageResponse.results:type_name -> nopacs.v1.StorageTestResult
-	11, // 24: nopacs.v1.StorageService.AddStorage:input_type -> nopacs.v1.AddStorageRequest
-	13, // 25: nopacs.v1.StorageService.GetStorage:input_type -> nopacs.v1.GetStorageRequest
-	15, // 26: nopacs.v1.StorageService.ListStorages:input_type -> nopacs.v1.ListStoragesRequest
-	17, // 27: nopacs.v1.StorageService.SetStorage:input_type -> nopacs.v1.SetStorageRequest
-	19, // 28: nopacs.v1.StorageService.RemoveStorage:input_type -> nopacs.v1.RemoveStorageRequest
-	21, // 29: nopacs.v1.StorageService.TestStorage:input_type -> nopacs.v1.TestStorageRequest
-	12, // 30: nopacs.v1.StorageService.AddStorage:output_type -> nopacs.v1.AddStorageResponse
-	14, // 31: nopacs.v1.StorageService.GetStorage:output_type -> nopacs.v1.GetStorageResponse
-	16, // 32: nopacs.v1.StorageService.ListStorages:output_type -> nopacs.v1.ListStoragesResponse
-	18, // 33: nopacs.v1.StorageService.SetStorage:output_type -> nopacs.v1.SetStorageResponse
-	20, // 34: nopacs.v1.StorageService.RemoveStorage:output_type -> nopacs.v1.RemoveStorageResponse
-	22, // 35: nopacs.v1.StorageService.TestStorage:output_type -> nopacs.v1.TestStorageResponse
-	30, // [30:36] is the sub-list for method output_type
-	24, // [24:30] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	6,  // 15: nopacs.v1.CreateStorageRequest.storage:type_name -> nopacs.v1.Storage
+	6,  // 16: nopacs.v1.CreateStorageResponse.storage:type_name -> nopacs.v1.Storage
+	22, // 17: nopacs.v1.CreateStorageResponse.test:type_name -> nopacs.v1.TestStorageResponse
+	6,  // 18: nopacs.v1.GetStorageResponse.storage:type_name -> nopacs.v1.Storage
+	6,  // 19: nopacs.v1.ListStoragesResponse.storages:type_name -> nopacs.v1.Storage
+	6,  // 20: nopacs.v1.UpdateStorageRequest.storage:type_name -> nopacs.v1.Storage
+	25, // 21: nopacs.v1.UpdateStorageRequest.update_mask:type_name -> google.protobuf.FieldMask
+	6,  // 22: nopacs.v1.UpdateStorageResponse.storage:type_name -> nopacs.v1.Storage
+	22, // 23: nopacs.v1.UpdateStorageResponse.test:type_name -> nopacs.v1.TestStorageResponse
+	6,  // 24: nopacs.v1.DeleteStorageResponse.storage:type_name -> nopacs.v1.Storage
+	10, // 25: nopacs.v1.TestStorageResponse.results:type_name -> nopacs.v1.StorageTestResult
+	11, // 26: nopacs.v1.StorageService.CreateStorage:input_type -> nopacs.v1.CreateStorageRequest
+	13, // 27: nopacs.v1.StorageService.GetStorage:input_type -> nopacs.v1.GetStorageRequest
+	15, // 28: nopacs.v1.StorageService.ListStorages:input_type -> nopacs.v1.ListStoragesRequest
+	17, // 29: nopacs.v1.StorageService.UpdateStorage:input_type -> nopacs.v1.UpdateStorageRequest
+	19, // 30: nopacs.v1.StorageService.DeleteStorage:input_type -> nopacs.v1.DeleteStorageRequest
+	21, // 31: nopacs.v1.StorageService.TestStorage:input_type -> nopacs.v1.TestStorageRequest
+	12, // 32: nopacs.v1.StorageService.CreateStorage:output_type -> nopacs.v1.CreateStorageResponse
+	14, // 33: nopacs.v1.StorageService.GetStorage:output_type -> nopacs.v1.GetStorageResponse
+	16, // 34: nopacs.v1.StorageService.ListStorages:output_type -> nopacs.v1.ListStoragesResponse
+	18, // 35: nopacs.v1.StorageService.UpdateStorage:output_type -> nopacs.v1.UpdateStorageResponse
+	20, // 36: nopacs.v1.StorageService.DeleteStorage:output_type -> nopacs.v1.DeleteStorageResponse
+	22, // 37: nopacs.v1.StorageService.TestStorage:output_type -> nopacs.v1.TestStorageResponse
+	32, // [32:38] is the sub-list for method output_type
+	26, // [26:32] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_storage_proto_init() }

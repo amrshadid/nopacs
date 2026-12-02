@@ -17,8 +17,9 @@ import (
 // but never its value; a masked key is refused as for one send; both
 // targets and a query, neither, a level without a query, a target not held
 // (by its place), a search that matches nothing and more targets than
-// job.send-batch-max are refused; a request id sent again answers every
-// job of the batch.
+// job.send-batch-max are refused; the same request sent again with its
+// idempotency key answers every job of the batch, and another batch under
+// the key is refused.
 func TestCreateJobSendBatch(t *testing.T) {
 	d := newJobData(t)
 	f := d.f
@@ -27,7 +28,7 @@ func TestCreateJobSendBatch(t *testing.T) {
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleOperator))
 	batch := func(b *v1.SendBatchJob, requestID string) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1", RequestId: requestID, Kind: &v1.CreateJobRequest_SendBatch{SendBatch: b}})
+			return call(c.jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1", IdempotencyKey: requestID, Kind: &v1.CreateJobRequest_SendBatch{SendBatch: b}})
 		}
 	}
 	targets := []*v1.SendTarget{{SubjectLabel: sub}, {SubjectLabel: sub, SessionLabel: ses}, {SubjectLabel: sub, SessionLabel: ses, ScanLabel: scan},
@@ -64,12 +65,14 @@ func TestCreateJobSendBatch(t *testing.T) {
 					t.Errorf("a batch of three targets made %v", res.GetJobs())
 				}
 			}},
-		{name: "the same request id again", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "spare", Targets: targets[:1]}, "batch-1"),
+		{name: "the same request again", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "pacs", Targets: targets}, "batch-1"),
 			check: func(t *testing.T, o outcome) {
 				if got := ids(o); strings.Join(got, " ") != strings.Join(first, " ") {
 					t.Errorf("the repeat answered %v, want the batch's %v", got, first)
 				}
 			}},
+		{name: "another batch under the same key", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "spare", Targets: targets[:1]}, "batch-1"),
+			code: connect.CodeFailedPrecondition, msg: "IDEMPOTENCY_KEY_REUSED"},
 		{name: "a search", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "pacs", Query: `has scan (Modality == "MR")`, Level: "session"}, ""),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"source": "search", "level": "session", "fields": "Modality",
 				"jobs": "1", "targets": sub + "/" + ses}},

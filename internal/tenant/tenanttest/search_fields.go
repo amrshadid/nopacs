@@ -174,7 +174,7 @@ func (e *penv) archiveMixed(s studySpec, plain map[string]bool) {
 // that also holds a scan archived as received gets no value of its session.
 // A search that hides nothing answers the whole.
 func testSearchHidesWhatASubjectTotals(e *penv) {
-	e.addReceiver("recv-a", "store", 11112)
+	e.createReceiver("recv-a", "store", 11112)
 	deid := e.deidProfile()
 	row := func() search.Row { return search.Extract(dataSetOf(e, map[string]string{"Modality": "MR"}), "2.25.9") }
 	scans := func(labels ...string) (out []scanSpec) {

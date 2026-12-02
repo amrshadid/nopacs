@@ -92,9 +92,19 @@ type QuarantineServiceClient interface {
 	// by the time they were quarantined, filtered by state, reason, receiver,
 	// reception, time, and the Study or SOP Instance UID as received.
 	//
-	// A masked key (Key.masked) is refused a UID filter, and is answered each
-	// record without its UIDs as received, the details that hold one and its
-	// import path.
+	// Also by the record's fixed cause (its details' "cause", such as
+	// "no_pixel_template") and by the device that made the file
+	// (QuarantinedFile.device_manufacturer, device_model, device_station), so
+	// the files a new pixel template covers can be found and decided
+	// (DecideQuarantinedFiles takes the same filters).
+	//
+	// A masked key (Key.masked) is refused a UID filter and a device filter,
+	// and is answered each record without its UIDs as received, the details
+	// that hold one, its import path and its device: the device's values are
+	// the file's as received, which a profile may remove (Station Name is
+	// removed by PS3.15 Annex E's basic profile), so they are not in their
+	// archived form, and a filter on them answers whether a held file has a
+	// guessed value.
 	//
 	// Role: reader on the tenant; operator on the tenant to filter by a UID,
 	// since looking a file up by an identifier the caller already holds is a
@@ -103,7 +113,8 @@ type QuarantineServiceClient interface {
 	// UID filter is recorded only as present.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant; also a UID
-	// filter from a caller without operator, or from a masked key), invalid, not found (a tenant
+	// filter from a caller without operator, or from a masked key; also a
+	// device filter from a masked key), invalid, not found (a tenant
 	// that does not exist, for a caller who may list every tenant),
 	// unavailable (the tenant's database does not answer, or the tenant is
 	// not ready).
@@ -235,9 +246,19 @@ type QuarantineServiceHandler interface {
 	// by the time they were quarantined, filtered by state, reason, receiver,
 	// reception, time, and the Study or SOP Instance UID as received.
 	//
-	// A masked key (Key.masked) is refused a UID filter, and is answered each
-	// record without its UIDs as received, the details that hold one and its
-	// import path.
+	// Also by the record's fixed cause (its details' "cause", such as
+	// "no_pixel_template") and by the device that made the file
+	// (QuarantinedFile.device_manufacturer, device_model, device_station), so
+	// the files a new pixel template covers can be found and decided
+	// (DecideQuarantinedFiles takes the same filters).
+	//
+	// A masked key (Key.masked) is refused a UID filter and a device filter,
+	// and is answered each record without its UIDs as received, the details
+	// that hold one, its import path and its device: the device's values are
+	// the file's as received, which a profile may remove (Station Name is
+	// removed by PS3.15 Annex E's basic profile), so they are not in their
+	// archived form, and a filter on them answers whether a held file has a
+	// guessed value.
 	//
 	// Role: reader on the tenant; operator on the tenant to filter by a UID,
 	// since looking a file up by an identifier the caller already holds is a
@@ -246,7 +267,8 @@ type QuarantineServiceHandler interface {
 	// UID filter is recorded only as present.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant; also a UID
-	// filter from a caller without operator, or from a masked key), invalid, not found (a tenant
+	// filter from a caller without operator, or from a masked key; also a
+	// device filter from a masked key), invalid, not found (a tenant
 	// that does not exist, for a caller who may list every tenant),
 	// unavailable (the tenant's database does not answer, or the tenant is
 	// not ready).

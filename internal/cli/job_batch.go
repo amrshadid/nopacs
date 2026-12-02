@@ -16,7 +16,7 @@ import (
 // createSendBatch runs "job create" for many targets: those of a file or
 // those a search matches, sent to the server as one batch send, which
 // makes one job per target.
-func (a *app) createSendBatch(ctx context.Context, cmd *cobra.Command, args []string, sender, requestID, file, search, level string, wait bool) error {
+func (a *app) createSendBatch(ctx context.Context, cmd *cobra.Command, args []string, sender, idempotencyKey, file, search, level string, wait bool) error {
 	switch {
 	case len(args) != 1:
 		return fault.New(fault.Invalid, "name the targets with one reference, with --file LIST or with --from-search CONDITION, one of the three")
@@ -50,7 +50,7 @@ func (a *app) createSendBatch(ctx context.Context, cmd *cobra.Command, args []st
 	}
 	defer closeClient()
 	res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateJobResponse, error) {
-		return c.Jobs.CreateJob(ctx, &v1.CreateJobRequest{Tenant: args[0], Kind: &v1.CreateJobRequest_SendBatch{SendBatch: b}, RequestId: requestID})
+		return c.Jobs.CreateJob(ctx, &v1.CreateJobRequest{Tenant: args[0], Kind: &v1.CreateJobRequest_SendBatch{SendBatch: b}, IdempotencyKey: idempotencyKey})
 	})
 	if err != nil {
 		return err

@@ -30,7 +30,7 @@ func yesNoWord(b bool) string {
 // being pressed.
 func newSenderList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l := newList(c, topicSenders, "Senders of "+clean(tenant), []column{{"NAME", 8, 40}, {"TYPE", 5, 5}, {"TO", 12, 60}, {"ENABLED", 7, 7}, {"HEALTH", 6, 60}},
-		"no sender yet; \"nopacs sender add\" makes one")
+		"no sender yet; \"nopacs sender create\" makes one")
 	l.live = true
 	l.crumbText = "senders"
 	l.cmd = "nopacs sender list " + clean(tenant)

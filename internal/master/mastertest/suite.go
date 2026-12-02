@@ -37,6 +37,7 @@ func Run(t *testing.T, open Open) {
 		{"TenantNameRace", testTenantNameRace},
 		{"TenantHandoff", testTenantHandoff},
 		{"Keys", testKeys},
+		{"KeyGrants", testKeyGrants},
 		{"KeysListed", testKeysListed},
 		{"KeyHolderUnicode", testKeyHolderUnicode},
 		{"MarkKeyUsed", testMarkKeyUsed},
@@ -502,8 +503,8 @@ func testBothOrNeither(e *env) {
 		}
 		return ""
 	})
-	// RemoveTenant, which also removes grants.
-	check("RemoveTenant", e.s.RemoveTenant(e.ctx, t.ID, dup(), master.LocalOperator()), func() string {
+	// DeleteTenant, which also removes grants.
+	check("DeleteTenant", e.s.DeleteTenant(e.ctx, t.ID, dup(), master.LocalOperator()), func() string {
 		if _, err := e.s.Tenant(e.ctx, t.ID); err != nil {
 			return fmt.Sprintf("the tenant is gone (%v)", err)
 		}
@@ -555,9 +556,9 @@ func testBothOrNeither(e *env) {
 	check("SetGrant (new)", err, grantIs(master.Installation, ""))
 	_, err = e.s.SetGrant(e.ctx, master.Grant{KeyID: k.ID, Scope: master.TenantScope(t.ID), Role: master.RoleAdmin}, dup(), master.LocalOperator())
 	check("SetGrant (replace)", err, grantIs(master.TenantScope(t.ID), master.RoleReader))
-	// RemoveGrant.
-	_, err = e.s.RemoveGrant(e.ctx, k.ID, master.TenantScope(t.ID), dup(), master.LocalOperator())
-	check("RemoveGrant", err, grantIs(master.TenantScope(t.ID), master.RoleReader))
+	// UnsetGrant.
+	_, err = e.s.UnsetGrant(e.ctx, k.ID, master.TenantScope(t.ID), dup(), master.LocalOperator())
+	check("UnsetGrant", err, grantIs(master.TenantScope(t.ID), master.RoleReader))
 	// SetSetting, new and replacing.
 	check("SetSetting (new)", e.s.SetSetting(e.ctx, "fresh", "v", dup(), master.LocalOperator()), func() string {
 		if _, err := e.s.Setting(e.ctx, "fresh"); fault.KindOf(err) != fault.NotFound {

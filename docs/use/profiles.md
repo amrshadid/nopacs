@@ -23,7 +23,7 @@ DOC
 nopacs profile create lab1 research --document research.json --note "basic, weight kept"
 nopacs profile try lab1 --profile research@1 ./samples/ --changed-only
 nopacs profile explain lab1 --profile research@1 ./samples/one.dcm
-nopacs receiver set lab1 scanner1 --profile research@1
+nopacs receiver update lab1 scanner1 --profile research@1
 ```
 
 `profile try` runs the version over sample files (or held files, `--record`)
@@ -338,7 +338,7 @@ nopacs deid code lab1 --patient-id - --issuer-qualifier UniversalEntityID=2.16.8
 nopacs deid code lab1 --patient-id - --namespace site-b   # a Patient ID that came with no issuer
 ```
 
-A file with no issuer takes its receiver's namespace (`receiver add --namespace`)
+A file with no issuer takes its receiver's namespace (`receiver create --namespace`)
 in the issuer's place; each receiver's subject label is answered under its own
 namespace, while `--namespace` chooses the one the keyed hash and lookup codes
 are answered under. A Patient ID with no issuer under the default namespace
@@ -535,11 +535,11 @@ remaining instances are refused as `key_refused`.
 
 ### Try a version over a receiver's last receptions before pointing it there
 
-`receiver set --profile` needs the new version tried first, whether the receiver runs another version or archives as received:
+`receiver update --profile` needs the new version tried first, whether the receiver runs another version or archives as received:
 
 ```sh
 nopacs receiver try-profile lab1 scanner1 --profile research@5
-nopacs receiver set lab1 scanner1 --profile research@5
+nopacs receiver update lab1 scanner1 --profile research@5
 ```
 
 The trial runs the version over the first archived file of each scan of the

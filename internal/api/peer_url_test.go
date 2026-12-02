@@ -90,7 +90,7 @@ func TestWebhookURLDigestIsKeyed(t *testing.T) {
 func TestSenderAndNodeURLsAnsweredByRole(t *testing.T) {
 	f := newNodeFixture(t)
 	const senderURL = "https://dicom.lab.example/stow/tok-sender-11"
-	mustCall[*v1.AddSenderResponse](t, "add the sender", addSender("lab1",
+	mustCall[*v1.CreateSenderResponse](t, "add the sender", createSender("lab1",
 		stowTo("cloudstow", senderURL, v1.StowAuthentication_STOW_AUTHENTICATION_NONE, "", ""))(f.as(local)))
 	const nodeURL = "https://dicom.lab.example/web/tok-node-22"
 	f.added(t, &v1.Node{Name: "cloud", Receiver: "pulled", Type: &v1.Node_Dicomweb{Dicomweb: &v1.DicomwebNode{Url: nodeURL,
@@ -116,7 +116,7 @@ func TestSenderAndNodeURLsAnsweredByRole(t *testing.T) {
 	if got := getN(f.lab1Admin); got != nodeURL {
 		t.Errorf("the admin is answered the node's URL %q", got)
 	}
-	setS := call(f.as(f.lab1Admin).senders.SetSender, &v1.SetSenderRequest{Tenant: "lab1", UpdateMask: mask("stow.url"),
+	setS := call(f.as(f.lab1Admin).senders.UpdateSender, &v1.UpdateSenderRequest{Tenant: "lab1", UpdateMask: mask("stow.url"),
 		Sender: &v1.Sender{Name: "cloudstow", Type: &v1.Sender_Stow{Stow: &v1.StowSender{Url: "https://dicom.lab.example/stow/tok-sender-33"}}}})
 	if setS.err != nil {
 		t.Fatal(setS.err)
@@ -135,5 +135,63 @@ func TestSenderAndNodeURLsAnsweredByRole(t *testing.T) {
 	noTextIn(t, en, "tok-node")
 	if got, want := en.Details["dicomweb.url_after"], "https://dicom.lab.example "+keyedDigest(t, f.env, "/web/tok-node-44"); got != want {
 		t.Errorf("the node's dicomweb.url_after is %q, want %q", got, want)
+	}
+}
+
+// TestPeerURLWithheldMark guards url_withheld beside a peer's URL: it is
+// true exactly when the answer is shortened to the origin (a reader or a
+// masked admin, of a URL with a path), false for the tenant's admin whose
+// key is not masked, and false for a reader when the URL is its origin
+// already, a bare "/" after it included, so a client never says "shortened" of a URL it was answered
+// whole. Without the mark, a reader's client shows an origin as if data
+// went there.
+func TestPeerURLWithheldMark(t *testing.T) {
+	f := newNodeFixture(t)
+	mustCall[*v1.CreateSenderResponse](t, "add the sender", createSender("lab1",
+		stowTo("cloudstow", "https://dicom.lab.example/stow/tok-1", v1.StowAuthentication_STOW_AUTHENTICATION_NONE, "", ""))(f.as(local)))
+	mustCall[*v1.CreateSenderResponse](t, "add the bare sender", createSender("lab1",
+		stowTo("barestow", "https://dicom.lab.example", v1.StowAuthentication_STOW_AUTHENTICATION_NONE, "", ""))(f.as(local)))
+	mustCall[*v1.CreateSenderResponse](t, "add the sender with a bare slash", createSender("lab1",
+		stowTo("slashstow", "https://dicom.lab.example/", v1.StowAuthentication_STOW_AUTHENTICATION_NONE, "", ""))(f.as(local)))
+	f.added(t, &v1.Node{Name: "cloud", Receiver: "pulled", Type: &v1.Node_Dicomweb{Dicomweb: &v1.DicomwebNode{Url: "https://dicom.lab.example/web/tok-2",
+		Authentication: v1.StowAuthentication_STOW_AUTHENTICATION_NONE}}})
+	sender := func(as caller, name string) *v1.StowSender {
+		return mustCall[*v1.GetSenderResponse](t, "get sender", getSender(name)(f.as(as))).GetSender().GetStow()
+	}
+	node := func(as caller) *v1.DicomwebNode {
+		return mustCall[*v1.GetNodeResponse](t, "get node", call(f.as(as).nodes.GetNode,
+			&v1.GetNodeRequest{Tenant: "lab1", Name: "cloud"})).GetNode().GetDicomweb()
+	}
+	for name, as := range map[string]caller{"reader": f.lab1Reader, "masked admin": f.masked} {
+		if s := sender(as, "cloudstow"); !s.GetUrlWithheld() || s.GetUrl() != "https://dicom.lab.example" {
+			t.Errorf("the %s is answered the sender %q, withheld %v", name, s.GetUrl(), s.GetUrlWithheld())
+		}
+		if n := node(as); !n.GetUrlWithheld() {
+			t.Errorf("the %s is answered the node %q not marked withheld", name, n.GetUrl())
+		}
+	}
+	if s := sender(f.lab1Reader, "barestow"); s.GetUrlWithheld() {
+		t.Errorf("a URL that is its origin is marked withheld: %q", s.GetUrl())
+	}
+	// A trailing "/" is no path: nothing a token could be in was left out.
+	if s := sender(f.lab1Reader, "slashstow"); s.GetUrlWithheld() {
+		t.Errorf("a URL whose path is \"/\" alone is marked withheld: %q", s.GetUrl())
+	}
+	if s, n := sender(f.lab1Admin, "cloudstow"), node(f.lab1Admin); s.GetUrlWithheld() || n.GetUrlWithheld() {
+		t.Errorf("the admin's whole URLs are marked withheld: %v %v", s, n)
+	}
+
+	w := newWebhookFixture(t)
+	w.added(t, "platform")
+	hook := func(as caller) *v1.Webhook {
+		return mustCall[*v1.GetWebhookResponse](t, "get webhook", getWebhook("platform")(w.as(as))).GetWebhook()
+	}
+	for name, as := range map[string]caller{"reader": w.lab1Reader, "masked admin": w.masked} {
+		if h := hook(as); !h.GetUrlWithheld() {
+			t.Errorf("the %s is answered the webhook %q not marked withheld", name, h.GetUrl())
+		}
+	}
+	if h := hook(w.lab1Admin); h.GetUrlWithheld() || h.GetUrl() != "https://hooks.lab.example/in/platform" {
+		t.Errorf("the admin is answered the webhook %q, withheld %v", h.GetUrl(), h.GetUrlWithheld())
 	}
 }

@@ -18,7 +18,11 @@ import (
 // Study UID). A list that answers instance ids or keys beside the labels of
 // their scan (a job's failures, scrub findings, corrections and their
 // holds, a sample of a storage, an instance's resolution) asks an
-// idWithholder, built once per request, whether to leave them out.
+// idWithholder, built once per request, whether to leave them out. What it
+// leaves empty it marks withheld, so a client tells a value withheld from
+// one the record never had; a resolution is the exception, answered unknown
+// with no mark, since a mark there would tell, UID by UID, that the tenant
+// holds the sender's original.
 //
 // These records outlive what they name: a failure, a finding or a
 // correction stays after its instance is deleted, and a delete recounts the
@@ -121,8 +125,8 @@ func (w *idWithholder) withholdsInstance(path label.Path, uid string) bool {
 // failure itself says the instance was archived as received.
 func (w *idWithholder) jobFailure(f tenant.JobFailure) *v1.JobFailure {
 	m := jobFailureMessage(f)
-	if w != nil && w.masked && (f.Code == tenant.FailureAsReceived || w.withholdsInstance(f.Path, f.SOPInstanceUID)) {
-		m.InstanceId = ""
+	if m.InstanceId != "" && w != nil && w.masked && (f.Code == tenant.FailureAsReceived || w.withholdsInstance(f.Path, f.SOPInstanceUID)) {
+		m.InstanceId, m.Withheld = "", true
 	}
 	return m
 }
@@ -132,8 +136,8 @@ func (w *idWithholder) jobFailure(f tenant.JobFailure) *v1.JobFailure {
 // no instance (an object the catalog does not hold) fails closed.
 func (w *idWithholder) finding(f tenant.ScrubFinding) *v1.ScrubFinding {
 	m := findingMessage(f)
-	if w.withholdsInstance(f.Path, f.SOPInstanceUID) {
-		m.InstanceId, m.Key = "", ""
+	if (m.InstanceId != "" || m.Key != "") && w.withholdsInstance(f.Path, f.SOPInstanceUID) {
+		m.InstanceId, m.Key, m.Withheld = "", "", true
 	}
 	return m
 }
@@ -142,8 +146,8 @@ func (w *idWithholder) finding(f tenant.ScrubFinding) *v1.ScrubFinding {
 // caller: without its key and instance id when withheld.
 func (w *idWithholder) sampled(o tenant.StoredObject) *v1.SampledObject {
 	m := sampledMessage(o)
-	if w.withholdsInstance(o.Path, o.SOPInstanceUID) {
-		m.Key, m.InstanceId = "", ""
+	if (m.Key != "" || m.InstanceId != "") && w.withholdsInstance(o.Path, o.SOPInstanceUID) {
+		m.Key, m.InstanceId, m.Withheld = "", "", true
 	}
 	return m
 }
@@ -163,8 +167,8 @@ func (w *idWithholder) targetWithheld(t tenant.CorrectionTarget) bool {
 // caller: without its instance id when withheld.
 func (w *idWithholder) target(t tenant.CorrectionTarget) *v1.CorrectionTarget {
 	m := targetMessage(t)
-	if t.Instance != "" && w.targetWithheld(t) {
-		m.InstanceId = ""
+	if m.InstanceId != "" && w.targetWithheld(t) {
+		m.InstanceId, m.Withheld = "", true
 	}
 	return m
 }
@@ -178,7 +182,9 @@ func (w *idWithholder) correction(c tenant.Correction, withHolds bool) *v1.Corre
 	if !w.targetWithheld(c.Target) {
 		return m
 	}
-	m.Target.InstanceId = ""
+	if m.Target.GetInstanceId() != "" {
+		m.Target.InstanceId, m.Target.Withheld = "", true
+	}
 	kept := m.Holds[:0]
 	for _, h := range m.Holds {
 		if h.GetKind() == v1.HeldValueKind_HELD_VALUE_KIND_SUBJECT {
@@ -186,6 +192,10 @@ func (w *idWithholder) correction(c tenant.Correction, withHolds bool) *v1.Corre
 		}
 	}
 	m.Holds = kept
+	// Set whenever the holds are answered and filtered, not only when one
+	// was dropped: a value left out and none held must read the same, or the
+	// mark would tell whether a UID is held.
+	m.HoldsWithheld = withHolds
 	return m
 }
 

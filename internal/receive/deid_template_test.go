@@ -5,6 +5,7 @@ import (
 	"time"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -42,7 +43,7 @@ func TestTemplateRuleAtReception(t *testing.T) {
 	}
 	other := sonoSiteTemplate()
 	other.Rows = 241
-	if err := templates.AddPixelTemplates(e.ctx, []tenant.PixelTemplate{other}, e.audit(), nil); err != nil {
+	if err := templates.CreatePixelTemplates(e.ctx, []tenant.PixelTemplate{other}, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	body := corpus(t, "jpeg_3frame_nobot.dcm")
@@ -55,12 +56,26 @@ func TestTemplateRuleAtReception(t *testing.T) {
 	if err := q.Validate(); err != nil {
 		t.Errorf("the record: %v", err)
 	}
+	// The device, as pydicom reads the file (Manufacturer "SonoSite, Inc.",
+	// Manufacturer's Model Name "Turbo", Station Name "Not connected"),
+	// folded; and the hold is found by its cause and device.
+	if want := (tenant.Device{Manufacturer: "sonosite, inc.", Model: "turbo", Station: "not connected"}); q.Device != want {
+		t.Errorf("the record's device %+v, want %+v", q.Device, want)
+	}
+	found, _, err := e.store.ListQuarantined(e.ctx, tenant.QuarantineFilter{Cause: "no_pixel_template",
+		Device: tenant.Device{Manufacturer: "SonoSite, Inc.", Model: "TURBO"}}, master.Page{Limit: 10})
+	if err != nil || len(found) != 1 || found[0].ID != q.ID {
+		t.Errorf("the hold by its cause and device: %v (%v)", found, err)
+	}
+	if other, _, _ := e.store.ListQuarantined(e.ctx, tenant.QuarantineFilter{Device: tenant.Device{Station: "room 2"}}, master.Page{Limit: 10}); len(other) != 0 {
+		t.Errorf("a hold found by another station: %v", other)
+	}
 	for _, r := range e.receptions() {
 		if r.Counts.FilesArchived != 0 {
 			t.Fatalf("a reception archived %d files before a template fit", r.Counts.FilesArchived)
 		}
 	}
-	if err := templates.AddPixelTemplates(e.ctx, []tenant.PixelTemplate{sonoSiteTemplate()}, e.audit(), nil); err != nil {
+	if err := templates.CreatePixelTemplates(e.ctx, []tenant.PixelTemplate{sonoSiteTemplate()}, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.Advance(2 * time.Second)

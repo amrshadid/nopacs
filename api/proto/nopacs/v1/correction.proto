@@ -243,6 +243,11 @@ service CorrectionService {
   // validate_only, answers what it would delete and the confirm token a
   // delete must carry.
   //
+  // It deletes archived data, not a configured resource: it is not one of
+  // a resource's Create, Get, List, Update and Delete, and is named for
+  // what it does to the data, as Relabel, Replace, Edit, Move and Merge,
+  // the other corrections of data, are.
+  //
   // Role: admin on the tenant.
   // Audit: one entry in the tenant's log, with the new correction's id as
   // its object (none for validate_only), and the target's path of labels
@@ -622,12 +627,14 @@ service CorrectionService {
   // where the purge works. A correction whose arrivals are already all
   // allowed is answered as it stands.
   //
-  // Role: admin on the tenant.
+  // Role: admin on the tenant, never a masked key: whether data a delete
+  // took may arrive again is a person's choice.
   // Audit: one entry in the tenant's log, with the correction's id as its
   // object and the reason and the value's kind in details; never the value,
   // which may be a UID.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
-  // does not exist, for a caller who may not list every tenant), invalid
+  // does not exist, for a caller who may not list every tenant; also a
+  // masked key), invalid
   // (also a missing or too long reason; no value, or one whose kind is
   // unspecified or whose value is not a label or a UID), not found (the
   // tenant has no correction with that id; a tenant that does not exist,
@@ -700,6 +707,20 @@ message CorrectionTarget {
   // the whole scan; needs scan_label. Never written to a log or an event:
   // in this version it holds a SOP Instance UID as received.
   string instance_id = 4;
+
+  // The stable id of the subject, session or scan the target is, instead
+  // of the labels: one or the other, never both. With instance_id it is a
+  // scan's id. A merged subject's id answers not found with the reason
+  // MERGED.
+  string id = 5;
+
+  // Whether instance_id was left empty for this caller although the target
+  // names one instance: an id that is a SOP Instance UID as received, or
+  // one the catalog no longer vouches for, is never answered to a masked
+  // key. So a client tells a whole scan's target (instance_id empty,
+  // withheld false) from one instance withheld. Answered by the server;
+  // ignored in a request. False for every other caller.
+  bool withheld = 6;
 }
 
 // CorrectionKind is what a correction does. A kind added later is a new
@@ -1212,6 +1233,14 @@ message Correction {
   // identity they have. Empty while the rewrite is made, owed (it is
   // tried again each pass, and stays owed under a hold) or not asked.
   string identity_rewrite_refused = 33;
+
+  // Whether holds lists only the subject's labels because the values it
+  // holds arrivals by are left out for this caller: a masked key, when
+  // the correction's target held data archived as received (or the
+  // catalog no longer vouches for it), is never answered a UID a sender
+  // gave. False for every other caller, and whenever holds is not
+  // answered (ListCorrections).
+  bool holds_withheld = 34;
 }
 
 // DeleteRequest names what to delete, why, and, unless only a preview is
@@ -1632,6 +1661,14 @@ message MoveRequest {
   // Issuer of Patient ID once the move is published, by an edit judged by
   // the profile (see Move).
   bool rewrite_identity = 8;
+
+  // The stable id of the session moved, instead of subject_label and
+  // session_label: one or the other, never both. The session keeps it.
+  string id = 9;
+
+  // The stable id of the subject the session is filed under, instead of
+  // to_subject_label: one or the other, never both.
+  string to_subject_id = 10;
 }
 
 // MergeRequest asks to merge a whole subject into another.
@@ -1658,6 +1695,14 @@ message MergeRequest {
 
   // As MoveRequest's, for every session merged.
   bool rewrite_identity = 7;
+
+  // The stable id of the subject merged, instead of subject_label: one or
+  // the other, never both. It answers MERGED once the merge is published.
+  string id = 8;
+
+  // The stable id of the subject merged into, instead of
+  // into_subject_label: one or the other, never both. The data keeps it.
+  string into_subject_id = 9;
 }
 
 // MovePreview is what a move or a merge would do.
@@ -1941,6 +1986,14 @@ message ScrubFinding {
   // findings with its place, to the other name, keeping this generation,
   // so a finding always names the place whose bytes were found wrong.
   int64 switch_generation = 20;
+
+  // Whether instance_id and key were left empty for this caller although
+  // the finding has one or both: a masked key is never answered an id or
+  // key that may hold a SOP Instance UID as received, such as one of an
+  // object the catalog no longer vouches for or an orphan's. So a client
+  // tells a value the finding does not have from one withheld. False for
+  // every other caller.
+  bool withheld = 21;
 }
 
 // ListScrubFindingsRequest asks for a page of a tenant's scrub findings.

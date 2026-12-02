@@ -11,6 +11,7 @@ import (
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -52,12 +53,18 @@ func (s receiverService) message(d access.Decision, tenantName string, r tenant.
 	return m
 }
 
-// AddReceiver adds a receiver to a tenant, with the contract's defaults
+// CreateReceiver adds a receiver to a tenant, with the contract's defaults
 // filled in and stored, on a port the installation allotted to the tenant
 // and an address it lists.
-func (s receiverService) AddReceiver(ctx context.Context, req *v1.AddReceiverRequest) (*v1.AddReceiverResponse, error) {
+func (s receiverService) CreateReceiver(ctx context.Context, req *v1.CreateReceiverRequest) (*v1.CreateReceiverResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateReceiver)
+}
+
+// serveCreateReceiver serves CreateReceiver once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.CreateReceiverRequest) (*v1.CreateReceiverResponse, error) {
 	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.ReceiverServiceAddReceiverProcedure)
+	d, err := c.changing(ctx, nopacsv1connect.ReceiverServiceCreateReceiverProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -65,10 +72,25 @@ func (s receiverService) AddReceiver(ctx context.Context, req *v1.AddReceiverReq
 	if err != nil {
 		return nil, err
 	}
+	// A request sent again with its idempotency key is answered the
+	// receiver the first made, with its health now.
+	var first string
+	if d, first, err = c.keyedCreate(ctx, d, st, req, req.GetIdempotencyKey(), req.GetValidateOnly()); err != nil {
+		return nil, c.failIn(d, st, err)
+	} else if first != "" {
+		out, err := lookupReceiver(ctx, p, first)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+		return &v1.CreateReceiverResponse{Receiver: s.message(d, req.GetTenant(), out)}, nil
+	}
 	c.places.RLock()
 	defer c.places.RUnlock()
 	m := req.GetReceiver()
+	chosen := false
 	if dm := m.GetDimse(); dm != nil && dm.GetPort() == 0 {
+		chosen = true
 		// No port given: the server's lowest allotted port that no receiver
 		// of the tenant holds and that it can bind now, chosen under the
 		// lock a change of the allotment takes. The request is checked
@@ -127,12 +149,34 @@ func (s receiverService) AddReceiver(ctx context.Context, req *v1.AddReceiverReq
 	if w := in.DIMSE.Worklist; w != nil {
 		details = access.WithLists(details, worklistLists(nil, w)...)
 	}
-	out, err := p.AddReceiver(ctx, in, c.now(), changeEntry(d, access.Facts{Details: details}), guard)
+	validate := req.GetValidateOnly()
+	out, err := p.CreateReceiver(ctx, in, c.now(), changeEntry(d, access.Facts{Details: details}), guardFor(guard, validate))
+	if validate {
+		if err = checked(err); err != nil {
+			return nil, c.failIn(d, st, fieldOf("receiver", err))
+		}
+		checks := c.receiverChecks(req.GetTenant(), in, !chosen, phrasePortChosen)
+		c.recordValidated(d, st, validatedFacts(details, checks.GetPassed()))
+		return &v1.CreateReceiverResponse{Receiver: candidateReceiver(d, in), Checks: checks}, nil
+	}
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("receiver", err))
 	}
 	c.receiversChanged(req.GetTenant())
-	return &v1.AddReceiverResponse{Receiver: s.message(d, req.GetTenant(), out)}, nil
+	return &v1.CreateReceiverResponse{Receiver: s.message(d, req.GetTenant(), out)}, nil
+}
+
+// candidateReceiver returns a receiver not saved as the contract writes it:
+// as it would be stored, without a health, since nothing runs it; an
+// import receiver's map file only to a caller who may read paths, as for a
+// stored one.
+func candidateReceiver(d access.Decision, r tenant.Receiver) *v1.Receiver {
+	m := receiverMessage(r, Health{})
+	m.Health = nil
+	if r.Type == tenant.ReceiverImport && !mayReadPaths(d) {
+		m.GetImporter().MapFile = ""
+	}
+	return m
 }
 
 // GetReceiver answers one receiver of a tenant, with its health now.
@@ -185,11 +229,11 @@ func (s receiverService) ListReceivers(ctx context.Context, req *v1.ListReceiver
 	return out, nil
 }
 
-// SetReceiver changes the fields of a receiver its update_mask names, under
-// every rule AddReceiver applies.
-func (s receiverService) SetReceiver(ctx context.Context, req *v1.SetReceiverRequest) (*v1.SetReceiverResponse, error) {
+// UpdateReceiver changes the fields of a receiver its update_mask names, under
+// every rule CreateReceiver applies.
+func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateReceiverRequest) (*v1.UpdateReceiverResponse, error) {
 	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.ReceiverServiceSetReceiverProcedure)
+	d, err := c.changing(ctx, nopacsv1connect.ReceiverServiceUpdateReceiverProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -222,14 +266,10 @@ func (s receiverService) SetReceiver(ctx context.Context, req *v1.SetReceiverReq
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	if t := req.GetExpectedUpdateTime(); t != nil {
-		if t.CheckValid() != nil {
-			return nil, c.failIn(d, st, invalid("expected_update_time", "is a valid time"))
-		}
-		// A change with Updated set is made only while the stored
-		// receiver has it (tenant.ApplyReceiver), in the store's
-		// transaction.
-		change.Updated = t.AsTime()
+	// A change with IfUpdated set is made only while the stored receiver
+	// has it (tenant.ApplyReceiver), in the store's transaction.
+	if change.IfUpdated, err = etagTime(req.GetEtag()); err != nil {
+		return nil, c.failIn(d, st, err)
 	}
 	// A change of the naming rule or the de-identification is checked
 	// against the other, and against the rule set the receiver runs, as
@@ -346,19 +386,33 @@ func (s receiverService) SetReceiver(ctx context.Context, req *v1.SetReceiverReq
 	details, changed := changeLists(maskWith(req.GetUpdateMask().GetPaths(), facts.Details),
 		changesOf(receiverMessage(stored, Health{}), receiverMessage(result, Health{}), in, named), 2*len(qr))
 	facts.Details = access.WithLists(details, append(qr, changed...)...)
-	out, err := p.SetReceiver(ctx, change, fields, c.now(), changeEntry(d, facts), guard)
+	validate := req.GetValidateOnly()
+	out, err := p.UpdateReceiver(ctx, change, fields, c.now(), changeEntry(d, facts), guardFor(guard, validate))
+	if validate {
+		if err = checked(err); err != nil {
+			return nil, c.failIn(d, st, fieldOf("receiver", err))
+		}
+		// The receiver itself may hold the port it has, on whichever of
+		// its addresses: only a port number the change moves to, read from
+		// the values and not the mask, is bound for the check. A new bind
+		// address on the same port would find the receiver's own listener.
+		moves := result.Type == tenant.ReceiverDIMSE && result.DIMSE.Port != stored.DIMSE.Port
+		checks := c.receiverChecks(req.GetTenant(), result, moves, phrasePortKept)
+		c.recordValidated(d, st, validatedFacts(maskDetails(req.GetUpdateMask().GetPaths()), checks.GetPassed()))
+		return &v1.UpdateReceiverResponse{Receiver: candidateReceiver(d, result), Checks: checks}, nil
+	}
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("receiver", err))
 	}
 	c.receiversChanged(req.GetTenant())
-	return &v1.SetReceiverResponse{Receiver: s.message(d, req.GetTenant(), out)}, nil
+	return &v1.UpdateReceiverResponse{Receiver: s.message(d, req.GetTenant(), out)}, nil
 }
 
-// RemoveReceiver removes a receiver's configuration. Its receptions and
+// DeleteReceiver removes a receiver's configuration. Its receptions and
 // quarantined files stay, naming it.
-func (s receiverService) RemoveReceiver(ctx context.Context, req *v1.RemoveReceiverRequest) (*v1.RemoveReceiverResponse, error) {
+func (s receiverService) DeleteReceiver(ctx context.Context, req *v1.DeleteReceiverRequest) (*v1.DeleteReceiverResponse, error) {
 	c := s.c
-	d, err := c.changing(ctx, nopacsv1connect.ReceiverServiceRemoveReceiverProcedure)
+	d, err := c.changing(ctx, nopacsv1connect.ReceiverServiceDeleteReceiverProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -388,7 +442,7 @@ func (s receiverService) RemoveReceiver(ctx context.Context, req *v1.RemoveRecei
 			return nil, c.failWith(d, st, facts, errImportJobRunning("remove it"))
 		}
 	}
-	out, err := p.RemoveReceiver(ctx, req.GetName(), changeEntry(d, facts), c.adminGuard(d))
+	out, err := p.DeleteReceiver(ctx, req.GetName(), changeEntry(d, facts), c.adminGuard(d))
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoReceiver)
 	}
@@ -399,7 +453,7 @@ func (s receiverService) RemoveReceiver(ctx context.Context, req *v1.RemoveRecei
 	// The receiver as it was, stopped: its configuration as stored, and a
 	// health that says it no longer runs, whatever ran it.
 	gone := Health{State: HealthDown, Reason: DownOther, Detail: detailRemoved, Since: c.now()}
-	return &v1.RemoveReceiverResponse{Receiver: receiverMessage(out, gone)}, nil
+	return &v1.DeleteReceiverResponse{Receiver: receiverMessage(out, gone)}, nil
 }
 
 // ReceiverChanges is told, after a change of a tenant's receivers is

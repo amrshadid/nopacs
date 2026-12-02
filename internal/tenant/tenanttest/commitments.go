@@ -23,16 +23,16 @@ func commitBlock(destinations ...string) *tenant.Commitment {
 // sender a block lists may neither be removed nor be given the called AE
 // title of another listed sender; removing the block frees it.
 func testCommitmentConfig(e *penv) {
-	e.addStorage("store")
+	e.createStorage("store")
 	for _, s := range []tenant.Sender{qrSender("modality", "MODALITY"), qrSender("twin", "MODALITY"), qrSender("other", "OTHER"), stowSender("web")} {
-		_, err := e.p.AddSender(e.ctx, s, T0, e.audit(), nil)
-		e.ok("AddSender "+s.Name, err)
+		_, err := e.p.CreateSender(e.ctx, s, T0, e.audit(), nil)
+		e.ok("CreateSender "+s.Name, err)
 	}
 	r := receiverOf("commit", "store", 11121)
 	r.DIMSE.Commitment = commitBlock("modality", "other")
 	r.DIMSE.Commitment.Protected = true
-	got, err := e.p.AddReceiver(e.ctx, r, at(1), e.audit(), nil)
-	e.ok("AddReceiver with a commitment block", err)
+	got, err := e.p.CreateReceiver(e.ctx, r, at(1), e.audit(), nil)
+	e.ok("CreateReceiver with a commitment block", err)
 	read, err := e.p.Receiver(e.ctx, "commit")
 	e.ok("Receiver", err)
 	if !reflect.DeepEqual(got.DIMSE.Commitment, r.DIMSE.Commitment) || !reflect.DeepEqual(read.DIMSE.Commitment, r.DIMSE.Commitment) {
@@ -40,7 +40,7 @@ func testCommitmentConfig(e *penv) {
 	}
 	set := func(what string, c *tenant.Commitment, want fault.Kind) {
 		e.Helper()
-		_, err := e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "commit", DIMSE: tenant.DIMSEReceiver{Commitment: c}},
+		_, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "commit", DIMSE: tenant.DIMSEReceiver{Commitment: c}},
 			[]tenant.ReceiverField{tenant.FieldDIMSECommitment}, at(2), e.audit(), nil)
 		if want == 0 {
 			e.ok(what, err)
@@ -52,11 +52,11 @@ func testCommitmentConfig(e *penv) {
 	set("a block naming a stow sender", commitBlock("web"), fault.Precondition)
 	set("a block naming two senders of one called AE title", commitBlock("modality", "twin"), fault.Precondition)
 
-	_, _, err = e.p.RemoveSender(e.ctx, "modality", true, at(3), e.audit(), nil)
-	e.wantKind("RemoveSender of a sender a block lists", err, fault.Precondition)
-	_, err = e.p.SetSender(e.ctx, tenant.Sender{Name: "other", DIMSE: tenant.DIMSESender{CalledAETitle: "MODALITY"}},
+	_, _, err = e.p.DeleteSender(e.ctx, "modality", true, at(3), e.audit(), nil)
+	e.wantKind("DeleteSender of a sender a block lists", err, fault.Precondition)
+	_, err = e.p.UpdateSender(e.ctx, tenant.Sender{Name: "other", DIMSE: tenant.DIMSESender{CalledAETitle: "MODALITY"}},
 		[]tenant.SenderField{tenant.FieldDIMSECalledAETitle}, at(3), e.audit(), nil)
-	e.wantKind("SetSender giving a listed sender the called AE title of another listed one", err, fault.Precondition)
+	e.wantKind("UpdateSender giving a listed sender the called AE title of another listed one", err, fault.Precondition)
 
 	set("removing the block", nil, 0)
 	read, err = e.p.Receiver(e.ctx, "commit")
@@ -64,8 +64,8 @@ func testCommitmentConfig(e *penv) {
 	if read.DIMSE.Commitment != nil {
 		e.Errorf("the block read back as %+v after its removal", read.DIMSE.Commitment)
 	}
-	_, _, err = e.p.RemoveSender(e.ctx, "modality", true, at(4), e.audit(), nil)
-	e.ok("RemoveSender once no block lists it", err)
+	_, _, err = e.p.DeleteSender(e.ctx, "modality", true, at(4), e.audit(), nil)
+	e.ok("DeleteSender once no block lists it", err)
 }
 
 // commitStart returns a request of the receiver "commit" naming uids, its
@@ -86,7 +86,7 @@ func (e *penv) commitStart(id, key, sender string, uids ...string) tenant.Commit
 // and a second end changes nothing; an ended commitment is removed
 // CommitmentKeep later.
 func testCommitments(e *penv) {
-	e.addReceiver("commit", "store", 11122)
+	e.createReceiver("commit", "store", 11122)
 	e.archiveStudy(studySpec{receiver: "commit", subject: "S1", session: "S1_MR1", study: 7, at: 5, date: "20240101",
 		scans: []scanSpec{{label: "1", modality: "MR", instances: 2}}})
 	held, missing := instanceOf(7, 0, 0), uidOf(3, 999999)

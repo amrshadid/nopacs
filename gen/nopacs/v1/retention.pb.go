@@ -293,6 +293,11 @@ type RetentionRule struct {
 	// When it last changed: its create_time until the first change.
 	// Answered by the server; ignored in a request.
 	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// The etag of the retention rule as stored (AIP-154): it changes with
+	// every change of the retention rule and stays the same while nothing
+	// changes it. Give it to UpdateRetentionRule as etag, and the change is
+	// made only on the retention rule as it was read. Output only.
+	Etag string `protobuf:"bytes,10,opt,name=etag,proto3" json:"etag,omitempty"`
 	// Until when the clamp of its last change that made anything due sooner
 	// or kept it less holds (the change's time plus
 	// retention.shorten-notice): no session becomes due sooner by that
@@ -383,6 +388,13 @@ func (x *RetentionRule) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *RetentionRule) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
 }
 
 func (x *RetentionRule) GetNoticeUntil() *timestamppb.Timestamp {
@@ -566,8 +578,14 @@ type RetentionStatus struct {
 	// The hold records owed to replicas that did not answer (Hold
 	// storages_pending), counted once per hold and replica.
 	HoldRecordsOwed int64 `protobuf:"varint,11,opt,name=hold_records_owed,json=holdRecordsOwed,proto3" json:"hold_records_owed,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// When the daily pass runs next: a day after last_pass_time. The server
+	// checks the clock every hour, so the pass runs at the first check at or
+	// after this time, at most an hour later. Absent before the first pass,
+	// when the next hourly check makes the pass, and while retention is
+	// paused, when no pass runs until an admin confirms the time.
+	NextPassTime  *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=next_pass_time,json=nextPassTime,proto3" json:"next_pass_time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RetentionStatus) Reset() {
@@ -677,6 +695,13 @@ func (x *RetentionStatus) GetHoldRecordsOwed() int64 {
 	return 0
 }
 
+func (x *RetentionStatus) GetNextPassTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NextPassTime
+	}
+	return nil
+}
+
 // HoldTarget names what a hold covers: a subject, a session of it, a scan
 // of that, or the whole tenant, by the labels the catalog has now.
 type HoldTarget struct {
@@ -691,7 +716,11 @@ type HoldTarget struct {
 	// Every subject of the tenant, now and later. The labels must then be
 	// empty; set on purpose, so an empty request never holds a whole tenant
 	// by mistake.
-	WholeTenant   bool `protobuf:"varint,4,opt,name=whole_tenant,json=wholeTenant,proto3" json:"whole_tenant,omitempty"`
+	WholeTenant bool `protobuf:"varint,4,opt,name=whole_tenant,json=wholeTenant,proto3" json:"whole_tenant,omitempty"`
+	// The stable id of the subject, session or scan held, instead of its labels: one or the other,
+	// never both.
+	// Never with whole_tenant.
+	Id            string `protobuf:"bytes,5,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -752,6 +781,13 @@ func (x *HoldTarget) GetWholeTenant() bool {
 		return x.WholeTenant
 	}
 	return false
+}
+
+func (x *HoldTarget) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
 }
 
 // Hold is a mark that stops every delete, purge and disposal of what it
@@ -915,32 +951,44 @@ func (x *Hold) GetStoragesPending() []string {
 	return nil
 }
 
-// AddRetentionRuleRequest is the rule to add.
-type AddRetentionRuleRequest struct {
+// CreateRetentionRuleRequest is the rule to add.
+type CreateRetentionRuleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	// The rule. Its name and at least one period are required; the fields
 	// the server answers are ignored.
-	Rule          *RetentionRule `protobuf:"bytes,2,opt,name=rule,proto3" json:"rule,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Rule *RetentionRule `protobuf:"bytes,2,opt,name=rule,proto3" json:"rule,omitempty"`
+	// Check the rule and answer what it would make due, saving nothing.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+	// ":" and "-"; empty for none. The same key from the same caller within 24
+	// hours answers the rule the first request made instead of making it again;
+	// a validate_only request claims nothing. The key is kept with the audit
+	// entry, so it is never a value a patient could be known by. The same key
+	// with another request (one whose fields, the key aside, differ) is refused
+	// as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED; two
+	// requests with the key at once are each answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
-func (x *AddRetentionRuleRequest) Reset() {
-	*x = AddRetentionRuleRequest{}
+func (x *CreateRetentionRuleRequest) Reset() {
+	*x = CreateRetentionRuleRequest{}
 	mi := &file_nopacs_v1_retention_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AddRetentionRuleRequest) String() string {
+func (x *CreateRetentionRuleRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AddRetentionRuleRequest) ProtoMessage() {}
+func (*CreateRetentionRuleRequest) ProtoMessage() {}
 
-func (x *AddRetentionRuleRequest) ProtoReflect() protoreflect.Message {
+func (x *CreateRetentionRuleRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_retention_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -952,48 +1000,65 @@ func (x *AddRetentionRuleRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AddRetentionRuleRequest.ProtoReflect.Descriptor instead.
-func (*AddRetentionRuleRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreateRetentionRuleRequest.ProtoReflect.Descriptor instead.
+func (*CreateRetentionRuleRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{7}
 }
 
-func (x *AddRetentionRuleRequest) GetTenant() string {
+func (x *CreateRetentionRuleRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *AddRetentionRuleRequest) GetRule() *RetentionRule {
+func (x *CreateRetentionRuleRequest) GetRule() *RetentionRule {
 	if x != nil {
 		return x.Rule
 	}
 	return nil
 }
 
-// AddRetentionRuleResponse is the rule added.
-type AddRetentionRuleResponse struct {
+func (x *CreateRetentionRuleRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *CreateRetentionRuleRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+// CreateRetentionRuleResponse is the rule added.
+type CreateRetentionRuleResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The rule, as stored.
-	Rule          *RetentionRule `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
+	// The rule, as stored; with validate_only, as it would be stored, with
+	// the sessions it would make due now.
+	Rule *RetentionRule `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
+	// With validate_only, what the rule would make due. Absent otherwise.
+	Preview       *RetentionRulePreview `protobuf:"bytes,2,opt,name=preview,proto3" json:"preview,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AddRetentionRuleResponse) Reset() {
-	*x = AddRetentionRuleResponse{}
+func (x *CreateRetentionRuleResponse) Reset() {
+	*x = CreateRetentionRuleResponse{}
 	mi := &file_nopacs_v1_retention_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AddRetentionRuleResponse) String() string {
+func (x *CreateRetentionRuleResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AddRetentionRuleResponse) ProtoMessage() {}
+func (*CreateRetentionRuleResponse) ProtoMessage() {}
 
-func (x *AddRetentionRuleResponse) ProtoReflect() protoreflect.Message {
+func (x *CreateRetentionRuleResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_retention_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1005,16 +1070,368 @@ func (x *AddRetentionRuleResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AddRetentionRuleResponse.ProtoReflect.Descriptor instead.
-func (*AddRetentionRuleResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreateRetentionRuleResponse.ProtoReflect.Descriptor instead.
+func (*CreateRetentionRuleResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{8}
 }
 
-func (x *AddRetentionRuleResponse) GetRule() *RetentionRule {
+func (x *CreateRetentionRuleResponse) GetRule() *RetentionRule {
 	if x != nil {
 		return x.Rule
 	}
 	return nil
+}
+
+func (x *CreateRetentionRuleResponse) GetPreview() *RetentionRulePreview {
+	if x != nil {
+		return x.Preview
+	}
+	return nil
+}
+
+// RetentionRulePreview is what a change of a tenant's rules would make
+// due, computed as the change would store it (the gentler reading, the
+// latest keep and earliest dispose, the clamp of the notice) from the
+// sessions the catalog holds now, saving nothing. The counts are of every
+// session of the tenant, under every rule as the change would leave them,
+// held sessions included, since a hold is released by a person and the
+// rules still make them due; each is set beside the same count as the
+// rules stand now, so the difference is what the change does. Sessions
+// archived later, and holds placed or released later, are not foreseen.
+type RetentionRulePreview struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The sessions that would be due now.
+	SessionsDueNow int64 `protobuf:"varint,1,opt,name=sessions_due_now,json=sessionsDueNow,proto3" json:"sessions_due_now,omitempty"`
+	// The bytes those sessions hold, as archived.
+	BytesDueNow int64 `protobuf:"varint,2,opt,name=bytes_due_now,json=bytesDueNow,proto3" json:"bytes_due_now,omitempty"`
+	// The sessions due now as the rules stand.
+	SessionsDueNowBefore int64 `protobuf:"varint,3,opt,name=sessions_due_now_before,json=sessionsDueNowBefore,proto3" json:"sessions_due_now_before,omitempty"`
+	// The bytes those sessions hold, as archived.
+	BytesDueNowBefore int64 `protobuf:"varint,4,opt,name=bytes_due_now_before,json=bytesDueNowBefore,proto3" json:"bytes_due_now_before,omitempty"`
+	// The next 12 months, by calendar month in UTC: the first from now to
+	// the end of this month, then each whole month. A session is counted in
+	// the month it would become due, once.
+	Months []*RetentionDueMonth `protobuf:"bytes,5,rep,name=months,proto3" json:"months,omitempty"`
+	// The sessions whose due time the change would move, sooner, later or
+	// to never, of those due by the end of the 12 months before or after
+	// the change.
+	SessionsChanged int64 `protobuf:"varint,6,opt,name=sessions_changed,json=sessionsChanged,proto3" json:"sessions_changed,omitempty"`
+	// The first of those, at most 20, by the earlier of their two due
+	// times, then by subject and session label.
+	Sessions []*RetentionSessionChange `protobuf:"bytes,7,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	// The sessions the notice would hold back: the rules alone would make
+	// them due sooner than the change stores.
+	SessionsHeldBack int64 `protobuf:"varint,8,opt,name=sessions_held_back,json=sessionsHeldBack,proto3" json:"sessions_held_back,omitempty"`
+	// Until when the notice would hold them back: the change's time plus
+	// retention.shorten-notice. Absent when none is held back.
+	NoticeUntil   *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=notice_until,json=noticeUntil,proto3" json:"notice_until,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetentionRulePreview) Reset() {
+	*x = RetentionRulePreview{}
+	mi := &file_nopacs_v1_retention_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetentionRulePreview) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetentionRulePreview) ProtoMessage() {}
+
+func (x *RetentionRulePreview) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_retention_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetentionRulePreview.ProtoReflect.Descriptor instead.
+func (*RetentionRulePreview) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *RetentionRulePreview) GetSessionsDueNow() int64 {
+	if x != nil {
+		return x.SessionsDueNow
+	}
+	return 0
+}
+
+func (x *RetentionRulePreview) GetBytesDueNow() int64 {
+	if x != nil {
+		return x.BytesDueNow
+	}
+	return 0
+}
+
+func (x *RetentionRulePreview) GetSessionsDueNowBefore() int64 {
+	if x != nil {
+		return x.SessionsDueNowBefore
+	}
+	return 0
+}
+
+func (x *RetentionRulePreview) GetBytesDueNowBefore() int64 {
+	if x != nil {
+		return x.BytesDueNowBefore
+	}
+	return 0
+}
+
+func (x *RetentionRulePreview) GetMonths() []*RetentionDueMonth {
+	if x != nil {
+		return x.Months
+	}
+	return nil
+}
+
+func (x *RetentionRulePreview) GetSessionsChanged() int64 {
+	if x != nil {
+		return x.SessionsChanged
+	}
+	return 0
+}
+
+func (x *RetentionRulePreview) GetSessions() []*RetentionSessionChange {
+	if x != nil {
+		return x.Sessions
+	}
+	return nil
+}
+
+func (x *RetentionRulePreview) GetSessionsHeldBack() int64 {
+	if x != nil {
+		return x.SessionsHeldBack
+	}
+	return 0
+}
+
+func (x *RetentionRulePreview) GetNoticeUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NoticeUntil
+	}
+	return nil
+}
+
+// RetentionDueMonth is the sessions that would become due in one month.
+type RetentionDueMonth struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Where the month starts: now, for the first; included.
+	StartTime *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	// Where it ends: the first instant of the next month, not included.
+	EndTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
+	// The sessions that would become due in it.
+	Sessions int64 `protobuf:"varint,3,opt,name=sessions,proto3" json:"sessions,omitempty"`
+	// The bytes those sessions hold, as archived.
+	Bytes int64 `protobuf:"varint,4,opt,name=bytes,proto3" json:"bytes,omitempty"`
+	// The sessions that become due in it as the rules stand.
+	SessionsBefore int64 `protobuf:"varint,5,opt,name=sessions_before,json=sessionsBefore,proto3" json:"sessions_before,omitempty"`
+	// The bytes those sessions hold, as archived.
+	BytesBefore   int64 `protobuf:"varint,6,opt,name=bytes_before,json=bytesBefore,proto3" json:"bytes_before,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetentionDueMonth) Reset() {
+	*x = RetentionDueMonth{}
+	mi := &file_nopacs_v1_retention_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetentionDueMonth) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetentionDueMonth) ProtoMessage() {}
+
+func (x *RetentionDueMonth) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_retention_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetentionDueMonth.ProtoReflect.Descriptor instead.
+func (*RetentionDueMonth) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *RetentionDueMonth) GetStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartTime
+	}
+	return nil
+}
+
+func (x *RetentionDueMonth) GetEndTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EndTime
+	}
+	return nil
+}
+
+func (x *RetentionDueMonth) GetSessions() int64 {
+	if x != nil {
+		return x.Sessions
+	}
+	return 0
+}
+
+func (x *RetentionDueMonth) GetBytes() int64 {
+	if x != nil {
+		return x.Bytes
+	}
+	return 0
+}
+
+func (x *RetentionDueMonth) GetSessionsBefore() int64 {
+	if x != nil {
+		return x.SessionsBefore
+	}
+	return 0
+}
+
+func (x *RetentionDueMonth) GetBytesBefore() int64 {
+	if x != nil {
+		return x.BytesBefore
+	}
+	return 0
+}
+
+// RetentionSessionChange is one session whose due time a change moves.
+type RetentionSessionChange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The label of its subject.
+	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
+	// Its label.
+	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// Its due time as the rules stand now. Absent when no rule makes it
+	// due.
+	DueTimeBefore *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=due_time_before,json=dueTimeBefore,proto3" json:"due_time_before,omitempty"`
+	// Its due time after the change. Absent when it would never be due.
+	DueTime *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=due_time,json=dueTime,proto3" json:"due_time,omitempty"`
+	// The rule it would be due under after the change; empty when it would
+	// never be due.
+	Rule string `protobuf:"bytes,5,opt,name=rule,proto3" json:"rule,omitempty"`
+	// That rule's action, as DueSession.action says; unspecified when it
+	// would never be due.
+	Action RetentionAction `protobuf:"varint,6,opt,name=action,proto3,enum=nopacs.v1.RetentionAction" json:"action,omitempty"`
+	// Whether an active hold covers it now.
+	Held bool `protobuf:"varint,7,opt,name=held,proto3" json:"held,omitempty"`
+	// The instances it holds.
+	Instances int64 `protobuf:"varint,8,opt,name=instances,proto3" json:"instances,omitempty"`
+	// The bytes of those instances, as archived.
+	Bytes         int64 `protobuf:"varint,9,opt,name=bytes,proto3" json:"bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetentionSessionChange) Reset() {
+	*x = RetentionSessionChange{}
+	mi := &file_nopacs_v1_retention_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetentionSessionChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetentionSessionChange) ProtoMessage() {}
+
+func (x *RetentionSessionChange) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_retention_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetentionSessionChange.ProtoReflect.Descriptor instead.
+func (*RetentionSessionChange) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *RetentionSessionChange) GetSubjectLabel() string {
+	if x != nil {
+		return x.SubjectLabel
+	}
+	return ""
+}
+
+func (x *RetentionSessionChange) GetSessionLabel() string {
+	if x != nil {
+		return x.SessionLabel
+	}
+	return ""
+}
+
+func (x *RetentionSessionChange) GetDueTimeBefore() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DueTimeBefore
+	}
+	return nil
+}
+
+func (x *RetentionSessionChange) GetDueTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DueTime
+	}
+	return nil
+}
+
+func (x *RetentionSessionChange) GetRule() string {
+	if x != nil {
+		return x.Rule
+	}
+	return ""
+}
+
+func (x *RetentionSessionChange) GetAction() RetentionAction {
+	if x != nil {
+		return x.Action
+	}
+	return RetentionAction_RETENTION_ACTION_UNSPECIFIED
+}
+
+func (x *RetentionSessionChange) GetHeld() bool {
+	if x != nil {
+		return x.Held
+	}
+	return false
+}
+
+func (x *RetentionSessionChange) GetInstances() int64 {
+	if x != nil {
+		return x.Instances
+	}
+	return 0
+}
+
+func (x *RetentionSessionChange) GetBytes() int64 {
+	if x != nil {
+		return x.Bytes
+	}
+	return 0
 }
 
 // GetRetentionRuleRequest names a rule.
@@ -1030,7 +1447,7 @@ type GetRetentionRuleRequest struct {
 
 func (x *GetRetentionRuleRequest) Reset() {
 	*x = GetRetentionRuleRequest{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[9]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1042,7 +1459,7 @@ func (x *GetRetentionRuleRequest) String() string {
 func (*GetRetentionRuleRequest) ProtoMessage() {}
 
 func (x *GetRetentionRuleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[9]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1055,7 +1472,7 @@ func (x *GetRetentionRuleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRetentionRuleRequest.ProtoReflect.Descriptor instead.
 func (*GetRetentionRuleRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{9}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetRetentionRuleRequest) GetTenant() string {
@@ -1083,7 +1500,7 @@ type GetRetentionRuleResponse struct {
 
 func (x *GetRetentionRuleResponse) Reset() {
 	*x = GetRetentionRuleResponse{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[10]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1095,7 +1512,7 @@ func (x *GetRetentionRuleResponse) String() string {
 func (*GetRetentionRuleResponse) ProtoMessage() {}
 
 func (x *GetRetentionRuleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[10]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1108,7 +1525,7 @@ func (x *GetRetentionRuleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRetentionRuleResponse.ProtoReflect.Descriptor instead.
 func (*GetRetentionRuleResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{10}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetRetentionRuleResponse) GetRule() *RetentionRule {
@@ -1136,7 +1553,7 @@ type ListRetentionRulesRequest struct {
 
 func (x *ListRetentionRulesRequest) Reset() {
 	*x = ListRetentionRulesRequest{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[11]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1148,7 +1565,7 @@ func (x *ListRetentionRulesRequest) String() string {
 func (*ListRetentionRulesRequest) ProtoMessage() {}
 
 func (x *ListRetentionRulesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[11]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1161,7 +1578,7 @@ func (x *ListRetentionRulesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRetentionRulesRequest.ProtoReflect.Descriptor instead.
 func (*ListRetentionRulesRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{11}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListRetentionRulesRequest) GetTenant() string {
@@ -1198,7 +1615,7 @@ type ListRetentionRulesResponse struct {
 
 func (x *ListRetentionRulesResponse) Reset() {
 	*x = ListRetentionRulesResponse{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[12]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1210,7 +1627,7 @@ func (x *ListRetentionRulesResponse) String() string {
 func (*ListRetentionRulesResponse) ProtoMessage() {}
 
 func (x *ListRetentionRulesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[12]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1223,7 +1640,7 @@ func (x *ListRetentionRulesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRetentionRulesResponse.ProtoReflect.Descriptor instead.
 func (*ListRetentionRulesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{12}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListRetentionRulesResponse) GetRules() []*RetentionRule {
@@ -1240,8 +1657,8 @@ func (x *ListRetentionRulesResponse) GetNextPageToken() string {
 	return ""
 }
 
-// SetRetentionRuleRequest is the change to a rule.
-type SetRetentionRuleRequest struct {
+// UpdateRetentionRuleRequest is the change to a rule.
+type UpdateRetentionRuleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
@@ -1254,26 +1671,35 @@ type SetRetentionRuleRequest struct {
 	// the value given; a period named and absent becomes none. "name" and
 	// the fields the server answers are refused. Required and not empty;
 	// "*" is refused, so every field a call changes is named.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Check the change and answer what the rule as changed would make due,
+	// saving nothing.
+	ValidateOnly bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// When set, the rule's etag as the caller read it: the change is made only
+	// while the stored rule still has it, and is otherwise refused as ABORTED
+	// with the reason STALE_ETAG, so a caller that reads the rule, changes a
+	// part of it and writes it back loses no change another made meanwhile.
+	// Empty changes whatever is stored.
+	Etag          string `protobuf:"bytes,5,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SetRetentionRuleRequest) Reset() {
-	*x = SetRetentionRuleRequest{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[13]
+func (x *UpdateRetentionRuleRequest) Reset() {
+	*x = UpdateRetentionRuleRequest{}
+	mi := &file_nopacs_v1_retention_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SetRetentionRuleRequest) String() string {
+func (x *UpdateRetentionRuleRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SetRetentionRuleRequest) ProtoMessage() {}
+func (*UpdateRetentionRuleRequest) ProtoMessage() {}
 
-func (x *SetRetentionRuleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[13]
+func (x *UpdateRetentionRuleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_retention_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1284,56 +1710,73 @@ func (x *SetRetentionRuleRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetRetentionRuleRequest.ProtoReflect.Descriptor instead.
-func (*SetRetentionRuleRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{13}
+// Deprecated: Use UpdateRetentionRuleRequest.ProtoReflect.Descriptor instead.
+func (*UpdateRetentionRuleRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{16}
 }
 
-func (x *SetRetentionRuleRequest) GetTenant() string {
+func (x *UpdateRetentionRuleRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *SetRetentionRuleRequest) GetRule() *RetentionRule {
+func (x *UpdateRetentionRuleRequest) GetRule() *RetentionRule {
 	if x != nil {
 		return x.Rule
 	}
 	return nil
 }
 
-func (x *SetRetentionRuleRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+func (x *UpdateRetentionRuleRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.UpdateMask
 	}
 	return nil
 }
 
-// SetRetentionRuleResponse is the rule as changed.
-type SetRetentionRuleResponse struct {
+func (x *UpdateRetentionRuleRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *UpdateRetentionRuleRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+// UpdateRetentionRuleResponse is the rule as changed.
+type UpdateRetentionRuleResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The rule, as stored.
-	Rule          *RetentionRule `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
+	// The rule, as stored; with validate_only, as it would be stored, with
+	// the sessions it would make due now.
+	Rule *RetentionRule `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
+	// With validate_only, what the change would make due. Absent otherwise.
+	Preview       *RetentionRulePreview `protobuf:"bytes,2,opt,name=preview,proto3" json:"preview,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SetRetentionRuleResponse) Reset() {
-	*x = SetRetentionRuleResponse{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[14]
+func (x *UpdateRetentionRuleResponse) Reset() {
+	*x = UpdateRetentionRuleResponse{}
+	mi := &file_nopacs_v1_retention_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SetRetentionRuleResponse) String() string {
+func (x *UpdateRetentionRuleResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SetRetentionRuleResponse) ProtoMessage() {}
+func (*UpdateRetentionRuleResponse) ProtoMessage() {}
 
-func (x *SetRetentionRuleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[14]
+func (x *UpdateRetentionRuleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_retention_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1344,44 +1787,53 @@ func (x *SetRetentionRuleResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetRetentionRuleResponse.ProtoReflect.Descriptor instead.
-func (*SetRetentionRuleResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{14}
+// Deprecated: Use UpdateRetentionRuleResponse.ProtoReflect.Descriptor instead.
+func (*UpdateRetentionRuleResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{17}
 }
 
-func (x *SetRetentionRuleResponse) GetRule() *RetentionRule {
+func (x *UpdateRetentionRuleResponse) GetRule() *RetentionRule {
 	if x != nil {
 		return x.Rule
 	}
 	return nil
 }
 
-// RemoveRetentionRuleRequest names the rule to remove.
-type RemoveRetentionRuleRequest struct {
+func (x *UpdateRetentionRuleResponse) GetPreview() *RetentionRulePreview {
+	if x != nil {
+		return x.Preview
+	}
+	return nil
+}
+
+// DeleteRetentionRuleRequest names the rule to remove.
+type DeleteRetentionRuleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	// The rule's name. Required.
-	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Answer what the removal would change, removing nothing.
+	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RemoveRetentionRuleRequest) Reset() {
-	*x = RemoveRetentionRuleRequest{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[15]
+func (x *DeleteRetentionRuleRequest) Reset() {
+	*x = DeleteRetentionRuleRequest{}
+	mi := &file_nopacs_v1_retention_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RemoveRetentionRuleRequest) String() string {
+func (x *DeleteRetentionRuleRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RemoveRetentionRuleRequest) ProtoMessage() {}
+func (*DeleteRetentionRuleRequest) ProtoMessage() {}
 
-func (x *RemoveRetentionRuleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[15]
+func (x *DeleteRetentionRuleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_retention_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1392,49 +1844,60 @@ func (x *RemoveRetentionRuleRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveRetentionRuleRequest.ProtoReflect.Descriptor instead.
-func (*RemoveRetentionRuleRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{15}
+// Deprecated: Use DeleteRetentionRuleRequest.ProtoReflect.Descriptor instead.
+func (*DeleteRetentionRuleRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{18}
 }
 
-func (x *RemoveRetentionRuleRequest) GetTenant() string {
+func (x *DeleteRetentionRuleRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *RemoveRetentionRuleRequest) GetName() string {
+func (x *DeleteRetentionRuleRequest) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-// RemoveRetentionRuleResponse is the rule removed.
-type RemoveRetentionRuleResponse struct {
+func (x *DeleteRetentionRuleRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+// DeleteRetentionRuleResponse is the rule removed.
+type DeleteRetentionRuleResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The rule as it was.
-	Rule          *RetentionRule `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
+	// The rule as it was; with validate_only, as it is.
+	Rule *RetentionRule `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
+	// With validate_only, what the removal would change: the sessions that
+	// would stop being due under it and those that would become due once
+	// the notice ends. Absent otherwise.
+	Preview       *RetentionRulePreview `protobuf:"bytes,2,opt,name=preview,proto3" json:"preview,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RemoveRetentionRuleResponse) Reset() {
-	*x = RemoveRetentionRuleResponse{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[16]
+func (x *DeleteRetentionRuleResponse) Reset() {
+	*x = DeleteRetentionRuleResponse{}
+	mi := &file_nopacs_v1_retention_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RemoveRetentionRuleResponse) String() string {
+func (x *DeleteRetentionRuleResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RemoveRetentionRuleResponse) ProtoMessage() {}
+func (*DeleteRetentionRuleResponse) ProtoMessage() {}
 
-func (x *RemoveRetentionRuleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[16]
+func (x *DeleteRetentionRuleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_retention_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1445,14 +1908,21 @@ func (x *RemoveRetentionRuleResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveRetentionRuleResponse.ProtoReflect.Descriptor instead.
-func (*RemoveRetentionRuleResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{16}
+// Deprecated: Use DeleteRetentionRuleResponse.ProtoReflect.Descriptor instead.
+func (*DeleteRetentionRuleResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{19}
 }
 
-func (x *RemoveRetentionRuleResponse) GetRule() *RetentionRule {
+func (x *DeleteRetentionRuleResponse) GetRule() *RetentionRule {
 	if x != nil {
 		return x.Rule
+	}
+	return nil
+}
+
+func (x *DeleteRetentionRuleResponse) GetPreview() *RetentionRulePreview {
+	if x != nil {
+		return x.Preview
 	}
 	return nil
 }
@@ -1472,14 +1942,21 @@ type ListDueSessionsRequest struct {
 	// The next_page_token of the previous page, or empty for the first page.
 	// Opaque; at most 1 KiB; refused as invalid with a tenant or filters other
 	// than those it was made with.
-	PageToken     string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// List the sessions whose due time stored is at or before this time,
+	// whether due yet or not, to answer what comes due by a date: those due
+	// now are among them. Absent for the sessions due now. A forecast from
+	// the rules and catalog as they stand: a session archived, a rule
+	// changed or a hold placed later changes it, and while retention is
+	// paused none of them becomes due.
+	DueBefore     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=due_before,json=dueBefore,proto3" json:"due_before,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListDueSessionsRequest) Reset() {
 	*x = ListDueSessionsRequest{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[17]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1491,7 +1968,7 @@ func (x *ListDueSessionsRequest) String() string {
 func (*ListDueSessionsRequest) ProtoMessage() {}
 
 func (x *ListDueSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[17]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1504,7 +1981,7 @@ func (x *ListDueSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDueSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListDueSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{17}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListDueSessionsRequest) GetTenant() string {
@@ -1542,6 +2019,13 @@ func (x *ListDueSessionsRequest) GetPageToken() string {
 	return ""
 }
 
+func (x *ListDueSessionsRequest) GetDueBefore() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DueBefore
+	}
+	return nil
+}
+
 // ListDueSessionsResponse is a page of due sessions.
 type ListDueSessionsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1556,7 +2040,7 @@ type ListDueSessionsResponse struct {
 
 func (x *ListDueSessionsResponse) Reset() {
 	*x = ListDueSessionsResponse{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[18]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1568,7 +2052,7 @@ func (x *ListDueSessionsResponse) String() string {
 func (*ListDueSessionsResponse) ProtoMessage() {}
 
 func (x *ListDueSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[18]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1581,7 +2065,7 @@ func (x *ListDueSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDueSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListDueSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{18}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListDueSessionsResponse) GetSessions() []*DueSession {
@@ -1617,15 +2101,22 @@ type DisposeRequest struct {
 	Confirm string `protobuf:"bytes,5,opt,name=confirm,proto3" json:"confirm,omitempty"`
 	// With validate_only, the most sessions the preview lists, and so the
 	// job deletes: 1 to 1000, and no more than retention.max-per-pass; 0
-	// means 100. Ignored without validate_only, where the token decides.
-	MaxSessions   int32 `protobuf:"varint,6,opt,name=max_sessions,json=maxSessions,proto3" json:"max_sessions,omitempty"`
+	// means 100. Ignored without validate_only, where the token decides,
+	// and with sessions, which decide.
+	MaxSessions int32 `protobuf:"varint,6,opt,name=max_sessions,json=maxSessions,proto3" json:"max_sessions,omitempty"`
+	// The sessions to dispose of, of the rule's due sessions: exactly these
+	// and no other (the service says how). At most 1000, each once. Empty
+	// for the rule's due sessions, oldest due first, as max_sessions bounds
+	// them. A disposal sends the same sessions as the preview its token is
+	// from.
+	Sessions      []*ChosenSession `protobuf:"bytes,7,rep,name=sessions,proto3" json:"sessions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DisposeRequest) Reset() {
 	*x = DisposeRequest{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[19]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1637,7 +2128,7 @@ func (x *DisposeRequest) String() string {
 func (*DisposeRequest) ProtoMessage() {}
 
 func (x *DisposeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[19]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1650,7 +2141,7 @@ func (x *DisposeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisposeRequest.ProtoReflect.Descriptor instead.
 func (*DisposeRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{19}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *DisposeRequest) GetTenant() string {
@@ -1695,6 +2186,78 @@ func (x *DisposeRequest) GetMaxSessions() int32 {
 	return 0
 }
 
+func (x *DisposeRequest) GetSessions() []*ChosenSession {
+	if x != nil {
+		return x.Sessions
+	}
+	return nil
+}
+
+// ChosenSession names one session a disposal takes: by its stable id or
+// by its labels, one or the other.
+type ChosenSession struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The label of its subject. Required unless id.
+	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
+	// Its label. Required unless id.
+	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// Its stable id (Session.id), instead of the labels.
+	Id            string `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChosenSession) Reset() {
+	*x = ChosenSession{}
+	mi := &file_nopacs_v1_retention_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChosenSession) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChosenSession) ProtoMessage() {}
+
+func (x *ChosenSession) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_retention_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChosenSession.ProtoReflect.Descriptor instead.
+func (*ChosenSession) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *ChosenSession) GetSubjectLabel() string {
+	if x != nil {
+		return x.SubjectLabel
+	}
+	return ""
+}
+
+func (x *ChosenSession) GetSessionLabel() string {
+	if x != nil {
+		return x.SessionLabel
+	}
+	return ""
+}
+
+func (x *ChosenSession) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
 // DisposalPreview is what a disposal deletes, as the catalog and the rules
 // hold it now. It never passes 4 MB: at most 1000 sessions of at most a
 // few hundred bytes each.
@@ -1703,18 +2266,18 @@ type DisposalPreview struct {
 	// The rule's name.
 	Rule string `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
 	// The sessions it deletes, oldest due first: at most max_sessions, none
-	// held.
+	// held; with sessions chosen, exactly those.
 	Sessions []*DueSession `protobuf:"bytes,2,rep,name=sessions,proto3" json:"sessions,omitempty"`
-	// The sessions due under the rule and not held, past those listed: a
-	// later disposal takes them.
+	// The sessions due under the rule and not held, past those listed (with
+	// sessions chosen, those not chosen): a later disposal takes them.
 	SessionsNotListed int64 `protobuf:"varint,3,opt,name=sessions_not_listed,json=sessionsNotListed,proto3" json:"sessions_not_listed,omitempty"`
 	// The sessions due under the rule that a hold keeps, never deleted.
 	SessionsHeld int64 `protobuf:"varint,4,opt,name=sessions_held,json=sessionsHeld,proto3" json:"sessions_held,omitempty"`
 	// What the listed sessions cover.
 	Counts *CorrectionCounts `protobuf:"bytes,5,opt,name=counts,proto3" json:"counts,omitempty"`
 	// The token the disposal must carry: opaque, at most 128 bytes, a digest
-	// of the rule, the sessions listed, their counts and the time it was
-	// issued. It matches only while a preview made now would list the same,
+	// of the rule, the sessions listed, whether they were chosen, their
+	// counts and the time it was issued. It matches only while a preview made now would list the same,
 	// for at most one hour after its issue; once used, it answers the job
 	// it made.
 	Confirm       string `protobuf:"bytes,6,opt,name=confirm,proto3" json:"confirm,omitempty"`
@@ -1724,7 +2287,7 @@ type DisposalPreview struct {
 
 func (x *DisposalPreview) Reset() {
 	*x = DisposalPreview{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[20]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1736,7 +2299,7 @@ func (x *DisposalPreview) String() string {
 func (*DisposalPreview) ProtoMessage() {}
 
 func (x *DisposalPreview) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[20]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1749,7 +2312,7 @@ func (x *DisposalPreview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisposalPreview.ProtoReflect.Descriptor instead.
 func (*DisposalPreview) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{20}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *DisposalPreview) GetRule() string {
@@ -1811,7 +2374,7 @@ type DisposeResponse struct {
 
 func (x *DisposeResponse) Reset() {
 	*x = DisposeResponse{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[21]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1823,7 +2386,7 @@ func (x *DisposeResponse) String() string {
 func (*DisposeResponse) ProtoMessage() {}
 
 func (x *DisposeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[21]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1836,7 +2399,7 @@ func (x *DisposeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisposeResponse.ProtoReflect.Descriptor instead.
 func (*DisposeResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{21}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *DisposeResponse) GetPreview() *DisposalPreview {
@@ -1872,7 +2435,7 @@ type ConfirmClockRequest struct {
 
 func (x *ConfirmClockRequest) Reset() {
 	*x = ConfirmClockRequest{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[22]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1884,7 +2447,7 @@ func (x *ConfirmClockRequest) String() string {
 func (*ConfirmClockRequest) ProtoMessage() {}
 
 func (x *ConfirmClockRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[22]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1897,7 +2460,7 @@ func (x *ConfirmClockRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmClockRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmClockRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{22}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ConfirmClockRequest) GetScope() *Scope {
@@ -1942,7 +2505,7 @@ type ConfirmClockResponse struct {
 
 func (x *ConfirmClockResponse) Reset() {
 	*x = ConfirmClockResponse{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[23]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1954,7 +2517,7 @@ func (x *ConfirmClockResponse) String() string {
 func (*ConfirmClockResponse) ProtoMessage() {}
 
 func (x *ConfirmClockResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[23]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1967,7 +2530,7 @@ func (x *ConfirmClockResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmClockResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmClockResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{23}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ConfirmClockResponse) GetTenants() []string {
@@ -2000,14 +2563,24 @@ type PlaceHoldRequest struct {
 	Target *HoldTarget `protobuf:"bytes,2,opt,name=target,proto3" json:"target,omitempty"`
 	// Why, in the person's own words: 1 to 1024 bytes of UTF-8 with no
 	// control characters, never a value read from a file. Required.
-	Reason        string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Reason string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+	// ":" and "-"; empty for none. The same key from the same caller within 24
+	// hours answers the hold the first request made instead of making it again.
+	// The key is kept with the audit entry, so it is never a value a patient
+	// could be known by. The same key with another request (one whose fields,
+	// the key aside, differ) is refused as FAILED_PRECONDITION with the reason
+	// IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+	// answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PlaceHoldRequest) Reset() {
 	*x = PlaceHoldRequest{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[24]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2019,7 +2592,7 @@ func (x *PlaceHoldRequest) String() string {
 func (*PlaceHoldRequest) ProtoMessage() {}
 
 func (x *PlaceHoldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[24]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2032,7 +2605,7 @@ func (x *PlaceHoldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlaceHoldRequest.ProtoReflect.Descriptor instead.
 func (*PlaceHoldRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{24}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PlaceHoldRequest) GetTenant() string {
@@ -2056,6 +2629,13 @@ func (x *PlaceHoldRequest) GetReason() string {
 	return ""
 }
 
+func (x *PlaceHoldRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
 // PlaceHoldResponse is the hold placed, or the active one with the same
 // target and reason.
 type PlaceHoldResponse struct {
@@ -2068,7 +2648,7 @@ type PlaceHoldResponse struct {
 
 func (x *PlaceHoldResponse) Reset() {
 	*x = PlaceHoldResponse{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[25]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2080,7 +2660,7 @@ func (x *PlaceHoldResponse) String() string {
 func (*PlaceHoldResponse) ProtoMessage() {}
 
 func (x *PlaceHoldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[25]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2093,7 +2673,7 @@ func (x *PlaceHoldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlaceHoldResponse.ProtoReflect.Descriptor instead.
 func (*PlaceHoldResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{25}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *PlaceHoldResponse) GetHold() *Hold {
@@ -2119,7 +2699,7 @@ type ReleaseHoldRequest struct {
 
 func (x *ReleaseHoldRequest) Reset() {
 	*x = ReleaseHoldRequest{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[26]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2131,7 +2711,7 @@ func (x *ReleaseHoldRequest) String() string {
 func (*ReleaseHoldRequest) ProtoMessage() {}
 
 func (x *ReleaseHoldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[26]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2144,7 +2724,7 @@ func (x *ReleaseHoldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseHoldRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseHoldRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{26}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ReleaseHoldRequest) GetTenant() string {
@@ -2179,7 +2759,7 @@ type ReleaseHoldResponse struct {
 
 func (x *ReleaseHoldResponse) Reset() {
 	*x = ReleaseHoldResponse{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[27]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2191,7 +2771,7 @@ func (x *ReleaseHoldResponse) String() string {
 func (*ReleaseHoldResponse) ProtoMessage() {}
 
 func (x *ReleaseHoldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[27]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2204,7 +2784,7 @@ func (x *ReleaseHoldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseHoldResponse.ProtoReflect.Descriptor instead.
 func (*ReleaseHoldResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{27}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ReleaseHoldResponse) GetHold() *Hold {
@@ -2227,7 +2807,7 @@ type GetHoldRequest struct {
 
 func (x *GetHoldRequest) Reset() {
 	*x = GetHoldRequest{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[28]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2239,7 +2819,7 @@ func (x *GetHoldRequest) String() string {
 func (*GetHoldRequest) ProtoMessage() {}
 
 func (x *GetHoldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[28]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2252,7 +2832,7 @@ func (x *GetHoldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetHoldRequest.ProtoReflect.Descriptor instead.
 func (*GetHoldRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{28}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GetHoldRequest) GetTenant() string {
@@ -2280,7 +2860,7 @@ type GetHoldResponse struct {
 
 func (x *GetHoldResponse) Reset() {
 	*x = GetHoldResponse{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[29]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2292,7 +2872,7 @@ func (x *GetHoldResponse) String() string {
 func (*GetHoldResponse) ProtoMessage() {}
 
 func (x *GetHoldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[29]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2305,7 +2885,7 @@ func (x *GetHoldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetHoldResponse.ProtoReflect.Descriptor instead.
 func (*GetHoldResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{29}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *GetHoldResponse) GetHold() *Hold {
@@ -2334,14 +2914,17 @@ type ListHoldsRequest struct {
 	// The next_page_token of the previous page, or empty for the first page.
 	// Opaque; at most 1 KiB; refused as invalid with a tenant or filters other
 	// than those it was made with.
-	PageToken     string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// Only the holds that cover the subject with this stable id, instead of
+	// subject_label: one or the other, never both.
+	SubjectId     string `protobuf:"bytes,6,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListHoldsRequest) Reset() {
 	*x = ListHoldsRequest{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[30]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2353,7 +2936,7 @@ func (x *ListHoldsRequest) String() string {
 func (*ListHoldsRequest) ProtoMessage() {}
 
 func (x *ListHoldsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[30]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2366,7 +2949,7 @@ func (x *ListHoldsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHoldsRequest.ProtoReflect.Descriptor instead.
 func (*ListHoldsRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{30}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ListHoldsRequest) GetTenant() string {
@@ -2404,6 +2987,13 @@ func (x *ListHoldsRequest) GetPageToken() string {
 	return ""
 }
 
+func (x *ListHoldsRequest) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
 // ListHoldsResponse is a page of holds.
 type ListHoldsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2417,7 +3007,7 @@ type ListHoldsResponse struct {
 
 func (x *ListHoldsResponse) Reset() {
 	*x = ListHoldsResponse{}
-	mi := &file_nopacs_v1_retention_proto_msgTypes[31]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2429,7 +3019,7 @@ func (x *ListHoldsResponse) String() string {
 func (*ListHoldsResponse) ProtoMessage() {}
 
 func (x *ListHoldsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_retention_proto_msgTypes[31]
+	mi := &file_nopacs_v1_retention_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2442,7 +3032,7 @@ func (x *ListHoldsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHoldsResponse.ProtoReflect.Descriptor instead.
 func (*ListHoldsResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{31}
+	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListHoldsResponse) GetHolds() []*Hold {
@@ -2470,7 +3060,7 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\x11RetentionSelector\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x14\n" +
 	"\x05route\x18\x02 \x01(\tR\x05route\x12\x18\n" +
-	"\astorage\x18\x03 \x01(\tR\astorage\"\xee\x03\n" +
+	"\astorage\x18\x03 \x01(\tR\astorage\"\x82\x04\n" +
 	"\rRetentionRule\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x128\n" +
 	"\bselector\x18\x02 \x01(\v2\x1c.nopacs.v1.RetentionSelectorR\bselector\x12>\n" +
@@ -2480,7 +3070,9 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\vcreate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\x12=\n" +
+	"updateTime\x12\x12\n" +
+	"\x04etag\x18\n" +
+	" \x01(\tR\x04etag\x12=\n" +
 	"\fnotice_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\vnoticeUntil\x12!\n" +
 	"\fsessions_due\x18\t \x01(\x03R\vsessionsDue\"\xf0\x02\n" +
 	"\n" +
@@ -2496,7 +3088,7 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\tinstances\x18\b \x01(\x03R\tinstances\x12\x14\n" +
 	"\x05bytes\x18\t \x01(\x03R\x05bytes\x12\x16\n" +
 	"\x06undone\x18\n" +
-	" \x01(\bR\x06undone\"\xec\x03\n" +
+	" \x01(\bR\x06undone\"\xae\x04\n" +
 	"\x0fRetentionStatus\x12\x14\n" +
 	"\x05rules\x18\x01 \x01(\x03R\x05rules\x12!\n" +
 	"\fsessions_due\x18\x02 \x01(\x03R\vsessionsDue\x12.\n" +
@@ -2510,14 +3102,16 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"clock_step\x18\t \x01(\v2\x19.google.protobuf.DurationR\tclockStep\x12!\n" +
 	"\factive_holds\x18\n" +
 	" \x01(\x03R\vactiveHolds\x12*\n" +
-	"\x11hold_records_owed\x18\v \x01(\x03R\x0fholdRecordsOwed\"\x98\x01\n" +
+	"\x11hold_records_owed\x18\v \x01(\x03R\x0fholdRecordsOwed\x12@\n" +
+	"\x0enext_pass_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\fnextPassTime\"\xa8\x01\n" +
 	"\n" +
 	"HoldTarget\x12#\n" +
 	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
 	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x1d\n" +
 	"\n" +
 	"scan_label\x18\x03 \x01(\tR\tscanLabel\x12!\n" +
-	"\fwhole_tenant\x18\x04 \x01(\bR\vwholeTenant\"\xf1\x03\n" +
+	"\fwhole_tenant\x18\x04 \x01(\bR\vwholeTenant\x12\x0e\n" +
+	"\x02id\x18\x05 \x01(\tR\x02id\"\xf1\x03\n" +
 	"\x04Hold\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12-\n" +
 	"\x06target\x18\x02 \x01(\v2\x15.nopacs.v1.HoldTargetR\x06target\x12\x16\n" +
@@ -2532,12 +3126,43 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\x10found_on_storage\x18\n" +
 	" \x01(\bR\x0efoundOnStorage\x12\x1a\n" +
 	"\bstorages\x18\v \x03(\tR\bstorages\x12)\n" +
-	"\x10storages_pending\x18\f \x03(\tR\x0fstoragesPending\"_\n" +
-	"\x17AddRetentionRuleRequest\x12\x16\n" +
+	"\x10storages_pending\x18\f \x03(\tR\x0fstoragesPending\"\xb0\x01\n" +
+	"\x1aCreateRetentionRuleRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12,\n" +
-	"\x04rule\x18\x02 \x01(\v2\x18.nopacs.v1.RetentionRuleR\x04rule\"H\n" +
-	"\x18AddRetentionRuleResponse\x12,\n" +
-	"\x04rule\x18\x01 \x01(\v2\x18.nopacs.v1.RetentionRuleR\x04rule\"E\n" +
+	"\x04rule\x18\x02 \x01(\v2\x18.nopacs.v1.RetentionRuleR\x04rule\x12#\n" +
+	"\rvalidate_only\x18\x03 \x01(\bR\fvalidateOnly\x12'\n" +
+	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\"\x86\x01\n" +
+	"\x1bCreateRetentionRuleResponse\x12,\n" +
+	"\x04rule\x18\x01 \x01(\v2\x18.nopacs.v1.RetentionRuleR\x04rule\x129\n" +
+	"\apreview\x18\x02 \x01(\v2\x1f.nopacs.v1.RetentionRulePreviewR\apreview\"\xd9\x03\n" +
+	"\x14RetentionRulePreview\x12(\n" +
+	"\x10sessions_due_now\x18\x01 \x01(\x03R\x0esessionsDueNow\x12\"\n" +
+	"\rbytes_due_now\x18\x02 \x01(\x03R\vbytesDueNow\x125\n" +
+	"\x17sessions_due_now_before\x18\x03 \x01(\x03R\x14sessionsDueNowBefore\x12/\n" +
+	"\x14bytes_due_now_before\x18\x04 \x01(\x03R\x11bytesDueNowBefore\x124\n" +
+	"\x06months\x18\x05 \x03(\v2\x1c.nopacs.v1.RetentionDueMonthR\x06months\x12)\n" +
+	"\x10sessions_changed\x18\x06 \x01(\x03R\x0fsessionsChanged\x12=\n" +
+	"\bsessions\x18\a \x03(\v2!.nopacs.v1.RetentionSessionChangeR\bsessions\x12,\n" +
+	"\x12sessions_held_back\x18\b \x01(\x03R\x10sessionsHeldBack\x12=\n" +
+	"\fnotice_until\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\vnoticeUntil\"\x83\x02\n" +
+	"\x11RetentionDueMonth\x129\n" +
+	"\n" +
+	"start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
+	"\bend_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x1a\n" +
+	"\bsessions\x18\x03 \x01(\x03R\bsessions\x12\x14\n" +
+	"\x05bytes\x18\x04 \x01(\x03R\x05bytes\x12'\n" +
+	"\x0fsessions_before\x18\x05 \x01(\x03R\x0esessionsBefore\x12!\n" +
+	"\fbytes_before\x18\x06 \x01(\x03R\vbytesBefore\"\xed\x02\n" +
+	"\x16RetentionSessionChange\x12#\n" +
+	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
+	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12B\n" +
+	"\x0fdue_time_before\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\rdueTimeBefore\x125\n" +
+	"\bdue_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\adueTime\x12\x12\n" +
+	"\x04rule\x18\x05 \x01(\tR\x04rule\x122\n" +
+	"\x06action\x18\x06 \x01(\x0e2\x1a.nopacs.v1.RetentionActionR\x06action\x12\x12\n" +
+	"\x04held\x18\a \x01(\bR\x04held\x12\x1c\n" +
+	"\tinstances\x18\b \x01(\x03R\tinstances\x12\x14\n" +
+	"\x05bytes\x18\t \x01(\x03R\x05bytes\"E\n" +
 	"\x17GetRetentionRuleRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"H\n" +
@@ -2550,36 +3175,48 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tR\tpageToken\"t\n" +
 	"\x1aListRetentionRulesResponse\x12.\n" +
 	"\x05rules\x18\x01 \x03(\v2\x18.nopacs.v1.RetentionRuleR\x05rules\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x9c\x01\n" +
-	"\x17SetRetentionRuleRequest\x12\x16\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xd8\x01\n" +
+	"\x1aUpdateRetentionRuleRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12,\n" +
 	"\x04rule\x18\x02 \x01(\v2\x18.nopacs.v1.RetentionRuleR\x04rule\x12;\n" +
 	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"H\n" +
-	"\x18SetRetentionRuleResponse\x12,\n" +
-	"\x04rule\x18\x01 \x01(\v2\x18.nopacs.v1.RetentionRuleR\x04rule\"H\n" +
-	"\x1aRemoveRetentionRuleRequest\x12\x16\n" +
+	"updateMask\x12#\n" +
+	"\rvalidate_only\x18\x04 \x01(\bR\fvalidateOnly\x12\x12\n" +
+	"\x04etag\x18\x05 \x01(\tR\x04etag\"\x86\x01\n" +
+	"\x1bUpdateRetentionRuleResponse\x12,\n" +
+	"\x04rule\x18\x01 \x01(\v2\x18.nopacs.v1.RetentionRuleR\x04rule\x129\n" +
+	"\apreview\x18\x02 \x01(\v2\x1f.nopacs.v1.RetentionRulePreviewR\apreview\"m\n" +
+	"\x1aDeleteRetentionRuleRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"K\n" +
-	"\x1bRemoveRetentionRuleResponse\x12,\n" +
-	"\x04rule\x18\x01 \x01(\v2\x18.nopacs.v1.RetentionRuleR\x04rule\"\xa3\x01\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
+	"\rvalidate_only\x18\x03 \x01(\bR\fvalidateOnly\"\x86\x01\n" +
+	"\x1bDeleteRetentionRuleResponse\x12,\n" +
+	"\x04rule\x18\x01 \x01(\v2\x18.nopacs.v1.RetentionRuleR\x04rule\x129\n" +
+	"\apreview\x18\x02 \x01(\v2\x1f.nopacs.v1.RetentionRulePreviewR\apreview\"\xde\x01\n" +
 	"\x16ListDueSessionsRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04rule\x18\x02 \x01(\tR\x04rule\x12!\n" +
 	"\finclude_held\x18\x03 \x01(\bR\vincludeHeld\x12\x1b\n" +
 	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x05 \x01(\tR\tpageToken\"t\n" +
+	"page_token\x18\x05 \x01(\tR\tpageToken\x129\n" +
+	"\n" +
+	"due_before\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tdueBefore\"t\n" +
 	"\x17ListDueSessionsResponse\x121\n" +
 	"\bsessions\x18\x01 \x03(\v2\x15.nopacs.v1.DueSessionR\bsessions\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xb6\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xec\x01\n" +
 	"\x0eDisposeRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04rule\x18\x02 \x01(\tR\x04rule\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12#\n" +
 	"\rvalidate_only\x18\x04 \x01(\bR\fvalidateOnly\x12\x18\n" +
 	"\aconfirm\x18\x05 \x01(\tR\aconfirm\x12!\n" +
-	"\fmax_sessions\x18\x06 \x01(\x05R\vmaxSessions\"\xfc\x01\n" +
+	"\fmax_sessions\x18\x06 \x01(\x05R\vmaxSessions\x124\n" +
+	"\bsessions\x18\a \x03(\v2\x18.nopacs.v1.ChosenSessionR\bsessions\"i\n" +
+	"\rChosenSession\x12#\n" +
+	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
+	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x0e\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id\"\xfc\x01\n" +
 	"\x0fDisposalPreview\x12\x12\n" +
 	"\x04rule\x18\x01 \x01(\tR\x04rule\x121\n" +
 	"\bsessions\x18\x02 \x03(\v2\x15.nopacs.v1.DueSessionR\bsessions\x12.\n" +
@@ -2597,11 +3234,12 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\x14ConfirmClockResponse\x12\x18\n" +
 	"\atenants\x18\x01 \x03(\tR\atenants\x122\n" +
 	"\x06status\x18\x02 \x01(\v2\x1a.nopacs.v1.RetentionStatusR\x06status\x12'\n" +
-	"\x0ftenants_refused\x18\x03 \x03(\tR\x0etenantsRefused\"q\n" +
+	"\x0ftenants_refused\x18\x03 \x03(\tR\x0etenantsRefused\"\x9a\x01\n" +
 	"\x10PlaceHoldRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12-\n" +
 	"\x06target\x18\x02 \x01(\v2\x15.nopacs.v1.HoldTargetR\x06target\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"8\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12'\n" +
+	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\"8\n" +
 	"\x11PlaceHoldResponse\x12#\n" +
 	"\x04hold\x18\x01 \x01(\v2\x0f.nopacs.v1.HoldR\x04hold\"T\n" +
 	"\x12ReleaseHoldRequest\x12\x16\n" +
@@ -2614,14 +3252,16 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"6\n" +
 	"\x0fGetHoldResponse\x12#\n" +
-	"\x04hold\x18\x01 \x01(\v2\x0f.nopacs.v1.HoldR\x04hold\"\xb9\x01\n" +
+	"\x04hold\x18\x01 \x01(\v2\x0f.nopacs.v1.HoldR\x04hold\"\xd8\x01\n" +
 	"\x10ListHoldsRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12,\n" +
 	"\x06states\x18\x02 \x03(\x0e2\x14.nopacs.v1.HoldStateR\x06states\x12#\n" +
 	"\rsubject_label\x18\x03 \x01(\tR\fsubjectLabel\x12\x1b\n" +
 	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x05 \x01(\tR\tpageToken\"b\n" +
+	"page_token\x18\x05 \x01(\tR\tpageToken\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\x06 \x01(\tR\tsubjectId\"b\n" +
 	"\x11ListHoldsResponse\x12%\n" +
 	"\x05holds\x18\x01 \x03(\v2\x0f.nopacs.v1.HoldR\x05holds\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken*m\n" +
@@ -2632,13 +3272,13 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\tHoldState\x12\x1a\n" +
 	"\x16HOLD_STATE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11HOLD_STATE_ACTIVE\x10\x01\x12\x17\n" +
-	"\x13HOLD_STATE_RELEASED\x10\x022\xb6\b\n" +
-	"\x10RetentionService\x12[\n" +
-	"\x10AddRetentionRule\x12\".nopacs.v1.AddRetentionRuleRequest\x1a#.nopacs.v1.AddRetentionRuleResponse\x12`\n" +
+	"\x13HOLD_STATE_RELEASED\x10\x022\xc8\b\n" +
+	"\x10RetentionService\x12d\n" +
+	"\x13CreateRetentionRule\x12%.nopacs.v1.CreateRetentionRuleRequest\x1a&.nopacs.v1.CreateRetentionRuleResponse\x12`\n" +
 	"\x10GetRetentionRule\x12\".nopacs.v1.GetRetentionRuleRequest\x1a#.nopacs.v1.GetRetentionRuleResponse\"\x03\x90\x02\x01\x12f\n" +
-	"\x12ListRetentionRules\x12$.nopacs.v1.ListRetentionRulesRequest\x1a%.nopacs.v1.ListRetentionRulesResponse\"\x03\x90\x02\x01\x12`\n" +
-	"\x10SetRetentionRule\x12\".nopacs.v1.SetRetentionRuleRequest\x1a#.nopacs.v1.SetRetentionRuleResponse\"\x03\x90\x02\x02\x12i\n" +
-	"\x13RemoveRetentionRule\x12%.nopacs.v1.RemoveRetentionRuleRequest\x1a&.nopacs.v1.RemoveRetentionRuleResponse\"\x03\x90\x02\x02\x12]\n" +
+	"\x12ListRetentionRules\x12$.nopacs.v1.ListRetentionRulesRequest\x1a%.nopacs.v1.ListRetentionRulesResponse\"\x03\x90\x02\x01\x12i\n" +
+	"\x13UpdateRetentionRule\x12%.nopacs.v1.UpdateRetentionRuleRequest\x1a&.nopacs.v1.UpdateRetentionRuleResponse\"\x03\x90\x02\x02\x12i\n" +
+	"\x13DeleteRetentionRule\x12%.nopacs.v1.DeleteRetentionRuleRequest\x1a&.nopacs.v1.DeleteRetentionRuleResponse\"\x03\x90\x02\x02\x12]\n" +
 	"\x0fListDueSessions\x12!.nopacs.v1.ListDueSessionsRequest\x1a\".nopacs.v1.ListDueSessionsResponse\"\x03\x90\x02\x01\x12E\n" +
 	"\aDispose\x12\x19.nopacs.v1.DisposeRequest\x1a\x1a.nopacs.v1.DisposeResponse\"\x03\x90\x02\x02\x12T\n" +
 	"\fConfirmClock\x12\x1e.nopacs.v1.ConfirmClockRequest\x1a\x1f.nopacs.v1.ConfirmClockResponse\"\x03\x90\x02\x02\x12K\n" +
@@ -2662,7 +3302,7 @@ func file_nopacs_v1_retention_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_retention_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_nopacs_v1_retention_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_nopacs_v1_retention_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_nopacs_v1_retention_proto_goTypes = []any{
 	(RetentionAction)(0),                // 0: nopacs.v1.RetentionAction
 	(HoldState)(0),                      // 1: nopacs.v1.HoldState
@@ -2673,107 +3313,125 @@ var file_nopacs_v1_retention_proto_goTypes = []any{
 	(*RetentionStatus)(nil),             // 6: nopacs.v1.RetentionStatus
 	(*HoldTarget)(nil),                  // 7: nopacs.v1.HoldTarget
 	(*Hold)(nil),                        // 8: nopacs.v1.Hold
-	(*AddRetentionRuleRequest)(nil),     // 9: nopacs.v1.AddRetentionRuleRequest
-	(*AddRetentionRuleResponse)(nil),    // 10: nopacs.v1.AddRetentionRuleResponse
-	(*GetRetentionRuleRequest)(nil),     // 11: nopacs.v1.GetRetentionRuleRequest
-	(*GetRetentionRuleResponse)(nil),    // 12: nopacs.v1.GetRetentionRuleResponse
-	(*ListRetentionRulesRequest)(nil),   // 13: nopacs.v1.ListRetentionRulesRequest
-	(*ListRetentionRulesResponse)(nil),  // 14: nopacs.v1.ListRetentionRulesResponse
-	(*SetRetentionRuleRequest)(nil),     // 15: nopacs.v1.SetRetentionRuleRequest
-	(*SetRetentionRuleResponse)(nil),    // 16: nopacs.v1.SetRetentionRuleResponse
-	(*RemoveRetentionRuleRequest)(nil),  // 17: nopacs.v1.RemoveRetentionRuleRequest
-	(*RemoveRetentionRuleResponse)(nil), // 18: nopacs.v1.RemoveRetentionRuleResponse
-	(*ListDueSessionsRequest)(nil),      // 19: nopacs.v1.ListDueSessionsRequest
-	(*ListDueSessionsResponse)(nil),     // 20: nopacs.v1.ListDueSessionsResponse
-	(*DisposeRequest)(nil),              // 21: nopacs.v1.DisposeRequest
-	(*DisposalPreview)(nil),             // 22: nopacs.v1.DisposalPreview
-	(*DisposeResponse)(nil),             // 23: nopacs.v1.DisposeResponse
-	(*ConfirmClockRequest)(nil),         // 24: nopacs.v1.ConfirmClockRequest
-	(*ConfirmClockResponse)(nil),        // 25: nopacs.v1.ConfirmClockResponse
-	(*PlaceHoldRequest)(nil),            // 26: nopacs.v1.PlaceHoldRequest
-	(*PlaceHoldResponse)(nil),           // 27: nopacs.v1.PlaceHoldResponse
-	(*ReleaseHoldRequest)(nil),          // 28: nopacs.v1.ReleaseHoldRequest
-	(*ReleaseHoldResponse)(nil),         // 29: nopacs.v1.ReleaseHoldResponse
-	(*GetHoldRequest)(nil),              // 30: nopacs.v1.GetHoldRequest
-	(*GetHoldResponse)(nil),             // 31: nopacs.v1.GetHoldResponse
-	(*ListHoldsRequest)(nil),            // 32: nopacs.v1.ListHoldsRequest
-	(*ListHoldsResponse)(nil),           // 33: nopacs.v1.ListHoldsResponse
-	(*timestamppb.Timestamp)(nil),       // 34: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),         // 35: google.protobuf.Duration
-	(*fieldmaskpb.FieldMask)(nil),       // 36: google.protobuf.FieldMask
-	(*CorrectionCounts)(nil),            // 37: nopacs.v1.CorrectionCounts
-	(*Job)(nil),                         // 38: nopacs.v1.Job
-	(*Scope)(nil),                       // 39: nopacs.v1.Scope
+	(*CreateRetentionRuleRequest)(nil),  // 9: nopacs.v1.CreateRetentionRuleRequest
+	(*CreateRetentionRuleResponse)(nil), // 10: nopacs.v1.CreateRetentionRuleResponse
+	(*RetentionRulePreview)(nil),        // 11: nopacs.v1.RetentionRulePreview
+	(*RetentionDueMonth)(nil),           // 12: nopacs.v1.RetentionDueMonth
+	(*RetentionSessionChange)(nil),      // 13: nopacs.v1.RetentionSessionChange
+	(*GetRetentionRuleRequest)(nil),     // 14: nopacs.v1.GetRetentionRuleRequest
+	(*GetRetentionRuleResponse)(nil),    // 15: nopacs.v1.GetRetentionRuleResponse
+	(*ListRetentionRulesRequest)(nil),   // 16: nopacs.v1.ListRetentionRulesRequest
+	(*ListRetentionRulesResponse)(nil),  // 17: nopacs.v1.ListRetentionRulesResponse
+	(*UpdateRetentionRuleRequest)(nil),  // 18: nopacs.v1.UpdateRetentionRuleRequest
+	(*UpdateRetentionRuleResponse)(nil), // 19: nopacs.v1.UpdateRetentionRuleResponse
+	(*DeleteRetentionRuleRequest)(nil),  // 20: nopacs.v1.DeleteRetentionRuleRequest
+	(*DeleteRetentionRuleResponse)(nil), // 21: nopacs.v1.DeleteRetentionRuleResponse
+	(*ListDueSessionsRequest)(nil),      // 22: nopacs.v1.ListDueSessionsRequest
+	(*ListDueSessionsResponse)(nil),     // 23: nopacs.v1.ListDueSessionsResponse
+	(*DisposeRequest)(nil),              // 24: nopacs.v1.DisposeRequest
+	(*ChosenSession)(nil),               // 25: nopacs.v1.ChosenSession
+	(*DisposalPreview)(nil),             // 26: nopacs.v1.DisposalPreview
+	(*DisposeResponse)(nil),             // 27: nopacs.v1.DisposeResponse
+	(*ConfirmClockRequest)(nil),         // 28: nopacs.v1.ConfirmClockRequest
+	(*ConfirmClockResponse)(nil),        // 29: nopacs.v1.ConfirmClockResponse
+	(*PlaceHoldRequest)(nil),            // 30: nopacs.v1.PlaceHoldRequest
+	(*PlaceHoldResponse)(nil),           // 31: nopacs.v1.PlaceHoldResponse
+	(*ReleaseHoldRequest)(nil),          // 32: nopacs.v1.ReleaseHoldRequest
+	(*ReleaseHoldResponse)(nil),         // 33: nopacs.v1.ReleaseHoldResponse
+	(*GetHoldRequest)(nil),              // 34: nopacs.v1.GetHoldRequest
+	(*GetHoldResponse)(nil),             // 35: nopacs.v1.GetHoldResponse
+	(*ListHoldsRequest)(nil),            // 36: nopacs.v1.ListHoldsRequest
+	(*ListHoldsResponse)(nil),           // 37: nopacs.v1.ListHoldsResponse
+	(*timestamppb.Timestamp)(nil),       // 38: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),         // 39: google.protobuf.Duration
+	(*fieldmaskpb.FieldMask)(nil),       // 40: google.protobuf.FieldMask
+	(*CorrectionCounts)(nil),            // 41: nopacs.v1.CorrectionCounts
+	(*Job)(nil),                         // 42: nopacs.v1.Job
+	(*Scope)(nil),                       // 43: nopacs.v1.Scope
 }
 var file_nopacs_v1_retention_proto_depIdxs = []int32{
 	3,  // 0: nopacs.v1.RetentionRule.selector:type_name -> nopacs.v1.RetentionSelector
 	2,  // 1: nopacs.v1.RetentionRule.keep_at_least:type_name -> nopacs.v1.RetentionPeriod
 	2,  // 2: nopacs.v1.RetentionRule.dispose_after:type_name -> nopacs.v1.RetentionPeriod
 	0,  // 3: nopacs.v1.RetentionRule.action:type_name -> nopacs.v1.RetentionAction
-	34, // 4: nopacs.v1.RetentionRule.create_time:type_name -> google.protobuf.Timestamp
-	34, // 5: nopacs.v1.RetentionRule.update_time:type_name -> google.protobuf.Timestamp
-	34, // 6: nopacs.v1.RetentionRule.notice_until:type_name -> google.protobuf.Timestamp
+	38, // 4: nopacs.v1.RetentionRule.create_time:type_name -> google.protobuf.Timestamp
+	38, // 5: nopacs.v1.RetentionRule.update_time:type_name -> google.protobuf.Timestamp
+	38, // 6: nopacs.v1.RetentionRule.notice_until:type_name -> google.protobuf.Timestamp
 	0,  // 7: nopacs.v1.DueSession.action:type_name -> nopacs.v1.RetentionAction
-	34, // 8: nopacs.v1.DueSession.start_time:type_name -> google.protobuf.Timestamp
-	34, // 9: nopacs.v1.DueSession.due_time:type_name -> google.protobuf.Timestamp
-	34, // 10: nopacs.v1.RetentionStatus.next_due_time:type_name -> google.protobuf.Timestamp
-	34, // 11: nopacs.v1.RetentionStatus.last_pass_time:type_name -> google.protobuf.Timestamp
-	35, // 12: nopacs.v1.RetentionStatus.clock_step:type_name -> google.protobuf.Duration
-	7,  // 13: nopacs.v1.Hold.target:type_name -> nopacs.v1.HoldTarget
-	1,  // 14: nopacs.v1.Hold.state:type_name -> nopacs.v1.HoldState
-	34, // 15: nopacs.v1.Hold.place_time:type_name -> google.protobuf.Timestamp
-	34, // 16: nopacs.v1.Hold.release_time:type_name -> google.protobuf.Timestamp
-	4,  // 17: nopacs.v1.AddRetentionRuleRequest.rule:type_name -> nopacs.v1.RetentionRule
-	4,  // 18: nopacs.v1.AddRetentionRuleResponse.rule:type_name -> nopacs.v1.RetentionRule
-	4,  // 19: nopacs.v1.GetRetentionRuleResponse.rule:type_name -> nopacs.v1.RetentionRule
-	4,  // 20: nopacs.v1.ListRetentionRulesResponse.rules:type_name -> nopacs.v1.RetentionRule
-	4,  // 21: nopacs.v1.SetRetentionRuleRequest.rule:type_name -> nopacs.v1.RetentionRule
-	36, // 22: nopacs.v1.SetRetentionRuleRequest.update_mask:type_name -> google.protobuf.FieldMask
-	4,  // 23: nopacs.v1.SetRetentionRuleResponse.rule:type_name -> nopacs.v1.RetentionRule
-	4,  // 24: nopacs.v1.RemoveRetentionRuleResponse.rule:type_name -> nopacs.v1.RetentionRule
-	5,  // 25: nopacs.v1.ListDueSessionsResponse.sessions:type_name -> nopacs.v1.DueSession
-	5,  // 26: nopacs.v1.DisposalPreview.sessions:type_name -> nopacs.v1.DueSession
-	37, // 27: nopacs.v1.DisposalPreview.counts:type_name -> nopacs.v1.CorrectionCounts
-	22, // 28: nopacs.v1.DisposeResponse.preview:type_name -> nopacs.v1.DisposalPreview
-	38, // 29: nopacs.v1.DisposeResponse.job:type_name -> nopacs.v1.Job
-	39, // 30: nopacs.v1.ConfirmClockRequest.scope:type_name -> nopacs.v1.Scope
-	34, // 31: nopacs.v1.ConfirmClockRequest.observed_time:type_name -> google.protobuf.Timestamp
-	6,  // 32: nopacs.v1.ConfirmClockResponse.status:type_name -> nopacs.v1.RetentionStatus
-	7,  // 33: nopacs.v1.PlaceHoldRequest.target:type_name -> nopacs.v1.HoldTarget
-	8,  // 34: nopacs.v1.PlaceHoldResponse.hold:type_name -> nopacs.v1.Hold
-	8,  // 35: nopacs.v1.ReleaseHoldResponse.hold:type_name -> nopacs.v1.Hold
-	8,  // 36: nopacs.v1.GetHoldResponse.hold:type_name -> nopacs.v1.Hold
-	1,  // 37: nopacs.v1.ListHoldsRequest.states:type_name -> nopacs.v1.HoldState
-	8,  // 38: nopacs.v1.ListHoldsResponse.holds:type_name -> nopacs.v1.Hold
-	9,  // 39: nopacs.v1.RetentionService.AddRetentionRule:input_type -> nopacs.v1.AddRetentionRuleRequest
-	11, // 40: nopacs.v1.RetentionService.GetRetentionRule:input_type -> nopacs.v1.GetRetentionRuleRequest
-	13, // 41: nopacs.v1.RetentionService.ListRetentionRules:input_type -> nopacs.v1.ListRetentionRulesRequest
-	15, // 42: nopacs.v1.RetentionService.SetRetentionRule:input_type -> nopacs.v1.SetRetentionRuleRequest
-	17, // 43: nopacs.v1.RetentionService.RemoveRetentionRule:input_type -> nopacs.v1.RemoveRetentionRuleRequest
-	19, // 44: nopacs.v1.RetentionService.ListDueSessions:input_type -> nopacs.v1.ListDueSessionsRequest
-	21, // 45: nopacs.v1.RetentionService.Dispose:input_type -> nopacs.v1.DisposeRequest
-	24, // 46: nopacs.v1.RetentionService.ConfirmClock:input_type -> nopacs.v1.ConfirmClockRequest
-	26, // 47: nopacs.v1.RetentionService.PlaceHold:input_type -> nopacs.v1.PlaceHoldRequest
-	28, // 48: nopacs.v1.RetentionService.ReleaseHold:input_type -> nopacs.v1.ReleaseHoldRequest
-	30, // 49: nopacs.v1.RetentionService.GetHold:input_type -> nopacs.v1.GetHoldRequest
-	32, // 50: nopacs.v1.RetentionService.ListHolds:input_type -> nopacs.v1.ListHoldsRequest
-	10, // 51: nopacs.v1.RetentionService.AddRetentionRule:output_type -> nopacs.v1.AddRetentionRuleResponse
-	12, // 52: nopacs.v1.RetentionService.GetRetentionRule:output_type -> nopacs.v1.GetRetentionRuleResponse
-	14, // 53: nopacs.v1.RetentionService.ListRetentionRules:output_type -> nopacs.v1.ListRetentionRulesResponse
-	16, // 54: nopacs.v1.RetentionService.SetRetentionRule:output_type -> nopacs.v1.SetRetentionRuleResponse
-	18, // 55: nopacs.v1.RetentionService.RemoveRetentionRule:output_type -> nopacs.v1.RemoveRetentionRuleResponse
-	20, // 56: nopacs.v1.RetentionService.ListDueSessions:output_type -> nopacs.v1.ListDueSessionsResponse
-	23, // 57: nopacs.v1.RetentionService.Dispose:output_type -> nopacs.v1.DisposeResponse
-	25, // 58: nopacs.v1.RetentionService.ConfirmClock:output_type -> nopacs.v1.ConfirmClockResponse
-	27, // 59: nopacs.v1.RetentionService.PlaceHold:output_type -> nopacs.v1.PlaceHoldResponse
-	29, // 60: nopacs.v1.RetentionService.ReleaseHold:output_type -> nopacs.v1.ReleaseHoldResponse
-	31, // 61: nopacs.v1.RetentionService.GetHold:output_type -> nopacs.v1.GetHoldResponse
-	33, // 62: nopacs.v1.RetentionService.ListHolds:output_type -> nopacs.v1.ListHoldsResponse
-	51, // [51:63] is the sub-list for method output_type
-	39, // [39:51] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	39, // [39:39] is the sub-list for extension extendee
-	0,  // [0:39] is the sub-list for field type_name
+	38, // 8: nopacs.v1.DueSession.start_time:type_name -> google.protobuf.Timestamp
+	38, // 9: nopacs.v1.DueSession.due_time:type_name -> google.protobuf.Timestamp
+	38, // 10: nopacs.v1.RetentionStatus.next_due_time:type_name -> google.protobuf.Timestamp
+	38, // 11: nopacs.v1.RetentionStatus.last_pass_time:type_name -> google.protobuf.Timestamp
+	39, // 12: nopacs.v1.RetentionStatus.clock_step:type_name -> google.protobuf.Duration
+	38, // 13: nopacs.v1.RetentionStatus.next_pass_time:type_name -> google.protobuf.Timestamp
+	7,  // 14: nopacs.v1.Hold.target:type_name -> nopacs.v1.HoldTarget
+	1,  // 15: nopacs.v1.Hold.state:type_name -> nopacs.v1.HoldState
+	38, // 16: nopacs.v1.Hold.place_time:type_name -> google.protobuf.Timestamp
+	38, // 17: nopacs.v1.Hold.release_time:type_name -> google.protobuf.Timestamp
+	4,  // 18: nopacs.v1.CreateRetentionRuleRequest.rule:type_name -> nopacs.v1.RetentionRule
+	4,  // 19: nopacs.v1.CreateRetentionRuleResponse.rule:type_name -> nopacs.v1.RetentionRule
+	11, // 20: nopacs.v1.CreateRetentionRuleResponse.preview:type_name -> nopacs.v1.RetentionRulePreview
+	12, // 21: nopacs.v1.RetentionRulePreview.months:type_name -> nopacs.v1.RetentionDueMonth
+	13, // 22: nopacs.v1.RetentionRulePreview.sessions:type_name -> nopacs.v1.RetentionSessionChange
+	38, // 23: nopacs.v1.RetentionRulePreview.notice_until:type_name -> google.protobuf.Timestamp
+	38, // 24: nopacs.v1.RetentionDueMonth.start_time:type_name -> google.protobuf.Timestamp
+	38, // 25: nopacs.v1.RetentionDueMonth.end_time:type_name -> google.protobuf.Timestamp
+	38, // 26: nopacs.v1.RetentionSessionChange.due_time_before:type_name -> google.protobuf.Timestamp
+	38, // 27: nopacs.v1.RetentionSessionChange.due_time:type_name -> google.protobuf.Timestamp
+	0,  // 28: nopacs.v1.RetentionSessionChange.action:type_name -> nopacs.v1.RetentionAction
+	4,  // 29: nopacs.v1.GetRetentionRuleResponse.rule:type_name -> nopacs.v1.RetentionRule
+	4,  // 30: nopacs.v1.ListRetentionRulesResponse.rules:type_name -> nopacs.v1.RetentionRule
+	4,  // 31: nopacs.v1.UpdateRetentionRuleRequest.rule:type_name -> nopacs.v1.RetentionRule
+	40, // 32: nopacs.v1.UpdateRetentionRuleRequest.update_mask:type_name -> google.protobuf.FieldMask
+	4,  // 33: nopacs.v1.UpdateRetentionRuleResponse.rule:type_name -> nopacs.v1.RetentionRule
+	11, // 34: nopacs.v1.UpdateRetentionRuleResponse.preview:type_name -> nopacs.v1.RetentionRulePreview
+	4,  // 35: nopacs.v1.DeleteRetentionRuleResponse.rule:type_name -> nopacs.v1.RetentionRule
+	11, // 36: nopacs.v1.DeleteRetentionRuleResponse.preview:type_name -> nopacs.v1.RetentionRulePreview
+	38, // 37: nopacs.v1.ListDueSessionsRequest.due_before:type_name -> google.protobuf.Timestamp
+	5,  // 38: nopacs.v1.ListDueSessionsResponse.sessions:type_name -> nopacs.v1.DueSession
+	25, // 39: nopacs.v1.DisposeRequest.sessions:type_name -> nopacs.v1.ChosenSession
+	5,  // 40: nopacs.v1.DisposalPreview.sessions:type_name -> nopacs.v1.DueSession
+	41, // 41: nopacs.v1.DisposalPreview.counts:type_name -> nopacs.v1.CorrectionCounts
+	26, // 42: nopacs.v1.DisposeResponse.preview:type_name -> nopacs.v1.DisposalPreview
+	42, // 43: nopacs.v1.DisposeResponse.job:type_name -> nopacs.v1.Job
+	43, // 44: nopacs.v1.ConfirmClockRequest.scope:type_name -> nopacs.v1.Scope
+	38, // 45: nopacs.v1.ConfirmClockRequest.observed_time:type_name -> google.protobuf.Timestamp
+	6,  // 46: nopacs.v1.ConfirmClockResponse.status:type_name -> nopacs.v1.RetentionStatus
+	7,  // 47: nopacs.v1.PlaceHoldRequest.target:type_name -> nopacs.v1.HoldTarget
+	8,  // 48: nopacs.v1.PlaceHoldResponse.hold:type_name -> nopacs.v1.Hold
+	8,  // 49: nopacs.v1.ReleaseHoldResponse.hold:type_name -> nopacs.v1.Hold
+	8,  // 50: nopacs.v1.GetHoldResponse.hold:type_name -> nopacs.v1.Hold
+	1,  // 51: nopacs.v1.ListHoldsRequest.states:type_name -> nopacs.v1.HoldState
+	8,  // 52: nopacs.v1.ListHoldsResponse.holds:type_name -> nopacs.v1.Hold
+	9,  // 53: nopacs.v1.RetentionService.CreateRetentionRule:input_type -> nopacs.v1.CreateRetentionRuleRequest
+	14, // 54: nopacs.v1.RetentionService.GetRetentionRule:input_type -> nopacs.v1.GetRetentionRuleRequest
+	16, // 55: nopacs.v1.RetentionService.ListRetentionRules:input_type -> nopacs.v1.ListRetentionRulesRequest
+	18, // 56: nopacs.v1.RetentionService.UpdateRetentionRule:input_type -> nopacs.v1.UpdateRetentionRuleRequest
+	20, // 57: nopacs.v1.RetentionService.DeleteRetentionRule:input_type -> nopacs.v1.DeleteRetentionRuleRequest
+	22, // 58: nopacs.v1.RetentionService.ListDueSessions:input_type -> nopacs.v1.ListDueSessionsRequest
+	24, // 59: nopacs.v1.RetentionService.Dispose:input_type -> nopacs.v1.DisposeRequest
+	28, // 60: nopacs.v1.RetentionService.ConfirmClock:input_type -> nopacs.v1.ConfirmClockRequest
+	30, // 61: nopacs.v1.RetentionService.PlaceHold:input_type -> nopacs.v1.PlaceHoldRequest
+	32, // 62: nopacs.v1.RetentionService.ReleaseHold:input_type -> nopacs.v1.ReleaseHoldRequest
+	34, // 63: nopacs.v1.RetentionService.GetHold:input_type -> nopacs.v1.GetHoldRequest
+	36, // 64: nopacs.v1.RetentionService.ListHolds:input_type -> nopacs.v1.ListHoldsRequest
+	10, // 65: nopacs.v1.RetentionService.CreateRetentionRule:output_type -> nopacs.v1.CreateRetentionRuleResponse
+	15, // 66: nopacs.v1.RetentionService.GetRetentionRule:output_type -> nopacs.v1.GetRetentionRuleResponse
+	17, // 67: nopacs.v1.RetentionService.ListRetentionRules:output_type -> nopacs.v1.ListRetentionRulesResponse
+	19, // 68: nopacs.v1.RetentionService.UpdateRetentionRule:output_type -> nopacs.v1.UpdateRetentionRuleResponse
+	21, // 69: nopacs.v1.RetentionService.DeleteRetentionRule:output_type -> nopacs.v1.DeleteRetentionRuleResponse
+	23, // 70: nopacs.v1.RetentionService.ListDueSessions:output_type -> nopacs.v1.ListDueSessionsResponse
+	27, // 71: nopacs.v1.RetentionService.Dispose:output_type -> nopacs.v1.DisposeResponse
+	29, // 72: nopacs.v1.RetentionService.ConfirmClock:output_type -> nopacs.v1.ConfirmClockResponse
+	31, // 73: nopacs.v1.RetentionService.PlaceHold:output_type -> nopacs.v1.PlaceHoldResponse
+	33, // 74: nopacs.v1.RetentionService.ReleaseHold:output_type -> nopacs.v1.ReleaseHoldResponse
+	35, // 75: nopacs.v1.RetentionService.GetHold:output_type -> nopacs.v1.GetHoldResponse
+	37, // 76: nopacs.v1.RetentionService.ListHolds:output_type -> nopacs.v1.ListHoldsResponse
+	65, // [65:77] is the sub-list for method output_type
+	53, // [53:65] is the sub-list for method input_type
+	53, // [53:53] is the sub-list for extension type_name
+	53, // [53:53] is the sub-list for extension extendee
+	0,  // [0:53] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_retention_proto_init() }
@@ -2790,7 +3448,7 @@ func file_nopacs_v1_retention_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_retention_proto_rawDesc), len(file_nopacs_v1_retention_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   32,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

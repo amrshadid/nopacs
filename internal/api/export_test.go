@@ -85,6 +85,13 @@ func SetWebhooks(h Handlers, w WebhookDeliveries) { h.c.webhooks = w }
 // SetNodes sets what the handlers reach a tenant's nodes through.
 func SetNodes(h Handlers, n NodeClients) { h.c.nodes = n }
 
+// SetDirectoryProbeTimeout sets how long the test of a directory storage
+// not saved may hold the lock of the installation's places.
+func SetDirectoryProbeTimeout(h Handlers, d time.Duration) { h.c.seams.directoryProbe = d }
+
+// SetTLSDir sets where the handlers find a tenant's TLS directory.
+func SetTLSDir(h Handlers, dir func(tenantName string) string) { h.c.tlsDir = dir }
+
 // TakeNodeQuery takes a place among a tenant's queries of nodes running at
 // once, as a query does.
 func TakeNodeQuery(h Handlers, tenantName string) (release func(), err error) {

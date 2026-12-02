@@ -11,7 +11,7 @@ import (
 // the archived one, both held with their headers kept.
 func heldSetup(f *fakeserver.Server) {
 	addPeers(f)
-	f.AddStorage("lab1", &v1.Storage{Name: "spare"})
+	f.CreateStorage("lab1", &v1.Storage{Name: "spare"})
 	f.AddQuarantined("lab1", &v1.QuarantinedFile{Id: "q-0002", Reason: v1.QuarantineReason_QUARANTINE_REASON_UNROUTED,
 		State: v1.QuarantineState_QUARANTINE_STATE_HELD, Receiver: "scanner1", SizeBytes: 2048, ContentKept: true, QuarantineTime: timestamp(-2)},
 		`{"00080060":{"vr":"CS","Value":["MR"]},"00100020":{"vr":"LO","Value":["sub-x"]}}`)

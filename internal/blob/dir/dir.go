@@ -24,6 +24,11 @@ import (
 // anything in it.
 const tempDir = blob.ReservedPrefix + "tmp"
 
+// TempDir is tempDir's name, for a caller that undoes what an open left in
+// a directory it then gives up, such as a test of a storage that is not
+// saved: Open makes it whether or not anything is written.
+const TempDir = tempDir
+
 // The modes of what the driver makes. Objects are patient data after
 // de-identification and still not for other users of the machine: only the
 // user the server runs as may read them.

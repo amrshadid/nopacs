@@ -239,7 +239,7 @@ func destinationPairs(s *v1.Sender) []pair {
 		if n := st.GetMaxInstancesPerRequest(); n > 0 {
 			per = num(int64(n)) + " instances"
 		}
-		return []pair{{"Type", "DICOMweb (STOW-RS)"}, {"URL", st.GetUrl()},
+		return []pair{{"Type", "DICOMweb (STOW-RS)"}, {"URL", output.PeerURL(st.GetUrl(), st.GetUrlWithheld())},
 			{"Sign-in", strings.ToLower(strings.TrimPrefix(st.GetAuthentication().String(), "STOW_AUTHENTICATION_"))},
 			{"User", st.GetUsername()}, {"Header", st.GetHeaderName()}, {"Credential", held}, {"TLS", tlsWords(st.GetTls())},
 			{"Per request", per}, {"Max request", size}}

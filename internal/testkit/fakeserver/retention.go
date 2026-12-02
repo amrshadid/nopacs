@@ -116,8 +116,29 @@ func checkRule(r *v1.RetentionRule) error {
 	return nil
 }
 
-// AddRetentionRule adds a rule.
-func (h retentionHandler) AddRetentionRule(_ context.Context, req *v1.AddRetentionRuleRequest) (*v1.AddRetentionRuleResponse, error) {
+// rulePreview answers a preview of a change of rules from the due sessions
+// a test gave the tenant: they count as due now, before and after alike,
+// over 12 empty months. It computes nothing of the rules; the server's own
+// preview is tested against the server.
+func (s *Server) rulePreview(tenant string) *v1.RetentionRulePreview {
+	p := &v1.RetentionRulePreview{}
+	for _, d := range s.ret.due[tenant] {
+		p.SessionsDueNow++
+		p.BytesDueNow += d.GetBytes()
+	}
+	p.SessionsDueNowBefore, p.BytesDueNowBefore = p.SessionsDueNow, p.BytesDueNow
+	start := s.now().UTC()
+	first := time.Date(start.Year(), start.Month(), 1, 0, 0, 0, 0, time.UTC)
+	for i := 1; i <= 12; i++ {
+		end := first.AddDate(0, i, 0)
+		p.Months = append(p.Months, &v1.RetentionDueMonth{StartTime: timestamppb.New(start), EndTime: timestamppb.New(end)})
+		start = end
+	}
+	return p
+}
+
+// CreateRetentionRule adds a rule.
+func (h retentionHandler) CreateRetentionRule(_ context.Context, req *v1.CreateRetentionRuleRequest) (*v1.CreateRetentionRuleResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
@@ -135,12 +156,15 @@ func (h retentionHandler) AddRetentionRule(_ context.Context, req *v1.AddRetenti
 		r.Action = v1.RetentionAction_RETENTION_ACTION_REVIEW
 	}
 	r.CreateTime, r.UpdateTime = timestamppb.New(s.now()), timestamppb.New(s.now())
+	if req.GetValidateOnly() {
+		return &v1.CreateRetentionRuleResponse{Rule: r, Preview: s.rulePreview(req.GetTenant())}, nil
+	}
 	if s.ret.rules == nil {
 		s.ret.rules = map[string][]*v1.RetentionRule{}
 	}
 	s.ret.rules[req.GetTenant()] = append(s.ret.rules[req.GetTenant()], r)
 	slices.SortFunc(s.ret.rules[req.GetTenant()], func(a, b *v1.RetentionRule) int { return strings.Compare(a.GetName(), b.GetName()) })
-	return &v1.AddRetentionRuleResponse{Rule: proto.Clone(r).(*v1.RetentionRule)}, nil
+	return &v1.CreateRetentionRuleResponse{Rule: proto.Clone(r).(*v1.RetentionRule)}, nil
 }
 
 // GetRetentionRule answers one rule.
@@ -174,8 +198,8 @@ func (h retentionHandler) ListRetentionRules(_ context.Context, req *v1.ListRete
 	return &v1.ListRetentionRulesResponse{Rules: all[from:to], NextPageToken: next}, nil
 }
 
-// SetRetentionRule changes the fields of a rule the mask names.
-func (h retentionHandler) SetRetentionRule(_ context.Context, req *v1.SetRetentionRuleRequest) (*v1.SetRetentionRuleResponse, error) {
+// UpdateRetentionRule changes the fields of a rule the mask names.
+func (h retentionHandler) UpdateRetentionRule(_ context.Context, req *v1.UpdateRetentionRuleRequest) (*v1.UpdateRetentionRuleResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
@@ -210,13 +234,16 @@ func (h retentionHandler) SetRetentionRule(_ context.Context, req *v1.SetRetenti
 		return nil, err
 	}
 	next.UpdateTime = timestamppb.New(s.now())
+	if req.GetValidateOnly() {
+		return &v1.UpdateRetentionRuleResponse{Rule: next, Preview: s.rulePreview(req.GetTenant())}, nil
+	}
 	proto.Reset(cur)
 	proto.Merge(cur, next)
-	return &v1.SetRetentionRuleResponse{Rule: proto.Clone(cur).(*v1.RetentionRule)}, nil
+	return &v1.UpdateRetentionRuleResponse{Rule: proto.Clone(cur).(*v1.RetentionRule)}, nil
 }
 
-// RemoveRetentionRule removes a rule.
-func (h retentionHandler) RemoveRetentionRule(_ context.Context, req *v1.RemoveRetentionRuleRequest) (*v1.RemoveRetentionRuleResponse, error) {
+// DeleteRetentionRule removes a rule.
+func (h retentionHandler) DeleteRetentionRule(_ context.Context, req *v1.DeleteRetentionRuleRequest) (*v1.DeleteRetentionRuleResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
@@ -227,9 +254,12 @@ func (h retentionHandler) RemoveRetentionRule(_ context.Context, req *v1.RemoveR
 	if err != nil {
 		return nil, err
 	}
+	if req.GetValidateOnly() {
+		return &v1.DeleteRetentionRuleResponse{Rule: proto.Clone(r).(*v1.RetentionRule), Preview: s.rulePreview(req.GetTenant())}, nil
+	}
 	rules := s.ret.rules[req.GetTenant()]
 	s.ret.rules[req.GetTenant()] = slices.DeleteFunc(rules, func(x *v1.RetentionRule) bool { return x == r })
-	return &v1.RemoveRetentionRuleResponse{Rule: r}, nil
+	return &v1.DeleteRetentionRuleResponse{Rule: r}, nil
 }
 
 // ListDueSessions answers the due sessions a test gave, by rule, with the
@@ -248,7 +278,10 @@ func (h retentionHandler) ListDueSessions(_ context.Context, req *v1.ListDueSess
 	}
 	var all []*v1.DueSession
 	for _, d := range s.ret.due[req.GetTenant()] {
-		if (req.GetRule() == "" || d.GetRule() == req.GetRule()) && (req.GetIncludeHeld() || !d.GetHeld()) {
+		// A forecast keeps the sessions due by its time, as the server's
+		// does; without one every session a test gave is listed.
+		coming := req.GetDueBefore() == nil || !d.GetDueTime().AsTime().After(req.GetDueBefore().AsTime())
+		if (req.GetRule() == "" || d.GetRule() == req.GetRule()) && (req.GetIncludeHeld() || !d.GetHeld()) && coming {
 			all = append(all, d)
 		}
 	}
@@ -306,21 +339,38 @@ func (h retentionHandler) Dispose(_ context.Context, req *v1.DisposeRequest) (*v
 			return nil, fault.New(fault.Invalid, fmt.Sprintf("max_sessions: is 1 to 1000 and no more than retention.max-per-pass (%d); 0 means 100", bound))
 		}
 	}
+	// Sessions chosen by labels are taken alone, as the server takes them: a
+	// chosen session not due under the rule, or held, refuses the request.
+	want := map[string]bool{}
+	for _, c := range req.GetSessions() {
+		want[c.GetSubjectLabel()+"/"+c.GetSessionLabel()] = true
+	}
 	var listed []*v1.DueSession
 	var held int64
 	for _, d := range s.ret.due[req.GetTenant()] {
+		name := d.GetSubjectLabel() + "/" + d.GetSessionLabel()
 		switch {
 		case d.GetRule() != req.GetRule():
+		case len(want) > 0 && want[name] && d.GetHeld():
+			return nil, fault.New(fault.Precondition, "HELD: a hold covers the session "+name)
 		case d.GetHeld():
 			held++
+		case len(want) > 0 && !want[name]:
 		default:
+			delete(want, name)
 			listed = append(listed, d)
 		}
+	}
+	if len(want) > 0 {
+		return nil, fault.New(fault.Precondition, "a session chosen is not due under the rule now")
 	}
 	if len(listed) == 0 {
 		return nil, fault.New(fault.Precondition, "nothing is due under the rule")
 	}
 	token := disposeToken(req.GetRule(), len(listed))
+	if len(req.GetSessions()) > 0 {
+		token += ".chosen"
+	}
 	if req.GetValidateOnly() {
 		var counts v1.CorrectionCounts
 		for _, d := range listed {

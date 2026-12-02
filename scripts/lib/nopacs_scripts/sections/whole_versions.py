@@ -59,20 +59,20 @@ def group_versions(p):
         add_s3_storage(p, "lab", b, s3, b)
     # The storage of the versioned bucket set to keep older versions:
     # S3Storage.purge_versions off, through the API, since the command line
-    # has no flag for it: added with it, then asked again with SetStorage.
-    st, a = p.call("nopacs.v1.StorageService/AddStorage", {"tenant": "lab", "storage": {
+    # has no flag for it: added with it, then asked again with UpdateStorage.
+    st, a = p.call("nopacs.v1.StorageService/CreateStorage", {"tenant": "lab", "storage": {
         "name": "kept", "s3": {"endpoint": s3.endpoint, "region": "us-east-1", "bucket": "kept", "accessKeyId": s3.user,
                                "secretAccessKey": s3.secret, "pathStyle": True, "purgeVersions": False}}})
     if st != 200:
-        raise Failure("AddStorage kept: HTTP %d %s" % (st, a))
+        raise Failure("CreateStorage kept: HTTP %d %s" % (st, a))
     _, g1 = p.call("nopacs.v1.StorageService/GetStorage", {"tenant": "lab", "name": "kept"})
-    st, a = p.call("nopacs.v1.StorageService/SetStorage", {"tenant": "lab", "storage": {"name": "kept", "s3": {"purgeVersions": False}},
+    st, a = p.call("nopacs.v1.StorageService/UpdateStorage", {"tenant": "lab", "storage": {"name": "kept", "s3": {"purgeVersions": False}},
                                                          "updateMask": "s3.purgeVersions"})
     _, g = p.call("nopacs.v1.StorageService/GetStorage", {"tenant": "lab", "name": "kept"})
     pv = lambda x: x.get("storage", {}).get("s3", {}).get("purgeVersions", "absent")
-    p.result("8 the kept bucket's storage is set to keep older versions (AddStorage with s3.purge_versions false, then SetStorage; read back by GetStorage)",
+    p.result("8 the kept bucket's storage is set to keep older versions (CreateStorage with s3.purge_versions false, then UpdateStorage; read back by GetStorage)",
              pv(g1) is False or pv(g) is False,
-             "AddStorage answered 200, GetStorage then answers purgeVersions %r; SetStorage HTTP %d %s; GetStorage answers purgeVersions %r"
+             "CreateStorage answered 200, GetStorage then answers purgeVersions %r; UpdateStorage HTTP %d %s; GetStorage answers purgeVersions %r"
              % (pv(g1), st, (a.get("code", "") + " " + a.get("message", "")).strip()[:160] or "ok", pv(g)))
     ports = free_ports(3)
     for b, port in zip(("locked", "kept", "plain"), ports):

@@ -59,10 +59,10 @@ func TestStorageRemovalRacesIdentifyAndCommit(t *testing.T) {
 				return
 			}
 			if move {
-				_, other = e.stores[1].SetStorage(e.ctx, tenant.Storage{Name: name, Directory: tenant.DirectoryStorage{Path: name + "-moved"}},
+				_, other = e.stores[1].UpdateStorage(e.ctx, tenant.Storage{Name: name, Directory: tenant.DirectoryStorage{Path: name + "-moved"}},
 					[]tenant.StorageField{tenant.FieldDirectoryPath}, cT0, e.audit(), nil)
 			} else {
-				_, other = e.stores[1].RemoveStorage(e.ctx, name, e.audit(), nil)
+				_, other = e.stores[1].DeleteStorage(e.ctx, name, e.audit(), nil)
 			}
 		})
 		for _, err := range []error{identify, other} {
@@ -99,7 +99,7 @@ func TestStorageRemovalRacesIdentifyAndCommit(t *testing.T) {
 			if i == 0 {
 				_, commit = e.stores[0].CommitScan(e.ctx, scanCommit(r, "sub-01", "ses-"+study, "scan-1", name, fs))
 			} else {
-				_, remove = e.stores[1].RemoveStorage(e.ctx, name, e.audit(), nil)
+				_, remove = e.stores[1].DeleteStorage(e.ctx, name, e.audit(), nil)
 			}
 		})
 		if commit != nil || fault.KindOf(remove) != fault.Precondition {
@@ -126,13 +126,13 @@ func TestConfigChangesAtOnce(t *testing.T) {
 		case 0:
 			what = "two storages in one directory"
 			atOnce(2, func(i int) {
-				_, errs[i] = e.stores[i].AddStorage(e.ctx, tenant.Storage{Name: fmt.Sprintf("d%03d-%d", round, i), Type: tenant.StorageDirectory,
+				_, errs[i] = e.stores[i].CreateStorage(e.ctx, tenant.Storage{Name: fmt.Sprintf("d%03d-%d", round, i), Type: tenant.StorageDirectory,
 					Directory: tenant.DirectoryStorage{Root: "fast", Path: fmt.Sprintf("same%03d", round)}}, cT0, e.audit(), nil)
 			})
 		case 1:
 			what = "two receivers on one port"
 			atOnce(2, func(i int) {
-				_, errs[i] = e.stores[i].AddReceiver(e.ctx, tenant.Receiver{Name: fmt.Sprintf("p%03d-%d", round, i), Type: tenant.ReceiverDIMSE,
+				_, errs[i] = e.stores[i].CreateReceiver(e.ctx, tenant.Receiver{Name: fmt.Sprintf("p%03d-%d", round, i), Type: tenant.ReceiverDIMSE,
 					Storage: "store", DIMSE: tenant.DIMSEReceiver{Port: 20000 + round, AETitle: "ARCHIVE"},
 					QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes}, cT0, e.audit(), nil)
 			})
@@ -142,10 +142,10 @@ func TestConfigChangesAtOnce(t *testing.T) {
 			e.storage(name)
 			atOnce(2, func(i int) {
 				if i == 0 {
-					_, errs[0] = e.stores[0].RemoveStorage(e.ctx, name, e.audit(), nil)
+					_, errs[0] = e.stores[0].DeleteStorage(e.ctx, name, e.audit(), nil)
 					return
 				}
-				_, errs[1] = e.stores[1].AddReceiver(e.ctx, tenant.Receiver{Name: fmt.Sprintf("on%03d", round), Type: tenant.ReceiverDIMSE,
+				_, errs[1] = e.stores[1].CreateReceiver(e.ctx, tenant.Receiver{Name: fmt.Sprintf("on%03d", round), Type: tenant.ReceiverDIMSE,
 					Storage: name, DIMSE: tenant.DIMSEReceiver{Port: 30000 + round, AETitle: "ARCHIVE"},
 					QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes}, cT0, e.audit(), nil)
 			})
@@ -161,7 +161,7 @@ func TestConfigChangesAtOnce(t *testing.T) {
 	}
 }
 
-// TestStorageMoveWaitsForIdentify guards SetStorage's lock on the storage's
+// TestStorageMoveWaitsForIdentify guards UpdateStorage's lock on the storage's
 // row: a change of where a storage's files are, made while an identify to
 // that storage is inside its transaction, waits for the identify and is
 // then refused as a precondition, since a reception in progress archives
@@ -194,7 +194,7 @@ func TestStorageMoveWaitsForIdentify(t *testing.T) {
 	<-inside
 	moved := make(chan error, 1)
 	go func() {
-		_, err := e.p().SetStorage(e.ctx, tenant.Storage{Name: "store", Directory: tenant.DirectoryStorage{Path: "elsewhere"}},
+		_, err := e.p().UpdateStorage(e.ctx, tenant.Storage{Name: "store", Directory: tenant.DirectoryStorage{Path: "elsewhere"}},
 			[]tenant.StorageField{tenant.FieldDirectoryPath}, cT0, e.audit(), nil)
 		moved <- err
 	}()
@@ -202,7 +202,7 @@ func TestStorageMoveWaitsForIdentify(t *testing.T) {
 	close(release)
 	e.ok("identify", <-identified)
 	if err := <-moved; fault.KindOf(err) != fault.Precondition {
-		t.Fatalf("SetStorage of where the files are, during an identify to it = %v (kind %v); want a precondition failure", err, fault.KindOf(err))
+		t.Fatalf("UpdateStorage of where the files are, during an identify to it = %v (kind %v); want a precondition failure", err, fault.KindOf(err))
 	}
 	s, err := e.p().Storage(e.ctx, "store")
 	e.ok("Storage", err)

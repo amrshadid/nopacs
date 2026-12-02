@@ -75,6 +75,9 @@ func (w *worklistSite) mppsFlows(t *testing.T) {
 			op("set", "2.25.2220000000000000000000000009", map[string]any{"00400252": v("CS", "IN PROGRESS")}),
 			op("create", nil, mppsCreateDS("2.25.1110000000000000000000000006", "SPS005", "MR", "IN PROGRESS")),
 			op("set", "$assigned", discontinue),
+			// No data set at all (Command Data Set Type 0101H, PS3.7
+			// 10.1.5): answered 0120, its status missing.
+			op("create", "2.25.2220000000000000000000000005", nil),
 		}},
 		"stranger": map[string]any{"calling": "STRANGER", "ops": []any{op("create", u1, mppsCreateDS(ct.Study, "SPS000", "CT", "IN PROGRESS"))}},
 		"deid": map[string]any{"calling": "SCANNER2", "ops": []any{
@@ -113,6 +116,8 @@ func (w *worklistSite) mppsFlows(t *testing.T) {
 		t.Errorf("an N-CREATE naming no UID: %+v, want 0000 and a UID assigned", statuses.Ops[4])
 	case status(statuses, 5) != 0:
 		t.Errorf("an N-SET of the assigned UID discontinuing it: %d, want 0000", status(statuses, 5))
+	case status(statuses, 6) != 0x0120 || !slices.Contains(statuses.Ops[6].Missing, 0x00400252):
+		t.Errorf("an N-CREATE with no data set: %+v, want an answer, 0120 naming (0040,0252) missing", statuses.Ops)
 	}
 	w.runScript(t, &stranger, "mpps", plain, "stranger")
 	if stranger.Refused == nil || *stranger.Refused != "association" {

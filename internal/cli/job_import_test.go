@@ -41,7 +41,7 @@ func TestImportReceiverCommands(t *testing.T) {
 	set := document(t, r.run("receiver", "set", "lab1", "old-tree", "--pattern", "^(?P<project>[^/]+)/x/(?P<session>[^/]+)/.+$", "--json"))
 	im := set["receiver"].(map[string]any)["importer"].(map[string]any)
 	if im["pathPattern"] != "^(?P<project>[^/]+)/x/(?P<session>[^/]+)/.+$" || im["root"] != "old" {
-		t.Errorf("receiver set --pattern: %v", im)
+		t.Errorf("receiver update --pattern: %v", im)
 	}
 	for _, args := range [][]string{
 		{"receiver", "add", "lab1", "x", "--type", "import", "--storage", "main", "--root", "old", "--layout", "plain", "--port", "11112"},

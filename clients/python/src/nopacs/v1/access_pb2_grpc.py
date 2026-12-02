@@ -75,10 +75,10 @@ class AccessServiceStub:
                 request_serializer=nopacs_dot_v1_dot_access__pb2.ListGrantsRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_access__pb2.ListGrantsResponse.FromString,
                 _registered_method=True)
-        self.RemoveGrant = channel.unary_unary(
-                '/nopacs.v1.AccessService/RemoveGrant',
-                request_serializer=nopacs_dot_v1_dot_access__pb2.RemoveGrantRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_access__pb2.RemoveGrantResponse.FromString,
+        self.UnsetGrant = channel.unary_unary(
+                '/nopacs.v1.AccessService/UnsetGrant',
+                request_serializer=nopacs_dot_v1_dot_access__pb2.UnsetGrantRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_access__pb2.UnsetGrantResponse.FromString,
                 _registered_method=True)
         self.WhoAmI = channel.unary_unary(
                 '/nopacs.v1.AccessService/WhoAmI',
@@ -127,13 +127,25 @@ class AccessServiceServicer:
 
         A masked key makes only masked keys.
 
+        With grants, the key and every grant are written in one transaction, so
+        a key never exists without the roles it was made with: a grant refused
+        makes no key at all, and no secret is answered. Each grant is judged as
+        SetGrant judges one, and a masked caller gives no admin role, as it
+        sets none with SetGrant.
+
         Role: admin on the installation.
         Audit: one entry in the installation's log, with the new key's id as its
-        object and its holder in details, and "key_masked" for a masked key;
-        never its secret.
+        object and its holder in details, "key_masked" for a masked key, and
+        "grants" with each grant's scope and role; never its secret. Each grant
+        is also an event (EVENT_TYPE_GRANT_CHANGED), written with the key.
         Errors: unauthenticated, permission denied (also a masked caller asking
-        for a key that is not masked), invalid, unavailable (the master database
-        does not answer).
+        for a key that is not masked, or giving an admin role), invalid (also
+        more than 64 grants, two on one scope, a grant that names a key id,
+        writer on the installation), not found (a grant's tenant that does not
+        exist: a caller who may make keys may list every tenant, so it is told),
+        precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
+        with another request within the last day), unavailable (the master
+        database does not answer).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -237,8 +249,8 @@ class AccessServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def RemoveGrant(self, request, context):
-        """RemoveGrant takes back a key's grant on one scope. Removing a grant the
+    def UnsetGrant(self, request, context):
+        """UnsetGrant takes back a key's grant on one scope. Removing a grant the
         key does not hold changes nothing and succeeds, so a repeated call does
         not fail.
 
@@ -403,10 +415,10 @@ def add_AccessServiceServicer_to_server(servicer, server):
                     request_deserializer=nopacs_dot_v1_dot_access__pb2.ListGrantsRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_access__pb2.ListGrantsResponse.SerializeToString,
             ),
-            'RemoveGrant': grpc.unary_unary_rpc_method_handler(
-                    servicer.RemoveGrant,
-                    request_deserializer=nopacs_dot_v1_dot_access__pb2.RemoveGrantRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_access__pb2.RemoveGrantResponse.SerializeToString,
+            'UnsetGrant': grpc.unary_unary_rpc_method_handler(
+                    servicer.UnsetGrant,
+                    request_deserializer=nopacs_dot_v1_dot_access__pb2.UnsetGrantRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_access__pb2.UnsetGrantResponse.SerializeToString,
             ),
             'WhoAmI': grpc.unary_unary_rpc_method_handler(
                     servicer.WhoAmI,
@@ -618,7 +630,7 @@ class AccessService:
             _registered_method=True)
 
     @staticmethod
-    def RemoveGrant(request,
+    def UnsetGrant(request,
             target,
             options=(),
             channel_credentials=None,
@@ -631,9 +643,9 @@ class AccessService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.AccessService/RemoveGrant',
-            nopacs_dot_v1_dot_access__pb2.RemoveGrantRequest.SerializeToString,
-            nopacs_dot_v1_dot_access__pb2.RemoveGrantResponse.FromString,
+            '/nopacs.v1.AccessService/UnsetGrant',
+            nopacs_dot_v1_dot_access__pb2.UnsetGrantRequest.SerializeToString,
+            nopacs_dot_v1_dot_access__pb2.UnsetGrantResponse.FromString,
             options,
             channel_credentials,
             insecure,

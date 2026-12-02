@@ -85,7 +85,12 @@
 //     "correction" (the relabel's id) and "to_label" (the label it has
 //     now), so a client that holds old labels finds the data. A reader is
 //     answered as for a label never used: a relabel may have taken an
-//     identifying label out of use.
+//     identifying label out of use. The stable id of a subject a merge
+//     absorbed (CorrectionService.Merge) is answered so, to any caller who
+//     may read the tenant, with the reason MERGED, its metadata "into_id"
+//     (the id of the subject that holds the data now) and "correction"
+//     (the merge's id): an id is never a value of the data, so it tells
+//     nothing identifying.
 //   - conflict: ALREADY_EXISTS (HTTP 409). The change would collide with what
 //     exists, such as a second tenant with the same name.
 //   - precondition: FAILED_PRECONDITION (HTTP 400). What the request names
@@ -103,7 +108,17 @@
 //     RetentionService); a person's delete of data a retention rule keeps
 //     at least until a time to come carries RETENTION_MINIMUM, its metadata
 //     "keep_until" (that time, RFC 3339, UTC), and succeeds with
-//     override_retention and a reason (CorrectionService.Delete).
+//     override_retention and a reason (CorrectionService.Delete). A
+//     disposal that chooses a session not due under its rule now
+//     (RetentionService.Dispose with sessions) carries the reason NOT_DUE;
+//     the message names the session. A create whose idempotency_key the
+//     same caller gave the same method with another request within 24
+//     hours carries the reason IDEMPOTENCY_KEY_REUSED.
+//   - aborted: ABORTED (HTTP 409). An Update named an etag the resource no
+//     longer has: another change came between the caller's read and its
+//     write. It carries the reason STALE_ETAG. Sending it again unchanged
+//     fails again; the caller reads the resource again and makes its change
+//     on what it holds now.
 //   - unavailable: UNAVAILABLE (HTTP 503). A database the request needs does
 //     not answer, or a tenant is not ready. Sending it again later may
 //     succeed. With the reason TENANT_RESTORING, the tenant is being
@@ -169,6 +184,27 @@
 // client cannot set it: a request header of that name is ignored. The same id
 // is in the server's log and in the request's audit entry.
 //
+// The idempotency key. Every method that makes something (a Create, and
+// PlaceHold, Retrieve) takes idempotency_key, a key the caller chooses so it
+// may send a request again after a lost answer: 1 to 64 of A-Z, a-z, 0-9,
+// ".", "_", ":" and "-". The same request with the same key from the same
+// caller (key or local user) to the same method within 24 hours answers
+// what the first request made instead of making it twice, also when the two
+// are sent at once. The key with another request (one whose fields, the key
+// aside, differ) is refused as FAILED_PRECONDITION with the reason
+// IDEMPOTENCY_KEY_REUSED: answering the first's result would tell the
+// caller a request was made that was not. The server keeps a keyed digest
+// of each request for this, never the request. It is never the request id
+// above, which only the server gives.
+//
+// Concurrent changes. Every resource that has an Update carries an etag
+// (AIP-154), a string that changes with every change of it and stays the
+// same while nothing changes it. An Update that names an etag is made only
+// while the resource still has it, and is otherwise refused as ABORTED with
+// the reason STALE_ETAG: the caller reads the resource again and makes its
+// change on what it holds now, so two writers never undo each other
+// unseen. An Update without one changes whatever is stored.
+//
 // Repeated reads. A caller that reads the same thing again on a timer (a
 // screen that refreshes itself) sends the request header "Nopacs-Refresh: 1".
 // A read so marked that succeeds, identical to one whose entry was written
@@ -184,8 +220,8 @@
 // is marked NO_SIDE_EFFECTS, and the changes that may be repeated safely are
 // marked IDEMPOTENT. A read still writes an audit entry: that entry is the
 // server's record of the call, not a change to anything a read answers, and
-// repeating the read answers the same. CreateTenant, CreateKey, AddStorage,
-// AddReceiver, AddSender, CreateJob and RetentionService.AddRetentionRule
+// repeating the read answers the same. CreateTenant, CreateKey, CreateStorage,
+// CreateReceiver, CreateSender, CreateJob and RetentionService.CreateRetentionRule
 // are neither, as each call makes a new thing. These changes are not
 // repeated plainly, and say what a repeat does: CorrectionService.Delete
 // (a Delete carrying a confirm token already used answers the correction
@@ -225,7 +261,7 @@
 // event's cursor) has an id the server makes.
 //
 // Partial changes. A Set method that changes a configuration of several
-// fields (SetStorage, SetReceiver, SetSender) takes a google.protobuf.FieldMask,
+// fields (UpdateStorage, UpdateReceiver, UpdateSender) takes a google.protobuf.FieldMask,
 // update_mask, naming the fields it changes; every other field keeps its
 // value. The mask is required and must not be empty or "*", so a call
 // changes only what it names. A named field takes the value given, its zero
@@ -235,8 +271,8 @@
 //
 // Secrets cross the API in six fields only,
 // CreateTenantRequest.database_address (in), S3Storage.secret_access_key (in,
-// by AddStorage and SetStorage; always empty in an answer),
-// StowSender.credential (in, by AddSender and SetSender; always empty in an
+// by CreateStorage and UpdateStorage; always empty in an answer),
+// StowSender.credential (in, by CreateSender and UpdateSender; always empty in an
 // answer), CreateKeyResponse.secret, RotateKeyResponse.secret and
 // TenantExportSummary.transfer_key (out, once). All six are marked
 // debug_redact. The mark is metadata, not
@@ -419,9 +455,9 @@ type Key struct {
 	// The grants the key holds, the installation's first and then by tenant, as
 	// ListGrants answers them, at most 100. Answered by ListKeys without a
 	// tenant, to an admin on the installation, so a list of keys says what each
-	// may do without a call for each; empty in every other answer, a tenant's
-	// list of keys and GetKey included, where the grants are asked for with
-	// ListGrants.
+	// may do without a call for each, and by CreateKey, the grants the key
+	// was made with; empty in every other answer, a tenant's list of keys and
+	// GetKey included, where the grants are asked for with ListGrants.
 	Grants        []*Grant `protobuf:"bytes,14,rep,name=grants,proto3" json:"grants,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -790,13 +826,21 @@ type CreateKeyRequest struct {
 	// other outside service will hold. It cannot be changed later. A masked
 	// caller must set it.
 	Masked bool `protobuf:"varint,6,opt,name=masked,proto3" json:"masked,omitempty"`
-	// An id the caller gives the request so it may send it again after a lost
-	// answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for none.
-	// The same id from the same caller within 24 hours makes no second key:
-	// it answers the key the first request made, without its secret, which
-	// is shown once and never kept; a caller that lost the first answer
-	// revokes that key and makes a new one with a new id.
-	RequestId     string `protobuf:"bytes,7,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for
+	// none. The same key from the same caller within 24 hours makes no second
+	// key: it answers the key the first request made, with the grants it holds
+	// and without its secret, which is shown once and never kept; a caller that lost the first answer revokes
+	// that key and makes a new one with a new key. The same key with another
+	// request (one whose fields, the key aside, differ) is refused as
+	// FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED; two requests
+	// with the key at once are each answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	// The grants the key is made with, written with it in one transaction:
+	// each its scope and role, its key_id empty (the key is the one made). At
+	// most 64, one per scope. Empty makes a key with no grant, which can do
+	// nothing until SetGrant gives it one.
+	Grants        []*Grant `protobuf:"bytes,8,rep,name=grants,proto3" json:"grants,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -884,11 +928,18 @@ func (x *CreateKeyRequest) GetMasked() bool {
 	return false
 }
 
-func (x *CreateKeyRequest) GetRequestId() string {
+func (x *CreateKeyRequest) GetIdempotencyKey() string {
 	if x != nil {
-		return x.RequestId
+		return x.IdempotencyKey
 	}
 	return ""
+}
+
+func (x *CreateKeyRequest) GetGrants() []*Grant {
+	if x != nil {
+		return x.Grants
+	}
+	return nil
 }
 
 type isCreateKeyRequest_Expiry interface {
@@ -1564,8 +1615,8 @@ func (x *ListGrantsResponse) GetNextPageToken() string {
 	return ""
 }
 
-// RemoveGrantRequest names a grant by its key and its scope.
-type RemoveGrantRequest struct {
+// UnsetGrantRequest names a grant by its key and its scope.
+type UnsetGrantRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The id of the key that holds the grant. Required.
 	KeyId string `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
@@ -1575,20 +1626,20 @@ type RemoveGrantRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RemoveGrantRequest) Reset() {
-	*x = RemoveGrantRequest{}
+func (x *UnsetGrantRequest) Reset() {
+	*x = UnsetGrantRequest{}
 	mi := &file_nopacs_v1_access_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RemoveGrantRequest) String() string {
+func (x *UnsetGrantRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RemoveGrantRequest) ProtoMessage() {}
+func (*UnsetGrantRequest) ProtoMessage() {}
 
-func (x *RemoveGrantRequest) ProtoReflect() protoreflect.Message {
+func (x *UnsetGrantRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_access_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1600,27 +1651,27 @@ func (x *RemoveGrantRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveGrantRequest.ProtoReflect.Descriptor instead.
-func (*RemoveGrantRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use UnsetGrantRequest.ProtoReflect.Descriptor instead.
+func (*UnsetGrantRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_access_proto_rawDescGZIP(), []int{16}
 }
 
-func (x *RemoveGrantRequest) GetKeyId() string {
+func (x *UnsetGrantRequest) GetKeyId() string {
 	if x != nil {
 		return x.KeyId
 	}
 	return ""
 }
 
-func (x *RemoveGrantRequest) GetScope() *Scope {
+func (x *UnsetGrantRequest) GetScope() *Scope {
 	if x != nil {
 		return x.Scope
 	}
 	return nil
 }
 
-// RemoveGrantResponse is what was removed.
-type RemoveGrantResponse struct {
+// UnsetGrantResponse is what was removed.
+type UnsetGrantResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The role the key held on the scope before this call. ROLE_UNSPECIFIED
 	// when it held none and nothing was removed.
@@ -1629,20 +1680,20 @@ type RemoveGrantResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RemoveGrantResponse) Reset() {
-	*x = RemoveGrantResponse{}
+func (x *UnsetGrantResponse) Reset() {
+	*x = UnsetGrantResponse{}
 	mi := &file_nopacs_v1_access_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RemoveGrantResponse) String() string {
+func (x *UnsetGrantResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RemoveGrantResponse) ProtoMessage() {}
+func (*UnsetGrantResponse) ProtoMessage() {}
 
-func (x *RemoveGrantResponse) ProtoReflect() protoreflect.Message {
+func (x *UnsetGrantResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_access_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1654,12 +1705,12 @@ func (x *RemoveGrantResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveGrantResponse.ProtoReflect.Descriptor instead.
-func (*RemoveGrantResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use UnsetGrantResponse.ProtoReflect.Descriptor instead.
+func (*UnsetGrantResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_access_proto_rawDescGZIP(), []int{17}
 }
 
-func (x *RemoveGrantResponse) GetPreviousRole() Role {
+func (x *UnsetGrantResponse) GetPreviousRole() Role {
 	if x != nil {
 		return x.PreviousRole
 	}
@@ -2257,16 +2308,16 @@ const file_nopacs_v1_access_proto_rawDesc = "" +
 	"\x06grants\x18\x03 \x03(\v2\x10.nopacs.v1.GrantR\x06grantsB\b\n" +
 	"\x06caller\"(\n" +
 	"\rLocalOperator\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"\x9a\x02\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"\xce\x02\n" +
 	"\x10CreateKeyRequest\x12\x16\n" +
 	"\x06holder\x18\x01 \x01(\tR\x06holder\x12>\n" +
 	"\fexpire_after\x18\x02 \x01(\v2\x19.google.protobuf.DurationH\x00R\vexpireAfter\x12#\n" +
 	"\fnever_expire\x18\x03 \x01(\bH\x00R\vneverExpire\x12\x1a\n" +
 	"\bnetworks\x18\x04 \x03(\tR\bnetworks\x12,\n" +
 	"\x12client_cert_sha256\x18\x05 \x01(\tR\x10clientCertSha256\x12\x16\n" +
-	"\x06masked\x18\x06 \x01(\bR\x06masked\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\a \x01(\tR\trequestIdB\b\n" +
+	"\x06masked\x18\x06 \x01(\bR\x06masked\x12'\n" +
+	"\x0fidempotency_key\x18\a \x01(\tR\x0eidempotencyKey\x12(\n" +
+	"\x06grants\x18\b \x03(\v2\x10.nopacs.v1.GrantR\x06grantsB\b\n" +
 	"\x06expiry\"R\n" +
 	"\x11CreateKeyResponse\x12 \n" +
 	"\x03key\x18\x01 \x01(\v2\x0e.nopacs.v1.KeyR\x03key\x12\x1b\n" +
@@ -2303,11 +2354,11 @@ const file_nopacs_v1_access_proto_rawDesc = "" +
 	"\x06filter\"f\n" +
 	"\x12ListGrantsResponse\x12(\n" +
 	"\x06grants\x18\x01 \x03(\v2\x10.nopacs.v1.GrantR\x06grants\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"S\n" +
-	"\x12RemoveGrantRequest\x12\x15\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"R\n" +
+	"\x11UnsetGrantRequest\x12\x15\n" +
 	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12&\n" +
-	"\x05scope\x18\x02 \x01(\v2\x10.nopacs.v1.ScopeR\x05scope\"K\n" +
-	"\x13RemoveGrantResponse\x124\n" +
+	"\x05scope\x18\x02 \x01(\v2\x10.nopacs.v1.ScopeR\x05scope\"J\n" +
+	"\x12UnsetGrantResponse\x124\n" +
 	"\rprevious_role\x18\x01 \x01(\x0e2\x0f.nopacs.v1.RoleR\fpreviousRole\"\x0f\n" +
 	"\rWhoAmIRequest\"\x90\x01\n" +
 	"\x0eWhoAmIResponse\x122\n" +
@@ -2347,7 +2398,7 @@ const file_nopacs_v1_access_proto_rawDesc = "" +
 	"\vROLE_WRITER\x10\x02\x12\x11\n" +
 	"\rROLE_OPERATOR\x10\x03\x12\x0e\n" +
 	"\n" +
-	"ROLE_ADMIN\x10\x042\x9f\a\n" +
+	"ROLE_ADMIN\x10\x042\x9c\a\n" +
 	"\rAccessService\x12F\n" +
 	"\tCreateKey\x12\x1b.nopacs.v1.CreateKeyRequest\x1a\x1c.nopacs.v1.CreateKeyResponse\x12B\n" +
 	"\x06GetKey\x12\x18.nopacs.v1.GetKeyRequest\x1a\x19.nopacs.v1.GetKeyResponse\"\x03\x90\x02\x01\x12H\n" +
@@ -2355,8 +2406,9 @@ const file_nopacs_v1_access_proto_rawDesc = "" +
 	"\tRevokeKey\x12\x1b.nopacs.v1.RevokeKeyRequest\x1a\x1c.nopacs.v1.RevokeKeyResponse\"\x03\x90\x02\x02\x12H\n" +
 	"\bSetGrant\x12\x1a.nopacs.v1.SetGrantRequest\x1a\x1b.nopacs.v1.SetGrantResponse\"\x03\x90\x02\x02\x12N\n" +
 	"\n" +
-	"ListGrants\x12\x1c.nopacs.v1.ListGrantsRequest\x1a\x1d.nopacs.v1.ListGrantsResponse\"\x03\x90\x02\x01\x12Q\n" +
-	"\vRemoveGrant\x12\x1d.nopacs.v1.RemoveGrantRequest\x1a\x1e.nopacs.v1.RemoveGrantResponse\"\x03\x90\x02\x02\x12B\n" +
+	"ListGrants\x12\x1c.nopacs.v1.ListGrantsRequest\x1a\x1d.nopacs.v1.ListGrantsResponse\"\x03\x90\x02\x01\x12N\n" +
+	"\n" +
+	"UnsetGrant\x12\x1c.nopacs.v1.UnsetGrantRequest\x1a\x1d.nopacs.v1.UnsetGrantResponse\"\x03\x90\x02\x02\x12B\n" +
 	"\x06WhoAmI\x12\x18.nopacs.v1.WhoAmIRequest\x1a\x19.nopacs.v1.WhoAmIResponse\"\x03\x90\x02\x01\x12F\n" +
 	"\tRotateKey\x12\x1b.nopacs.v1.RotateKeyRequest\x1a\x1c.nopacs.v1.RotateKeyResponse\x12F\n" +
 	"\tExtendKey\x12\x1b.nopacs.v1.ExtendKeyRequest\x1a\x1c.nopacs.v1.ExtendKeyResponse\x12Q\n" +
@@ -2397,8 +2449,8 @@ var file_nopacs_v1_access_proto_goTypes = []any{
 	(*SetGrantResponse)(nil),      // 14: nopacs.v1.SetGrantResponse
 	(*ListGrantsRequest)(nil),     // 15: nopacs.v1.ListGrantsRequest
 	(*ListGrantsResponse)(nil),    // 16: nopacs.v1.ListGrantsResponse
-	(*RemoveGrantRequest)(nil),    // 17: nopacs.v1.RemoveGrantRequest
-	(*RemoveGrantResponse)(nil),   // 18: nopacs.v1.RemoveGrantResponse
+	(*UnsetGrantRequest)(nil),     // 17: nopacs.v1.UnsetGrantRequest
+	(*UnsetGrantResponse)(nil),    // 18: nopacs.v1.UnsetGrantResponse
 	(*WhoAmIRequest)(nil),         // 19: nopacs.v1.WhoAmIRequest
 	(*WhoAmIResponse)(nil),        // 20: nopacs.v1.WhoAmIResponse
 	(*RotateKeyRequest)(nil),      // 21: nopacs.v1.RotateKeyRequest
@@ -2426,55 +2478,56 @@ var file_nopacs_v1_access_proto_depIdxs = []int32{
 	4,  // 9: nopacs.v1.Principal.local_operator:type_name -> nopacs.v1.LocalOperator
 	2,  // 10: nopacs.v1.Principal.grants:type_name -> nopacs.v1.Grant
 	31, // 11: nopacs.v1.CreateKeyRequest.expire_after:type_name -> google.protobuf.Duration
-	1,  // 12: nopacs.v1.CreateKeyResponse.key:type_name -> nopacs.v1.Key
-	1,  // 13: nopacs.v1.GetKeyResponse.key:type_name -> nopacs.v1.Key
-	1,  // 14: nopacs.v1.ListKeysResponse.keys:type_name -> nopacs.v1.Key
-	1,  // 15: nopacs.v1.RevokeKeyResponse.key:type_name -> nopacs.v1.Key
-	30, // 16: nopacs.v1.SetGrantRequest.scope:type_name -> nopacs.v1.Scope
-	0,  // 17: nopacs.v1.SetGrantRequest.role:type_name -> nopacs.v1.Role
-	2,  // 18: nopacs.v1.SetGrantResponse.grant:type_name -> nopacs.v1.Grant
-	0,  // 19: nopacs.v1.SetGrantResponse.previous_role:type_name -> nopacs.v1.Role
-	30, // 20: nopacs.v1.ListGrantsRequest.scope:type_name -> nopacs.v1.Scope
-	2,  // 21: nopacs.v1.ListGrantsResponse.grants:type_name -> nopacs.v1.Grant
-	30, // 22: nopacs.v1.RemoveGrantRequest.scope:type_name -> nopacs.v1.Scope
-	0,  // 23: nopacs.v1.RemoveGrantResponse.previous_role:type_name -> nopacs.v1.Role
-	3,  // 24: nopacs.v1.WhoAmIResponse.principal:type_name -> nopacs.v1.Principal
-	31, // 25: nopacs.v1.RotateKeyRequest.overlap:type_name -> google.protobuf.Duration
-	1,  // 26: nopacs.v1.RotateKeyResponse.key:type_name -> nopacs.v1.Key
-	1,  // 27: nopacs.v1.RotateKeyResponse.rotated:type_name -> nopacs.v1.Key
-	29, // 28: nopacs.v1.ExtendKeyRequest.expire_time:type_name -> google.protobuf.Timestamp
-	1,  // 29: nopacs.v1.ExtendKeyResponse.key:type_name -> nopacs.v1.Key
-	1,  // 30: nopacs.v1.SetKeyRulesResponse.key:type_name -> nopacs.v1.Key
-	1,  // 31: nopacs.v1.ReinstateKeysResponse.keys:type_name -> nopacs.v1.Key
-	5,  // 32: nopacs.v1.AccessService.CreateKey:input_type -> nopacs.v1.CreateKeyRequest
-	7,  // 33: nopacs.v1.AccessService.GetKey:input_type -> nopacs.v1.GetKeyRequest
-	9,  // 34: nopacs.v1.AccessService.ListKeys:input_type -> nopacs.v1.ListKeysRequest
-	11, // 35: nopacs.v1.AccessService.RevokeKey:input_type -> nopacs.v1.RevokeKeyRequest
-	13, // 36: nopacs.v1.AccessService.SetGrant:input_type -> nopacs.v1.SetGrantRequest
-	15, // 37: nopacs.v1.AccessService.ListGrants:input_type -> nopacs.v1.ListGrantsRequest
-	17, // 38: nopacs.v1.AccessService.RemoveGrant:input_type -> nopacs.v1.RemoveGrantRequest
-	19, // 39: nopacs.v1.AccessService.WhoAmI:input_type -> nopacs.v1.WhoAmIRequest
-	21, // 40: nopacs.v1.AccessService.RotateKey:input_type -> nopacs.v1.RotateKeyRequest
-	23, // 41: nopacs.v1.AccessService.ExtendKey:input_type -> nopacs.v1.ExtendKeyRequest
-	25, // 42: nopacs.v1.AccessService.SetKeyRules:input_type -> nopacs.v1.SetKeyRulesRequest
-	27, // 43: nopacs.v1.AccessService.ReinstateKeys:input_type -> nopacs.v1.ReinstateKeysRequest
-	6,  // 44: nopacs.v1.AccessService.CreateKey:output_type -> nopacs.v1.CreateKeyResponse
-	8,  // 45: nopacs.v1.AccessService.GetKey:output_type -> nopacs.v1.GetKeyResponse
-	10, // 46: nopacs.v1.AccessService.ListKeys:output_type -> nopacs.v1.ListKeysResponse
-	12, // 47: nopacs.v1.AccessService.RevokeKey:output_type -> nopacs.v1.RevokeKeyResponse
-	14, // 48: nopacs.v1.AccessService.SetGrant:output_type -> nopacs.v1.SetGrantResponse
-	16, // 49: nopacs.v1.AccessService.ListGrants:output_type -> nopacs.v1.ListGrantsResponse
-	18, // 50: nopacs.v1.AccessService.RemoveGrant:output_type -> nopacs.v1.RemoveGrantResponse
-	20, // 51: nopacs.v1.AccessService.WhoAmI:output_type -> nopacs.v1.WhoAmIResponse
-	22, // 52: nopacs.v1.AccessService.RotateKey:output_type -> nopacs.v1.RotateKeyResponse
-	24, // 53: nopacs.v1.AccessService.ExtendKey:output_type -> nopacs.v1.ExtendKeyResponse
-	26, // 54: nopacs.v1.AccessService.SetKeyRules:output_type -> nopacs.v1.SetKeyRulesResponse
-	28, // 55: nopacs.v1.AccessService.ReinstateKeys:output_type -> nopacs.v1.ReinstateKeysResponse
-	44, // [44:56] is the sub-list for method output_type
-	32, // [32:44] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	2,  // 12: nopacs.v1.CreateKeyRequest.grants:type_name -> nopacs.v1.Grant
+	1,  // 13: nopacs.v1.CreateKeyResponse.key:type_name -> nopacs.v1.Key
+	1,  // 14: nopacs.v1.GetKeyResponse.key:type_name -> nopacs.v1.Key
+	1,  // 15: nopacs.v1.ListKeysResponse.keys:type_name -> nopacs.v1.Key
+	1,  // 16: nopacs.v1.RevokeKeyResponse.key:type_name -> nopacs.v1.Key
+	30, // 17: nopacs.v1.SetGrantRequest.scope:type_name -> nopacs.v1.Scope
+	0,  // 18: nopacs.v1.SetGrantRequest.role:type_name -> nopacs.v1.Role
+	2,  // 19: nopacs.v1.SetGrantResponse.grant:type_name -> nopacs.v1.Grant
+	0,  // 20: nopacs.v1.SetGrantResponse.previous_role:type_name -> nopacs.v1.Role
+	30, // 21: nopacs.v1.ListGrantsRequest.scope:type_name -> nopacs.v1.Scope
+	2,  // 22: nopacs.v1.ListGrantsResponse.grants:type_name -> nopacs.v1.Grant
+	30, // 23: nopacs.v1.UnsetGrantRequest.scope:type_name -> nopacs.v1.Scope
+	0,  // 24: nopacs.v1.UnsetGrantResponse.previous_role:type_name -> nopacs.v1.Role
+	3,  // 25: nopacs.v1.WhoAmIResponse.principal:type_name -> nopacs.v1.Principal
+	31, // 26: nopacs.v1.RotateKeyRequest.overlap:type_name -> google.protobuf.Duration
+	1,  // 27: nopacs.v1.RotateKeyResponse.key:type_name -> nopacs.v1.Key
+	1,  // 28: nopacs.v1.RotateKeyResponse.rotated:type_name -> nopacs.v1.Key
+	29, // 29: nopacs.v1.ExtendKeyRequest.expire_time:type_name -> google.protobuf.Timestamp
+	1,  // 30: nopacs.v1.ExtendKeyResponse.key:type_name -> nopacs.v1.Key
+	1,  // 31: nopacs.v1.SetKeyRulesResponse.key:type_name -> nopacs.v1.Key
+	1,  // 32: nopacs.v1.ReinstateKeysResponse.keys:type_name -> nopacs.v1.Key
+	5,  // 33: nopacs.v1.AccessService.CreateKey:input_type -> nopacs.v1.CreateKeyRequest
+	7,  // 34: nopacs.v1.AccessService.GetKey:input_type -> nopacs.v1.GetKeyRequest
+	9,  // 35: nopacs.v1.AccessService.ListKeys:input_type -> nopacs.v1.ListKeysRequest
+	11, // 36: nopacs.v1.AccessService.RevokeKey:input_type -> nopacs.v1.RevokeKeyRequest
+	13, // 37: nopacs.v1.AccessService.SetGrant:input_type -> nopacs.v1.SetGrantRequest
+	15, // 38: nopacs.v1.AccessService.ListGrants:input_type -> nopacs.v1.ListGrantsRequest
+	17, // 39: nopacs.v1.AccessService.UnsetGrant:input_type -> nopacs.v1.UnsetGrantRequest
+	19, // 40: nopacs.v1.AccessService.WhoAmI:input_type -> nopacs.v1.WhoAmIRequest
+	21, // 41: nopacs.v1.AccessService.RotateKey:input_type -> nopacs.v1.RotateKeyRequest
+	23, // 42: nopacs.v1.AccessService.ExtendKey:input_type -> nopacs.v1.ExtendKeyRequest
+	25, // 43: nopacs.v1.AccessService.SetKeyRules:input_type -> nopacs.v1.SetKeyRulesRequest
+	27, // 44: nopacs.v1.AccessService.ReinstateKeys:input_type -> nopacs.v1.ReinstateKeysRequest
+	6,  // 45: nopacs.v1.AccessService.CreateKey:output_type -> nopacs.v1.CreateKeyResponse
+	8,  // 46: nopacs.v1.AccessService.GetKey:output_type -> nopacs.v1.GetKeyResponse
+	10, // 47: nopacs.v1.AccessService.ListKeys:output_type -> nopacs.v1.ListKeysResponse
+	12, // 48: nopacs.v1.AccessService.RevokeKey:output_type -> nopacs.v1.RevokeKeyResponse
+	14, // 49: nopacs.v1.AccessService.SetGrant:output_type -> nopacs.v1.SetGrantResponse
+	16, // 50: nopacs.v1.AccessService.ListGrants:output_type -> nopacs.v1.ListGrantsResponse
+	18, // 51: nopacs.v1.AccessService.UnsetGrant:output_type -> nopacs.v1.UnsetGrantResponse
+	20, // 52: nopacs.v1.AccessService.WhoAmI:output_type -> nopacs.v1.WhoAmIResponse
+	22, // 53: nopacs.v1.AccessService.RotateKey:output_type -> nopacs.v1.RotateKeyResponse
+	24, // 54: nopacs.v1.AccessService.ExtendKey:output_type -> nopacs.v1.ExtendKeyResponse
+	26, // 55: nopacs.v1.AccessService.SetKeyRules:output_type -> nopacs.v1.SetKeyRulesResponse
+	28, // 56: nopacs.v1.AccessService.ReinstateKeys:output_type -> nopacs.v1.ReinstateKeysResponse
+	45, // [45:57] is the sub-list for method output_type
+	33, // [33:45] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_access_proto_init() }

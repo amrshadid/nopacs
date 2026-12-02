@@ -159,8 +159,8 @@ func TestWholeKeyGivenAsIDNeverLogged(t *testing.T) {
 			_, _, err := e.access.SetGrant(e.ctx, e.admin("SetGrant"), k.full, access.TenantNamed("lab"), master.RoleReader)
 			return err
 		},
-		"RemoveGrant": func() error {
-			_, err := e.access.RemoveGrant(e.ctx, e.admin("RemoveGrant"), k.full, access.TenantNamed("lab"))
+		"UnsetGrant": func() error {
+			_, err := e.access.UnsetGrant(e.ctx, e.admin("UnsetGrant"), k.full, access.TenantNamed("lab"))
 			return err
 		},
 		"ListGrants": func() error {

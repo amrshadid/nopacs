@@ -27,7 +27,7 @@ func race(a, b func()) {
 
 // testConcurrentSameRow guards that two concurrent calls on one row are
 // ordered and that each one's audit entry records what that call saw:
-// RemoveGrant twice (one removes the role, the other finds none), RevokeKey
+// UnsetGrant twice (one removes the role, the other finds none), RevokeKey
 // twice (one revokes, the other finds it revoked and returns the first
 // time), SetTenantState twice (one replaces the first state, the other the
 // first one's).
@@ -39,13 +39,13 @@ func testConcurrentSameRow(e *env) {
 		a, b := e.audit(), e.audit()
 		var ra, rb master.Role
 		var ea, eb error
-		race(func() { ra, ea = e.s.RemoveGrant(e.ctx, k.ID, master.TenantScope(t.ID), a, master.LocalOperator()) },
-			func() { rb, eb = e.s.RemoveGrant(e.ctx, k.ID, master.TenantScope(t.ID), b, master.LocalOperator()) })
+		race(func() { ra, ea = e.s.UnsetGrant(e.ctx, k.ID, master.TenantScope(t.ID), a, master.LocalOperator()) },
+			func() { rb, eb = e.s.UnsetGrant(e.ctx, k.ID, master.TenantScope(t.ID), b, master.LocalOperator()) })
 		if ea != nil || eb != nil {
-			e.Fatalf("round %d: RemoveGrant: %v, %v", round, ea, eb)
+			e.Fatalf("round %d: UnsetGrant: %v, %v", round, ea, eb)
 		}
 		if (ra == master.RoleWriter) == (rb == master.RoleWriter) || ra+rb != master.RoleWriter {
-			e.Errorf("round %d: RemoveGrant returned %q and %q, want writer once and none once", round, ra, rb)
+			e.Errorf("round %d: UnsetGrant returned %q and %q, want writer once and none once", round, ra, rb)
 		}
 		da, db := e.detailsOf(a.ID), e.detailsOf(b.ID)
 		if da[master.DetailOldRole] != roleDetail(ra) || db[master.DetailOldRole] != roleDetail(rb) {

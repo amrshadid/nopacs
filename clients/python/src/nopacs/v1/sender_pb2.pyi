@@ -97,7 +97,7 @@ SENDER_TEST_OUTCOME_FAILED: SenderTestOutcome
 SENDER_TEST_OUTCOME_SKIPPED: SenderTestOutcome
 
 class Sender(_message.Message):
-    __slots__ = ("name", "dimse", "stow", "enabled", "max_associations", "max_bytes_per_second", "connect_timeout", "response_timeout", "health", "create_time", "update_time", "allow_identified")
+    __slots__ = ("name", "dimse", "stow", "enabled", "max_associations", "max_bytes_per_second", "connect_timeout", "response_timeout", "health", "create_time", "update_time", "etag", "allow_identified")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DIMSE_FIELD_NUMBER: _ClassVar[int]
     STOW_FIELD_NUMBER: _ClassVar[int]
@@ -109,6 +109,7 @@ class Sender(_message.Message):
     HEALTH_FIELD_NUMBER: _ClassVar[int]
     CREATE_TIME_FIELD_NUMBER: _ClassVar[int]
     UPDATE_TIME_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
     ALLOW_IDENTIFIED_FIELD_NUMBER: _ClassVar[int]
     name: str
     dimse: DimseSender
@@ -121,8 +122,9 @@ class Sender(_message.Message):
     health: SenderHealth
     create_time: _timestamp_pb2.Timestamp
     update_time: _timestamp_pb2.Timestamp
+    etag: str
     allow_identified: bool
-    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseSender, _Mapping]] = ..., stow: _Optional[_Union[StowSender, _Mapping]] = ..., enabled: _Optional[bool] = ..., max_associations: _Optional[int] = ..., max_bytes_per_second: _Optional[int] = ..., connect_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., response_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., health: _Optional[_Union[SenderHealth, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., allow_identified: _Optional[bool] = ...) -> None: ...
+    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseSender, _Mapping]] = ..., stow: _Optional[_Union[StowSender, _Mapping]] = ..., enabled: _Optional[bool] = ..., max_associations: _Optional[int] = ..., max_bytes_per_second: _Optional[int] = ..., connect_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., response_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., health: _Optional[_Union[SenderHealth, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., allow_identified: _Optional[bool] = ...) -> None: ...
 
 class DimseSender(_message.Message):
     __slots__ = ("host", "port", "called_ae_title", "calling_ae_title", "tls")
@@ -139,7 +141,7 @@ class DimseSender(_message.Message):
     def __init__(self, host: _Optional[str] = ..., port: _Optional[int] = ..., called_ae_title: _Optional[str] = ..., calling_ae_title: _Optional[str] = ..., tls: _Optional[_Union[SenderTls, _Mapping]] = ...) -> None: ...
 
 class StowSender(_message.Message):
-    __slots__ = ("url", "authentication", "username", "header_name", "credential", "credential_set", "tls", "max_instances_per_request", "max_request_bytes")
+    __slots__ = ("url", "authentication", "username", "header_name", "credential", "credential_set", "tls", "max_instances_per_request", "max_request_bytes", "url_withheld")
     URL_FIELD_NUMBER: _ClassVar[int]
     AUTHENTICATION_FIELD_NUMBER: _ClassVar[int]
     USERNAME_FIELD_NUMBER: _ClassVar[int]
@@ -149,6 +151,7 @@ class StowSender(_message.Message):
     TLS_FIELD_NUMBER: _ClassVar[int]
     MAX_INSTANCES_PER_REQUEST_FIELD_NUMBER: _ClassVar[int]
     MAX_REQUEST_BYTES_FIELD_NUMBER: _ClassVar[int]
+    URL_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     url: str
     authentication: StowAuthentication
     username: str
@@ -158,7 +161,8 @@ class StowSender(_message.Message):
     tls: SenderTls
     max_instances_per_request: int
     max_request_bytes: int
-    def __init__(self, url: _Optional[str] = ..., authentication: _Optional[_Union[StowAuthentication, str]] = ..., username: _Optional[str] = ..., header_name: _Optional[str] = ..., credential: _Optional[str] = ..., credential_set: _Optional[bool] = ..., tls: _Optional[_Union[SenderTls, _Mapping]] = ..., max_instances_per_request: _Optional[int] = ..., max_request_bytes: _Optional[int] = ...) -> None: ...
+    url_withheld: bool
+    def __init__(self, url: _Optional[str] = ..., authentication: _Optional[_Union[StowAuthentication, str]] = ..., username: _Optional[str] = ..., header_name: _Optional[str] = ..., credential: _Optional[str] = ..., credential_set: _Optional[bool] = ..., tls: _Optional[_Union[SenderTls, _Mapping]] = ..., max_instances_per_request: _Optional[int] = ..., max_request_bytes: _Optional[int] = ..., url_withheld: _Optional[bool] = ...) -> None: ...
 
 class SenderTls(_message.Message):
     __slots__ = ("ca_file", "certificate_file", "private_key_file", "server_name")
@@ -206,19 +210,25 @@ class SenderTestResult(_message.Message):
     detail: str
     def __init__(self, step: _Optional[_Union[SenderTestStep, str]] = ..., outcome: _Optional[_Union[SenderTestOutcome, str]] = ..., duration: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., fault: _Optional[_Union[SenderFault, str]] = ..., detail: _Optional[str] = ...) -> None: ...
 
-class AddSenderRequest(_message.Message):
-    __slots__ = ("tenant", "sender")
+class CreateSenderRequest(_message.Message):
+    __slots__ = ("tenant", "sender", "validate_only", "idempotency_key")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     SENDER_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     sender: Sender
-    def __init__(self, tenant: _Optional[str] = ..., sender: _Optional[_Union[Sender, _Mapping]] = ...) -> None: ...
+    validate_only: bool
+    idempotency_key: str
+    def __init__(self, tenant: _Optional[str] = ..., sender: _Optional[_Union[Sender, _Mapping]] = ..., validate_only: _Optional[bool] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
 
-class AddSenderResponse(_message.Message):
-    __slots__ = ("sender",)
+class CreateSenderResponse(_message.Message):
+    __slots__ = ("sender", "test")
     SENDER_FIELD_NUMBER: _ClassVar[int]
+    TEST_FIELD_NUMBER: _ClassVar[int]
     sender: Sender
-    def __init__(self, sender: _Optional[_Union[Sender, _Mapping]] = ...) -> None: ...
+    test: TestSenderResponse
+    def __init__(self, sender: _Optional[_Union[Sender, _Mapping]] = ..., test: _Optional[_Union[TestSenderResponse, _Mapping]] = ...) -> None: ...
 
 class GetSenderRequest(_message.Message):
     __slots__ = ("tenant", "name")
@@ -252,23 +262,29 @@ class ListSendersResponse(_message.Message):
     next_page_token: str
     def __init__(self, senders: _Optional[_Iterable[_Union[Sender, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
-class SetSenderRequest(_message.Message):
-    __slots__ = ("tenant", "sender", "update_mask")
+class UpdateSenderRequest(_message.Message):
+    __slots__ = ("tenant", "sender", "update_mask", "validate_only", "etag")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     SENDER_FIELD_NUMBER: _ClassVar[int]
     UPDATE_MASK_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     sender: Sender
     update_mask: _field_mask_pb2.FieldMask
-    def __init__(self, tenant: _Optional[str] = ..., sender: _Optional[_Union[Sender, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ...) -> None: ...
+    validate_only: bool
+    etag: str
+    def __init__(self, tenant: _Optional[str] = ..., sender: _Optional[_Union[Sender, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ..., validate_only: _Optional[bool] = ..., etag: _Optional[str] = ...) -> None: ...
 
-class SetSenderResponse(_message.Message):
-    __slots__ = ("sender",)
+class UpdateSenderResponse(_message.Message):
+    __slots__ = ("sender", "test")
     SENDER_FIELD_NUMBER: _ClassVar[int]
+    TEST_FIELD_NUMBER: _ClassVar[int]
     sender: Sender
-    def __init__(self, sender: _Optional[_Union[Sender, _Mapping]] = ...) -> None: ...
+    test: TestSenderResponse
+    def __init__(self, sender: _Optional[_Union[Sender, _Mapping]] = ..., test: _Optional[_Union[TestSenderResponse, _Mapping]] = ...) -> None: ...
 
-class RemoveSenderRequest(_message.Message):
+class DeleteSenderRequest(_message.Message):
     __slots__ = ("tenant", "name", "cancel_jobs")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
@@ -278,7 +294,7 @@ class RemoveSenderRequest(_message.Message):
     cancel_jobs: bool
     def __init__(self, tenant: _Optional[str] = ..., name: _Optional[str] = ..., cancel_jobs: _Optional[bool] = ...) -> None: ...
 
-class RemoveSenderResponse(_message.Message):
+class DeleteSenderResponse(_message.Message):
     __slots__ = ("sender", "jobs_canceled")
     SENDER_FIELD_NUMBER: _ClassVar[int]
     JOBS_CANCELED_FIELD_NUMBER: _ClassVar[int]

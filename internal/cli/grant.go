@@ -22,7 +22,7 @@ installation, or on the tenant the grant is on: a tenant's admin gives its own
 tenant's grants at reader, writer or operator, and never on its own key, never
 on a key that is admin there, and never the admin role itself. The server
 decides each case and says why when it refuses.`,
-		a.newGrantSet(), a.newGrantList(), a.newGrantRemove())
+		a.newGrantSet(), a.newGrantList(), a.newGrantUnset())
 }
 
 // grantRoles are the role names the completion offers.
@@ -155,13 +155,14 @@ one of the three is required: there is no list of every grant at once.`,
 	return cmd
 }
 
-// newGrantRemove builds "grant remove".
-func (a *app) newGrantRemove() *cobra.Command {
+// newGrantUnset builds "grant unset".
+func (a *app) newGrantUnset() *cobra.Command {
 	var sc scopeFlags
 	var cf confirmFlags
 	cmd := &cobra.Command{
-		Use:   "remove <key-id> (--tenant NAME | --installation) [--yes | --dry-run]",
-		Short: "Take back a key's grant on a scope",
+		Use:     "unset <key-id> (--tenant NAME | --installation) [--yes | --dry-run]",
+		Aliases: []string{"remove"},
+		Short:   "Take back a key's grant on a scope",
 		Long: `Take back the grant a key holds on a tenant or on the installation. Removing a
 grant the key does not hold changes nothing and succeeds, so a repeated command
 does not fail.
@@ -169,8 +170,8 @@ does not fail.
 On a terminal the command asks for the key's id to be typed again; --yes skips
 the question, and without a terminal --yes is required (exit 2 otherwise,
 nothing sent). --dry-run says what it would do and sends nothing.`,
-		Example: `  nopacs grant remove k8Zp2QvXn5Rt --tenant lab1
-  nopacs grant remove k8Zp2QvXn5Rt --tenant lab1 --yes`,
+		Example: `  nopacs grant unset k8Zp2QvXn5Rt --tenant lab1
+  nopacs grant unset k8Zp2QvXn5Rt --tenant lab1 --yes`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkKeyID(args[0]); err != nil {
@@ -185,8 +186,8 @@ nothing sent). --dry-run says what it would do and sends nothing.`,
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RemoveGrantResponse, error) {
-				return c.Access.RemoveGrant(ctx, &v1.RemoveGrantRequest{KeyId: args[0], Scope: sc.scope()})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.UnsetGrantResponse, error) {
+				return c.Access.UnsetGrant(ctx, &v1.UnsetGrantRequest{KeyId: args[0], Scope: sc.scope()})
 			})
 			if err != nil {
 				return err

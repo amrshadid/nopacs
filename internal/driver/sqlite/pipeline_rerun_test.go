@@ -46,12 +46,12 @@ func fixtureSum(n int) tenant.SHA256 {
 func fixtureSetup(t *testing.T, p *Tenant, receivers ...string) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := p.AddStorage(ctx, tenant.Storage{Name: "store", Type: tenant.StorageDirectory,
+	if _, err := p.CreateStorage(ctx, tenant.Storage{Name: "store", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "fast", Path: "store"}}, tenanttest.T0, fixtureAudit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	for i, name := range receivers {
-		if _, err := p.AddReceiver(ctx, tenant.Receiver{Name: name, Type: tenant.ReceiverDIMSE, Storage: "store",
+		if _, err := p.CreateReceiver(ctx, tenant.Receiver{Name: name, Type: tenant.ReceiverDIMSE, Storage: "store",
 			DIMSE:       tenant.DIMSEReceiver{Port: 11112 + i, AETitle: "ARCHIVE"},
 			QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes},
 			tenanttest.T0, fixtureAudit(), nil); err != nil {

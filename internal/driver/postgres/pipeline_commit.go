@@ -65,6 +65,8 @@ type sessionRow struct {
 	created time.Time
 	// newSubjects and newSessions count the rows this commit made.
 	newSubjects, newSessions int64
+	// ref and subjectRef are the session's and its subject's stable ids.
+	ref, subjectRef string
 }
 
 // commitSession finds or makes the commit's session, and its subject, made
@@ -72,25 +74,26 @@ type sessionRow struct {
 // as findOrMake says, so two commits at once of two studies of one subject
 // share the subject, and a label another row took meanwhile is classified
 // as the conflict it is.
-func commitSession(ctx context.Context, tx pgx.Tx, c tenant.ScanCommit, receiver string) (sessionRow, error) {
+func commitSession(ctx context.Context, tx pgx.Tx, c tenant.ScanCommit, receiver string, refs tenant.CatalogIDs) (sessionRow, error) {
 	var row sessionRow
 	var sessionLabel, storage, subjectLabel string
 	readSession := func() (bool, error) {
-		return findOne(ctx, tx, `SELECT id, subject_id, created, label, storage, subject_label FROM sessions WHERE study_uid = $1`,
-			[]any{c.StudyUID}, &row.id, &row.subjectID, &row.created, &sessionLabel, &storage, &subjectLabel)
+		return findOne(ctx, tx, `SELECT id, subject_id, created, label, storage, subject_label, ref, subject_ref FROM sessions
+			WHERE study_uid = $1`, []any{c.StudyUID}, &row.id, &row.subjectID, &row.created, &sessionLabel, &storage, &subjectLabel,
+			&row.ref, &row.subjectRef)
 	}
 	found, err := readSession()
 	if err != nil {
 		return row, err
 	}
 	if !found {
-		var held string
+		var held, subjectRef string
 		var subjectID int64
 		folded := label.Fold(c.SubjectLabel)
-		made, err := findOrMake(ctx, tx, `INSERT INTO subjects (label, folded, created, updated) VALUES ($1, $2, $3, $3) ON CONFLICT DO NOTHING`,
-			[]any{c.SubjectLabel, folded, micros(c.At)}, func() (bool, error) {
-				return findOne(ctx, tx, `SELECT id, label FROM subjects WHERE folded = $1`, []any{folded}, &subjectID, &held)
-			})
+		made, err := findOrMake(ctx, tx, `INSERT INTO subjects (label, folded, created, updated, ref) VALUES ($1, $2, $3, $3, $4)
+			ON CONFLICT DO NOTHING`, []any{c.SubjectLabel, folded, micros(c.At), refs.Subject}, func() (bool, error) {
+			return findOne(ctx, tx, `SELECT id, label, ref FROM subjects WHERE folded = $1`, []any{folded}, &subjectID, &held, &subjectRef)
+		})
 		if err != nil {
 			return row, err
 		}
@@ -115,11 +118,11 @@ func commitSession(ctx context.Context, tx pgx.Tx, c tenant.ScanCommit, receiver
 			return row, err
 		}
 		if row.newSessions, err = rowsChanged(tx.Exec(ctx, `INSERT INTO sessions (study_uid, subject_id, label, folded, storage, created,
-			subject_label, subject_folded, study_date, receiver, updated, route, calling_ae, called_ae)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $6, $11, $12, $13) ON CONFLICT DO NOTHING`,
+			subject_label, subject_folded, study_date, receiver, updated, route, calling_ae, called_ae, ref, subject_ref)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $6, $11, $12, $13, $14, $15) ON CONFLICT DO NOTHING`,
 			c.StudyUID, subjectID, c.SessionLabel,
 			label.Fold(c.SessionLabel), c.Storage, micros(c.At), c.SubjectLabel, folded, c.Values.StudyDate, receiver,
-			route.Text, route.CallingAE, route.CalledAE)); err != nil {
+			route.Text, route.CallingAE, route.CalledAE, refs.Session, subjectRef)); err != nil {
 			return row, err
 		}
 		if found, err = readSession(); err != nil {
@@ -150,17 +153,19 @@ func commitSession(ctx context.Context, tx pgx.Tx, c tenant.ScanCommit, receiver
 
 // commitScanRow finds or makes the commit's scan under its session and
 // returns its id and whether it made it, as commitSession does.
-func commitScanRow(ctx context.Context, tx pgx.Tx, c tenant.ScanCommit, sessionID int64, receiver string) (int64, bool, error) {
+func commitScanRow(ctx context.Context, tx pgx.Tx, c tenant.ScanCommit, session sessionRow, receiver, ref string) (int64, bool, error) {
+	sessionID := session.id
 	var scanID, scanSession int64
 	var held string
 	v := c.Values
 	n, err := rowsChanged(tx.Exec(ctx, `INSERT INTO scans (session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated,
 		subject_label, subject_folded, session_label, session_folded, storage, modality, series_description, description_folded,
-		series_number, receiver, study_uid)
-		VALUES ($1, $2, $3, $4, 0, 0, NULL, $5, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) ON CONFLICT DO NOTHING`,
+		series_number, receiver, study_uid, ref, subject_ref, session_ref)
+		VALUES ($1, $2, $3, $4, 0, 0, NULL, $5, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) ON CONFLICT DO NOTHING`,
 		sessionID, c.SeriesUID, c.ScanLabel, label.Fold(c.ScanLabel), micros(c.At),
 		c.SubjectLabel, label.Fold(c.SubjectLabel), c.SessionLabel, label.Fold(c.SessionLabel), c.Storage,
-		v.Modality, v.SeriesDescription, tenant.FoldDescription(v.SeriesDescription), seriesNumber(v), receiver, c.StudyUID))
+		v.Modality, v.SeriesDescription, tenant.FoldDescription(v.SeriesDescription), seriesNumber(v), receiver, c.StudyUID,
+		ref, session.subjectRef, session.ref))
 	if err != nil {
 		return 0, false, err
 	}
@@ -258,12 +263,19 @@ func (t *Tenant) CommitScan(ctx context.Context, c tenant.ScanCommit) (tenant.Sc
 		if err := sqlkit.CheckCorrectionHolds(ctx, sendingTx{tx: tx, t: t}, c); err != nil {
 			return err
 		}
-		session, err := commitSession(ctx, tx, c, receiver)
+		refs := sqlkit.CommitRefs(c)
+		session, err := commitSession(ctx, tx, c, receiver, refs)
 		if err != nil {
 			return err
 		}
-		scanID, newScan, err := commitScanRow(ctx, tx, c, session.id, receiver)
+		scanID, newScan, err := commitScanRow(ctx, tx, c, session, receiver, refs.Scan)
 		if err != nil {
+			return err
+		}
+		// The ids the scan's metadata file names must be the rows' own: a
+		// commit that met rows another one made first is refused whole, and
+		// its caller writes the file again with the ids the catalog holds.
+		if err := sqlkit.CheckCommitIDs(ctx, sendingTx{tx: tx, t: t}, c, session.subjectID, session.id, scanID); err != nil {
 			return err
 		}
 		// The scan's search row: made with the scan, and changed by a file

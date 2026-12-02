@@ -20,6 +20,19 @@ class NodeModel(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     NODE_MODEL_STUDY_ROOT: _ClassVar[NodeModel]
     NODE_MODEL_PATIENT_ROOT: _ClassVar[NodeModel]
 
+class NodeTestStep(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    NODE_TEST_STEP_UNSPECIFIED: _ClassVar[NodeTestStep]
+    NODE_TEST_STEP_ECHO: _ClassVar[NodeTestStep]
+    NODE_TEST_STEP_FIND: _ClassVar[NodeTestStep]
+
+class NodeTestOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    NODE_TEST_OUTCOME_UNSPECIFIED: _ClassVar[NodeTestOutcome]
+    NODE_TEST_OUTCOME_PASSED: _ClassVar[NodeTestOutcome]
+    NODE_TEST_OUTCOME_FAILED: _ClassVar[NodeTestOutcome]
+    NODE_TEST_OUTCOME_SKIPPED: _ClassVar[NodeTestOutcome]
+
 class QueryLevel(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     QUERY_LEVEL_UNSPECIFIED: _ClassVar[QueryLevel]
@@ -29,13 +42,20 @@ class QueryLevel(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
 NODE_MODEL_UNSPECIFIED: NodeModel
 NODE_MODEL_STUDY_ROOT: NodeModel
 NODE_MODEL_PATIENT_ROOT: NodeModel
+NODE_TEST_STEP_UNSPECIFIED: NodeTestStep
+NODE_TEST_STEP_ECHO: NodeTestStep
+NODE_TEST_STEP_FIND: NodeTestStep
+NODE_TEST_OUTCOME_UNSPECIFIED: NodeTestOutcome
+NODE_TEST_OUTCOME_PASSED: NodeTestOutcome
+NODE_TEST_OUTCOME_FAILED: NodeTestOutcome
+NODE_TEST_OUTCOME_SKIPPED: NodeTestOutcome
 QUERY_LEVEL_UNSPECIFIED: QueryLevel
 QUERY_LEVEL_STUDY: QueryLevel
 QUERY_LEVEL_SERIES: QueryLevel
 QUERY_LEVEL_IMAGE: QueryLevel
 
 class Node(_message.Message):
-    __slots__ = ("name", "dimse", "dicomweb", "receiver", "max_associations", "connect_timeout", "response_timeout", "create_time", "update_time", "allow_identified")
+    __slots__ = ("name", "dimse", "dicomweb", "receiver", "max_associations", "connect_timeout", "response_timeout", "create_time", "update_time", "etag", "allow_identified")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DIMSE_FIELD_NUMBER: _ClassVar[int]
     DICOMWEB_FIELD_NUMBER: _ClassVar[int]
@@ -45,6 +65,7 @@ class Node(_message.Message):
     RESPONSE_TIMEOUT_FIELD_NUMBER: _ClassVar[int]
     CREATE_TIME_FIELD_NUMBER: _ClassVar[int]
     UPDATE_TIME_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
     ALLOW_IDENTIFIED_FIELD_NUMBER: _ClassVar[int]
     name: str
     dimse: DimseNode
@@ -55,8 +76,9 @@ class Node(_message.Message):
     response_timeout: _duration_pb2.Duration
     create_time: _timestamp_pb2.Timestamp
     update_time: _timestamp_pb2.Timestamp
+    etag: str
     allow_identified: bool
-    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseNode, _Mapping]] = ..., dicomweb: _Optional[_Union[DicomwebNode, _Mapping]] = ..., receiver: _Optional[str] = ..., max_associations: _Optional[int] = ..., connect_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., response_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., allow_identified: _Optional[bool] = ...) -> None: ...
+    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseNode, _Mapping]] = ..., dicomweb: _Optional[_Union[DicomwebNode, _Mapping]] = ..., receiver: _Optional[str] = ..., max_associations: _Optional[int] = ..., connect_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., response_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., allow_identified: _Optional[bool] = ...) -> None: ...
 
 class DimseNode(_message.Message):
     __slots__ = ("host", "port", "called_ae_title", "calling_ae_title", "tls", "model", "method", "store_ae_title")
@@ -79,7 +101,7 @@ class DimseNode(_message.Message):
     def __init__(self, host: _Optional[str] = ..., port: _Optional[int] = ..., called_ae_title: _Optional[str] = ..., calling_ae_title: _Optional[str] = ..., tls: _Optional[_Union[_sender_pb2.SenderTls, _Mapping]] = ..., model: _Optional[_Union[NodeModel, str]] = ..., method: _Optional[_Union[_job_pb2.NodeRetrieveMethod, str]] = ..., store_ae_title: _Optional[str] = ...) -> None: ...
 
 class DicomwebNode(_message.Message):
-    __slots__ = ("url", "authentication", "username", "header_name", "credential", "credential_set", "tls")
+    __slots__ = ("url", "authentication", "username", "header_name", "credential", "credential_set", "tls", "url_withheld")
     URL_FIELD_NUMBER: _ClassVar[int]
     AUTHENTICATION_FIELD_NUMBER: _ClassVar[int]
     USERNAME_FIELD_NUMBER: _ClassVar[int]
@@ -87,6 +109,7 @@ class DicomwebNode(_message.Message):
     CREDENTIAL_FIELD_NUMBER: _ClassVar[int]
     CREDENTIAL_SET_FIELD_NUMBER: _ClassVar[int]
     TLS_FIELD_NUMBER: _ClassVar[int]
+    URL_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     url: str
     authentication: _sender_pb2.StowAuthentication
     username: str
@@ -94,23 +117,50 @@ class DicomwebNode(_message.Message):
     credential: str
     credential_set: bool
     tls: _sender_pb2.SenderTls
-    def __init__(self, url: _Optional[str] = ..., authentication: _Optional[_Union[_sender_pb2.StowAuthentication, str]] = ..., username: _Optional[str] = ..., header_name: _Optional[str] = ..., credential: _Optional[str] = ..., credential_set: _Optional[bool] = ..., tls: _Optional[_Union[_sender_pb2.SenderTls, _Mapping]] = ...) -> None: ...
+    url_withheld: bool
+    def __init__(self, url: _Optional[str] = ..., authentication: _Optional[_Union[_sender_pb2.StowAuthentication, str]] = ..., username: _Optional[str] = ..., header_name: _Optional[str] = ..., credential: _Optional[str] = ..., credential_set: _Optional[bool] = ..., tls: _Optional[_Union[_sender_pb2.SenderTls, _Mapping]] = ..., url_withheld: _Optional[bool] = ...) -> None: ...
 
 class CreateNodeRequest(_message.Message):
-    __slots__ = ("tenant", "node")
+    __slots__ = ("tenant", "node", "validate_only", "idempotency_key")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     NODE_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     node: Node
-    def __init__(self, tenant: _Optional[str] = ..., node: _Optional[_Union[Node, _Mapping]] = ...) -> None: ...
+    validate_only: bool
+    idempotency_key: str
+    def __init__(self, tenant: _Optional[str] = ..., node: _Optional[_Union[Node, _Mapping]] = ..., validate_only: _Optional[bool] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
 
 class CreateNodeResponse(_message.Message):
-    __slots__ = ("node", "warnings")
+    __slots__ = ("node", "warnings", "test")
     NODE_FIELD_NUMBER: _ClassVar[int]
     WARNINGS_FIELD_NUMBER: _ClassVar[int]
+    TEST_FIELD_NUMBER: _ClassVar[int]
     node: Node
     warnings: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, node: _Optional[_Union[Node, _Mapping]] = ..., warnings: _Optional[_Iterable[str]] = ...) -> None: ...
+    test: NodeTest
+    def __init__(self, node: _Optional[_Union[Node, _Mapping]] = ..., warnings: _Optional[_Iterable[str]] = ..., test: _Optional[_Union[NodeTest, _Mapping]] = ...) -> None: ...
+
+class NodeTestResult(_message.Message):
+    __slots__ = ("step", "outcome", "phrase", "elapsed")
+    STEP_FIELD_NUMBER: _ClassVar[int]
+    OUTCOME_FIELD_NUMBER: _ClassVar[int]
+    PHRASE_FIELD_NUMBER: _ClassVar[int]
+    ELAPSED_FIELD_NUMBER: _ClassVar[int]
+    step: NodeTestStep
+    outcome: NodeTestOutcome
+    phrase: str
+    elapsed: _duration_pb2.Duration
+    def __init__(self, step: _Optional[_Union[NodeTestStep, str]] = ..., outcome: _Optional[_Union[NodeTestOutcome, str]] = ..., phrase: _Optional[str] = ..., elapsed: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ...) -> None: ...
+
+class NodeTest(_message.Message):
+    __slots__ = ("passed", "results")
+    PASSED_FIELD_NUMBER: _ClassVar[int]
+    RESULTS_FIELD_NUMBER: _ClassVar[int]
+    passed: bool
+    results: _containers.RepeatedCompositeFieldContainer[NodeTestResult]
+    def __init__(self, passed: _Optional[bool] = ..., results: _Optional[_Iterable[_Union[NodeTestResult, _Mapping]]] = ...) -> None: ...
 
 class GetNodeRequest(_message.Message):
     __slots__ = ("tenant", "name")
@@ -145,22 +195,28 @@ class ListNodesResponse(_message.Message):
     def __init__(self, nodes: _Optional[_Iterable[_Union[Node, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
 class UpdateNodeRequest(_message.Message):
-    __slots__ = ("tenant", "node", "update_mask")
+    __slots__ = ("tenant", "node", "update_mask", "validate_only", "etag")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     NODE_FIELD_NUMBER: _ClassVar[int]
     UPDATE_MASK_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     node: Node
     update_mask: _field_mask_pb2.FieldMask
-    def __init__(self, tenant: _Optional[str] = ..., node: _Optional[_Union[Node, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ...) -> None: ...
+    validate_only: bool
+    etag: str
+    def __init__(self, tenant: _Optional[str] = ..., node: _Optional[_Union[Node, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ..., validate_only: _Optional[bool] = ..., etag: _Optional[str] = ...) -> None: ...
 
 class UpdateNodeResponse(_message.Message):
-    __slots__ = ("node", "warnings")
+    __slots__ = ("node", "warnings", "test")
     NODE_FIELD_NUMBER: _ClassVar[int]
     WARNINGS_FIELD_NUMBER: _ClassVar[int]
+    TEST_FIELD_NUMBER: _ClassVar[int]
     node: Node
     warnings: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, node: _Optional[_Union[Node, _Mapping]] = ..., warnings: _Optional[_Iterable[str]] = ...) -> None: ...
+    test: NodeTest
+    def __init__(self, node: _Optional[_Union[Node, _Mapping]] = ..., warnings: _Optional[_Iterable[str]] = ..., test: _Optional[_Union[NodeTest, _Mapping]] = ...) -> None: ...
 
 class DeleteNodeRequest(_message.Message):
     __slots__ = ("tenant", "name")
@@ -241,22 +297,22 @@ class QueryResponse(_message.Message):
     def __init__(self, matches: _Optional[_Iterable[_Union[QueryMatch, _Mapping]]] = ..., last: _Optional[bool] = ..., total: _Optional[int] = ..., truncated: _Optional[bool] = ..., keys_not_supported: _Optional[bool] = ...) -> None: ...
 
 class RetrieveRequest(_message.Message):
-    __slots__ = ("tenant", "node", "study_instance_uids", "condition", "verify_instances", "reason", "request_id")
+    __slots__ = ("tenant", "node", "study_instance_uids", "condition", "verify_instances", "reason", "idempotency_key")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     NODE_FIELD_NUMBER: _ClassVar[int]
     STUDY_INSTANCE_UIDS_FIELD_NUMBER: _ClassVar[int]
     CONDITION_FIELD_NUMBER: _ClassVar[int]
     VERIFY_INSTANCES_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
-    REQUEST_ID_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     node: str
     study_instance_uids: _containers.RepeatedScalarFieldContainer[str]
     condition: str
     verify_instances: bool
     reason: str
-    request_id: str
-    def __init__(self, tenant: _Optional[str] = ..., node: _Optional[str] = ..., study_instance_uids: _Optional[_Iterable[str]] = ..., condition: _Optional[str] = ..., verify_instances: _Optional[bool] = ..., reason: _Optional[str] = ..., request_id: _Optional[str] = ...) -> None: ...
+    idempotency_key: str
+    def __init__(self, tenant: _Optional[str] = ..., node: _Optional[str] = ..., study_instance_uids: _Optional[_Iterable[str]] = ..., condition: _Optional[str] = ..., verify_instances: _Optional[bool] = ..., reason: _Optional[str] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
 
 class RetrieveResponse(_message.Message):
     __slots__ = ("job", "studies")

@@ -151,8 +151,8 @@ func markChanged(audit master.AuditEntry, name string, before, after bool, now t
 	return a, []tenant.EventRecord{e}, nil
 }
 
-// AddSender implements tenant.Senders.
-func (k Sending) AddSender(ctx context.Context, s tenant.Sender, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Sender, error) {
+// CreateSender implements tenant.Senders.
+func (k Sending) CreateSender(ctx context.Context, s tenant.Sender, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Sender, error) {
 	s = s.Normalize()
 	s.STOW.CredentialSet = false
 	if err := s.Validate(); err != nil {
@@ -285,8 +285,8 @@ func (k Sending) ListSenders(ctx context.Context, page master.Page) ([]tenant.Se
 	return out, EncodeCursor(ListSenders, k.Host.Binding(), last.Name), nil
 }
 
-// SetSender implements tenant.Senders.
-func (k Sending) SetSender(ctx context.Context, s tenant.Sender, fields []tenant.SenderField, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Sender, error) {
+// UpdateSender implements tenant.Senders.
+func (k Sending) UpdateSender(ctx context.Context, s tenant.Sender, fields []tenant.SenderField, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Sender, error) {
 	if err := tenant.ValidateSenderName(s.Name); err != nil {
 		return tenant.Sender{}, err
 	}
@@ -309,7 +309,7 @@ func (k Sending) SetSender(ctx context.Context, s tenant.Sender, fields []tenant
 		if err != nil {
 			return err
 		}
-		next.Updated = now
+		next.Updated = tenant.NextUpdated(stored.Updated, now)
 		if next.DIMSE.CalledAETitle != stored.DIMSE.CalledAETitle {
 			// A C-MOVE finds its destination by this title alone.
 			if err := checkMovesAfterSenderChange(ctx, tx, next); err != nil {
@@ -359,8 +359,8 @@ func (k Sending) SetSender(ctx context.Context, s tenant.Sender, fields []tenant
 	return out, nil
 }
 
-// RemoveSender implements tenant.Senders.
-func (k Sending) RemoveSender(ctx context.Context, name string, cancelJobs bool, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Sender, int64, error) {
+// DeleteSender implements tenant.Senders.
+func (k Sending) DeleteSender(ctx context.Context, name string, cancelJobs bool, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Sender, int64, error) {
 	if err := tenant.ValidateSenderName(name); err != nil {
 		return tenant.Sender{}, 0, err
 	}

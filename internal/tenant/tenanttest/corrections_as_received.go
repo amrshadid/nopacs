@@ -80,7 +80,7 @@ func (e *cenv) wantFlags(when string, got map[string]bool, want map[string]bool)
 // an instance the provenance of a de-identified revision and of an
 // as-received one, and an edit that gives an instance its profile version.
 func testAsReceivedFlag(e *cenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	v1, _, err := e.p.CreateProfileVersion(e.ctx, newVersion("research", "one"), at(0), e.audit(), nil)
 	e.ok("CreateProfileVersion 1", err)
 	v2, _, err := e.p.CreateProfileVersion(e.ctx, newVersion("research", "two"), at(0), e.audit(), nil)

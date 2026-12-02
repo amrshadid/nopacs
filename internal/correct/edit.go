@@ -27,6 +27,10 @@ type EditRequest struct {
 	// instance the edit changes; Changes what it does to each.
 	Target  tenant.CorrectionTarget
 	Changes []EditChange
+	// TargetID is the stable id the request named the target by, empty for
+	// labels: the store refuses the correction unless the row at the labels
+	// holds it (tenant.CorrectionPrepare.TargetID).
+	TargetID string
 	// Reason is why; Confirm the preview's token; KeyID the key that asked.
 	Reason, Confirm, KeyID string
 	// Audit is the request's entry; Guard the check of who asks.
@@ -102,7 +106,8 @@ func (e *Engine) Edit(ctx context.Context, r EditRequest) (tenant.Correction, er
 		return tenant.Correction{}, err
 	}
 	c, made, err := e.cfg.Store.PrepareCorrection(ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindEdit, Target: r.Target,
-		Confirm: confirm, Reason: r.Reason, KeyID: r.KeyID, Edits: edits, IdentityMove: r.identityMove, Now: now}, r.Audit, r.Guard)
+		Confirm: confirm, Reason: r.Reason, KeyID: r.KeyID, Edits: edits, IdentityMove: r.identityMove, TargetID: r.TargetID, Now: now},
+		r.Audit, r.Guard)
 	if err == nil {
 		e.rememberEdit(key, c.ID, r.Target)
 	}

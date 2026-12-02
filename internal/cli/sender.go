@@ -6,9 +6,9 @@ import (
 	"io"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -18,7 +18,7 @@ import (
 
 // newSender builds the sender noun.
 func (a *app) newSender() *cobra.Command {
-	return group("sender", "Add, list, show, change, remove and test a tenant's senders",
+	return group("sender", "Create, list, show, update, delete and test a tenant's senders",
 		`A sender is a way for archived data to leave a tenant: one named destination,
 the peer (a PACS, an Orthanc, another archive), and how to reach it. A dimse
 sender opens associations with a DICOM peer and sends each instance by C-STORE;
@@ -31,15 +31,18 @@ sender.destinations, sender.allow-plain-http), since a sender moves patient data
 out of the archive.
 Every command takes the tenant first. Adding, changing, removing and testing
 need the admin role on the tenant; list and show need the reader role.`,
-		a.newSenderAdd(), a.newSenderList(), a.newSenderShow(), a.newSenderSet(), a.newSenderRemove(), a.newSenderTest())
+		a.newSenderCreate(), a.newSenderList(), a.newSenderShow(), a.newSenderUpdate(), a.newSenderDelete(), a.newSenderTest())
 }
 
-// newSenderAdd builds "sender add".
-func (a *app) newSenderAdd() *cobra.Command {
+// newSenderCreate builds "sender create".
+func (a *app) newSenderCreate() *cobra.Command {
+	var idempotencyKey string
 	var f senderFlags
+	var testOnly bool
 	cmd := &cobra.Command{
-		Use:   "add <tenant> <name> --type dimse --host H --port N --called-aet T --calling-aet T [--enabled] | --type stow --url URL --authentication KIND [--credential-file F] [--enabled]",
-		Short: "Add a sender to a tenant",
+		Use:     "create <tenant> <name> --type dimse --host H --port N --called-aet T --calling-aet T [--enabled] | --type stow --url URL --authentication KIND [--credential-file F] [--enabled]",
+		Aliases: []string{"add"},
+		Short:   "Create a sender in a tenant",
 		Long: `Add a sender to a tenant. Adding connects to nothing: "sender test" tries the
 peer. A sender is added stopped (--enabled turns it on), and its jobs wait while
 it is stopped, using none of their attempts.
@@ -63,11 +66,11 @@ sender.destinations, and an http URL by sender.allow-plain-http; otherwise the
 server refuses the sender (exit 5).
 
 The answer says whether the sender is up, down or not yet connected to.`,
-		Example: `  nopacs sender add lab1 pacs --type dimse --host pacs.lab.example --port 104 \
+		Example: `  nopacs sender create lab1 pacs --type dimse --host pacs.lab.example --port 104 \
       --called-aet ORTHANC --calling-aet NOPACS --enabled
-  printf '%s' "$TOKEN" | nopacs sender add lab1 archive2 --type stow \
+  printf '%s' "$TOKEN" | nopacs sender create lab1 archive2 --type stow \
       --url https://pacs2.lab.example/dicom-web --authentication bearer --credential-stdin
-  nopacs sender add lab1 orthanc --type stow --url https://orthanc.lab.example/dicom-web \
+  nopacs sender create lab1 orthanc --type stow --url https://orthanc.lab.example/dicom-web \
       --authentication basic --username nopacs --credential-file ./orthanc.pass`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -87,17 +90,41 @@ The answer says whether the sender is up, down or not yet connected to.`,
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.AddSenderResponse, error) {
-				return c.Senders.AddSender(ctx, &v1.AddSenderRequest{Tenant: args[0], Sender: s})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateSenderResponse, error) {
+				return c.Senders.CreateSender(ctx, &v1.CreateSenderRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Sender: s, ValidateOnly: testOnly})
 			})
 			if err != nil {
 				return err
+			}
+			if testOnly {
+				return a.senderTestOnlyOut(res, res.GetSender(), res.GetTest(), args[0])
 			}
 			return messageOut(a, res, func(w io.Writer) error { return a.senderDetails(w, res.GetSender()) })
 		}),
 	}
 	f.add(cmd, false)
+	addTestOnly(cmd, &testOnly, "try the peer as \"sender test\" does (a DICOM echo, or a stow sender's search of its studies)")
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	return cmd
+}
+
+// senderTestOnlyOut prints the answer of an add or a change asked with
+// --test-only: the sender as it would be and its test's steps, and exits 1
+// when a step failed.
+func (a *app) senderTestOnlyOut(res proto.Message, s *v1.Sender, test *v1.TestSenderResponse, tenantName string) error {
+	what := fmt.Sprintf("sender %s of tenant %s", output.Clean(s.GetName()), output.Clean(tenantName))
+	if err := messageOut(a, res, func(w io.Writer) error {
+		if err := testOnlyHeader(w, what); err != nil {
+			return err
+		}
+		if err := a.senderDetails(w, s); err != nil {
+			return err
+		}
+		return a.senderTestTable(w, test, s.GetDimse() != nil)
+	}); err != nil {
+		return err
+	}
+	return testOnlyFailed(test.GetPassed(), what)
 }
 
 // yesNo is a bool as a word.
@@ -155,7 +182,7 @@ func (a *app) senderDetails(w io.Writer, s *v1.Sender) error {
 	if st := s.GetStow(); st != nil {
 		auth := enumWordAuth(st.GetAuthentication())
 		pairs = append(pairs,
-			output.Pair{Label: "URL", Value: st.GetUrl()},
+			output.Pair{Label: "URL", Value: output.PeerURL(st.GetUrl(), st.GetUrlWithheld())},
 			output.Pair{Label: "Authentication", Value: auth})
 		if st.GetUsername() != "" {
 			pairs = append(pairs, output.Pair{Label: "Username", Value: st.GetUsername()})
@@ -183,7 +210,8 @@ func (a *app) senderDetails(w io.Writer, s *v1.Sender) error {
 		output.Pair{Label: "Connect timeout", Value: spanText(s.GetConnectTimeout())},
 		output.Pair{Label: "Response timeout", Value: spanText(s.GetResponseTimeout())},
 		output.Pair{Label: "Created", Value: a.when(s.GetCreateTime())},
-		output.Pair{Label: "Updated", Value: a.when(s.GetUpdateTime())})
+		output.Pair{Label: "Updated", Value: a.when(s.GetUpdateTime())},
+		output.Pair{Label: "Etag", Value: output.Dash(s.GetEtag())})
 	return output.Details(w, a.style(), pairs)
 }
 
@@ -271,12 +299,15 @@ sender is never shown; the output says only whether one is held.`,
 	}
 }
 
-// newSenderSet builds "sender set".
-func (a *app) newSenderSet() *cobra.Command {
+// newSenderUpdate builds "sender update".
+func (a *app) newSenderUpdate() *cobra.Command {
+	var ifMatch string
 	var f senderFlags
+	var testOnly bool
 	cmd := &cobra.Command{
-		Use:   "set <tenant> <name> [flags of the fields to change]",
-		Short: "Change some fields of a sender",
+		Use:     "update <tenant> <name> [flags of the fields to change]",
+		Aliases: []string{"set"},
+		Short:   "Change some fields of a sender",
 		Long: `Change the fields of a sender that the flags name, and no other. A change
 applies to the next association or request; one open goes on under the
 configuration it was opened with. A change of the destination (the host, port,
@@ -295,10 +326,10 @@ refused for its reason (as_received, no_profile_provenance, pixel_risk_accepted)
 and the job goes on. --allow-identified lets it send them too, and
 --allow-identified=false takes that back; either needs admin on the
 installation, and a masked key is refused it (exit 3).`,
-		Example: `  nopacs sender set lab1 pacs --enabled=false
-  nopacs sender set lab1 pacs --max-associations 4 --max-bytes-per-second 20MiB
-  nopacs sender set lab1 pacs --allow-identified=false
-  nopacs sender set lab1 archive2 --url https://pacs3.lab.example/dicom-web --credential-file ./token`,
+		Example: `  nopacs sender update lab1 pacs --enabled=false
+  nopacs sender update lab1 pacs --max-associations 4 --max-bytes-per-second 20MiB
+  nopacs sender update lab1 pacs --allow-identified=false
+  nopacs sender update lab1 archive2 --url https://pacs3.lab.example/dicom-web --credential-file ./token`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			c, closeClient, err := a.open(cmd)
@@ -336,26 +367,32 @@ installation, and a masked key is refused it (exit 3).`,
 			if len(paths) == 0 {
 				return fault.New(fault.Invalid, "nothing to change: give at least one flag, such as --enabled=false")
 			}
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.SetSenderResponse, error) {
-				return c.Senders.SetSender(ctx, &v1.SetSenderRequest{Tenant: args[0], Sender: s, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.UpdateSenderResponse, error) {
+				return c.Senders.UpdateSender(ctx, &v1.UpdateSenderRequest{Etag: ifMatch, Tenant: args[0], Sender: s, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}, ValidateOnly: testOnly})
 			})
 			if err != nil {
 				return err
+			}
+			if testOnly {
+				return a.senderTestOnlyOut(res, res.GetSender(), res.GetTest(), args[0])
 			}
 			return messageOut(a, res, func(w io.Writer) error { return a.senderDetails(w, res.GetSender()) })
 		}),
 	}
 	f.add(cmd, true)
+	addTestOnly(cmd, &testOnly, "try the peer as the change would leave it")
+	addIfMatchFlag(cmd, &ifMatch)
 	return cmd
 }
 
-// newSenderRemove builds "sender remove".
-func (a *app) newSenderRemove() *cobra.Command {
+// newSenderDelete builds "sender delete".
+func (a *app) newSenderDelete() *cobra.Command {
 	var cancelJobs bool
 	var cf confirmFlags
 	cmd := &cobra.Command{
-		Use:   "remove <tenant> <name> [--yes | --dry-run] [--cancel-jobs]",
-		Short: "Remove a sender's configuration and its sealed credential",
+		Use:     "delete <tenant> <name> [--yes | --dry-run] [--cancel-jobs]",
+		Aliases: []string{"remove"},
+		Short:   "Delete a sender's configuration and its sealed credential",
 		Long: `Remove a sender's configuration and the credential the server holds for it. It
 is refused while a receiver lists it in its forward-to, and while a job to it is
 queued or running unless --cancel-jobs cancels those jobs in the same step. Its
@@ -365,9 +402,9 @@ record always means one sender. A repeated command finds no sender and exits 4.
 On a terminal the command asks for the sender's name to be typed again; --yes
 skips the question, and without a terminal --yes is required (exit 2
 otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
-		Example: `  nopacs sender remove lab1 pacs --dry-run
-  nopacs sender remove lab1 pacs --yes
-  nopacs sender remove lab1 pacs --yes --cancel-jobs`,
+		Example: `  nopacs sender delete lab1 pacs --dry-run
+  nopacs sender delete lab1 pacs --yes
+  nopacs sender delete lab1 pacs --yes --cancel-jobs`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if ok, err := a.gate(cf, "the name of sender", args[1], "removed",
@@ -379,8 +416,8 @@ otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RemoveSenderResponse, error) {
-				return c.Senders.RemoveSender(ctx, &v1.RemoveSenderRequest{Tenant: args[0], Name: args[1], CancelJobs: cancelJobs})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DeleteSenderResponse, error) {
+				return c.Senders.DeleteSender(ctx, &v1.DeleteSenderRequest{Tenant: args[0], Name: args[1], CancelJobs: cancelJobs})
 			})
 			if err != nil {
 				return err
@@ -440,19 +477,7 @@ for a stopped sender too.`,
 				return err
 			}
 			if err := messageOut(a, res, func(w io.Writer) error {
-				rows := make([][]string, 0, len(res.GetResults()))
-				for _, r := range res.GetResults() {
-					took := "-"
-					if r.GetDuration() != nil {
-						took = r.GetDuration().AsDuration().Round(time.Millisecond).String()
-					}
-					rows = append(rows, []string{output.SenderTestStep(r.GetStep()), output.SenderTestOutcome(r.GetOutcome()), took, output.SenderFault(r.GetFault()), output.Dash(r.GetDetail())})
-				}
-				if err := output.Table(w, a.style(), []string{"STEP", "OUTCOME", "TOOK", "FAULT", "DETAIL"}, rows); err != nil {
-					return err
-				}
-				_, err := fmt.Fprintln(w, output.Clean(output.SenderTestSummary(res.GetResults(), got.GetSender().GetDimse() != nil)))
-				return err
+				return a.senderTestTable(w, res, got.GetSender().GetDimse() != nil)
 			}); err != nil {
 				return err
 			}

@@ -99,7 +99,7 @@ func webhookRow(w *v1.Webhook, c *ctx) row {
 	if t := w.GetNextAttemptTime(); t != nil {
 		next = relTime(t.AsTime(), c.now())
 	}
-	return row{cells: []string{w.GetName(), webhookStateText(w), itoa(w.GetConsecutiveFailures()), next, lastAnswer(w), w.GetUrl()}, ref: w}
+	return row{cells: []string{w.GetName(), webhookStateText(w), itoa(w.GetConsecutiveFailures()), next, lastAnswer(w), output.PeerURL(w.GetUrl(), w.GetUrlWithheld())}, ref: w}
 }
 
 // webhooksPage reads a page of a tenant's webhooks.
@@ -132,7 +132,7 @@ func webhookPane(c *ctx, l listScreen, sel *row) []string {
 	}
 	ps := []pair{
 		{"State", webhookStateText(w)},
-		{"Delivers", webhookTypesText(w) + " to " + w.GetUrl()},
+		{"Delivers", webhookTypesText(w) + " to " + output.PeerURL(w.GetUrl(), w.GetUrlWithheld())},
 		{"Attempts", itoa(int64(w.GetAttempt())) + " at the next event, " + itoa(w.GetConsecutiveFailures()) + " failure(s) in a row; next " + next},
 		{"Last answer", lastAnswer(w)},
 	}
@@ -287,7 +287,7 @@ func webhookPanels(c *ctx, w *v1.Webhook) []panelSpec {
 		last = "never"
 	}
 	return []panelSpec{
-		rowsPanel(c, "Delivers", []pair{{"URL", w.GetUrl()}, {"Event types", webhookTypesText(w)}, {"Body", webhookBodyText(w)},
+		rowsPanel(c, "Delivers", []pair{{"URL", output.PeerURL(w.GetUrl(), w.GetUrlWithheld())}, {"Event types", webhookTypesText(w)}, {"Body", webhookBodyText(w)},
 			{"Place in the feed", output.Dash(w.GetCursor())}}),
 		rowsPanel(c, "Delivery", []pair{
 			{"State", webhookStateText(w)},
@@ -328,7 +328,7 @@ func secretShown(heading string) func(c *ctx, f formScreen, msg tea.Msg) (screen
 			return f, nil, false
 		}
 		w := made.webhook
-		facts := []pair{{"Webhook", w.GetName()}, {"URL", w.GetUrl()}, {"Delivers", webhookTypesText(w)}, {"State", webhookStateText(w)}}
+		facts := []pair{{"Webhook", w.GetName()}, {"URL", output.PeerURL(w.GetUrl(), w.GetUrlWithheld())}, {"Delivers", webhookTypesText(w)}, {"State", webhookStateText(w)}}
 		s := newOtherSecretScreen(c, heading, "secret", facts, made.secret, topicWebhooks)
 		return f, func() tea.Msg { return replaceMsg{s: s} }, true
 	}

@@ -45,7 +45,7 @@ func TestDirectoryGuards(t *testing.T) {
 	if err := os.Symlink(inside, filepath.Join(f.root, "lab1", "alias")); err != nil {
 		t.Fatal(err)
 	}
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	for _, c := range []struct {
 		name string
 		s    *v1.Storage
@@ -62,7 +62,7 @@ func TestDirectoryGuards(t *testing.T) {
 		{"a directory that is not empty", dirStorage("h", "fast", "full"), connect.CodeFailedPrecondition, "not empty"},
 		{"a root not listed", dirStorage("i", "slow", "x"), connect.CodeFailedPrecondition, "no directory root named slow"},
 	} {
-		o := addStorage("lab1", c.s)(f.as(f.lab1Admin))
+		o := createStorage("lab1", c.s)(f.as(f.lab1Admin))
 		if o.code() != c.code || !strings.Contains(o.message(), c.msg) {
 			t.Errorf("%s: %v %q, want %v holding %q", c.name, o.code(), o.message(), c.code, c.msg)
 		}
@@ -130,13 +130,13 @@ func TestEndpointGuards(t *testing.T) {
 	} {
 		s := s3Storage(fmt.Sprintf("s%d", i), c.endpoint, "secret-"+fmt.Sprint(i))
 		s.GetS3().Prefix = fmt.Sprintf("p%d/", i)
-		o := addStorage("lab1", s)(f.as(f.lab1Admin))
+		o := createStorage("lab1", s)(f.as(f.lab1Admin))
 		if o.code() != c.code {
 			t.Errorf("%s: %v %q, want %v", c.endpoint, o.code(), o.message(), c.code)
 			continue
 		}
 		if c.code == 0 {
-			if got := o.res.(*v1.AddStorageResponse).GetStorage().GetS3().GetEndpoint(); got != c.stored {
+			if got := o.res.(*v1.CreateStorageResponse).GetStorage().GetS3().GetEndpoint(); got != c.stored {
 				t.Errorf("%s: stored as %q, want %q", c.endpoint, got, c.stored)
 			}
 		}
@@ -181,9 +181,9 @@ func TestS3StorageTest(t *testing.T) {
 	host := strings.TrimPrefix(url, "http://")
 	f.setSetting(installation(), settings.StorageS3Endpoints, url+" plain-http private-address\nhttp://localhost:"+strings.Split(host, ":")[1]+" plain-http")
 	for _, tn := range []string{"lab1", "pg1"} {
-		mustCall[*v1.AddStorageResponse](t, "add", addStorage(tn, s3Storage("cold", url, "the-secret"))(f.as(local)))
+		mustCall[*v1.CreateStorageResponse](t, "add", createStorage(tn, s3Storage("cold", url, "the-secret"))(f.as(local)))
 	}
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("pg1", s3Storage("local", "http://localhost:"+strings.Split(host, ":")[1], "the-secret"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("pg1", s3Storage("local", "http://localhost:"+strings.Split(host, ":")[1], "the-secret"))(f.as(local)))
 	test := func(tn, name string) outcome {
 		return call(f.as(local).storages.TestStorage, &v1.TestStorageRequest{Tenant: tn, Name: name})
 	}
@@ -227,18 +227,18 @@ func TestSecretNeverLeaves(t *testing.T) {
 		}
 	}
 	c := f.as(f.lab1Admin)
-	keep(addStorage("lab1", s3Storage("cold", "https://s3.example.com", secret))(c))
-	keep(addStorage("lab1", s3Storage("cold", "https://s3.example.com", secret))(c))
-	keep(addStorage("lab1", s3Storage("bad", "https://other.example.com", secret))(c))
-	keep(addStorage("lab1", s3Storage("cold", "https://s3.example.com", secret))(f.as(f.lab1Reader)))
+	keep(createStorage("lab1", s3Storage("cold", "https://s3.example.com", secret))(c))
+	keep(createStorage("lab1", s3Storage("cold", "https://s3.example.com", secret))(c))
+	keep(createStorage("lab1", s3Storage("bad", "https://other.example.com", secret))(c))
+	keep(createStorage("lab1", s3Storage("cold", "https://s3.example.com", secret))(f.as(f.lab1Reader)))
 	keep(call(c.storages.GetStorage, &v1.GetStorageRequest{Tenant: "lab1", Name: "cold"}))
 	keep(call(c.storages.ListStorages, &v1.ListStoragesRequest{Tenant: "lab1"}))
 	rotate := s3Storage("cold", "https://s3.example.com", secret+"-2")
-	keep(call(c.storages.SetStorage, &v1.SetStorageRequest{Tenant: "lab1", Storage: rotate, UpdateMask: mask("s3.access_key_id", "s3.secret_access_key")}))
-	keep(call(c.storages.SetStorage, &v1.SetStorageRequest{Tenant: "lab1", Storage: rotate, UpdateMask: mask("s3.secret_access_key")}))
-	keep(call(c.storages.SetStorage, &v1.SetStorageRequest{Tenant: "lab1", Storage: &v1.Storage{Name: "cold", CapacityBytes: 5}, UpdateMask: mask("capacity_bytes")}))
+	keep(call(c.storages.UpdateStorage, &v1.UpdateStorageRequest{Tenant: "lab1", Storage: rotate, UpdateMask: mask("s3.access_key_id", "s3.secret_access_key")}))
+	keep(call(c.storages.UpdateStorage, &v1.UpdateStorageRequest{Tenant: "lab1", Storage: rotate, UpdateMask: mask("s3.secret_access_key")}))
+	keep(call(c.storages.UpdateStorage, &v1.UpdateStorageRequest{Tenant: "lab1", Storage: &v1.Storage{Name: "cold", CapacityBytes: 5}, UpdateMask: mask("capacity_bytes")}))
 	keep(call(c.storages.TestStorage, &v1.TestStorageRequest{Tenant: "lab1", Name: "cold"}))
-	keep(call(c.storages.RemoveStorage, &v1.RemoveStorageRequest{Tenant: "lab1", Name: "cold"}))
+	keep(call(c.storages.DeleteStorage, &v1.DeleteStorageRequest{Tenant: "lab1", Name: "cold"}))
 
 	f.flush()
 	var seen []string

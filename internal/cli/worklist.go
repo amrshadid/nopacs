@@ -21,7 +21,7 @@ func (a *app) newWorklist() *cobra.Command {
 	return group("worklist", "Add, change, cancel, show and list a tenant's scheduled procedure steps",
 		`The worklist is the procedure steps scheduled on a tenant's modalities, which a
 DIMSE receiver whose worklist block turns it on answers by Modality Worklist
-C-FIND (receiver set --wl-find). A platform writes each step as its order is
+C-FIND (receiver update --wl-find). A platform writes each step as its order is
 placed: the attributes of PS3.4 Table K.6-1 as DICOM JSON, with one Scheduled
 Procedure Step Sequence item naming the modality, the scheduled stations, the
 start date and time and the SPS ID.
@@ -81,15 +81,20 @@ func stationsText(list []string) string { return output.Stations(list) }
 
 // newWorklistCreate builds "worklist create".
 func (a *app) newWorklistCreate() *cobra.Command {
-	var file string
+	var file, idempotencyKey string
 	cmd := &cobra.Command{
-		Use:   "create <tenant> --file STEP.json",
+		Use:   "create <tenant> --file STEP.json [--idempotency-key KEY]",
 		Short: "Add a scheduled procedure step to a tenant's worklist",
 		Long: `Add a step from its DICOM JSON. A step that names no Study Instance UID is
 given one, printed, which the modality writes into its images and which the
 archive finds the arrived study by; one with no Referenced Study Sequence is
-given a reference to it. Nothing of the step's values is printed but that UID.`,
-		Example: "  nopacs worklist create lab1 --file step.json\n  order-feed | nopacs worklist create lab1 --file -",
+given a reference to it. Nothing of the step's values is printed but that UID.
+
+--idempotency-key makes a retry safe: run again with the same key within a day, and
+the command answers the step the first run made instead of making a second one
+for the same order. The key is kept in the audit log, so it is never a value of
+the order such as its accession number.`,
+		Example: "  nopacs worklist create lab1 --file step.json\n  order-feed | nopacs worklist create lab1 --file - --idempotency-key order-8841-try",
 		Args:    exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			attrs, err := a.readStep(file)
@@ -102,7 +107,7 @@ given a reference to it. Nothing of the step's values is printed but that UID.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateStepResponse, error) {
-				return c.Worklist.CreateStep(ctx, &v1.CreateStepRequest{Tenant: args[0], Attributes: attrs})
+				return c.Worklist.CreateStep(ctx, &v1.CreateStepRequest{Tenant: args[0], Attributes: attrs, IdempotencyKey: idempotencyKey})
 			})
 			if err != nil {
 				return err
@@ -114,11 +119,13 @@ given a reference to it. Nothing of the step's values is printed but that UID.`,
 		}),
 	}
 	cmd.Flags().StringVar(&file, "file", "", "the step's DICOM JSON (PS3.18 F.2), a file or - for standard input")
+	addIdempotencyKeyFlagWithAlias(cmd, &idempotencyKey)
 	return cmd
 }
 
 // newWorklistUpdate builds "worklist update".
 func (a *app) newWorklistUpdate() *cobra.Command {
+	var ifMatch string
 	var file string
 	cmd := &cobra.Command{
 		Use:     "update <tenant> <step> --file STEP.json",
@@ -137,7 +144,7 @@ func (a *app) newWorklistUpdate() *cobra.Command {
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.UpdateStepResponse, error) {
-				return c.Worklist.UpdateStep(ctx, &v1.UpdateStepRequest{Tenant: args[0], Id: args[1], Attributes: attrs})
+				return c.Worklist.UpdateStep(ctx, &v1.UpdateStepRequest{Etag: ifMatch, Tenant: args[0], Id: args[1], Attributes: attrs})
 			})
 			if err != nil {
 				return err
@@ -149,6 +156,7 @@ func (a *app) newWorklistUpdate() *cobra.Command {
 		}),
 	}
 	cmd.Flags().StringVar(&file, "file", "", "the step's DICOM JSON, a file or - for standard input")
+	addIfMatchFlag(cmd, &ifMatch)
 	return cmd
 }
 
@@ -210,6 +218,7 @@ read is audited.`,
 					{Label: "Scheduled", Value: output.Clean(s.GetScheduledStartDate() + " " + s.GetScheduledStartTime())},
 					{Label: "Study Instance UID", Value: output.Clean(s.GetStudyInstanceUid())},
 					{Label: "Arrived", Value: strconv.FormatBool(s.GetArrived())},
+					{Label: "Etag", Value: output.Dash(s.GetEtag())},
 					{Label: "Removed at", Value: s.GetRemoveTime().AsTime().Format("2006-01-02 15:04:05Z07:00")}}
 				if err := output.Details(w, a.style(), pairs); err != nil {
 					return err

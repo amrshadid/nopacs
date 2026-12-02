@@ -20,7 +20,7 @@ on its own, in the Patient Root and Study Root models (Patient/Study Only,
 which the standard retired, never), for the callers it lists:
 
 ```sh
-nopacs receiver set lab1 scanner --qr-find --qr-move --qr-get \
+nopacs receiver update lab1 scanner --qr-find --qr-move --qr-get \
     --qr-caller VIEWER@10.20.0.0/24 --qr-caller WS1@10.20.0.31/32 \
     --qr-destination viewer
 ```
@@ -43,7 +43,7 @@ nopacs receiver set lab1 scanner --qr-find --qr-move --qr-get \
   address a caller names. Two listed senders may not share a called AE title,
   and a sender a block lists cannot be removed until the block no longer
   names it.
-- `nopacs receiver set lab1 scanner --no-qr` removes the block.
+- `nopacs receiver update lab1 scanner --no-qr` removes the block.
 
 The block is refused, as a precondition, while one of the search attributes
 that serve the required keys is still being filled (`nopacs search
@@ -117,7 +117,7 @@ studies. So who may ask is decided more strictly than who may store:
 2. Give the receiver TLS with the client CA file:
 
    ```sh
-   nopacs receiver set lab1 scanner --tls-certificate-file server.pem \
+   nopacs receiver update lab1 scanner --tls-certificate-file server.pem \
        --tls-private-key-file server.key --tls-client-ca-file clients.pem
    ```
 
@@ -131,7 +131,7 @@ studies. So who may ask is decided more strictly than who may store:
 4. Name each caller by it, and require TLS:
 
    ```sh
-   nopacs receiver set lab1 scanner --qr-find --qr-move \
+   nopacs receiver update lab1 scanner --qr-find --qr-move \
        --qr-caller VIEWER+sha256:3f2a...e9 --qr-require-tls --qr-destination viewer
    ```
 

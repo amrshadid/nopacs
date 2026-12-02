@@ -215,6 +215,12 @@ type SessionMoved struct {
 	FromSubject  string `json:"from_subject"`
 	ToSubject    string `json:"to_subject"`
 	SessionLabel string `json:"session_label"`
+	// FromSubjectID, ToSubjectID and SessionID are the subjects' and the
+	// session's ids (the session keeps its own), as the move recorded them
+	// when it was prepared (Correction.TargetIDs and ToID).
+	FromSubjectID string `json:"from_subject_id,omitempty"`
+	ToSubjectID   string `json:"to_subject_id,omitempty"`
+	SessionID     string `json:"session_id,omitempty"`
 	// Scans and Instances count what moved.
 	Scans     int64 `json:"scans"`
 	Instances int64 `json:"instances"`
@@ -225,6 +231,9 @@ func (*SessionMoved) EventType() EventType { return EventSessionMoved }
 
 // validate implements EventPayload.
 func (p *SessionMoved) validate() error {
+	if err := validateEventIDs(p.FromSubjectID, p.SessionID, "", p.ToSubjectID); err != nil {
+		return err
+	}
 	if err := validateMoveEvent(p.Correction, p.State, p.FromSubject, p.ToSubject, p.Scans, p.Instances); err != nil {
 		return err
 	}
@@ -243,6 +252,11 @@ type SubjectMerged struct {
 	// FromSubject is the subject merged; ToSubject the one it merged into.
 	FromSubject string `json:"from_subject"`
 	ToSubject   string `json:"to_subject"`
+	// FromSubjectID is the id of the subject merged, which then answers
+	// MERGED; ToSubjectID the id of the one it merged into, which the data
+	// keeps; as the merge recorded them when it was prepared.
+	FromSubjectID string `json:"from_subject_id,omitempty"`
+	ToSubjectID   string `json:"to_subject_id,omitempty"`
 	// Sessions, Scans and Instances count what moved.
 	Sessions  int64 `json:"sessions"`
 	Scans     int64 `json:"scans"`
@@ -254,6 +268,9 @@ func (*SubjectMerged) EventType() EventType { return EventSubjectMerged }
 
 // validate implements EventPayload.
 func (p *SubjectMerged) validate() error {
+	if err := validateEventIDs(p.FromSubjectID, "", "", p.ToSubjectID); err != nil {
+		return err
+	}
 	if p.Sessions < 0 {
 		return invalid("a merge's counts are not negative")
 	}
@@ -283,10 +300,12 @@ func validateMoveEvent(id string, state record.State, from, to string, scans, in
 func MoveEvent(c Correction, at time.Time) (EventRecord, error) {
 	if c.Level == record.LevelSession {
 		return NewEvent(&SessionMoved{Correction: c.ID, State: c.State, FromSubject: c.Target.Subject, ToSubject: c.ToLabel,
-			SessionLabel: c.Target.Session, Scans: c.Counts.Scans, Instances: c.Counts.Instances}, at)
+			SessionLabel: c.Target.Session, Scans: c.Counts.Scans, Instances: c.Counts.Instances, FromSubjectID: c.TargetIDs.Subject,
+			ToSubjectID: c.ToID, SessionID: c.TargetIDs.Session}, at)
 	}
 	return NewEvent(&SubjectMerged{Correction: c.ID, State: c.State, FromSubject: c.Target.Subject, ToSubject: c.ToLabel,
-		Sessions: c.Counts.Sessions, Scans: c.Counts.Scans, Instances: c.Counts.Instances}, at)
+		Sessions: c.Counts.Sessions, Scans: c.Counts.Scans, Instances: c.Counts.Instances, FromSubjectID: c.TargetIDs.Subject,
+		ToSubjectID: c.ToID}, at)
 }
 
 // MovedPath returns p as a move from the subject labeled from to the one

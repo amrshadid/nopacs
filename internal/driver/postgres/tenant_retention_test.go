@@ -58,7 +58,7 @@ func TestCommitBesideRuleChangeKeepsTheKeep(t *testing.T) {
 	e.waitBlocked(1)
 	ruled := make(chan error, 1)
 	go func() {
-		_, err := e.stores[0].AddRetentionRule(e.ctx, retentionKeep, tenant.RetentionChange{Now: cT0.Add(5 * time.Minute),
+		_, err := e.stores[0].CreateRetentionRule(e.ctx, retentionKeep, tenant.RetentionChange{Now: cT0.Add(5 * time.Minute),
 			Notice: tenant.DefaultShortenNotice}, e.audit(), nil)
 		ruled <- err
 	}()
@@ -86,7 +86,7 @@ func TestCommitBesideRuleChangeKeepsTheKeep(t *testing.T) {
 	if !ruleEnded {
 		ruleErr = <-ruled
 	}
-	e.ok("AddRetentionRule", ruleErr)
+	e.ok("CreateRetentionRule", ruleErr)
 	got, err := e.p().SessionRetention(e.ctx, cUID(1, 0))
 	e.ok("SessionRetention", err)
 	if want := got.Start.AddDate(10, 0, 0); !got.KeepUntil.Equal(want) {
@@ -111,9 +111,9 @@ func TestPersonDeleteReadsTheRulesAgain(t *testing.T) {
 		_, err = e.p().StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: s.from, Event: s.ev, At: cT0.Add(time.Duration(4+i) * time.Minute)}, nil)
 		e.ok("StepReception "+string(s.ev), err)
 	}
-	_, err = e.p().AddRetentionRule(e.ctx, retentionKeep, tenant.RetentionChange{Now: cT0.Add(5 * time.Minute),
+	_, err = e.p().CreateRetentionRule(e.ctx, retentionKeep, tenant.RetentionChange{Now: cT0.Add(5 * time.Minute),
 		Notice: tenant.DefaultShortenNotice}, e.audit(), nil)
-	e.ok("AddRetentionRule", err)
+	e.ok("CreateRetentionRule", err)
 	stored, err := e.p().SessionRetention(e.ctx, cUID(1, 0))
 	e.ok("SessionRetention", err)
 	if _, err := e.db.Exec(e.ctx, `UPDATE retention_sessions SET keep_until = NULL, due_at = NULL, rule = '', action = ''`); err != nil {

@@ -244,7 +244,7 @@ func replicaMeter(c *ctx, r *v1.ReplicaStatus, nameW, inner int) []string {
 // newStorageList makes the list of a tenant's storages.
 func newStorageList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l := newList(c, topicStorages, "Storages of "+clean(tenant), []column{{"NAME", 8, 40}, {"TYPE", 9, 9}, {"LOCATION", 12, 60}, {"CAPACITY", 8, 12}, {"SPACE USED", 10, 28}},
-		"no storage yet; \"nopacs storage add\" makes one")
+		"no storage yet; \"nopacs storage create\" makes one")
 	l.cmd = "nopacs storage list " + clean(tenant) + "   (and: nopacs storage status " + clean(tenant) + ")"
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return storagesPage(c, l.id, l.gen, token, tenant) }
 	l.paneRows, l.pane = 8, func(c *ctx, l listScreen, sel *row) []string {
@@ -299,7 +299,7 @@ func storagePairs(sr storageRef) []pair {
 // health.
 func newReceiverList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l := newList(c, topicReceivers, "Receivers of "+clean(tenant), []column{{"NAME", 8, 40}, {"PORT", 5, 5}, {"AE TITLE", 8, 16}, {"STORAGE", 8, 40}, {"HEALTH", 6, 60}},
-		"no receiver yet; \"nopacs receiver add\" makes one")
+		"no receiver yet; \"nopacs receiver create\" makes one")
 	l.live = true
 	l.crumbText = "receivers"
 	l.cmd = "nopacs receiver list " + clean(tenant)
@@ -354,7 +354,7 @@ func newReceiverDetail(c *ctx, tenant string, rc *v1.Receiver) (screen, tea.Cmd)
 		return push(newToggleNode(c, tenant, nodeRef{receiver: rc}), nil)
 	}}, {key: "d", help: "remove", group: "Change", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 		rc, _ := ref.(*v1.Receiver)
-		return push(newRemoveReceiver(c, tenant, rc.GetName(), 2), nil)
+		return push(newDeleteReceiver(c, tenant, rc.GetName(), 2), nil)
 	}}}
 	if rc.GetDimse() != nil {
 		d.actions = append(d.actions, blockActionsOf(tenant)...)

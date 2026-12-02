@@ -128,16 +128,20 @@ INSTANCE_DISPOSITION_DELETED: InstanceDisposition
 INSTANCE_DISPOSITION_UNKNOWN: InstanceDisposition
 
 class CorrectionTarget(_message.Message):
-    __slots__ = ("subject_label", "session_label", "scan_label", "instance_id")
+    __slots__ = ("subject_label", "session_label", "scan_label", "instance_id", "id", "withheld")
     SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
     SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
     SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
+    ID_FIELD_NUMBER: _ClassVar[int]
+    WITHHELD_FIELD_NUMBER: _ClassVar[int]
     subject_label: str
     session_label: str
     scan_label: str
     instance_id: str
-    def __init__(self, subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ...) -> None: ...
+    id: str
+    withheld: bool
+    def __init__(self, subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., id: _Optional[str] = ..., withheld: _Optional[bool] = ...) -> None: ...
 
 class StorageDisposition(_message.Message):
     __slots__ = ("storage", "objects_removed", "objects_hidden", "objects_retained", "objects_unknown", "versions_removed", "retain_until", "replica_of", "switch_generation")
@@ -252,7 +256,7 @@ class DeletePreview(_message.Message):
     def __init__(self, counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., storages: _Optional[_Iterable[str]] = ..., sent_to: _Optional[_Iterable[_Union[PeerCopy, _Mapping]]] = ..., jobs: _Optional[_Iterable[str]] = ..., jobs_not_listed: _Optional[int] = ..., confirm: _Optional[str] = ..., purge_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., storage_purges: _Optional[_Iterable[_Union[StoragePurge, _Mapping]]] = ..., holds: _Optional[_Iterable[str]] = ..., sessions_under_minimum: _Optional[int] = ..., keep_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., quarantined: _Optional[int] = ..., receptions: _Optional[int] = ..., held_after_purge: _Optional[_Iterable[str]] = ..., tenant_jobs: _Optional[int] = ...) -> None: ...
 
 class Correction(_message.Message):
-    __slots__ = ("id", "kind", "state", "target", "to_label", "quarantined_file", "reason", "created_by_key_id", "create_time", "purge_time", "end_time", "counts", "sent_to", "state_reason", "old_sha256", "new_sha256", "arrivals_allowed", "undo_reason", "old_revision", "new_revision", "commit_time", "dispositions", "unresolved", "origin", "retention_rule", "retention_due_time", "override_retention", "override_reason", "job", "copies_abandoned", "holds", "swept", "identity_rewrite_refused")
+    __slots__ = ("id", "kind", "state", "target", "to_label", "quarantined_file", "reason", "created_by_key_id", "create_time", "purge_time", "end_time", "counts", "sent_to", "state_reason", "old_sha256", "new_sha256", "arrivals_allowed", "undo_reason", "old_revision", "new_revision", "commit_time", "dispositions", "unresolved", "origin", "retention_rule", "retention_due_time", "override_retention", "override_reason", "job", "copies_abandoned", "holds", "swept", "identity_rewrite_refused", "holds_withheld")
     ID_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
@@ -286,6 +290,7 @@ class Correction(_message.Message):
     HOLDS_FIELD_NUMBER: _ClassVar[int]
     SWEPT_FIELD_NUMBER: _ClassVar[int]
     IDENTITY_REWRITE_REFUSED_FIELD_NUMBER: _ClassVar[int]
+    HOLDS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     id: str
     kind: CorrectionKind
     state: CorrectionState
@@ -319,7 +324,8 @@ class Correction(_message.Message):
     holds: _containers.RepeatedCompositeFieldContainer[HeldValue]
     swept: bool
     identity_rewrite_refused: str
-    def __init__(self, id: _Optional[str] = ..., kind: _Optional[_Union[CorrectionKind, str]] = ..., state: _Optional[_Union[CorrectionState, str]] = ..., target: _Optional[_Union[CorrectionTarget, _Mapping]] = ..., to_label: _Optional[str] = ..., quarantined_file: _Optional[str] = ..., reason: _Optional[str] = ..., created_by_key_id: _Optional[str] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., purge_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., sent_to: _Optional[_Iterable[_Union[PeerCopy, _Mapping]]] = ..., state_reason: _Optional[str] = ..., old_sha256: _Optional[str] = ..., new_sha256: _Optional[str] = ..., arrivals_allowed: _Optional[bool] = ..., undo_reason: _Optional[str] = ..., old_revision: _Optional[int] = ..., new_revision: _Optional[int] = ..., commit_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., dispositions: _Optional[_Iterable[_Union[StorageDisposition, _Mapping]]] = ..., unresolved: _Optional[bool] = ..., origin: _Optional[_Union[CorrectionOrigin, str]] = ..., retention_rule: _Optional[str] = ..., retention_due_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., override_retention: _Optional[bool] = ..., override_reason: _Optional[str] = ..., job: _Optional[str] = ..., copies_abandoned: _Optional[_Iterable[str]] = ..., holds: _Optional[_Iterable[_Union[HeldValue, _Mapping]]] = ..., swept: _Optional[bool] = ..., identity_rewrite_refused: _Optional[str] = ...) -> None: ...
+    holds_withheld: bool
+    def __init__(self, id: _Optional[str] = ..., kind: _Optional[_Union[CorrectionKind, str]] = ..., state: _Optional[_Union[CorrectionState, str]] = ..., target: _Optional[_Union[CorrectionTarget, _Mapping]] = ..., to_label: _Optional[str] = ..., quarantined_file: _Optional[str] = ..., reason: _Optional[str] = ..., created_by_key_id: _Optional[str] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., purge_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., sent_to: _Optional[_Iterable[_Union[PeerCopy, _Mapping]]] = ..., state_reason: _Optional[str] = ..., old_sha256: _Optional[str] = ..., new_sha256: _Optional[str] = ..., arrivals_allowed: _Optional[bool] = ..., undo_reason: _Optional[str] = ..., old_revision: _Optional[int] = ..., new_revision: _Optional[int] = ..., commit_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., dispositions: _Optional[_Iterable[_Union[StorageDisposition, _Mapping]]] = ..., unresolved: _Optional[bool] = ..., origin: _Optional[_Union[CorrectionOrigin, str]] = ..., retention_rule: _Optional[str] = ..., retention_due_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., override_retention: _Optional[bool] = ..., override_reason: _Optional[str] = ..., job: _Optional[str] = ..., copies_abandoned: _Optional[_Iterable[str]] = ..., holds: _Optional[_Iterable[_Union[HeldValue, _Mapping]]] = ..., swept: _Optional[bool] = ..., identity_rewrite_refused: _Optional[str] = ..., holds_withheld: _Optional[bool] = ...) -> None: ...
 
 class DeleteRequest(_message.Message):
     __slots__ = ("tenant", "target", "reason", "validate_only", "confirm", "override_retention", "override_reason")
@@ -556,7 +562,7 @@ class EditResponse(_message.Message):
     def __init__(self, preview: _Optional[_Union[EditPreview, _Mapping]] = ..., correction: _Optional[_Union[Correction, _Mapping]] = ...) -> None: ...
 
 class MoveRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label", "to_subject_label", "reason", "validate_only", "confirm", "rewrite_identity")
+    __slots__ = ("tenant", "subject_label", "session_label", "to_subject_label", "reason", "validate_only", "confirm", "rewrite_identity", "id", "to_subject_id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
     SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
@@ -565,6 +571,8 @@ class MoveRequest(_message.Message):
     VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
     CONFIRM_FIELD_NUMBER: _ClassVar[int]
     REWRITE_IDENTITY_FIELD_NUMBER: _ClassVar[int]
+    ID_FIELD_NUMBER: _ClassVar[int]
+    TO_SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     subject_label: str
     session_label: str
@@ -573,10 +581,12 @@ class MoveRequest(_message.Message):
     validate_only: bool
     confirm: str
     rewrite_identity: bool
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., to_subject_label: _Optional[str] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ..., rewrite_identity: _Optional[bool] = ...) -> None: ...
+    id: str
+    to_subject_id: str
+    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., to_subject_label: _Optional[str] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ..., rewrite_identity: _Optional[bool] = ..., id: _Optional[str] = ..., to_subject_id: _Optional[str] = ...) -> None: ...
 
 class MergeRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "into_subject_label", "reason", "validate_only", "confirm", "rewrite_identity")
+    __slots__ = ("tenant", "subject_label", "into_subject_label", "reason", "validate_only", "confirm", "rewrite_identity", "id", "into_subject_id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
     INTO_SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
@@ -584,6 +594,8 @@ class MergeRequest(_message.Message):
     VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
     CONFIRM_FIELD_NUMBER: _ClassVar[int]
     REWRITE_IDENTITY_FIELD_NUMBER: _ClassVar[int]
+    ID_FIELD_NUMBER: _ClassVar[int]
+    INTO_SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     subject_label: str
     into_subject_label: str
@@ -591,7 +603,9 @@ class MergeRequest(_message.Message):
     validate_only: bool
     confirm: str
     rewrite_identity: bool
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., into_subject_label: _Optional[str] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ..., rewrite_identity: _Optional[bool] = ...) -> None: ...
+    id: str
+    into_subject_id: str
+    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., into_subject_label: _Optional[str] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ..., rewrite_identity: _Optional[bool] = ..., id: _Optional[str] = ..., into_subject_id: _Optional[str] = ...) -> None: ...
 
 class MovePreview(_message.Message):
     __slots__ = ("counts", "sessions", "storages", "holds", "clashes", "issue_time", "purge_time", "confirm")
@@ -716,7 +730,7 @@ class AllowArrivalsResponse(_message.Message):
     def __init__(self, correction: _Optional[_Union[Correction, _Mapping]] = ...) -> None: ...
 
 class ScrubFinding(_message.Message):
-    __slots__ = ("id", "kind", "storage", "key", "subject_label", "session_label", "scan_label", "instance_id", "expected_size", "found_size", "expected_sha256", "found_sha256", "job", "find_time", "clear_time", "clear_job", "revision", "replica_of", "repair_job", "switch_generation")
+    __slots__ = ("id", "kind", "storage", "key", "subject_label", "session_label", "scan_label", "instance_id", "expected_size", "found_size", "expected_sha256", "found_sha256", "job", "find_time", "clear_time", "clear_job", "revision", "replica_of", "repair_job", "switch_generation", "withheld")
     ID_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     STORAGE_FIELD_NUMBER: _ClassVar[int]
@@ -737,6 +751,7 @@ class ScrubFinding(_message.Message):
     REPLICA_OF_FIELD_NUMBER: _ClassVar[int]
     REPAIR_JOB_FIELD_NUMBER: _ClassVar[int]
     SWITCH_GENERATION_FIELD_NUMBER: _ClassVar[int]
+    WITHHELD_FIELD_NUMBER: _ClassVar[int]
     id: str
     kind: ScrubFindingKind
     storage: str
@@ -757,7 +772,8 @@ class ScrubFinding(_message.Message):
     replica_of: str
     repair_job: str
     switch_generation: int
-    def __init__(self, id: _Optional[str] = ..., kind: _Optional[_Union[ScrubFindingKind, str]] = ..., storage: _Optional[str] = ..., key: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., expected_size: _Optional[int] = ..., found_size: _Optional[int] = ..., expected_sha256: _Optional[str] = ..., found_sha256: _Optional[str] = ..., job: _Optional[str] = ..., find_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., clear_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., clear_job: _Optional[str] = ..., revision: _Optional[int] = ..., replica_of: _Optional[str] = ..., repair_job: _Optional[str] = ..., switch_generation: _Optional[int] = ...) -> None: ...
+    withheld: bool
+    def __init__(self, id: _Optional[str] = ..., kind: _Optional[_Union[ScrubFindingKind, str]] = ..., storage: _Optional[str] = ..., key: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., expected_size: _Optional[int] = ..., found_size: _Optional[int] = ..., expected_sha256: _Optional[str] = ..., found_sha256: _Optional[str] = ..., job: _Optional[str] = ..., find_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., clear_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., clear_job: _Optional[str] = ..., revision: _Optional[int] = ..., replica_of: _Optional[str] = ..., repair_job: _Optional[str] = ..., switch_generation: _Optional[int] = ..., withheld: _Optional[bool] = ...) -> None: ...
 
 class ListScrubFindingsRequest(_message.Message):
     __slots__ = ("tenant", "kinds", "storage", "include_cleared", "page_size", "page_token")

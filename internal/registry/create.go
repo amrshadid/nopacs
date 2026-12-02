@@ -321,7 +321,7 @@ func (r *Registry) recordRequest(ctx context.Context, audit master.AuditEntry) e
 // master still has its row.
 func (r *Registry) undo(ctx context.Context, e *entry, failed master.AuditEntry) (bool, error) {
 	recorded := true
-	err := r.cfg.Master.RemoveTenant(ctx, e.id, failed, master.Server())
+	err := r.cfg.Master.DeleteTenant(ctx, e.id, failed, master.Server())
 	switch {
 	case err == nil:
 	case fault.KindOf(err) == fault.NotFound:
@@ -392,7 +392,7 @@ func (r *Registry) Remove(ctx context.Context, name string, audit master.AuditEn
 	if len(out.Location) <= master.MaxAuditDetailValueLength {
 		details[DetailLocation] = out.Location
 	}
-	if err := r.cfg.Master.RemoveTenant(ctx, row.ID, withDetails(audit, details), by); err != nil {
+	if err := r.cfg.Master.DeleteTenant(ctx, row.ID, withDetails(audit, details), by); err != nil {
 		if fault.KindOf(err) == fault.NotFound {
 			r.retireName(name)
 		}

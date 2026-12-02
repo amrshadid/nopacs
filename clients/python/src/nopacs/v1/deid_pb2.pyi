@@ -12,52 +12,76 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 DESCRIPTOR: _descriptor.FileDescriptor
 
 class PixelTemplate(_message.Message):
-    __slots__ = ("manufacturer", "model", "rows", "columns", "sop_class", "rectangles")
+    __slots__ = ("manufacturer", "model", "rows", "columns", "sop_class", "rectangles", "station", "etag")
     MANUFACTURER_FIELD_NUMBER: _ClassVar[int]
     MODEL_FIELD_NUMBER: _ClassVar[int]
     ROWS_FIELD_NUMBER: _ClassVar[int]
     COLUMNS_FIELD_NUMBER: _ClassVar[int]
     SOP_CLASS_FIELD_NUMBER: _ClassVar[int]
     RECTANGLES_FIELD_NUMBER: _ClassVar[int]
+    STATION_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
     manufacturer: str
     model: str
     rows: int
     columns: int
     sop_class: str
     rectangles: _containers.RepeatedCompositeFieldContainer[_profile_pb2.PixelRectangle]
-    def __init__(self, manufacturer: _Optional[str] = ..., model: _Optional[str] = ..., rows: _Optional[int] = ..., columns: _Optional[int] = ..., sop_class: _Optional[str] = ..., rectangles: _Optional[_Iterable[_Union[_profile_pb2.PixelRectangle, _Mapping]]] = ...) -> None: ...
+    station: str
+    etag: str
+    def __init__(self, manufacturer: _Optional[str] = ..., model: _Optional[str] = ..., rows: _Optional[int] = ..., columns: _Optional[int] = ..., sop_class: _Optional[str] = ..., rectangles: _Optional[_Iterable[_Union[_profile_pb2.PixelRectangle, _Mapping]]] = ..., station: _Optional[str] = ..., etag: _Optional[str] = ...) -> None: ...
 
-class AddPixelTemplatesRequest(_message.Message):
-    __slots__ = ("tenant", "templates")
+class UpdatePixelTemplateRequest(_message.Message):
+    __slots__ = ("tenant", "template", "etag")
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    TEMPLATE_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    template: PixelTemplate
+    etag: str
+    def __init__(self, tenant: _Optional[str] = ..., template: _Optional[_Union[PixelTemplate, _Mapping]] = ..., etag: _Optional[str] = ...) -> None: ...
+
+class UpdatePixelTemplateResponse(_message.Message):
+    __slots__ = ("etag",)
+    ETAG_FIELD_NUMBER: _ClassVar[int]
+    etag: str
+    def __init__(self, etag: _Optional[str] = ...) -> None: ...
+
+class CreatePixelTemplatesRequest(_message.Message):
+    __slots__ = ("tenant", "templates", "idempotency_key")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     TEMPLATES_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     templates: _containers.RepeatedCompositeFieldContainer[PixelTemplate]
-    def __init__(self, tenant: _Optional[str] = ..., templates: _Optional[_Iterable[_Union[PixelTemplate, _Mapping]]] = ...) -> None: ...
+    idempotency_key: str
+    def __init__(self, tenant: _Optional[str] = ..., templates: _Optional[_Iterable[_Union[PixelTemplate, _Mapping]]] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
 
-class AddPixelTemplatesResponse(_message.Message):
+class CreatePixelTemplatesResponse(_message.Message):
     __slots__ = ("added",)
     ADDED_FIELD_NUMBER: _ClassVar[int]
     added: int
     def __init__(self, added: _Optional[int] = ...) -> None: ...
 
-class RemovePixelTemplateRequest(_message.Message):
-    __slots__ = ("tenant", "manufacturer", "model", "rows", "columns", "sop_class")
+class DeletePixelTemplateRequest(_message.Message):
+    __slots__ = ("tenant", "manufacturer", "model", "rows", "columns", "sop_class", "station")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     MANUFACTURER_FIELD_NUMBER: _ClassVar[int]
     MODEL_FIELD_NUMBER: _ClassVar[int]
     ROWS_FIELD_NUMBER: _ClassVar[int]
     COLUMNS_FIELD_NUMBER: _ClassVar[int]
     SOP_CLASS_FIELD_NUMBER: _ClassVar[int]
+    STATION_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     manufacturer: str
     model: str
     rows: int
     columns: int
     sop_class: str
-    def __init__(self, tenant: _Optional[str] = ..., manufacturer: _Optional[str] = ..., model: _Optional[str] = ..., rows: _Optional[int] = ..., columns: _Optional[int] = ..., sop_class: _Optional[str] = ...) -> None: ...
+    station: str
+    def __init__(self, tenant: _Optional[str] = ..., manufacturer: _Optional[str] = ..., model: _Optional[str] = ..., rows: _Optional[int] = ..., columns: _Optional[int] = ..., sop_class: _Optional[str] = ..., station: _Optional[str] = ...) -> None: ...
 
-class RemovePixelTemplateResponse(_message.Message):
+class DeletePixelTemplateResponse(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
 
@@ -72,12 +96,22 @@ class ListPixelTemplatesRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ...) -> None: ...
 
 class ListPixelTemplatesResponse(_message.Message):
-    __slots__ = ("templates", "next_page_token")
+    __slots__ = ("templates", "next_page_token", "used_by")
     TEMPLATES_FIELD_NUMBER: _ClassVar[int]
     NEXT_PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    USED_BY_FIELD_NUMBER: _ClassVar[int]
     templates: _containers.RepeatedCompositeFieldContainer[PixelTemplate]
     next_page_token: str
-    def __init__(self, templates: _Optional[_Iterable[_Union[PixelTemplate, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
+    used_by: _containers.RepeatedCompositeFieldContainer[PixelTemplateUse]
+    def __init__(self, templates: _Optional[_Iterable[_Union[PixelTemplate, _Mapping]]] = ..., next_page_token: _Optional[str] = ..., used_by: _Optional[_Iterable[_Union[PixelTemplateUse, _Mapping]]] = ...) -> None: ...
+
+class PixelTemplateUse(_message.Message):
+    __slots__ = ("profile", "receivers")
+    PROFILE_FIELD_NUMBER: _ClassVar[int]
+    RECEIVERS_FIELD_NUMBER: _ClassVar[int]
+    profile: _profile_pb2.ProfileVersionName
+    receivers: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, profile: _Optional[_Union[_profile_pb2.ProfileVersionName, _Mapping]] = ..., receivers: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class GetCoverageRequest(_message.Message):
     __slots__ = ("tenant", "page_size", "page_token")

@@ -48,11 +48,11 @@ func TestSealedSecretBoundToRow(t *testing.T) {
 	pgTenant(t, f, "pg1")
 	pgTenant(t, f, "pg2")
 	f.setSetting(installation(), settings.StorageS3Endpoints, url+" plain-http private-address")
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("pg1", s3Storage("cold", url, "secret-one"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("pg1", s3Storage("cold", url, "secret-one"))(f.as(local)))
 	warm := s3Storage("warm", url, "secret-two")
 	warm.GetS3().Prefix = "other/"
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("pg1", warm)(f.as(local)))
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("pg2", s3Storage("cold", url, "secret-three"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("pg1", warm)(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("pg2", s3Storage("cold", url, "secret-three"))(f.as(local)))
 	sealed, _ := f.pg.secrets.Load("pg1/cold")
 	f.pg.secrets.Store("pg2/cold", sealed)
 	f.pg.secrets.Store("pg1/warm", sealed)
@@ -67,7 +67,7 @@ func TestSealedSecretBoundToRow(t *testing.T) {
 	}
 }
 
-// TestEndpointChangeNeedsCredentials guards SetStorage moving an S3
+// TestEndpointChangeNeedsCredentials guards UpdateStorage moving an S3
 // storage to another endpoint: a mask that names the endpoint without the
 // credentials is refused as invalid, so the credentials given for one host
 // never sign a request to another; with the credentials it is accepted,
@@ -79,8 +79,8 @@ func TestEndpointChangeNeedsCredentials(t *testing.T) {
 	next, requests := countingS3(t)
 	pgTenant(t, f, "pg1")
 	f.setSetting(installation(), settings.StorageS3Endpoints, old+" plain-http private-address\n"+next+" plain-http private-address")
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("pg1", s3Storage("cold", old, "secret-for-old-host"))(f.as(local)))
-	o := call(f.as(local).storages.SetStorage, &v1.SetStorageRequest{Tenant: "pg1", Storage: s3Storage("cold", next, ""), UpdateMask: mask("s3.endpoint")})
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("pg1", s3Storage("cold", old, "secret-for-old-host"))(f.as(local)))
+	o := call(f.as(local).storages.UpdateStorage, &v1.UpdateStorageRequest{Tenant: "pg1", Storage: s3Storage("cold", next, ""), UpdateMask: mask("s3.endpoint")})
 	if o.code() != connect.CodeInvalidArgument || !strings.Contains(o.message(), "update_mask") {
 		t.Errorf("the endpoint alone: %v %q", o.code(), o.message())
 	}
@@ -92,7 +92,7 @@ func TestEndpointChangeNeedsCredentials(t *testing.T) {
 	if got.GetStorage().GetS3().GetEndpoint() == strings.ToLower(next) {
 		t.Error("the refused change was stored")
 	}
-	res := mustCall[*v1.SetStorageResponse](t, "with credentials", call(f.as(local).storages.SetStorage, &v1.SetStorageRequest{Tenant: "pg1",
+	res := mustCall[*v1.UpdateStorageResponse](t, "with credentials", call(f.as(local).storages.UpdateStorage, &v1.UpdateStorageRequest{Tenant: "pg1",
 		Storage: s3Storage("cold", next, "secret-for-new-host"), UpdateMask: mask("s3.endpoint", "s3.access_key_id", "s3.secret_access_key")}))
 	if res.GetStorage().GetS3().GetEndpoint() != next {
 		t.Errorf("moved to %q", res.GetStorage().GetS3().GetEndpoint())
@@ -101,7 +101,7 @@ func TestEndpointChangeNeedsCredentials(t *testing.T) {
 	// replaced; no entry holds a secret.
 	var moved *master.AuditEntry
 	for _, e := range f.tenantLog("pg1") {
-		if strings.HasSuffix(e.Method, "/SetStorage") && e.Outcome == master.OutcomeDone {
+		if strings.HasSuffix(e.Method, "/UpdateStorage") && e.Outcome == master.OutcomeDone {
 			moved = &e
 		}
 		if strings.Contains(strings.Join(mapValues(e.Details), " "), "secret-for-") {
@@ -113,17 +113,17 @@ func TestEndpointChangeNeedsCredentials(t *testing.T) {
 	}
 }
 
-// TestSetStorageS3Refusals guards the kinds of SetStorage's refusals of an
+// TestUpdateStorageS3Refusals guards the kinds of UpdateStorage's refusals of an
 // S3 storage: an endpoint the installation does not list is a
-// precondition, as it is for AddStorage; a new secret that is empty, holds
+// precondition, as it is for CreateStorage; a new secret that is empty, holds
 // a space or passes 128 bytes is invalid, and the stored storage is
 // unchanged.
-func TestSetStorageS3Refusals(t *testing.T) {
+func TestUpdateStorageS3Refusals(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.setSetting(installation(), settings.StorageS3Endpoints, "https://s3.example.com")
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("lab1", s3Storage("cold", "https://s3.example.com", "the-secret"))(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", s3Storage("cold", "https://s3.example.com", "the-secret"))(f.as(f.lab1Admin)))
 	set := func(endpoint, secret string, paths ...string) outcome {
-		return call(f.as(f.lab1Admin).storages.SetStorage, &v1.SetStorageRequest{Tenant: "lab1", Storage: s3Storage("cold", endpoint, secret), UpdateMask: mask(paths...)})
+		return call(f.as(f.lab1Admin).storages.UpdateStorage, &v1.UpdateStorageRequest{Tenant: "lab1", Storage: s3Storage("cold", endpoint, secret), UpdateMask: mask(paths...)})
 	}
 	creds := []string{"s3.access_key_id", "s3.secret_access_key"}
 	if o := set("https://other.example.com", "new-secret", append([]string{"s3.endpoint"}, creds...)...); o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.message(), "does not list") {
@@ -141,10 +141,10 @@ func TestSetStorageS3Refusals(t *testing.T) {
 }
 
 // TestPurgeVersionsRoundTrip guards S3Storage.purge_versions through the
-// API: absent in AddStorage is answered true, the contract's default;
-// false is kept and answered false by AddStorage, GetStorage and
-// ListStorages; SetStorage changes it both ways when its mask names it,
-// and keeps it when the mask names another field; absent in a SetStorage
+// API: absent in CreateStorage is answered true, the contract's default;
+// false is kept and answered false by CreateStorage, GetStorage and
+// ListStorages; UpdateStorage changes it both ways when its mask names it,
+// and keeps it when the mask names another field; absent in a UpdateStorage
 // whose mask names it is true again; and a directory storage refuses it.
 func TestPurgeVersionsRoundTrip(t *testing.T) {
 	f := newPlaceFixture(t)
@@ -158,13 +158,13 @@ func TestPurgeVersionsRoundTrip(t *testing.T) {
 	get := func(name string) *v1.Storage {
 		return mustCall[*v1.GetStorageResponse](t, "get", call(f.as(f.lab1Admin).storages.GetStorage, &v1.GetStorageRequest{Tenant: "lab1", Name: name})).GetStorage()
 	}
-	add := mustCall[*v1.AddStorageResponse](t, "add by default", addStorage("lab1", s3Storage("purging", "https://s3.example.com", "the-secret"))(f.as(f.lab1Admin)))
+	add := mustCall[*v1.CreateStorageResponse](t, "add by default", createStorage("lab1", s3Storage("purging", "https://s3.example.com", "the-secret"))(f.as(f.lab1Admin)))
 	if pv(add.GetStorage()) != "true" || pv(get("purging")) != "true" {
 		t.Errorf("a storage added without purge_versions answers %s, reads %s; want true", pv(add.GetStorage()), pv(get("purging")))
 	}
 	keeping := s3Storage("keeping", "https://s3.example.com", "the-secret")
 	keeping.GetS3().Prefix, keeping.GetS3().PurgeVersions = "keep/", proto.Bool(false)
-	add = mustCall[*v1.AddStorageResponse](t, "add keeping", addStorage("lab1", keeping)(f.as(f.lab1Admin)))
+	add = mustCall[*v1.CreateStorageResponse](t, "add keeping", createStorage("lab1", keeping)(f.as(f.lab1Admin)))
 	if pv(add.GetStorage()) != "false" || pv(get("keeping")) != "false" {
 		t.Errorf("a storage added with purge_versions false answers %s, reads %s", pv(add.GetStorage()), pv(get("keeping")))
 	}
@@ -176,23 +176,23 @@ func TestPurgeVersionsRoundTrip(t *testing.T) {
 	}
 	set := func(name string, value *bool, paths ...string) *v1.Storage {
 		s := &v1.Storage{Name: name, CapacityBytes: 1 << 30, Type: &v1.Storage_S3{S3: &v1.S3Storage{PurgeVersions: value}}}
-		return mustCall[*v1.SetStorageResponse](t, "set "+strings.Join(paths, ","), call(f.as(f.lab1Admin).storages.SetStorage,
-			&v1.SetStorageRequest{Tenant: "lab1", Storage: s, UpdateMask: mask(paths...)})).GetStorage()
+		return mustCall[*v1.UpdateStorageResponse](t, "set "+strings.Join(paths, ","), call(f.as(f.lab1Admin).storages.UpdateStorage,
+			&v1.UpdateStorageRequest{Tenant: "lab1", Storage: s, UpdateMask: mask(paths...)})).GetStorage()
 	}
 	if got := set("keeping", proto.Bool(true), "capacity_bytes"); pv(got) != "false" || got.GetCapacityBytes() != 1<<30 {
 		t.Errorf("a mask that does not name purge_versions changed it: %s", pv(got))
 	}
 	if got := set("keeping", proto.Bool(true), "s3.purge_versions"); pv(got) != "true" || pv(get("keeping")) != "true" || !got.GetS3().GetSecretAccessKeySet() {
-		t.Errorf("SetStorage purge_versions true answers %s, reads %s", pv(got), pv(get("keeping")))
+		t.Errorf("UpdateStorage purge_versions true answers %s, reads %s", pv(got), pv(get("keeping")))
 	}
 	if got := set("keeping", proto.Bool(false), "s3.purge_versions"); pv(got) != "false" || pv(get("keeping")) != "false" {
-		t.Errorf("SetStorage purge_versions false answers %s, reads %s", pv(got), pv(get("keeping")))
+		t.Errorf("UpdateStorage purge_versions false answers %s, reads %s", pv(got), pv(get("keeping")))
 	}
 	if got := set("keeping", nil, "s3.purge_versions"); pv(got) != "true" {
-		t.Errorf("SetStorage naming purge_versions without a value answers %s, want true (absent means true)", pv(got))
+		t.Errorf("UpdateStorage naming purge_versions without a value answers %s, want true (absent means true)", pv(got))
 	}
-	mustCall[*v1.AddStorageResponse](t, "add main", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
-	o := call(f.as(f.lab1Admin).storages.SetStorage, &v1.SetStorageRequest{Tenant: "lab1",
+	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	o := call(f.as(f.lab1Admin).storages.UpdateStorage, &v1.UpdateStorageRequest{Tenant: "lab1",
 		Storage: &v1.Storage{Name: "main", Type: &v1.Storage_S3{S3: &v1.S3Storage{PurgeVersions: proto.Bool(false)}}}, UpdateMask: mask("s3.purge_versions")})
 	if o.code() != connect.CodeInvalidArgument {
 		t.Errorf("purge_versions of a directory storage: %v %q, want invalid", o.code(), o.message())
@@ -205,10 +205,10 @@ func TestPurgeVersionsRoundTrip(t *testing.T) {
 func TestSecretAccessKeyBound(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.setSetting(installation(), settings.StorageS3Endpoints, "https://s3.example.com")
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("lab1", s3Storage("a", "https://s3.example.com", strings.Repeat("k", 128)))(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", s3Storage("a", "https://s3.example.com", strings.Repeat("k", 128)))(f.as(f.lab1Admin)))
 	long := s3Storage("b", "https://s3.example.com", strings.Repeat("k", 129))
 	long.GetS3().Prefix = "other/"
-	o := addStorage("lab1", long)(f.as(f.lab1Admin))
+	o := createStorage("lab1", long)(f.as(f.lab1Admin))
 	if o.code() != connect.CodeInvalidArgument || !strings.Contains(o.message(), "128 bytes") || strings.Contains(o.message(), "kkkk") {
 		t.Errorf("a secret of 129 bytes: %v %q", o.code(), o.message())
 	}
@@ -217,8 +217,8 @@ func TestSecretAccessKeyBound(t *testing.T) {
 // TestPrivateEndpointPathStyle guards the addressing of a bucket at an
 // endpoint whose entry allows private addresses: with the bucket in the host
 // name, a bucket's name would choose the host inside the server's network
-// that is reached, so such a storage must use path style. AddStorage and
-// SetStorage refuse it as a precondition, and so does a change of the
+// that is reached, so such a storage must use path style. CreateStorage and
+// UpdateStorage refuse it as a precondition, and so does a change of the
 // endpoints that would make a storage's endpoint private while it uses the
 // host name; at an endpoint without the flag the host name is allowed, as
 // AWS S3 needs.
@@ -230,14 +230,14 @@ func TestPrivateEndpointPathStyle(t *testing.T) {
 		s.GetS3().PathStyle, s.GetS3().Prefix = false, prefix
 		return s
 	}
-	if o := addStorage("lab1", vhost("p", "https://minio.lab.example", "p/"))(f.as(f.lab1Admin)); o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.message(), "path_style") {
+	if o := createStorage("lab1", vhost("p", "https://minio.lab.example", "p/"))(f.as(f.lab1Admin)); o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.message(), "path_style") {
 		t.Errorf("the host name at a private endpoint: %v %q", o.code(), o.message())
 	}
-	mustCall[*v1.AddStorageResponse](t, "path style at a private endpoint", addStorage("lab1", s3Storage("q", "https://minio.lab.example", "the-secret"))(f.as(f.lab1Admin)))
-	mustCall[*v1.AddStorageResponse](t, "host name at a public endpoint", addStorage("lab1", vhost("r", "https://s3.example.com", "r/"))(f.as(f.lab1Admin)))
-	o := call(f.as(f.lab1Admin).storages.SetStorage, &v1.SetStorageRequest{Tenant: "lab1", Storage: vhost("q", "", ""), UpdateMask: mask("s3.path_style")})
+	mustCall[*v1.CreateStorageResponse](t, "path style at a private endpoint", createStorage("lab1", s3Storage("q", "https://minio.lab.example", "the-secret"))(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateStorageResponse](t, "host name at a public endpoint", createStorage("lab1", vhost("r", "https://s3.example.com", "r/"))(f.as(f.lab1Admin)))
+	o := call(f.as(f.lab1Admin).storages.UpdateStorage, &v1.UpdateStorageRequest{Tenant: "lab1", Storage: vhost("q", "", ""), UpdateMask: mask("s3.path_style")})
 	if o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.message(), "path_style") {
-		t.Errorf("SetStorage to the host name at a private endpoint: %v %q", o.code(), o.message())
+		t.Errorf("UpdateStorage to the host name at a private endpoint: %v %q", o.code(), o.message())
 	}
 	o = call(f.as(local).settings.SetSetting, &v1.SetSettingRequest{Setting: &v1.Setting{Name: settings.StorageS3Endpoints, Scope: installation(),
 		Value: "https://s3.example.com private-address\nhttps://minio.lab.example private-address"}})

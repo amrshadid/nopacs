@@ -95,7 +95,7 @@ func replicaPairs(c *ctx, ref any) []pair {
 }
 
 // replicaTierChange reads the tier fields of the attach form into the storage
-// and mask a SetStorage call carries, as "replica attach --tier --recall-days
+// and mask a UpdateStorage call carries, as "replica attach --tier --recall-days
 // --recall-tier" read their flags: a field left as it is changes nothing, and
 // none changed gives no call at all.
 func replicaTierChange(name, tier, days, recallTier string) (*v1.Storage, []string, error) {

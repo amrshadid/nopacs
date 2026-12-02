@@ -71,7 +71,7 @@ func nodeAddress(n *v1.Node) string {
 	if d := n.GetDimse(); d != nil {
 		return d.GetHost() + ":" + itoa(int64(d.GetPort()))
 	}
-	return n.GetDicomweb().GetUrl()
+	return output.PeerURL(n.GetDicomweb().GetUrl(), n.GetDicomweb().GetUrlWithheld())
 }
 
 // nodeKindWord is a node's type in a word: DICOM or DICOMweb.
@@ -140,7 +140,7 @@ func nodeDestination(n *v1.Node) []pair {
 	if w.GetCredentialSet() {
 		held = "held (never shown)"
 	}
-	return []pair{{"Type", "DICOMweb (QIDO-RS, WADO-RS)"}, {"URL", w.GetUrl()},
+	return []pair{{"Type", "DICOMweb (QIDO-RS, WADO-RS)"}, {"URL", output.PeerURL(w.GetUrl(), w.GetUrlWithheld())},
 		{"Sign-in", strings.ToLower(strings.TrimPrefix(w.GetAuthentication().String(), "STOW_AUTHENTICATION_"))},
 		{"User", w.GetUsername()}, {"Header", w.GetHeaderName()}, {"Credential", held}, {"TLS", nodeTLSWords(w.GetTls())}}
 }

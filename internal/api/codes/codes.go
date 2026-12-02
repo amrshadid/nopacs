@@ -28,6 +28,7 @@ var pairs = [...]struct {
 	{fault.OutOfRange, connect.CodeOutOfRange},
 	{fault.Exhausted, connect.CodeResourceExhausted},
 	{fault.DataLoss, connect.CodeDataLoss},
+	{fault.Aborted, connect.CodeAborted},
 }
 
 // Code returns the API code that carries a fault kind. A kind the table does

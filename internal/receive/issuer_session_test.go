@@ -92,7 +92,7 @@ func TestStudyMixingIssuersHoldsTheMismatchingFile(t *testing.T) {
 // without the receiver's namespace would key on.
 func TestEngineTakesTheIdentityTheReceptionRead(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{doc: shiftingProfile()}})
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse", Namespace: "site-b"},
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse", Namespace: "site-b"},
 		[]tenant.ReceiverField{tenant.FieldNamespace}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

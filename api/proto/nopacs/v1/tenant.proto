@@ -27,8 +27,10 @@ service TenantService {
   // Audit: one entry in the installation's log, with the tenant's name and
   // its database type in details; never its database address.
   // Errors: unauthenticated, permission denied, invalid, conflict (a tenant
-  // with that name exists), unavailable (the master database or the tenant's
-  // database does not answer).
+  // with that name exists), precondition (also IDEMPOTENCY_KEY_REUSED: the
+  // idempotency_key was given with another request within the last day),
+  // unavailable (the master database or the tenant's database does not
+  // answer).
   rpc CreateTenant(CreateTenantRequest) returns (CreateTenantResponse);
 
   // GetTenant answers one tenant, whatever its state: its registration from
@@ -61,7 +63,7 @@ service TenantService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
-  // RemoveTenant unregisters a tenant. It touches nothing in the tenant's
+  // DeleteTenant unregisters a tenant. It touches nothing in the tenant's
   // database: the SQLite file or the Postgres tables stay where they are,
   // and the answer says where. It works whatever the tenant's state, also
   // when its database is gone. The tenant's name is sent twice, and the
@@ -76,7 +78,7 @@ service TenantService {
   // Errors: unauthenticated, permission denied, invalid, not found (no tenant
   // has that name: a caller who passes the role check may list every tenant,
   // so it is told), unavailable (the master database does not answer).
-  rpc RemoveTenant(RemoveTenantRequest) returns (RemoveTenantResponse) {
+  rpc DeleteTenant(DeleteTenantRequest) returns (DeleteTenantResponse) {
     option idempotency_level = IDEMPOTENT;
   }
 
@@ -294,6 +296,17 @@ message CreateTenantRequest {
   // debug_redact mark is read by the server's redactor; the protobuf library
   // itself still prints the field.
   string database_address = 3 [debug_redact = true];
+
+  // A key the caller chooses for the request so it may send it again after a
+  // lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+  // ":" and "-"; empty for none. The same key from the same caller within 24
+  // hours answers the tenant the first request made instead of making it
+  // again. The key is kept with the audit entry, so it is never a value a
+  // patient could be known by. The same key with another request (one whose
+  // fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+  // reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+  // answered what the first made.
+  string idempotency_key = 4;
 }
 
 // CreateTenantResponse is the tenant created.
@@ -334,8 +347,8 @@ message ListTenantsResponse {
   string next_page_token = 2;
 }
 
-// RemoveTenantRequest names the tenant to remove, twice.
-message RemoveTenantRequest {
+// DeleteTenantRequest names the tenant to remove, twice.
+message DeleteTenantRequest {
   // The tenant's name. Required.
   string name = 1;
 
@@ -344,9 +357,9 @@ message RemoveTenantRequest {
   string confirm_name = 2;
 }
 
-// RemoveTenantResponse says where the removed tenant's data was left, so a
+// DeleteTenantResponse says where the removed tenant's data was left, so a
 // person can keep it, move it or delete it by hand.
-message RemoveTenantResponse {
+message DeleteTenantResponse {
   // The kind of database the data is in.
   DatabaseType database_type = 1;
 

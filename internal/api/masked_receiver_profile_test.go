@@ -40,7 +40,7 @@ func TestMaskedKeyAddsAReceiverOnlyWithAProfileAPersonChose(t *testing.T) {
 	with := func(name, profile string, port int32) func(clients) outcome {
 		r := dimseReceiver(name, "main", port)
 		r.Deidentification = &v1.Receiver_Profile{Profile: profileRef(profile)}
-		return addReceiver("lab1", r)
+		return createReceiver("lab1", r)
 	}
 	refused := &wantAudit{outcome: master.OutcomeRefused, tenant: "lab1", details: map[string]string{access.DetailMasked: "true"}}
 	const why = "a masked key may add a receiver only with"

@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"slices"
 	"strconv"
 
@@ -70,6 +71,26 @@ func mapKey[K comparable, V comparable](m map[K]V, v V) (K, bool) {
 // targetOf returns the target a request names, as the store takes it.
 func targetOf(t *v1.CorrectionTarget) tenant.CorrectionTarget {
 	return tenant.CorrectionTarget{Subject: t.GetSubjectLabel(), Session: t.GetSessionLabel(), Scan: t.GetScanLabel(), Instance: t.GetInstanceId()}
+}
+
+// targetByID returns the target a request names, its id (when it gives one
+// instead of labels) turned into the labels the catalog gives that row now
+// (byID): a scan's id with an instance, any level's without.
+func targetByID(ctx context.Context, r tenant.CatalogIDReads, t *v1.CorrectionTarget) (tenant.CorrectionTarget, error) {
+	out := targetOf(t)
+	if t.GetId() == "" {
+		return out, nil
+	}
+	levels := anyLevel
+	if out.Instance != "" {
+		levels = scanLevel
+	}
+	path, err := byID(ctx, r, "target.id", t.GetId(), labelsOf(out.Subject, out.Session, out.Scan), levels...)
+	if err != nil {
+		return out, err
+	}
+	out.Subject, out.Session, out.Scan = path.Subject, path.Session, path.Scan
+	return out, nil
 }
 
 // targetMessage returns a target as the contract writes it.

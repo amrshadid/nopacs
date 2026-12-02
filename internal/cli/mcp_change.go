@@ -233,13 +233,19 @@ func (cc *mcpCommandCall) reads() bool {
 	if w := cc.cover.readsWithout; w != "" && !cc.has(w) {
 		return true
 	}
-	for _, p := range mcpPreviewFlags {
+	for _, p := range append(mcpPreviewFlags, mcpTestFlag) {
 		if v := cc.flags[p]; len(v) == 1 && v[0] == "true" {
 			return true
 		}
 	}
 	return false
 }
+
+// mcpTestFlag is the flag of an add or a change that has the server check
+// and test it and save nothing (validate_only), so a call with it runs at
+// once, as a preview does. It is not a preview flag of the command: a test
+// that fails exits 1, which a change's own preview step must not stop on.
+const mcpTestFlag = "test-only"
 
 // runExtra is what the confirmed change adds to the call's own flags: the
 // server's token its preview showed, for a command that takes one back;

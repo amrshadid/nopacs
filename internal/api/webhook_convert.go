@@ -72,6 +72,11 @@ type WebhookDeliveries interface {
 	// name and answers what it was answered; an endpoint that fails is a
 	// result, an error a failure of the server's own.
 	TestWebhook(ctx context.Context, tenantName, name string) (WebhookTestResult, error)
+	// TestCandidate makes the same delivery to a webhook not saved (an add
+	// or a change asked with validate_only), w as it would be stored; with
+	// fresh it is signed with a secret made for it alone, otherwise with
+	// the secrets the stored webhook of w's name holds.
+	TestCandidate(ctx context.Context, tenantName string, w tenant.Webhook, fresh bool) (WebhookTestResult, error)
 }
 
 // noWebhooks is the WebhookDeliveries of a server that delivers no
@@ -85,6 +90,11 @@ func (noWebhooks) WebhooksChanged(string) {}
 // TestWebhook answers unavailable.
 func (noWebhooks) TestWebhook(context.Context, string, string) (WebhookTestResult, error) {
 	return WebhookTestResult{}, fault.New(fault.Unavailable, "the server delivers no webhooks yet")
+}
+
+// TestCandidate answers unavailable.
+func (n noWebhooks) TestCandidate(ctx context.Context, tenantName string, w tenant.Webhook, _ bool) (WebhookTestResult, error) {
+	return n.TestWebhook(ctx, tenantName, w.Name)
 }
 
 // wakeFeed wakes the watches of a tenant after a change that wrote an event
@@ -170,7 +180,7 @@ func (c *core) allowWebhook(ctx context.Context, field, raw string) error {
 // URL whole or as its origin only (peerURLFor).
 func webhookFor(d access.Decision, w tenant.Webhook) *v1.Webhook {
 	m := webhookMessage(w)
-	m.Url = peerURLFor(d, w.URL)
+	m.Url, m.UrlWithheld = peerURLFor(d, w.URL)
 	return m
 }
 
@@ -183,7 +193,7 @@ func webhookMessage(w tenant.Webhook) *v1.Webhook {
 		//nolint:gosec // G115: an attempt counts up to the schedule's ten.
 		Attempt: int32(w.Attempt), NextAttemptTime: timestamp(w.NextAttempt), LastAttemptTime: timestamp(w.LastAttempt),
 		LastCode: int32(w.LastCode), LastPhrase: w.LastPhrase, ConsecutiveFailures: w.ConsecutiveFailures, //nolint:gosec // G115: an HTTP status is below 1000.
-		CreateTime: timestamp(w.Created), UpdateTime: timestamp(w.Updated),
+		CreateTime: timestamp(w.Created), UpdateTime: timestamp(w.Updated), Etag: tenant.ETag(w.Updated),
 		Format: webhookFormatWord(w.Format), Mode: webhookModeWord(w.Mode), CredentialSet: len(w.SealedCredential) > 0,
 		AllowIdentified: w.AllowIdentified}
 	for _, t := range w.EventTypes {

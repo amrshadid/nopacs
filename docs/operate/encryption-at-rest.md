@@ -25,7 +25,7 @@ algorithm where there is one.
 | Storage | How the record is made | What it can say |
 |---|---|---|
 | an S3 bucket | the server asks the bucket for its default encryption when it opens the storage (`GetBucketEncryption`) | `yes` with the algorithm (`AES256`, `aws:kms`), `no` when the bucket says it does not encrypt new objects by default, or `unknown` |
-| a directory | the administrator's own statement, `--encrypted-at-rest-declared` on `storage add` or `storage set` | `declared`, or `not declared` when no statement was made |
+| a directory | the administrator's own statement, `--encrypted-at-rest-declared` on `storage create` or `storage update` | `declared`, or `not declared` when no statement was made |
 
 `unknown` for a bucket means the store could not be asked or would not say: credentials that
 may not read that setting, a store that does not have it, or a storage the server has not
@@ -33,7 +33,7 @@ opened yet. It is not `no`. The algorithm shown is the name the store gave, and 
 (never a key's name).
 
 ```
-nopacs storage set lab1 main --encrypted-at-rest-declared
+nopacs storage update lab1 main --encrypted-at-rest-declared
 ```
 
 Use it only for a volume you know is encrypted, such as a LUKS or BitLocker volume, or an

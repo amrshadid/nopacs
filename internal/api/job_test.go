@@ -298,7 +298,7 @@ func testRetryJob(t *testing.T) {
 	})
 	// The sender removed (its jobs ended or canceled with it): a job of it
 	// cannot be retried.
-	mustCall[*v1.RemoveSenderResponse](t, "remove", removeSender("pacs", true)(f.as(local)))
+	mustCall[*v1.DeleteSenderResponse](t, "remove", deleteSender("pacs", true)(f.as(local)))
 	f.run(t, []tcase{
 		{name: "a job whose sender was removed", as: d.operator, call: retryJob(done.GetId()), code: connect.CodeFailedPrecondition},
 	})

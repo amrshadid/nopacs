@@ -18,8 +18,8 @@ import (
 // the tenant back with that storage.
 func TestInstallationSettingsCheckAMovedTenant(t *testing.T) {
 	f := newPlaceFixture(t)
-	if o := call(f.as(local).storages.AddStorage, &v1.AddStorageRequest{Tenant: "lab1", Storage: dirStorage("main", "fast", "main")}); o.err != nil {
-		t.Fatalf("AddStorage: %v", o.err)
+	if o := call(f.as(local).storages.CreateStorage, &v1.CreateStorageRequest{Tenant: "lab1", Storage: dirStorage("main", "fast", "main")}); o.err != nil {
+		t.Fatalf("CreateStorage: %v", o.err)
 	}
 	if x := export(f.as(f.instAdmin), "lab1"); x.err != nil || x.summary == nil {
 		t.Fatalf("the export: %v", x.err)

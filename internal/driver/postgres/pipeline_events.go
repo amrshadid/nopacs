@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/amrshadid/nopacs/internal/core/reception"
+	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -88,6 +89,11 @@ func lockFeed(ctx context.Context, tx pgx.Tx) error {
 // caller has taken the feed's lock.
 func writeEvent(ctx context.Context, tx pgx.Tx, e tenant.EventRecord, key *string) (bool, error) {
 	if err := e.Validate(); err != nil {
+		return false, err
+	}
+	// The ids of the rows the event names, read in its own transaction.
+	e, err := sqlkit.FillEventIDs(ctx, sendingTx{tx: tx}, e)
+	if err != nil {
 		return false, err
 	}
 	tag, err := tx.Exec(ctx, insertEventSQL, string(e.Type()), eventTime(e.Time()), e.Payload(), key)

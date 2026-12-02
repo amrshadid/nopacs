@@ -76,7 +76,7 @@ func TestAChangeRestartsOnlyWhatItMust(t *testing.T) {
 	r.set(tenant.Receiver{Name: "ct", Enabled: false}, tenant.FieldEnabled)
 	r.waitFor("ct down, disabled", func() bool { return r.health("ct").Reason == "disabled" && second.stopped.Load() })
 
-	if _, err := r.ts.pipe().RemoveReceiver(context.Background(), "ct", r.audit(), nil); err != nil {
+	if _, err := r.ts.pipe().DeleteReceiver(context.Background(), "ct", r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	r.add("mr", 11113, true)

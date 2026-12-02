@@ -6,9 +6,11 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/receive/sidecar"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -40,6 +42,20 @@ func TestMoveCopiesKeepsAndUndoes(t *testing.T) {
 		moved := r.scanOf(secondSeriesUID)
 		if pathOf(moved) != to {
 			t.Fatalf("after the move the scan is at %v, want %v", pathOf(moved), to)
+		}
+		// The scan keeps its id and its session's; its subject's is the
+		// destination's, in the catalog and in the metadata written under
+		// the destination, which a rebuild reads the ids from.
+		dest, err := r.p.CatalogSubject(r.ctx, m.to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if moved.ID != s.ID || moved.SessionID != s.SessionID || moved.SubjectID != dest.ID {
+			t.Fatalf("after the move the scan's ids are %s, %s, %s; want %s, %s under %s", moved.ID, moved.SessionID, moved.SubjectID,
+				s.ID, s.SessionID, dest.ID)
+		}
+		if got := metadataIDs(t, r, to); got != (tenant.CatalogIDs{Subject: dest.ID, Session: s.SessionID, Scan: s.ID}) {
+			t.Fatalf("the metadata under the destination names the ids %+v, want the scan's under %s", got, dest.ID)
 		}
 		for _, in := range r.held(to) {
 			old := keyUnder(t, in.Key, from)
@@ -274,4 +290,27 @@ func keyUnder(t testing.TB, key string, p label.Path) string {
 		t.Fatal(err)
 	}
 	return k
+}
+
+// metadataIDs reads the ids the metadata of the scan at p names on the
+// rig's storage.
+func metadataIDs(t *testing.T, r *rig, p label.Path) tenant.CatalogIDs {
+	t.Helper()
+	key, err := layout.MetadataKey(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc, err := r.storage.Read(r.ctx, key, 0, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rc.Close() }()
+	rd := sidecar.NewReader(rc)
+	if _, _, err := rd.Next(); err != nil {
+		t.Fatal(err)
+	}
+	if rd.Scan() == nil {
+		t.Fatalf("the metadata of %v has no header", p)
+	}
+	return rd.Scan().IDs.Tenant()
 }

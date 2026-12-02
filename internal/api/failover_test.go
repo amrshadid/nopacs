@@ -48,7 +48,7 @@ func newReplicaFixture(t *testing.T) *replicaFixture {
 		return master.AuditEntry{ID: "a" + f.newID(), Time: time.Now(), KeyID: "K1234567890a", RemoteAddress: "192.0.2.10:50000",
 			Method: "Test", TenantName: "lab1", Outcome: master.OutcomeDone, RequestID: "r1"}
 	}
-	if _, err := a.p.AddStorage(ctx, tenant.Storage{Name: "copy", Type: tenant.StorageDirectory, Tier: tenant.TierOnline,
+	if _, err := a.p.CreateStorage(ctx, tenant.Storage{Name: "copy", Type: tenant.StorageDirectory, Tier: tenant.TierOnline,
 		Directory: tenant.DirectoryStorage{Root: "fast", Path: "copy"}}, time.Now(), audit(), nil); err != nil {
 		t.Fatal(err)
 	}

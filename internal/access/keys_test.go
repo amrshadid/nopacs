@@ -108,8 +108,8 @@ func managementCalls(e *env, keyID string) map[string]func(access.Decision) erro
 			_, _, err := e.access.SetGrant(e.ctx, d, keyID, access.InstallationScope, master.RoleAdmin)
 			return err
 		},
-		"RemoveGrant": func(d access.Decision) error {
-			_, err := e.access.RemoveGrant(e.ctx, d, keyID, access.InstallationScope)
+		"UnsetGrant": func(d access.Decision) error {
+			_, err := e.access.UnsetGrant(e.ctx, d, keyID, access.InstallationScope)
 			return err
 		},
 		"ListGrants": func(d access.Decision) error {
@@ -179,7 +179,7 @@ func TestManagementNeedsDecision(t *testing.T) {
 		t.Fatalf("a refused RevokeKey changed the key: %+v %v", got, err)
 	}
 
-	for _, name := range []string{"GetKey", "ListKeys", "ListGrants", "SetGrant", "RemoveGrant", "WhoAmI", "CreateKey", "RevokeKey"} {
+	for _, name := range []string{"GetKey", "ListKeys", "ListGrants", "SetGrant", "UnsetGrant", "WhoAmI", "CreateKey", "RevokeKey"} {
 		e.reset()
 		if err := calls[name](e.admin(name)); err != nil {
 			t.Fatalf("%s by the admin: %v", name, err)
@@ -275,11 +275,11 @@ func TestGrants(t *testing.T) {
 	_, _, err = e.access.ListGrants(e.ctx, e.admin("ListGrants"), access.GrantsOfKey(k.id), master.Page{Limit: 1001})
 	wantErr(t, "page too large", err, fault.Invalid, "")
 
-	prev, err := e.access.RemoveGrant(e.ctx, e.admin("RemoveGrant"), k.id, access.TenantNamed("lab"))
+	prev, err := e.access.UnsetGrant(e.ctx, e.admin("UnsetGrant"), k.id, access.TenantNamed("lab"))
 	if err != nil || prev != master.RoleAdmin {
 		t.Fatalf("remove: %q %v", prev, err)
 	}
-	prev, err = e.access.RemoveGrant(e.ctx, e.admin("RemoveGrant"), k.id, access.TenantNamed("lab"))
+	prev, err = e.access.UnsetGrant(e.ctx, e.admin("UnsetGrant"), k.id, access.TenantNamed("lab"))
 	if err != nil || prev != "" {
 		t.Fatalf("remove again: %q %v", prev, err)
 	}

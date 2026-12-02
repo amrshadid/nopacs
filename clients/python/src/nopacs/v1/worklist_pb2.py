@@ -25,7 +25,7 @@ _sym_db = _symbol_database.Default()
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x18nopacs/v1/worklist.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9a\x03\n\x0cWorklistStep\x12\n\n\x02id\x18\x01 \x01(\t\x12-\n\x06status\x18\x02 \x01(\x0e\x32\x1d.nopacs.v1.WorklistStepStatus\x12\x10\n\x08modality\x18\x03 \x01(\t\x12\x19\n\x11station_ae_titles\x18\x04 \x03(\t\x12/\n\x0b\x63reate_time\x18\x05 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12/\n\x0bupdate_time\x18\x06 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12/\n\x0bremove_time\x18\x07 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x0f\n\x07\x61rrived\x18\x08 \x01(\x08\x12\x17\n\nattributes\x18\t \x01(\tB\x03\x80\x01\x01\x12\x1f\n\x12study_instance_uid\x18\n \x01(\tB\x03\x80\x01\x01\x12!\n\x14scheduled_start_date\x18\x0b \x01(\tB\x03\x80\x01\x01\x12!\n\x14scheduled_start_time\x18\x0c \x01(\tB\x03\x80\x01\x01\"<\n\x11\x43reateStepRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x17\n\nattributes\x18\x02 \x01(\tB\x03\x80\x01\x01\"\\\n\x12\x43reateStepResponse\x12%\n\x04step\x18\x01 \x01(\x0b\x32\x17.nopacs.v1.WorklistStep\x12\x1f\n\x12study_instance_uid\x18\x02 \x01(\tB\x03\x80\x01\x01\"H\n\x11UpdateStepRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\n\n\x02id\x18\x02 \x01(\t\x12\x17\n\nattributes\x18\x03 \x01(\tB\x03\x80\x01\x01\";\n\x12UpdateStepResponse\x12%\n\x04step\x18\x01 \x01(\x0b\x32\x17.nopacs.v1.WorklistStep\"/\n\x11\x43\x61ncelStepRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\n\n\x02id\x18\x02 \x01(\t\";\n\x12\x43\x61ncelStepResponse\x12%\n\x04step\x18\x01 \x01(\x0b\x32\x17.nopacs.v1.WorklistStep\",\n\x0eGetStepRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\n\n\x02id\x18\x02 \x01(\t\"8\n\x0fGetStepResponse\x12%\n\x04step\x18\x01 \x01(\x0b\x32\x17.nopacs.v1.WorklistStep\"x\n\x10ListStepsRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12-\n\x06status\x18\x02 \x01(\x0e\x32\x1d.nopacs.v1.WorklistStepStatus\x12\x11\n\tpage_size\x18\x03 \x01(\x05\x12\x12\n\npage_token\x18\x04 \x01(\t\"\x84\x01\n\x11ListStepsResponse\x12&\n\x05steps\x18\x01 \x03(\x0b\x32\x17.nopacs.v1.WorklistStep\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\x12.\n\x06\x63ounts\x18\x03 \x03(\x0b\x32\x1e.nopacs.v1.WorklistStatusCount\"S\n\x13WorklistStatusCount\x12-\n\x06status\x18\x01 \x01(\x0e\x32\x1d.nopacs.v1.WorklistStepStatus\x12\r\n\x05steps\x18\x02 \x01(\x03*\xf2\x01\n\x12WorklistStepStatus\x12$\n WORKLIST_STEP_STATUS_UNSPECIFIED\x10\x00\x12\"\n\x1eWORKLIST_STEP_STATUS_SCHEDULED\x10\x01\x12$\n WORKLIST_STEP_STATUS_IN_PROGRESS\x10\x02\x12\"\n\x1eWORKLIST_STEP_STATUS_COMPLETED\x10\x03\x12%\n!WORKLIST_STEP_STATUS_DISCONTINUED\x10\x04\x12!\n\x1dWORKLIST_STEP_STATUS_CANCELED\x10\x05\x32\x90\x03\n\x0fWorklistService\x12I\n\nCreateStep\x12\x1c.nopacs.v1.CreateStepRequest\x1a\x1d.nopacs.v1.CreateStepResponse\x12N\n\nUpdateStep\x12\x1c.nopacs.v1.UpdateStepRequest\x1a\x1d.nopacs.v1.UpdateStepResponse\"\x03\x90\x02\x02\x12N\n\nCancelStep\x12\x1c.nopacs.v1.CancelStepRequest\x1a\x1d.nopacs.v1.CancelStepResponse\"\x03\x90\x02\x02\x12\x45\n\x07GetStep\x12\x19.nopacs.v1.GetStepRequest\x1a\x1a.nopacs.v1.GetStepResponse\"\x03\x90\x02\x01\x12K\n\tListSteps\x12\x1b.nopacs.v1.ListStepsRequest\x1a\x1c.nopacs.v1.ListStepsResponse\"\x03\x90\x02\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x18nopacs/v1/worklist.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa8\x03\n\x0cWorklistStep\x12\n\n\x02id\x18\x01 \x01(\t\x12-\n\x06status\x18\x02 \x01(\x0e\x32\x1d.nopacs.v1.WorklistStepStatus\x12\x10\n\x08modality\x18\x03 \x01(\t\x12\x19\n\x11station_ae_titles\x18\x04 \x03(\t\x12/\n\x0b\x63reate_time\x18\x05 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12/\n\x0bupdate_time\x18\x06 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x0c\n\x04\x65tag\x18\r \x01(\t\x12/\n\x0bremove_time\x18\x07 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x0f\n\x07\x61rrived\x18\x08 \x01(\x08\x12\x17\n\nattributes\x18\t \x01(\tB\x03\x80\x01\x01\x12\x1f\n\x12study_instance_uid\x18\n \x01(\tB\x03\x80\x01\x01\x12!\n\x14scheduled_start_date\x18\x0b \x01(\tB\x03\x80\x01\x01\x12!\n\x14scheduled_start_time\x18\x0c \x01(\tB\x03\x80\x01\x01\"U\n\x11\x43reateStepRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x17\n\nattributes\x18\x02 \x01(\tB\x03\x80\x01\x01\x12\x17\n\x0fidempotency_key\x18\x03 \x01(\t\"\\\n\x12\x43reateStepResponse\x12%\n\x04step\x18\x01 \x01(\x0b\x32\x17.nopacs.v1.WorklistStep\x12\x1f\n\x12study_instance_uid\x18\x02 \x01(\tB\x03\x80\x01\x01\"V\n\x11UpdateStepRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\n\n\x02id\x18\x02 \x01(\t\x12\x17\n\nattributes\x18\x03 \x01(\tB\x03\x80\x01\x01\x12\x0c\n\x04\x65tag\x18\x04 \x01(\t\";\n\x12UpdateStepResponse\x12%\n\x04step\x18\x01 \x01(\x0b\x32\x17.nopacs.v1.WorklistStep\"/\n\x11\x43\x61ncelStepRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\n\n\x02id\x18\x02 \x01(\t\";\n\x12\x43\x61ncelStepResponse\x12%\n\x04step\x18\x01 \x01(\x0b\x32\x17.nopacs.v1.WorklistStep\",\n\x0eGetStepRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\n\n\x02id\x18\x02 \x01(\t\"8\n\x0fGetStepResponse\x12%\n\x04step\x18\x01 \x01(\x0b\x32\x17.nopacs.v1.WorklistStep\"x\n\x10ListStepsRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12-\n\x06status\x18\x02 \x01(\x0e\x32\x1d.nopacs.v1.WorklistStepStatus\x12\x11\n\tpage_size\x18\x03 \x01(\x05\x12\x12\n\npage_token\x18\x04 \x01(\t\"\x84\x01\n\x11ListStepsResponse\x12&\n\x05steps\x18\x01 \x03(\x0b\x32\x17.nopacs.v1.WorklistStep\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\x12.\n\x06\x63ounts\x18\x03 \x03(\x0b\x32\x1e.nopacs.v1.WorklistStatusCount\"S\n\x13WorklistStatusCount\x12-\n\x06status\x18\x01 \x01(\x0e\x32\x1d.nopacs.v1.WorklistStepStatus\x12\r\n\x05steps\x18\x02 \x01(\x03*\xf2\x01\n\x12WorklistStepStatus\x12$\n WORKLIST_STEP_STATUS_UNSPECIFIED\x10\x00\x12\"\n\x1eWORKLIST_STEP_STATUS_SCHEDULED\x10\x01\x12$\n WORKLIST_STEP_STATUS_IN_PROGRESS\x10\x02\x12\"\n\x1eWORKLIST_STEP_STATUS_COMPLETED\x10\x03\x12%\n!WORKLIST_STEP_STATUS_DISCONTINUED\x10\x04\x12!\n\x1dWORKLIST_STEP_STATUS_CANCELED\x10\x05\x32\x90\x03\n\x0fWorklistService\x12I\n\nCreateStep\x12\x1c.nopacs.v1.CreateStepRequest\x1a\x1d.nopacs.v1.CreateStepResponse\x12N\n\nUpdateStep\x12\x1c.nopacs.v1.UpdateStepRequest\x1a\x1d.nopacs.v1.UpdateStepResponse\"\x03\x90\x02\x02\x12N\n\nCancelStep\x12\x1c.nopacs.v1.CancelStepRequest\x1a\x1d.nopacs.v1.CancelStepResponse\"\x03\x90\x02\x02\x12\x45\n\x07GetStep\x12\x19.nopacs.v1.GetStepRequest\x1a\x1a.nopacs.v1.GetStepResponse\"\x03\x90\x02\x01\x12K\n\tListSteps\x12\x1b.nopacs.v1.ListStepsRequest\x1a\x1c.nopacs.v1.ListStepsResponse\"\x03\x90\x02\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -54,32 +54,32 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_WORKLISTSERVICE'].methods_by_name['GetStep']._serialized_options = b'\220\002\001'
   _globals['_WORKLISTSERVICE'].methods_by_name['ListSteps']._loaded_options = None
   _globals['_WORKLISTSERVICE'].methods_by_name['ListSteps']._serialized_options = b'\220\002\001'
-  _globals['_WORKLISTSTEPSTATUS']._serialized_start=1333
-  _globals['_WORKLISTSTEPSTATUS']._serialized_end=1575
+  _globals['_WORKLISTSTEPSTATUS']._serialized_start=1386
+  _globals['_WORKLISTSTEPSTATUS']._serialized_end=1628
   _globals['_WORKLISTSTEP']._serialized_start=73
-  _globals['_WORKLISTSTEP']._serialized_end=483
-  _globals['_CREATESTEPREQUEST']._serialized_start=485
-  _globals['_CREATESTEPREQUEST']._serialized_end=545
-  _globals['_CREATESTEPRESPONSE']._serialized_start=547
-  _globals['_CREATESTEPRESPONSE']._serialized_end=639
-  _globals['_UPDATESTEPREQUEST']._serialized_start=641
-  _globals['_UPDATESTEPREQUEST']._serialized_end=713
-  _globals['_UPDATESTEPRESPONSE']._serialized_start=715
-  _globals['_UPDATESTEPRESPONSE']._serialized_end=774
-  _globals['_CANCELSTEPREQUEST']._serialized_start=776
-  _globals['_CANCELSTEPREQUEST']._serialized_end=823
-  _globals['_CANCELSTEPRESPONSE']._serialized_start=825
-  _globals['_CANCELSTEPRESPONSE']._serialized_end=884
-  _globals['_GETSTEPREQUEST']._serialized_start=886
-  _globals['_GETSTEPREQUEST']._serialized_end=930
-  _globals['_GETSTEPRESPONSE']._serialized_start=932
-  _globals['_GETSTEPRESPONSE']._serialized_end=988
-  _globals['_LISTSTEPSREQUEST']._serialized_start=990
-  _globals['_LISTSTEPSREQUEST']._serialized_end=1110
-  _globals['_LISTSTEPSRESPONSE']._serialized_start=1113
-  _globals['_LISTSTEPSRESPONSE']._serialized_end=1245
-  _globals['_WORKLISTSTATUSCOUNT']._serialized_start=1247
-  _globals['_WORKLISTSTATUSCOUNT']._serialized_end=1330
-  _globals['_WORKLISTSERVICE']._serialized_start=1578
-  _globals['_WORKLISTSERVICE']._serialized_end=1978
+  _globals['_WORKLISTSTEP']._serialized_end=497
+  _globals['_CREATESTEPREQUEST']._serialized_start=499
+  _globals['_CREATESTEPREQUEST']._serialized_end=584
+  _globals['_CREATESTEPRESPONSE']._serialized_start=586
+  _globals['_CREATESTEPRESPONSE']._serialized_end=678
+  _globals['_UPDATESTEPREQUEST']._serialized_start=680
+  _globals['_UPDATESTEPREQUEST']._serialized_end=766
+  _globals['_UPDATESTEPRESPONSE']._serialized_start=768
+  _globals['_UPDATESTEPRESPONSE']._serialized_end=827
+  _globals['_CANCELSTEPREQUEST']._serialized_start=829
+  _globals['_CANCELSTEPREQUEST']._serialized_end=876
+  _globals['_CANCELSTEPRESPONSE']._serialized_start=878
+  _globals['_CANCELSTEPRESPONSE']._serialized_end=937
+  _globals['_GETSTEPREQUEST']._serialized_start=939
+  _globals['_GETSTEPREQUEST']._serialized_end=983
+  _globals['_GETSTEPRESPONSE']._serialized_start=985
+  _globals['_GETSTEPRESPONSE']._serialized_end=1041
+  _globals['_LISTSTEPSREQUEST']._serialized_start=1043
+  _globals['_LISTSTEPSREQUEST']._serialized_end=1163
+  _globals['_LISTSTEPSRESPONSE']._serialized_start=1166
+  _globals['_LISTSTEPSRESPONSE']._serialized_end=1298
+  _globals['_WORKLISTSTATUSCOUNT']._serialized_start=1300
+  _globals['_WORKLISTSTATUSCOUNT']._serialized_end=1383
+  _globals['_WORKLISTSERVICE']._serialized_start=1631
+  _globals['_WORKLISTSERVICE']._serialized_end=2031
 # @@protoc_insertion_point(module_scope)

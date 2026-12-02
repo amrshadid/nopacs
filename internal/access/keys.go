@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -394,7 +395,32 @@ func publicKey(k master.Key) master.Key {
 // read what its own key is refused. It makes a masked key instead
 // (CreateMaskedKey).
 func (a *Access) CreateKey(ctx context.Context, d Decision, holder string, exp Expiry, rules master.KeyRules) (CreatedKey, error) {
-	return a.createKey(ctx, d, holder, exp, rules, false)
+	return a.createKey(ctx, d, holder, exp, rules, false, nil)
+}
+
+// CreateKeyWithGrants is CreateKey (CreateMaskedKey with masked) for a key
+// made with its grants, written with it in one transaction, so a key never
+// exists without the roles it was made with (master.Store.CreateKeyWithGrants);
+// a refusal of any grant makes no key. Each grant is judged as SetGrant
+// judges it: writer is not a role on the installation, a tenant that does
+// not exist is NotFound, and a masked caller gives no admin role, since who
+// holds admin is a person's decision. The entry names the grants in its
+// details (detailGrants). The result's Grants are those made, by name.
+func (a *Access) CreateKeyWithGrants(ctx context.Context, d Decision, holder string, exp Expiry, rules master.KeyRules, masked bool, grants []Grant) (CreatedKey, error) {
+	return a.createKey(ctx, d, holder, exp, rules, masked, grants)
+}
+
+// detailGrants are the grants a key was made with, on its entry: each
+// scope and role, as "installation:operator,tenant/lab1:reader".
+const detailGrants = "grants"
+
+// grantsDetail writes grants as detailGrants holds them.
+func grantsDetail(grants []Grant) string {
+	parts := make([]string, len(grants))
+	for i, g := range grants {
+		parts[i] = g.Scope.String() + ":" + string(g.Role)
+	}
+	return auditText(strings.Join(parts, ","), master.MaxAuditDetailValueLength)
 }
 
 // CreateMaskedKey is CreateKey for a masked key (master.Key.Masked): one
@@ -403,14 +429,17 @@ func (a *Access) CreateKey(ctx context.Context, d Decision, holder string, exp E
 // flag is kept by every rotation and never removed; its entry records it
 // (detailKeyMasked).
 func (a *Access) CreateMaskedKey(ctx context.Context, d Decision, holder string, exp Expiry, rules master.KeyRules) (CreatedKey, error) {
-	return a.createKey(ctx, d, holder, exp, rules, true)
+	return a.createKey(ctx, d, holder, exp, rules, true, nil)
 }
 
-// createKey is CreateKey and CreateMaskedKey.
-func (a *Access) createKey(ctx context.Context, d Decision, holder string, exp Expiry, rules master.KeyRules, masked bool) (CreatedKey, error) {
+// createKey is CreateKey, CreateMaskedKey and CreateKeyWithGrants.
+func (a *Access) createKey(ctx context.Context, d Decision, holder string, exp Expiry, rules master.KeyRules, masked bool, grants []Grant) (CreatedKey, error) {
 	details := map[string]string{detailHolder: auditText(holder, master.MaxAuditDetailValueLength)}
 	if masked {
 		details[detailKeyMasked] = "true"
+	}
+	if len(grants) > 0 {
+		details[detailGrants] = grantsDetail(grants)
 	}
 	entry, by, err := a.change(ctx, d, "", details)
 	if err != nil {
@@ -419,6 +448,24 @@ func (a *Access) createKey(ctx context.Context, d Decision, holder string, exp E
 	if !masked && d.principal.Masked() {
 		a.record(entry, master.OutcomeRefused, reasonMaskedMakesPlain)
 		return CreatedKey{}, fault.New(fault.Denied, MessageMasked)
+	}
+	for _, g := range grants {
+		if !g.Role.Valid() {
+			return CreatedKey{}, a.failAfter(entry, fault.New(fault.Invalid, "a role is reader, writer, operator or admin"))
+		}
+		if g.Role == master.RoleWriter && g.Scope.IsInstallation() {
+			return CreatedKey{}, a.failAfter(entry, fault.New(fault.Invalid, "writer is not a role on the installation"))
+		}
+		if d.principal.Masked() && g.Role == master.RoleAdmin {
+			// Who holds admin is a person's decision, as for SetGrant.
+			return CreatedKey{}, a.refuseMaskedKeys(entry)
+		}
+	}
+	scopes := make([]master.Scope, len(grants))
+	for i, g := range grants {
+		if scopes[i], err = a.resolve(ctx, g.Scope); err != nil {
+			return CreatedKey{}, a.failAfter(entry, err)
+		}
 	}
 	now := entry.Time
 	expires, err := exp.expires(now)
@@ -440,7 +487,19 @@ func (a *Access) createKey(ctx context.Context, d Decision, holder string, exp E
 	if err := k.Validate(); err != nil {
 		return CreatedKey{}, a.failAfter(entry, err)
 	}
-	if err := a.store.CreateKey(ctx, k, entry, by); err != nil {
+	if len(grants) == 0 {
+		err = a.store.CreateKey(ctx, k, entry, by)
+	} else {
+		mg := make([]master.Grant, len(grants))
+		for i, g := range grants {
+			mg[i] = master.Grant{KeyID: k.ID, Scope: scopes[i], Role: g.Role, TenantName: g.Scope.Tenant}
+		}
+		err = a.store.CreateKeyWithGrants(ctx, k, mg, entry, by)
+	}
+	if err != nil {
+		if fault.KindOf(err) == fault.NotFound {
+			err = fault.New(fault.NotFound, MessageNoTenant)
+		}
 		return CreatedKey{}, a.failAfter(entry, err)
 	}
 	return CreatedKey{Key: publicKey(k), Secret: made}, nil
@@ -653,12 +712,12 @@ func (a *Access) SetGrant(ctx context.Context, d Decision, keyID string, scope S
 	return Grant{KeyID: keyID, Scope: scope, Role: role}, previous, nil
 }
 
-// RemoveGrant takes back the key keyID's grant on scope and returns the
+// UnsetGrant takes back the key keyID's grant on scope and returns the
 // role it had, or the empty Role when it held none, which changes nothing
 // and succeeds. It needs the installation's admin, or, on a tenant, that
 // tenant's admin, held as SetGrant holds it. An unknown key or tenant is
 // NotFound.
-func (a *Access) RemoveGrant(ctx context.Context, d Decision, keyID string, scope Scope) (master.Role, error) {
+func (a *Access) UnsetGrant(ctx context.Context, d Decision, keyID string, scope Scope) (master.Role, error) {
 	entry, by, err := a.changeGrants(ctx, d, scope, master.KeyObject(keyID), map[string]string{detailScope: scope.String()})
 	if err != nil {
 		return "", err
@@ -673,7 +732,7 @@ func (a *Access) RemoveGrant(ctx context.Context, d Decision, keyID string, scop
 	if err != nil {
 		return "", a.failAfter(entry, err)
 	}
-	previous, err := a.store.RemoveGrant(ctx, keyID, ms, entry, by)
+	previous, err := a.store.UnsetGrant(ctx, keyID, ms, entry, by)
 	if err != nil {
 		if fault.KindOf(err) == fault.NotFound {
 			err = fault.New(fault.NotFound, "no key has this id")

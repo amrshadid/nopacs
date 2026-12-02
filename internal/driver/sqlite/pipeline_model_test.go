@@ -53,18 +53,18 @@ func (e *modelEnv) must(what string, err error) {
 
 // storage adds a directory storage.
 func (e *modelEnv) storage(name string) {
-	_, err := e.p.AddStorage(e.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory,
+	_, err := e.p.CreateStorage(e.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "fast", Path: name}}, modelT0, e.audit(), nil)
-	e.must("AddStorage", err)
+	e.must("CreateStorage", err)
 }
 
 // receiver adds a receiver.
 func (e *modelEnv) receiver(name, storage string, port int) {
-	_, err := e.p.AddReceiver(e.ctx, tenant.Receiver{Name: name, Type: tenant.ReceiverDIMSE, Storage: storage,
+	_, err := e.p.CreateReceiver(e.ctx, tenant.Receiver{Name: name, Type: tenant.ReceiverDIMSE, Storage: storage,
 		DIMSE:       tenant.DIMSEReceiver{Port: port, AETitle: "ARCHIVE"},
 		QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes},
 		modelT0, e.audit(), nil)
-	e.must("AddReceiver", err)
+	e.must("CreateReceiver", err)
 }
 
 // modelUID returns a valid UID unique to kind and n.

@@ -9,6 +9,7 @@ import (
 	"github.com/amrshadid/go-dicom/network"
 
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/version"
 )
 
 // maxPDUSize is the largest PDU the sender proposes on every association it
@@ -60,11 +61,28 @@ func (s *Supervisor) Outbound(tenantName string, row tenant.Sender) (*network.Ou
 		}
 		return &pacedConn{Conn: conn, rate: rate}, nil
 	}
-	return &network.OutboundTarget{
-		CalledAE: d.CalledAETitle, CallingAE: d.CallingAETitle, Dial: dial,
-		Network: &network.NetworkConfig{ARTIMTimeout: row.ConnectTimeout, DIMSETimeout: row.ResponseTimeout,
-			NetworkTimeout: row.ConnectTimeout, MaxPDUSize: maxPDUSize},
-	}, nil
+	cfg := networkOf(row)
+	return &network.OutboundTarget{CalledAE: d.CalledAETitle, CallingAE: d.CallingAETitle, Dial: dial, Network: &cfg}, nil
+}
+
+// maxAnswerDataSet bounds a data set the peer sends on an association made
+// as a sender. The library holds such a data set whole in memory while it
+// arrives, and to it no bound is no limit at all. What comes back on these
+// associations (a C-STORE-RSP, a C-ECHO-RSP, an N-EVENT-REPORT-RSP) carries
+// no data set in practice, so 16 MiB, the bound the receivers put on every
+// request other than a store, is far past any real one, and a peer that
+// sends more is aborted before it can fill the server's memory.
+const maxAnswerDataSet = 16 << 20
+
+// networkOf returns the network settings of every association made as the
+// sender row: its timeouts, the PDU size the sender proposes, the bound on
+// what the peer sends back (maxAnswerDataSet), and the archive's own
+// implementation identity (PS3.7 D.3.3.2), so the peer is told which
+// program is speaking rather than the DICOM library's name.
+func networkOf(row tenant.Sender) network.NetworkConfig {
+	return network.NetworkConfig{ARTIMTimeout: row.ConnectTimeout, DIMSETimeout: row.ResponseTimeout, NetworkTimeout: row.ConnectTimeout,
+		MaxPDUSize: maxPDUSize, MaxDataSetSize: maxAnswerDataSet, ImplementationClassUID: version.ImplementationClassUID,
+		ImplementationVersionName: version.ImplementationVersionName()}
 }
 
 // rateOf returns the rate bound of the tenant's sender: the one its own

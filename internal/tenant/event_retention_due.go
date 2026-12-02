@@ -20,6 +20,11 @@ type RetentionDue struct {
 	SubjectLabel string `json:"subject_label"`
 	// SessionLabel is the session's label.
 	SessionLabel string `json:"session_label"`
+	// SubjectID and SessionID are the ids of the subject and the session
+	// the labels name, empty when the catalog holds none when the event is
+	// written (the store fills them, FillEventIDs).
+	SubjectID string `json:"subject_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
 	// Rule names the rule it became due under.
 	Rule string `json:"rule"`
 }
@@ -29,6 +34,9 @@ func (*RetentionDue) EventType() EventType { return EventRetentionDue }
 
 // validate implements EventPayload.
 func (p *RetentionDue) validate() error {
+	if err := validateEventIDs(p.SubjectID, p.SessionID, ""); err != nil {
+		return err
+	}
 	if !label.Valid(p.SubjectLabel) || !label.Valid(p.SessionLabel) {
 		return invalid("a session due under a rule is named by labels that pass the label rule")
 	}

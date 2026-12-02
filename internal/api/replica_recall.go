@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
@@ -324,6 +326,12 @@ func (s replicaService) Recall(ctx context.Context, req *v1.RecallRequest) (*v1.
 	p, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
 	if err != nil {
 		return nil, err
+	}
+	if req.GetId() != "" {
+		req = proto.CloneOf(req)
+		if err := fillLabels(ctx, p, "id", &req.Id, &req.SubjectLabel, &req.SessionLabel, &req.ScanLabel, anyLevel...); err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
 	}
 	path, err := checkRecall(req)
 	if err != nil {

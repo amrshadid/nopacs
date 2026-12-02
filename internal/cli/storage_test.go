@@ -30,11 +30,11 @@ func TestStorageCommands(t *testing.T) {
 	expect(t, r.run("storage", "add", "lab1", "main", "--type", "dir", "--root", "fast", "--path", "main"), 0,
 		"Name:              main\nType:              directory\nRoot:              fast\nPath:              main\nEncrypted at rest: not declared\n"+
 			"Tier:              online\nReplica of:        -\nSwitch generation: 0\nCapacity:          no limit\n"+
-			"Created:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\n", "")
+			"Created:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\nEtag:              -\n", "")
 	expect(t, r.run(s3Args...), 0,
 		"Name:              cold\nType:              s3\nEndpoint:          https://s3.example\nRegion:            eu-central-1\n"+
 			"Bucket:            lab1-archive\nPrefix:            nopacs/\nAddressing:        host name\nOlder versions:    deleted by a purge\nAccess key id:     AKIAEXAMPLE\n"+
-			"Secret access key: set\nTier:              online\nReplica of:        -\nSwitch generation: 0\nCapacity:          2TiB\nCreated:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\n", "")
+			"Secret access key: set\nTier:              online\nReplica of:        -\nSwitch generation: 0\nCapacity:          2TiB\nCreated:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\nEtag:              -\n", "")
 
 	expect(t, r.run("storage", "list", "lab1"), 0,
 		"NAME  TYPE       TIER    REPLICA OF  LOCATION                                               CAPACITY  CREATED\n"+
@@ -120,9 +120,25 @@ func TestStorageTestFailureIsExitOne(t *testing.T) {
 		"nopacs: storage main of tenant lab1 failed its test\n")
 }
 
+// TestStorageAddTestOnly guards --test-only on "storage create": the request is
+// sent with validate_only, the answer says nothing was saved and prints the
+// test's steps, and the storage is not listed after.
+func TestStorageAddTestOnly(t *testing.T) {
+	r := newRig(t)
+	r.must("tenant", "create", "lab1")
+	got := r.run("storage", "add", "lab1", "main", "--type", "dir", "--root", "fast", "--path", "main", "--test-only")
+	if got.code != 0 || !strings.Contains(got.stdout, "test only: storage main of tenant lab1 was checked and tested, and nothing was saved") ||
+		!strings.Contains(got.stdout, "write    passed") || !strings.Contains(got.stdout, "remove   passed") {
+		t.Fatalf("exit %d, stdout %q, stderr %q", got.code, got.stdout, got.stderr)
+	}
+	if list := r.run("storage", "list", "lab1"); strings.Contains(list.stdout, "main") {
+		t.Errorf("a storage tested only is listed: %q", list.stdout)
+	}
+}
+
 // TestStorageSecretComesFromEnvOrFile guards where an S3 secret access key
 // comes from and where it goes: only from the variable or the private file a
-// flag names, to the server in the body of AddStorage and nowhere else, never
+// flag names, to the server in the body of CreateStorage and nowhere else, never
 // printed, and a refused source is a usage error that sends nothing and does
 // not quote the secret.
 func TestStorageSecretComesFromEnvOrFile(t *testing.T) {
@@ -156,7 +172,7 @@ func TestStorageSecretComesFromEnvOrFile(t *testing.T) {
 	}
 	// Every request that carried the secret was a call that takes it.
 	for _, s := range r.fake.SeenRequests() {
-		if strings.Contains(string(s.Body), s3Secret) && !strings.HasSuffix(s.URL, ".StorageService/AddStorage") {
+		if strings.Contains(string(s.Body), s3Secret) && !strings.HasSuffix(s.URL, ".StorageService/CreateStorage") {
 			t.Errorf("the secret was sent to %s", s.URL)
 		}
 		if strings.Contains(s.URL, s3Secret) {
@@ -246,11 +262,11 @@ func TestStorageErrorsKeepTheirExitCodes(t *testing.T) {
 	}{
 		{[]string{"storage", "show", "lab1", "nope"}, 4, "nopacs: storage show: the tenant has no storage with this name (request id "},
 		{[]string{"storage", "list", "nope"}, 4, "nopacs: storage list: no tenant has that name (request id "},
-		{[]string{"storage", "add", "lab1", "main", "--type", "dir", "--root", "fast"}, 1, "nopacs: storage add: the tenant has a storage with that name (request id "},
-		{[]string{"storage", "remove", "lab1", "main", "--yes"}, 5, "nopacs: storage remove: a receiver names the storage (request id "},
-		{[]string{"storage", "remove", "lab1", "old", "--yes"}, 5, "nopacs: storage remove: the storage holds archived files (request id "},
-		{[]string{"storage", "add", "lab1", "Bad_Name", "--type", "dir", "--root", "fast"}, 2, "nopacs: storage add: storage.name: is 1 to 63 of a-z, 0-9 and -, starting with a letter (request id "},
-		{[]string{"storage", "set", "lab1", "main", "--bucket", "b"}, 2, "nopacs: storage set: update_mask: s3.bucket is a field of the other type (request id "},
+		{[]string{"storage", "add", "lab1", "main", "--type", "dir", "--root", "fast"}, 1, "nopacs: storage create: the tenant has a storage with that name (request id "},
+		{[]string{"storage", "remove", "lab1", "main", "--yes"}, 5, "nopacs: storage delete: a receiver names the storage (request id "},
+		{[]string{"storage", "remove", "lab1", "old", "--yes"}, 5, "nopacs: storage delete: the storage holds archived files (request id "},
+		{[]string{"storage", "add", "lab1", "Bad_Name", "--type", "dir", "--root", "fast"}, 2, "nopacs: storage create: storage.name: is 1 to 63 of a-z, 0-9 and -, starting with a letter (request id "},
+		{[]string{"storage", "set", "lab1", "main", "--bucket", "b"}, 2, "nopacs: storage update: update_mask: s3.bucket is a field of the other type (request id "},
 	}
 	for _, c := range cases {
 		res := r.run(c.args...)

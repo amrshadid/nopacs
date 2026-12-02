@@ -201,16 +201,17 @@ func BenchmarkRebuildCompare(b *testing.B) {
 	live.SetMaxOpenConns(1)
 	gen := `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ` + n + `) `
 	for _, s := range []string{
-		gen + `INSERT INTO subjects (id, label, folded, created, session_count, instance_count, bytes, updated)
-			SELECT i, 'sub-' || i, 'sub-' || i, 1, 1, 1, 10, 1 FROM n`,
+		gen + `INSERT INTO subjects (id, label, folded, created, session_count, instance_count, bytes, updated, ref)
+			SELECT i, 'sub-' || i, 'sub-' || i, 1, 1, 1, 10, 1, printf('sub_%016d', i) FROM n`,
 		gen + `INSERT INTO sessions (id, study_uid, subject_id, label, folded, storage, created, subject_label, subject_folded, study_date,
-			receiver, scan_count, instance_count, bytes, updated, route)
-			SELECT i, '1.2.' || i, i, 'ses-1', 'ses-1', 'store', 1, 'sub-' || i, 'sub-' || i, '', '', 1, 1, 10, 1, '' FROM n`,
+			receiver, scan_count, instance_count, bytes, updated, route, ref, subject_ref)
+			SELECT i, '1.2.' || i, i, 'ses-1', 'ses-1', 'store', 1, 'sub-' || i, 'sub-' || i, '', '', 1, 1, 10, 1, '',
+			printf('ses_%016d', i), printf('sub_%016d', i) FROM n`,
 		gen + `INSERT INTO scans (id, session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated,
 			subject_label, subject_folded, session_label, session_folded, storage, modality, series_description, description_folded,
-			series_number, receiver, study_uid)
+			series_number, receiver, study_uid, ref, session_ref, subject_ref)
 			SELECT i, i, '1.3.' || i, 'scan-1', 'scan-1', 1, 10, NULL, 1, 1, 'sub-' || i, 'sub-' || i, 'ses-1', 'ses-1', 'store', 'CT',
-			'', '', NULL, '', '1.2.' || i FROM n`,
+			'', '', NULL, '', '1.2.' || i, printf('scn_%016d', i), printf('ses_%016d', i), printf('sub_%016d', i) FROM n`,
 		gen + `INSERT INTO instances (scan_id, sop_instance_uid, reception_id, sha256, archived_sha256, storage_key, byte_offset,
 			byte_length, size, held_at, profile_version_id) SELECT i, '1.4.' || i, 'rc1', zeroblob(32), NULL, '', 0, 10, 10, 1, NULL FROM n`,
 		gen + `INSERT INTO session_modalities (session_id, modality, created) SELECT i, 'CT', 1 FROM n`,

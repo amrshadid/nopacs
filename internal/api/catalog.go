@@ -7,7 +7,6 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
-	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -63,7 +62,7 @@ func withFilter(err error) error {
 // subjectMessage returns a subject as the contract writes it.
 func subjectMessage(s tenant.CatalogSubject) *v1.Subject {
 	return &v1.Subject{
-		Label: s.Label, SessionCount: s.Sessions, InstanceCount: s.Instances, SizeBytes: s.Bytes,
+		Id: s.ID, Label: s.Label, SessionCount: s.Sessions, InstanceCount: s.Instances, SizeBytes: s.Bytes,
 		ArchiveTime: timestamp(s.Created), UpdateTime: timestamp(s.Updated),
 	}
 }
@@ -71,7 +70,7 @@ func subjectMessage(s tenant.CatalogSubject) *v1.Subject {
 // sessionMessage returns a session as the contract writes it.
 func sessionMessage(s tenant.CatalogSession) *v1.Session {
 	return &v1.Session{
-		SubjectLabel: s.SubjectLabel, Label: s.Label, StudyInstanceUid: s.StudyUID, StudyDate: s.StudyDate,
+		Id: s.ID, SubjectId: s.SubjectID, SubjectLabel: s.SubjectLabel, Label: s.Label, StudyInstanceUid: s.StudyUID, StudyDate: s.StudyDate,
 		Modalities: append([]string(nil), s.Modalities...), ScanCount: s.Scans, InstanceCount: s.Instances,
 		SizeBytes: s.Bytes, Storage: s.Storage, Receiver: s.Receiver,
 		ArchiveTime: timestamp(s.Created), UpdateTime: timestamp(s.Updated),
@@ -82,7 +81,7 @@ func sessionMessage(s tenant.CatalogSession) *v1.Session {
 // answered only when the scan's files held one.
 func scanMessage(s tenant.CatalogScan) *v1.Scan {
 	m := &v1.Scan{
-		SubjectLabel: s.SubjectLabel, SessionLabel: s.SessionLabel, Label: s.Label, SeriesInstanceUid: s.SeriesUID,
+		Id: s.ID, SessionId: s.SessionID, SubjectId: s.SubjectID, SubjectLabel: s.SubjectLabel, SessionLabel: s.SessionLabel, Label: s.Label, SeriesInstanceUid: s.SeriesUID,
 		Modality: s.Values.Modality, SeriesDescription: s.Values.SeriesDescription,
 		InstanceCount: s.Instances, SizeBytes: s.Bytes, Storage: s.Storage,
 		ManifestSha256: s.ManifestSHA256.String(), Receiver: s.Receiver,
@@ -145,12 +144,16 @@ func (s catalogService) GetSubject(ctx context.Context, req *v1.GetSubjectReques
 	if err != nil {
 		return nil, err
 	}
-	if err := tenant.ValidateLabel("subject", req.GetSubjectLabel()); err != nil {
+	path, err := byID(ctx, p, "id", req.GetId(), labelsOf(req.GetSubjectLabel(), "", ""), subjectLevel...)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := tenant.ValidateLabel("subject", path.Subject); err != nil {
 		return nil, c.failIn(d, st, fieldOf("subject_label", err))
 	}
-	got, err := p.CatalogSubject(ctx, req.GetSubjectLabel())
+	got, err := p.CatalogSubject(ctx, path.Subject)
 	if err != nil {
-		return nil, c.failIn(d, st, relabeled(ctx, st, label.Path{Subject: req.GetSubjectLabel()}, err))
+		return nil, c.failIn(d, st, relabeled(ctx, st, path, err))
 	}
 	c.done(d, st)
 	return &v1.GetSubjectResponse{Subject: subjectMessage(got)}, nil
@@ -167,8 +170,12 @@ func (s catalogService) ListSessions(ctx context.Context, req *v1.ListSessionsRe
 	if err != nil {
 		return nil, err
 	}
+	parent, err := byID(ctx, p, "subject_id", req.GetSubjectId(), labelsOf(req.GetSubjectLabel(), "", ""), subjectLevel...)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	f := tenant.SessionFilter{
-		SubjectLabel: req.GetSubjectLabel(), LabelPrefix: req.GetLabelPrefix(),
+		SubjectLabel: parent.Subject, LabelPrefix: req.GetLabelPrefix(),
 		StudyDateStart: req.GetStudyDateStart(), StudyDateEnd: req.GetStudyDateEnd(),
 		Modality: req.GetModality(), Receiver: req.GetReceiver(),
 	}
@@ -209,15 +216,19 @@ func (s catalogService) GetSession(ctx context.Context, req *v1.GetSessionReques
 	if err != nil {
 		return nil, err
 	}
-	if err := tenant.ValidateLabel("subject", req.GetSubjectLabel()); err != nil {
+	path, err := byID(ctx, p, "id", req.GetId(), labelsOf(req.GetSubjectLabel(), req.GetSessionLabel(), ""), sessionLevel...)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := tenant.ValidateLabel("subject", path.Subject); err != nil {
 		return nil, c.failIn(d, st, fieldOf("subject_label", err))
 	}
-	if err := tenant.ValidateLabel("session", req.GetSessionLabel()); err != nil {
+	if err := tenant.ValidateLabel("session", path.Session); err != nil {
 		return nil, c.failIn(d, st, fieldOf("session_label", err))
 	}
-	got, err := p.CatalogSession(ctx, req.GetSubjectLabel(), req.GetSessionLabel())
+	got, err := p.CatalogSession(ctx, path.Subject, path.Session)
 	if err != nil {
-		return nil, c.failIn(d, st, relabeled(ctx, st, label.Path{Subject: req.GetSubjectLabel(), Session: req.GetSessionLabel()}, err))
+		return nil, c.failIn(d, st, relabeled(ctx, st, path, err))
 	}
 	c.done(d, st)
 	return &v1.GetSessionResponse{Session: sessionMessageFor(d.Masked(), got)}, nil
@@ -234,8 +245,19 @@ func (s catalogService) ListScans(ctx context.Context, req *v1.ListScansRequest)
 	if err != nil {
 		return nil, err
 	}
+	labels := labelsOf(req.GetSubjectLabel(), req.GetSessionLabel(), "")
+	if req.GetSubjectId() != "" && req.GetSessionId() != "" {
+		return nil, c.failIn(d, st, fieldOf("session_id", fault.New(fault.Invalid, "a list names a subject's id or a session's, not both")))
+	}
+	parent, err := byID(ctx, p, "subject_id", req.GetSubjectId(), labels, subjectLevel...)
+	if err == nil {
+		parent, err = byID(ctx, p, "session_id", req.GetSessionId(), parent, sessionLevel...)
+	}
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	f := tenant.ScanFilter{
-		SubjectLabel: req.GetSubjectLabel(), SessionLabel: req.GetSessionLabel(), LabelPrefix: req.GetLabelPrefix(),
+		SubjectLabel: parent.Subject, SessionLabel: parent.Session, LabelPrefix: req.GetLabelPrefix(),
 		Modality: req.GetModality(), DescriptionPrefix: tenant.FoldDescriptionPrefix(req.GetSeriesDescriptionPrefix()),
 		Receiver: req.GetReceiver(), Originals: originalsFor(d),
 	}
@@ -275,7 +297,10 @@ func (s catalogService) GetScan(ctx context.Context, req *v1.GetScanRequest) (*v
 	if err != nil {
 		return nil, err
 	}
-	path := label.Path{Subject: req.GetSubjectLabel(), Session: req.GetSessionLabel(), Scan: req.GetScanLabel()}
+	path, err := byID(ctx, p, "id", req.GetId(), labelsOf(req.GetSubjectLabel(), req.GetSessionLabel(), req.GetScanLabel()), scanLevel...)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	if err := tenant.ValidateScanPath(path); err != nil {
 		return nil, c.failIn(d, st, err)
 	}

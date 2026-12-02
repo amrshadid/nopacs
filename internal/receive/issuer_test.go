@@ -74,7 +74,7 @@ func shiftingProfile() *v1.ProfileDocument {
 // Patient ID from the other issuer is archived.
 func TestSubjectsAreIssuerAware(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{doc: shiftingProfile()}})
-	if _, err := e.store.AddReceiver(e.ctx, tenant.Receiver{
+	if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{
 		Name: "site-b", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main", Namespace: "site-b", Profile: testProfile,
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 34,
 		DIMSE: tenant.DIMSEReceiver{Port: 11113, AETitle: "SITEB", AnyCaller: true},
@@ -186,7 +186,7 @@ func TestSubjectsAreIssuerAware(t *testing.T) {
 // A receiver that has received data refuses a change of its namespace.
 func TestRemovedReceiverHoldsItsNewSubjects(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{}})
-	if _, err := e.store.AddReceiver(e.ctx, tenant.Receiver{
+	if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{
 		Name: "site-b", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main", Namespace: "site-b", Profile: testProfile,
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 34,
 		DIMSE: tenant.DIMSEReceiver{Port: 11113, AETitle: "SITEB", AnyCaller: true},
@@ -194,11 +194,11 @@ func TestRemovedReceiverHoldsItsNewSubjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.sendTo("site-b", "SCANNER", issued(t, "201", ""))
-	_, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "site-b"}, []tenant.ReceiverField{tenant.FieldNamespace}, t0, e.audit(), nil)
+	_, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "site-b"}, []tenant.ReceiverField{tenant.FieldNamespace}, t0, e.audit(), nil)
 	if fault.KindOf(err) != fault.Precondition || !strings.Contains(err.Error(), "add a new receiver") {
 		t.Errorf("a namespace change of a receiver that has received data: %v", err)
 	}
-	if _, err := e.store.RemoveReceiver(e.ctx, "site-b", e.audit(), nil); err != nil {
+	if _, err := e.store.DeleteReceiver(e.ctx, "site-b", e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	rs := e.settle(1)

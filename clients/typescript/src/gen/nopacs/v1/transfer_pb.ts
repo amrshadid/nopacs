@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/transfer.proto.
  */
 export const file_nopacs_v1_transfer: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvdHJhbnNmZXIucHJvdG8SCW5vcGFjcy52MSJXChJUcmFuc2Zlckl0ZW1Db3VudHMSDgoGbGlzdGVkGAEgASgDEg4KBmNvcGllZBgCIAEoAxIRCgljb25maXJtZWQYAyABKAMSDgoGZmFpbGVkGAQgASgDIo8CCghUcmFuc2ZlchIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iEhUKDXN1YmplY3RfbGFiZWwYAiABKAkSFQoNc2Vzc2lvbl9sYWJlbBgDIAEoCRIVCg10YXJnZXRfdGVuYW50GAQgASgJEhAKCHJlY2VpdmVyGAUgASgJEgwKBG1vdmUYBiABKAgSDgoGcmVhc29uGAcgASgJEiUKBHN0ZXAYCCABKA4yFy5ub3BhY3MudjEuVHJhbnNmZXJTdGVwEiwKBWl0ZW1zGAkgASgLMh0ubm9wYWNzLnYxLlRyYW5zZmVySXRlbUNvdW50cxIcChRkZWxldGVfY29ycmVjdGlvbl9pZBgKIAEoCSK6AQoPVHJhbnNmZXJQcmV2aWV3EhAKCHNlc3Npb25zGAEgASgDEg0KBXNjYW5zGAIgASgDEhEKCWluc3RhbmNlcxgDIAEoAxINCgVieXRlcxgEIAEoAxIQCghyZWNlaXZlchgFIAEoCRIdChVyZWNlaXZlcl9kZWlkZW50aWZpZXMYBiABKAgSGQoRcmVmdXNlZF9pbnN0YW5jZXMYByABKAMSGAoQcmVmdXNhbHNfY291bnRlZBgIIAEoCCLHAQoVQ3JlYXRlVHJhbnNmZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSFQoNdGFyZ2V0X3RlbmFudBgEIAEoCRIQCghyZWNlaXZlchgFIAEoCRIMCgRtb3ZlGAYgASgIEg4KBnJlYXNvbhgHIAEoCRIVCg12YWxpZGF0ZV9vbmx5GAggASgIEhIKCnJlcXVlc3RfaWQYCSABKAkibAoWQ3JlYXRlVHJhbnNmZXJSZXNwb25zZRIrCgdwcmV2aWV3GAEgASgLMhoubm9wYWNzLnYxLlRyYW5zZmVyUHJldmlldxIlCgh0cmFuc2ZlchgCIAEoCzITLm5vcGFjcy52MS5UcmFuc2ZlciIwChJHZXRUcmFuc2ZlclJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIjwKE0dldFRyYW5zZmVyUmVzcG9uc2USJQoIdHJhbnNmZXIYASABKAsyEy5ub3BhY3MudjEuVHJhbnNmZXIiTQoUTGlzdFRyYW5zZmVyc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIlgKFUxpc3RUcmFuc2ZlcnNSZXNwb25zZRImCgl0cmFuc2ZlcnMYASADKAsyEy5ub3BhY3MudjEuVHJhbnNmZXISFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJKrYBCgxUcmFuc2ZlclN0ZXASHQoZVFJBTlNGRVJfU1RFUF9VTlNQRUNJRklFRBAAEhkKFVRSQU5TRkVSX1NURVBfTElTVElORxABEhkKFVRSQU5TRkVSX1NURVBfQ09QWUlORxACEhwKGFRSQU5TRkVSX1NURVBfQ09ORklSTUlORxADEhoKFlRSQU5TRkVSX1NURVBfREVMRVRJTkcQBBIXChNUUkFOU0ZFUl9TVEVQX0VOREVEEAUyigIKD1RyYW5zZmVyU2VydmljZRJVCg5DcmVhdGVUcmFuc2ZlchIgLm5vcGFjcy52MS5DcmVhdGVUcmFuc2ZlclJlcXVlc3QaIS5ub3BhY3MudjEuQ3JlYXRlVHJhbnNmZXJSZXNwb25zZRJMCgtHZXRUcmFuc2ZlchIdLm5vcGFjcy52MS5HZXRUcmFuc2ZlclJlcXVlc3QaHi5ub3BhY3MudjEuR2V0VHJhbnNmZXJSZXNwb25zZRJSCg1MaXN0VHJhbnNmZXJzEh8ubm9wYWNzLnYxLkxpc3RUcmFuc2ZlcnNSZXF1ZXN0GiAubm9wYWNzLnYxLkxpc3RUcmFuc2ZlcnNSZXNwb25zZWIGcHJvdG8z", [file_nopacs_v1_job]);
+  fileDesc("Chhub3BhY3MvdjEvdHJhbnNmZXIucHJvdG8SCW5vcGFjcy52MSJXChJUcmFuc2Zlckl0ZW1Db3VudHMSDgoGbGlzdGVkGAEgASgDEg4KBmNvcGllZBgCIAEoAxIRCgljb25maXJtZWQYAyABKAMSDgoGZmFpbGVkGAQgASgDIo8CCghUcmFuc2ZlchIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iEhUKDXN1YmplY3RfbGFiZWwYAiABKAkSFQoNc2Vzc2lvbl9sYWJlbBgDIAEoCRIVCg10YXJnZXRfdGVuYW50GAQgASgJEhAKCHJlY2VpdmVyGAUgASgJEgwKBG1vdmUYBiABKAgSDgoGcmVhc29uGAcgASgJEiUKBHN0ZXAYCCABKA4yFy5ub3BhY3MudjEuVHJhbnNmZXJTdGVwEiwKBWl0ZW1zGAkgASgLMh0ubm9wYWNzLnYxLlRyYW5zZmVySXRlbUNvdW50cxIcChRkZWxldGVfY29ycmVjdGlvbl9pZBgKIAEoCSK6AQoPVHJhbnNmZXJQcmV2aWV3EhAKCHNlc3Npb25zGAEgASgDEg0KBXNjYW5zGAIgASgDEhEKCWluc3RhbmNlcxgDIAEoAxINCgVieXRlcxgEIAEoAxIQCghyZWNlaXZlchgFIAEoCRIdChVyZWNlaXZlcl9kZWlkZW50aWZpZXMYBiABKAgSGQoRcmVmdXNlZF9pbnN0YW5jZXMYByABKAMSGAoQcmVmdXNhbHNfY291bnRlZBgIIAEoCCLYAQoVQ3JlYXRlVHJhbnNmZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSFQoNdGFyZ2V0X3RlbmFudBgEIAEoCRIQCghyZWNlaXZlchgFIAEoCRIMCgRtb3ZlGAYgASgIEg4KBnJlYXNvbhgHIAEoCRIVCg12YWxpZGF0ZV9vbmx5GAggASgIEhcKD2lkZW1wb3RlbmN5X2tleRgJIAEoCRIKCgJpZBgKIAEoCSJsChZDcmVhdGVUcmFuc2ZlclJlc3BvbnNlEisKB3ByZXZpZXcYASABKAsyGi5ub3BhY3MudjEuVHJhbnNmZXJQcmV2aWV3EiUKCHRyYW5zZmVyGAIgASgLMhMubm9wYWNzLnYxLlRyYW5zZmVyIjAKEkdldFRyYW5zZmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkiPAoTR2V0VHJhbnNmZXJSZXNwb25zZRIlCgh0cmFuc2ZlchgBIAEoCzITLm5vcGFjcy52MS5UcmFuc2ZlciJNChRMaXN0VHJhbnNmZXJzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiWAoVTGlzdFRyYW5zZmVyc1Jlc3BvbnNlEiYKCXRyYW5zZmVycxgBIAMoCzITLm5vcGFjcy52MS5UcmFuc2ZlchIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkqtgEKDFRyYW5zZmVyU3RlcBIdChlUUkFOU0ZFUl9TVEVQX1VOU1BFQ0lGSUVEEAASGQoVVFJBTlNGRVJfU1RFUF9MSVNUSU5HEAESGQoVVFJBTlNGRVJfU1RFUF9DT1BZSU5HEAISHAoYVFJBTlNGRVJfU1RFUF9DT05GSVJNSU5HEAMSGgoWVFJBTlNGRVJfU1RFUF9ERUxFVElORxAEEhcKE1RSQU5TRkVSX1NURVBfRU5ERUQQBTKKAgoPVHJhbnNmZXJTZXJ2aWNlElUKDkNyZWF0ZVRyYW5zZmVyEiAubm9wYWNzLnYxLkNyZWF0ZVRyYW5zZmVyUmVxdWVzdBohLm5vcGFjcy52MS5DcmVhdGVUcmFuc2ZlclJlc3BvbnNlEkwKC0dldFRyYW5zZmVyEh0ubm9wYWNzLnYxLkdldFRyYW5zZmVyUmVxdWVzdBoeLm5vcGFjcy52MS5HZXRUcmFuc2ZlclJlc3BvbnNlElIKDUxpc3RUcmFuc2ZlcnMSHy5ub3BhY3MudjEuTGlzdFRyYW5zZmVyc1JlcXVlc3QaIC5ub3BhY3MudjEuTGlzdFRyYW5zZmVyc1Jlc3BvbnNlYgZwcm90bzM", [file_nopacs_v1_job]);
 
 /**
  * TransferItemCounts is how many instances of a transfer are in each state.
@@ -288,15 +288,26 @@ export type CreateTransferRequest = Message<"nopacs.v1.CreateTransferRequest"> &
   validateOnly: boolean;
 
   /**
-   * An id the caller gives the request so it may send it again after a lost
-   * answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for none.
-   * The same id from the same key within 24 hours answers the transfer the
-   * first request made instead of making a second; a preview claims
-   * nothing. The id is kept with the audit entry.
+   * A key the caller chooses for the request so it may send it again after a
+   * lost answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for
+   * none. The same key from the same key within 24 hours answers the transfer
+   * the first request made instead of making a second; a preview claims
+   * nothing. The key is kept with the audit entry. The same key with another
+   * request (one whose fields, the key aside, differ) is refused as
+   * FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED; two requests
+   * with the key at once are each answered what the first made.
    *
-   * @generated from field: string request_id = 9;
+   * @generated from field: string idempotency_key = 9;
    */
-  requestId: string;
+  idempotencyKey: string;
+
+  /**
+   * The stable id of the subject or session transferred, instead of its labels: one or the other,
+   * never both.
+   *
+   * @generated from field: string id = 10;
+   */
+  id: string;
 };
 
 /**
@@ -584,18 +595,19 @@ export const TransferService: GenService<{
    * job's id in details (none for validate_only), the target tenant, move,
    * validate_only and the reason.
    * Errors: unauthenticated, permission denied (no grant on the source; also
-   * a tenant that does not exist, for a caller who may not list every
-   * tenant; no writer grant on the target, which is never told apart from a
-   * target that does not exist; a masked key), invalid (a label that does
-   * not pass the label rule, a session named without its subject, a scan, a
-   * target tenant that is the source, a missing or too long reason), not
-   * found (the subject or session is not held by the source; for a caller who
-   * may list every tenant, a tenant that does not exist), precondition (the
-   * target has no enabled receiver of type job, or none by that name, or
-   * several and none is named; a transfer of the subject has not ended; a
-   * rebuild is running; either tenant is moved or fenced, with the reason
-   * TENANT_MOVED or TENANT_FENCED), unavailable (a database does not
-   * answer, or the tenant is not ready).
+   * a tenant that does not exist, for a caller who may not list every tenant;
+   * no writer grant on the target, which is never told apart from a target
+   * that does not exist; a masked key), invalid (a label that does not pass
+   * the label rule, a session named without its subject, a scan, a target
+   * tenant that is the source, a missing or too long reason), not found (the
+   * subject or session is not held by the source; for a caller who may list
+   * every tenant, a tenant that does not exist), precondition (the target has
+   * no enabled receiver of type job, or none by that name, or several and
+   * none is named; a transfer of the subject has not ended; a rebuild is
+   * running; either tenant is moved or fenced, with the reason TENANT_MOVED
+   * or TENANT_FENCED), precondition (also IDEMPOTENCY_KEY_REUSED: the
+   * idempotency_key was given with another request within the last day),
+   * unavailable (a database does not answer, or the tenant is not ready).
    *
    * @generated from rpc nopacs.v1.TransferService.CreateTransfer
    */

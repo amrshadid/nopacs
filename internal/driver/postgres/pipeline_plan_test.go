@@ -139,12 +139,14 @@ func TestScalePipelinePlans(t *testing.T) {
 		   timestamptz 'epoch' + i * interval '1 second', CASE WHEN i % 10000 = 0 THEN NULL ELSE now() END,
 		   CASE WHEN i % 10000 = 0 THEN '' ELSE 'as_is' END, '', '', '', '', '', false, ''
 		 FROM generate_series(1, 1000000) i`,
-		`INSERT INTO subjects (label, folded, created) SELECT 'sub-' || n, 'sub-' || n, now() FROM generate_series(1, 1000) n`,
-		`INSERT INTO sessions (study_uid, subject_id, label, folded, storage, created)
-		 SELECT '2.25.1.' || n, n % 1000 + 1, 'ses-' || n, 'ses-' || n, 'store', now() FROM generate_series(1, 2000) n`,
+		`INSERT INTO subjects (label, folded, created, ref) SELECT 'sub-' || n, 'sub-' || n, now(), 'sub_' || lpad((n)::text, 16, '0') FROM generate_series(1, 1000) n`,
+		`INSERT INTO sessions (study_uid, subject_id, label, folded, storage, created, ref, subject_ref)
+		 SELECT '2.25.1.' || n, n % 1000 + 1, 'ses-' || n, 'ses-' || n, 'store', now(), 'ses_' || lpad((n)::text, 16, '0'), 'sub_' || lpad((n % 1000 + 1)::text, 16, '0')
+		 FROM generate_series(1, 2000) n`,
 		`INSERT INTO scans (session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, session_label, session_folded,
-		   storage, study_uid)
-		 SELECT n, '2.25.2.' || n, 'scan-1', 'scan-1', 1000, 1000000, NULL, now(), now(), 'ses-' || n, 'ses-' || n, 'store', '2.25.1.' || n
+		   storage, study_uid, ref, session_ref, subject_ref)
+		 SELECT n, '2.25.2.' || n, 'scan-1', 'scan-1', 1000, 1000000, NULL, now(), now(), 'ses-' || n, 'ses-' || n, 'store', '2.25.1.' || n,
+		   'scn_' || lpad((n)::text, 16, '0'), 'ses_' || lpad((n)::text, 16, '0'), 'sub_' || lpad((n % 1000 + 1)::text, 16, '0')
 		 FROM generate_series(1, 2000) n`,
 		`INSERT INTO instances SELECT '2.25.3.' || i, i / 1000 + 1, 'rc' || (i / 1000 + 1), sha256(i::text::bytea), NULL, '', 0, 1000, 1000, now()
 		 FROM generate_series(0, 1999999) i`,

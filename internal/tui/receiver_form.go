@@ -203,22 +203,22 @@ var receiverKindWords = map[receiverKind]string{
 	kindImport: "import receiver",
 }
 
-// newAddReceiverFlow reads the tenant's choices, then opens the form of the
+// newCreateReceiverFlow reads the tenant's choices, then opens the form of the
 // type of receiver chosen.
-func newAddReceiverFlow(c *ctx, tenant, name string, kind receiverKind) tea.Cmd {
+func newCreateReceiverFlow(c *ctx, tenant, name string, kind receiverKind) tea.Cmd {
 	heading := "Add " + receiverKindWords[kind] + " " + clean(name)
 	// Archiving as received is never offered to a masked key: whether
 	// identified data enters the archive is a person's choice, and the server
 	// refuses it one.
 	want := choiceWant{storages: true, profiles: true, asReceived: !c.acc.maskedKey(), importRoots: kind == kindImport, tenantKeys: kind == kindStow}
 	return withChoices(c, tenant, heading, receiverAddCommand(tenant, name, kind), want, func(c *ctx, set choiceSet) screen {
-		return newAddReceiverForm(c, tenant, name, kind, set)
+		return newCreateReceiverForm(c, tenant, name, kind, set)
 	})
 }
 
 // receiverAddCommand is the command that adds the same receiver.
 func receiverAddCommand(tenant, name string, kind receiverKind) string {
-	base := "nopacs receiver add " + clean(tenant) + " " + clean(name)
+	base := "nopacs receiver create " + clean(tenant) + " " + clean(name)
 	switch kind {
 	case kindStow:
 		return base + " --type stow --storage S --profile P@N --allow-key ID"
@@ -228,9 +228,9 @@ func receiverAddCommand(tenant, name string, kind receiverKind) string {
 	return base + " --storage S --profile P@N --aet T --port N --allow-aet T"
 }
 
-// newAddReceiverForm is the guided form of one type of receiver, its storage
+// newCreateReceiverForm is the guided form of one type of receiver, its storage
 // and de-identification chosen among what the tenant has.
-func newAddReceiverForm(c *ctx, tenant, name string, kind receiverKind, set choiceSet) screen {
+func newCreateReceiverForm(c *ctx, tenant, name string, kind receiverKind, set choiceSet) screen {
 	deid := deidChoices(set, "")
 	fields := []formField{
 		choiceOr(lblStorage, set.storages, 0, "the tenant has no storage a receiver may write to: add one first (o on the tenant)"),
@@ -330,7 +330,7 @@ func receiverFromAddForm(f formScreen, name string, kind receiverKind) (*v1.Rece
 // newEditReceiverFlow reads the tenant's choices, then opens the form that
 // changes a receiver.
 func newEditReceiverFlow(c *ctx, tenant string, rc *v1.Receiver) tea.Cmd {
-	return withChoices(c, tenant, "Change receiver "+clean(rc.GetName()), "nopacs receiver set "+clean(tenant)+" "+clean(rc.GetName())+" --FIELD VALUE",
+	return withChoices(c, tenant, "Change receiver "+clean(rc.GetName()), "nopacs receiver update "+clean(tenant)+" "+clean(rc.GetName())+" --FIELD VALUE",
 		choiceWant{storages: true, profiles: true, asReceived: !c.acc.maskedKey(), senders: true, dimseSenders: rc.GetDimse() != nil, tenantKeys: rc.GetStow() != nil}, func(c *ctx, set choiceSet) screen {
 			return newEditReceiverForm(c, tenant, rc, set)
 		})
@@ -388,7 +388,7 @@ func newEditReceiverForm(c *ctx, tenant string, rc *v1.Receiver, set choiceSet) 
 		fields:  fields,
 		verb:    "save",
 		refusal: true,
-		cmd:     "nopacs receiver set " + clean(tenant) + " " + clean(rc.GetName()) + " --FIELD VALUE",
+		cmd:     "nopacs receiver update " + clean(tenant) + " " + clean(rc.GetName()) + " --FIELD VALUE",
 		topic:   topicReceivers,
 	}
 	start := f
@@ -401,7 +401,7 @@ func newEditReceiverForm(c *ctx, tenant string, rc *v1.Receiver, set choiceSet) 
 			return nil, fault.New(fault.Invalid, "nothing changed: change a field, or esc to leave it as it is")
 		}
 		why := f.valueOf(lblForceWhy)
-		return setReceiver(c, f.id, tenant, next, paths, why), nil
+		return updateReceiver(c, f.id, tenant, next, paths, why), nil
 	}
 	// A refusal of a profile version nobody tried points to the trial, which
 	// is made from the receiver's own screen.
@@ -493,17 +493,17 @@ func receiverChanges(f, start formScreen, rc *v1.Receiver) (*v1.Receiver, []stri
 	return next, paths, nil
 }
 
-// setReceiver sends the fields of a receiver its paths name; a force reason
+// updateReceiver sends the fields of a receiver its paths name; a force reason
 // points it at a profile version that was not tried, or whose trial held
 // files, and is audited.
-func setReceiver(c *ctx, owner int, tenant string, rc *v1.Receiver, paths []string, forceReason string) tea.Cmd {
+func updateReceiver(c *ctx, owner int, tenant string, rc *v1.Receiver, paths []string, forceReason string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "receiver set", func(ctx context.Context) (*v1.SetReceiverResponse, error) {
-			return cl.Receivers.SetReceiver(ctx, &v1.SetReceiverRequest{Tenant: tenant, Receiver: rc, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
+		res, err := client.Call(ctx, cl, "receiver update", func(ctx context.Context) (*v1.UpdateReceiverResponse, error) {
+			return cl.Receivers.UpdateReceiver(ctx, &v1.UpdateReceiverRequest{Tenant: tenant, Receiver: rc, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
 				Force: forceReason != "", ForceReason: forceReason})
 		})
-		return answer(res, err, func(r *v1.SetReceiverResponse) tea.Msg {
+		return answer(res, err, func(r *v1.UpdateReceiverResponse) tea.Msg {
 			return actionDoneMsg{note: "receiver " + clean(rc.GetName()) + " changed: " + strings.Join(paths, ", ")}
 		})
 	})
@@ -520,12 +520,12 @@ func getReceiver(c *ctx, owner int, tenant, name string) tea.Cmd {
 	})
 }
 
-// newRemoveSender asks for the sender's name to be typed, then removes it; the
+// newDeleteSender asks for the sender's name to be typed, then removes it; the
 // server refuses one a receiver forwards to, a rule names or a job still uses.
-func newRemoveSender(c *ctx, tenant, name string) screen {
+func newDeleteSender(c *ctx, tenant, name string) screen {
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Remove sender " + clean(name),
+		heading: "Delete sender " + clean(name),
 		intro: []string{
 			"This removes the sender and its credential. Its ended jobs stay. The server refuses it while a receiver forwards to it, a routing rule names it or a job of it is queued or running.",
 		},
@@ -535,15 +535,15 @@ func newRemoveSender(c *ctx, tenant, name string) screen {
 		verb:     "remove",
 		pop:      1,
 		refusal:  true,
-		cmd:      "nopacs sender remove " + clean(tenant) + " " + clean(name) + " --yes",
+		cmd:      "nopacs sender delete " + clean(tenant) + " " + clean(name) + " --yes",
 	}
 	cl := c.client
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
-			res, err := client.Call(ctx, cl, "sender remove", func(ctx context.Context) (*v1.RemoveSenderResponse, error) {
-				return cl.Senders.RemoveSender(ctx, &v1.RemoveSenderRequest{Tenant: tenant, Name: name})
+			res, err := client.Call(ctx, cl, "sender delete", func(ctx context.Context) (*v1.DeleteSenderResponse, error) {
+				return cl.Senders.DeleteSender(ctx, &v1.DeleteSenderRequest{Tenant: tenant, Name: name})
 			})
-			return answer(res, err, func(*v1.RemoveSenderResponse) tea.Msg {
+			return answer(res, err, func(*v1.DeleteSenderResponse) tea.Msg {
 				return actionDoneMsg{note: "sender " + clean(name) + " removed"}
 			})
 		}), nil
@@ -551,12 +551,12 @@ func newRemoveSender(c *ctx, tenant, name string) screen {
 	return f
 }
 
-// newRemoveReceiver asks for the receiver's name to be typed, then stops it
+// newDeleteReceiver asks for the receiver's name to be typed, then stops it
 // and removes its configuration; its receptions stay.
-func newRemoveReceiver(c *ctx, tenant, name string, pop int) screen {
+func newDeleteReceiver(c *ctx, tenant, name string, pop int) screen {
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Remove receiver " + clean(name),
+		heading: "Delete receiver " + clean(name),
 		intro: []string{
 			"This stops the receiver, after the stores in flight finish, and removes its configuration. Its receptions stay, and those in progress go on to their end.",
 			"Its name stays held while a reception or a quarantined file names it, so a name in a record always means one receiver.",
@@ -567,15 +567,15 @@ func newRemoveReceiver(c *ctx, tenant, name string, pop int) screen {
 		verb:     "remove",
 		pop:      pop,
 		refusal:  true,
-		cmd:      "nopacs receiver remove " + clean(tenant) + " " + clean(name) + " --yes",
+		cmd:      "nopacs receiver delete " + clean(tenant) + " " + clean(name) + " --yes",
 	}
 	cl := c.client
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
-			res, err := client.Call(ctx, cl, "receiver remove", func(ctx context.Context) (*v1.RemoveReceiverResponse, error) {
-				return cl.Receivers.RemoveReceiver(ctx, &v1.RemoveReceiverRequest{Tenant: tenant, Name: name})
+			res, err := client.Call(ctx, cl, "receiver delete", func(ctx context.Context) (*v1.DeleteReceiverResponse, error) {
+				return cl.Receivers.DeleteReceiver(ctx, &v1.DeleteReceiverRequest{Tenant: tenant, Name: name})
 			})
-			return answer(res, err, func(*v1.RemoveReceiverResponse) tea.Msg {
+			return answer(res, err, func(*v1.DeleteReceiverResponse) tea.Msg {
 				return actionDoneMsg{note: "receiver " + clean(name) + " stopped and removed; its receptions stay"}
 			})
 		}), nil

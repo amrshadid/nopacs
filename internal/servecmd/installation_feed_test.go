@@ -186,7 +186,7 @@ func (r *relayTenant) add(t *testing.T, name string) {
 	t.Helper()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	a := master.AuditEntry{ID: "e" + strconv.Itoa(len(r.events)), Time: feedT0, Method: "/nopacs.v1.StorageService/AddStorage", Object: name,
+	a := master.AuditEntry{ID: "e" + strconv.Itoa(len(r.events)), Time: feedT0, Method: "/nopacs.v1.StorageService/CreateStorage", Object: name,
 		Outcome: master.OutcomeDone}
 	rec, _, err := tenant.ConfigEvent(a)
 	if err != nil {

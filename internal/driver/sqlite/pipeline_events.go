@@ -85,6 +85,11 @@ func writeEvent(ctx context.Context, tx *sql.Tx, e tenant.EventRecord, key any) 
 	if err := e.Validate(); err != nil {
 		return false, err
 	}
+	// The ids of the rows the event names, read in its own transaction.
+	e, err := sqlkit.FillEventIDs(ctx, sendingTx{tx: tx}, e)
+	if err != nil {
+		return false, err
+	}
 	res, err := tx.ExecContext(ctx, insertEventSQL, string(e.Type()), micros(e.Time()), e.Payload(), key)
 	if err != nil {
 		return false, err

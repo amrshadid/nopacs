@@ -125,7 +125,7 @@ import "nopacs/v1/profile.proto";
 // so a request into a tenant that is not ready is answered UNAVAILABLE. No
 // answer of this service speaks of another tenant.
 service ReceiverService {
-  // AddReceiver adds a receiver to a tenant. It starts listening when it is
+  // CreateReceiver adds a receiver to a tenant. It starts listening when it is
   // enabled; its health says whether it could. A receiver that forwards
   // (forward_to) is refused to a masked key (Key.masked): where what
   // arrives is sent on is a person's choice. Its routing rules are kept by
@@ -137,25 +137,40 @@ service ReceiverService {
   // import receiver, its root's name and its layout, never a path.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant; also a
-  // receiver that forwards, from a masked key), invalid
-  // (also, for an import receiver, a naming template that uses a part
-  // neither its naming pattern nor its layout or map gives, or a part both
-  // would fill; a pattern, a map file or a map configuration that breaks
-  // its rule), not found (a tenant that does
-  // not exist, for a caller who may list every
-  // tenant), conflict (the tenant has a receiver with that name, or a
-  // removed receiver of that name is still named by receptions,
-  // quarantined files or jobs), precondition (a storage the tenant does not have; a
-  // sender in forward_to the tenant does not have; a profile version that
-  // cannot de-identify a receiver's files; a port outside the
-  // tenant's allotted ports; a bind address the installation does not list;
-  // another receiver of the tenant on the same port and an overlapping
-  // address; a root import.roots does not name, or one import.allowed-roots
-  // does not allot to the tenant; a map key part the layout does not give,
-  // or a map_gives part the layout already gives),
-  // unavailable (the tenant's database
-  // does not answer, or the tenant is not ready).
-  rpc AddReceiver(AddReceiverRequest) returns (AddReceiverResponse);
+  // receiver that forwards, from a masked key), invalid (also, for an import
+  // receiver, a naming template that uses a part neither its naming pattern
+  // nor its layout or map gives, or a part both would fill; a pattern, a map
+  // file or a map configuration that breaks its rule), not found (a tenant
+  // that does not exist, for a caller who may list every tenant), conflict
+  // (the tenant has a receiver with that name, or a removed receiver of that
+  // name is still named by receptions, quarantined files or jobs),
+  // precondition (a storage the tenant does not have; a sender in forward_to
+  // the tenant does not have; a profile version that cannot de-identify a
+  // receiver's files; a port outside the tenant's allotted ports; a bind
+  // address the installation does not list; another receiver of the tenant on
+  // the same port and an overlapping address; a root import.roots does not
+  // name, or one import.allowed-roots does not allot to the tenant; a map key
+  // part the layout does not give, or a map_gives part the layout already
+  // gives), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
+  // was given with another request within the last day), unavailable (the
+  // tenant's database does not answer, or the tenant is not ready).
+  //
+  // With validate_only (AIP-163) it makes every check the add makes, the
+  // same errors for the same faults (a masked key's refusals among them),
+  // and the name too (conflict when the tenant has a receiver of that
+  // name), then checks what can be checked without listening, each
+  // answered in checks: a DIMSE receiver's port bound for a moment on its
+  // address and let go (not when the request left the port to the server,
+  // which chose one it could bind); its TLS files read from the tenant's
+  // TLS directory, the certificate parsed, matched with its key and within
+  // its validity, and the client CA parsed; its profile version loaded
+  // for a receiver's files. Nothing is saved, nothing listens and no event
+  // is written. A check that fails is a result, not an error. Allowed to
+  // whoever the add itself is allowed to.
+  // Audit, with validate_only: one entry in the tenant's log, with the
+  // receiver's details as the add records them, and validate_only "true"
+  // and whether every check passed.
+  rpc CreateReceiver(CreateReceiverRequest) returns (CreateReceiverResponse);
 
   // GetReceiver answers one receiver of a tenant, with its health now.
   //
@@ -185,7 +200,7 @@ service ReceiverService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
-  // SetReceiver changes some fields of a receiver: those its update_mask
+  // UpdateReceiver changes some fields of a receiver: those its update_mask
   // names, and no other. The change and its audit entry are written
   // together or not at all. A change of anything in the receiver's type
   // (for a DIMSE receiver: port, bind address, AE title, TLS, callers, SOP
@@ -197,7 +212,7 @@ service ReceiverService {
   // file) cannot change while one of its jobs is queued or running, since
   // the job's cursor and counts are read by them (precondition). A change
   // that makes the receiver forward (forward_to set to name a sender) is
-  // refused to a masked key (Key.masked), as AddReceiver; one that stops
+  // refused to a masked key (Key.masked), as CreateReceiver; one that stops
   // forwarding is not. A change of the receiver to as_received while the
   // rule set it runs has an archive rule naming a profile version is a
   // precondition failure.
@@ -210,18 +225,28 @@ service ReceiverService {
   // change that forwards, from a masked key), invalid
   // (also an empty mask, a path that names no field, a read-only field or a
   // type's whole message, a path into another type's configuration, and
-  // every rule AddReceiver checks on a field), not found (the tenant has no
+  // every rule CreateReceiver checks on a field), not found (the tenant has no
   // receiver with that name; a tenant that does not exist, for a caller who
-  // may list every tenant), precondition (every precondition AddReceiver
-  // checks; expected_update_time is not the receiver's update_time, as a
-  // stale expected version is everywhere in this API; a field of an import
-  // receiver while one of its jobs is queued or running), unavailable (the tenant's database does not answer, or the
-  // tenant is not ready).
-  rpc SetReceiver(SetReceiverRequest) returns (SetReceiverResponse) {
+  // may list every tenant), precondition (every precondition CreateReceiver
+  // checks; a field of an import receiver while one of its jobs is queued
+  // or running), aborted (STALE_ETAG: etag is not the receiver's),
+  // unavailable (the tenant's database does not answer, or the tenant is
+  // not ready).
+  //
+  // With validate_only (AIP-163) it makes every check the change makes,
+  // then the checks CreateReceiver's validate_only makes, on the receiver as
+  // the change would leave it, each answered in checks; the port is bound
+  // only when the change gives the receiver another port number (a new bind
+  // address on the same port is not tried), since the receiver itself may
+  // hold the port it has. Nothing is saved and nothing restarts. Allowed and refused as the change itself.
+  // Audit, with validate_only: one entry in the tenant's log, with the
+  // mask's paths, validate_only "true" and whether every check passed in
+  // details.
+  rpc UpdateReceiver(UpdateReceiverRequest) returns (UpdateReceiverResponse) {
     option idempotency_level = IDEMPOTENT;
   }
 
-  // RemoveReceiver stops a receiver and removes its configuration. The
+  // DeleteReceiver stops a receiver and removes its configuration. The
   // stores in flight are finished, within a bound, before it stops. Its
   // receptions stay, and those in progress go on to their end: files
   // already received are archived as if the receiver were still there. Its
@@ -242,7 +267,7 @@ service ReceiverService {
   // not exist, for a caller who may list every tenant), precondition (an
   // import receiver one of whose jobs is queued or running), unavailable (the
   // tenant's database does not answer, or the tenant is not ready).
-  rpc RemoveReceiver(RemoveReceiverRequest) returns (RemoveReceiverResponse) {
+  rpc DeleteReceiver(DeleteReceiverRequest) returns (DeleteReceiverResponse) {
     option idempotency_level = IDEMPOTENT;
   }
 
@@ -254,7 +279,7 @@ service ReceiverService {
   // version would change, leave and hold, names each element it changes
   // with its action and how many files, and why files would be held; it
   // holds no value of any file. The result is recorded for the receiver and
-  // version, and SetReceiver then points the receiver at the version only
+  // version, and UpdateReceiver then points the receiver at the version only
   // when it was tried and held no file, or with force and a reason. A
   // receiver that received nothing is tried over no file, and the trial
   // says so.
@@ -280,7 +305,7 @@ message Receiver {
   // reserves (con, prn, aux, nul, com0 to com9, lpt0 to lpt9): the rule of a
   // tenant's name. A removed receiver's name is not given to another while
   // a reception, a quarantined file or a job names it: an import job, ended
-  // or not, holds the name of its receiver, and AddReceiver of that name is
+  // or not, holds the name of its receiver, and CreateReceiver of that name is
   // a conflict.
   string name = 1;
 
@@ -357,20 +382,20 @@ message Receiver {
   // How long without a file for a study before its reception is complete:
   // complete means quiet, not whole, and the end of an association means
   // nothing. A whole number of seconds from 5 seconds to 1 hour. Absent in
-  // AddReceiver means the default, 60 seconds, which is stored as the
+  // CreateReceiver means the default, 60 seconds, which is stored as the
   // receiver's value.
   google.protobuf.Duration quiet_period = 6;
 
   // The longest a reception stays receiving, from its first file, before it
   // is complete even if files keep coming; what comes after belongs to the
   // next arrival. A whole number of seconds from 1 minute to 24 hours, and
-  // not less than quiet_period. Absent in AddReceiver means the default,
+  // not less than quiet_period. Absent in CreateReceiver means the default,
   // 1 hour, which is stored as the receiver's value.
   google.protobuf.Duration max_open_time = 7;
 
   // The largest file it accepts, in bytes, as written to the server: the
   // DICOM file header and the data set. From 1024 to 2^38 (256 GiB). Zero in
-  // AddReceiver means the default, 2^32 (4 GiB), which is stored as the
+  // CreateReceiver means the default, 2^32 (4 GiB), which is stored as the
   // receiver's value. A larger file is not kept: a DIMSE receiver answers
   // its C-STORE with status A700, "Refused: Out of Resources" (PS3.4 B.2.3,
   // Table B.2-1), so the sender keeps its copy, and its record is
@@ -386,8 +411,14 @@ message Receiver {
   google.protobuf.Timestamp create_time = 10;
 
   // When its configuration last changed: its create_time until the first
-  // SetReceiver. Answered by the server; ignored in a request.
+  // UpdateReceiver. Answered by the server; ignored in a request.
   google.protobuf.Timestamp update_time = 11;
+
+  // The etag of the receiver as stored (AIP-154): it changes with every
+  // change of the receiver and stays the same while nothing changes it. Give
+  // it to UpdateReceiver as etag, and the change is made only on the
+  // receiver as it was read. Output only.
+  string etag = 21;
 
   // The names of the tenant's senders (SenderService) that each reception
   // of this receiver is forwarded to: when a reception reaches done, the
@@ -402,14 +433,14 @@ message Receiver {
   // disabled holds its jobs, not the reception. Empty, the default, for
   // none. At most 16, each once; a sender the tenant does not have is a
   // precondition failure, and a sender named here cannot be removed
-  // (SenderService.RemoveSender). A change applies to receptions that reach
+  // (SenderService.DeleteSender). A change applies to receptions that reach
   // done from then on. Setting it needs what any change of a receiver
   // needs, admin on the tenant, since it decides where the tenant's data
   // goes.
   repeated string forward_to = 13;
 
   // What happens to what the receiver receives before any byte of it
-  // reaches a storage. Exactly one is answered. Absent in AddReceiver means
+  // reaches a storage. Exactly one is answered. Absent in CreateReceiver means
   // as_received, what every receiver did before this choice existed. A
   // change applies to the files of receptions archived from then on; files
   // already archived are never changed. Setting it needs what any change of
@@ -587,7 +618,7 @@ message ProfileVersionRef {
 message DimseReceiver {
   // The TCP port it listens on; it must lie in the ports the installation
   // allotted to the tenant (the tenant's setting receiver.ports), or it is a
-  // precondition failure. Zero in AddReceiver: the server gives the lowest
+  // precondition failure. Zero in CreateReceiver: the server gives the lowest
   // allotted port that no receiver of the tenant holds and that it can bind
   // now, answered in the receiver it returns; none such is a precondition
   // failure. Two receivers of the
@@ -989,7 +1020,7 @@ message StowReceiver {
 
   // The largest request body it reads, in bytes, from 1024 to 2^40 (1 TiB);
   // each part is also bounded by the receiver's max_file_bytes. Zero in
-  // AddReceiver means the default, 2^34 (16 GiB), which is stored as the
+  // CreateReceiver means the default, 2^34 (16 GiB), which is stored as the
   // receiver's value.
   int64 max_request_bytes = 2;
 }
@@ -998,7 +1029,7 @@ message StowReceiver {
 // A layout added in a later version is a new value; a client shows a value
 // it does not know as a layout it cannot name.
 enum ImportLayout {
-  // Never answered by the server; refused in AddReceiver.
+  // Never answered by the server; refused in CreateReceiver.
   IMPORT_LAYOUT_UNSPECIFIED = 0;
 
   // The path is not read for labels: every file under the job's path is
@@ -1373,8 +1404,8 @@ message ReceiverHealth {
   google.protobuf.Timestamp since = 4;
 }
 
-// AddReceiverRequest is the receiver to add.
-message AddReceiverRequest {
+// CreateReceiverRequest is the receiver to add.
+message CreateReceiverRequest {
   // The tenant to add it to, by name. Required.
   string tenant = 1;
 
@@ -1382,13 +1413,90 @@ message AddReceiverRequest {
   // type's message requires; health, create_time and update_time are
   // ignored.
   Receiver receiver = 2;
+
+  // Check the receiver as far as can be without listening, and save
+  // nothing (AIP-163).
+  bool validate_only = 3;
+
+  // A key the caller chooses for the request so it may send it again after a
+  // lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+  // ":" and "-"; empty for none. The same key from the same caller within 24
+  // hours answers the receiver the first request made instead of making it
+  // again; a validate_only request claims nothing. The key is kept with the
+  // audit entry, so it is never a value a patient could be known by. The same
+  // key with another request (one whose fields, the key aside, differ) is
+  // refused as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED;
+  // two requests with the key at once are each answered what the first made.
+  string idempotency_key = 4;
 }
 
-// AddReceiverResponse is the receiver added.
-message AddReceiverResponse {
+// CreateReceiverResponse is the receiver added.
+message CreateReceiverResponse {
   // The receiver, as stored, with every default filled in, and its health
-  // now.
+  // now; with validate_only, as it would be stored (the port the server
+  // would choose included), without a health or times.
   Receiver receiver = 1;
+
+  // With validate_only, the checks made without listening; absent
+  // otherwise.
+  ReceiverChecks checks = 2;
+}
+
+// ReceiverCheckStep is one check of a receiver before it is saved.
+enum ReceiverCheckStep {
+  // Not used.
+  RECEIVER_CHECK_STEP_UNSPECIFIED = 0;
+
+  // A DIMSE receiver's port, bound for a moment on its address and let go.
+  RECEIVER_CHECK_STEP_PORT = 1;
+
+  // A DIMSE receiver's TLS files: read from the tenant's TLS directory,
+  // the certificate parsed, matched with its key and within its validity
+  // now, the client CA parsed.
+  RECEIVER_CHECK_STEP_TLS = 2;
+
+  // The profile version the receiver de-identifies with, loaded and able
+  // to de-identify a receiver's files.
+  RECEIVER_CHECK_STEP_PROFILE = 3;
+}
+
+// ReceiverCheckOutcome is how one check of a receiver ended.
+enum ReceiverCheckOutcome {
+  // Not used.
+  RECEIVER_CHECK_OUTCOME_UNSPECIFIED = 0;
+
+  // The check passed.
+  RECEIVER_CHECK_OUTCOME_PASSED = 1;
+
+  // The check failed; the detail says why.
+  RECEIVER_CHECK_OUTCOME_FAILED = 2;
+
+  // The check does not apply: the receiver's type, no TLS, a receiver
+  // that archives as received, or a port the change does not move.
+  RECEIVER_CHECK_OUTCOME_SKIPPED = 3;
+}
+
+// ReceiverCheck is the outcome of one check of a receiver.
+message ReceiverCheck {
+  // The check.
+  ReceiverCheckStep step = 1;
+
+  // How it ended.
+  ReceiverCheckOutcome outcome = 2;
+
+  // The server's fixed words for the outcome, the phrases of
+  // ReceiverHealth.detail for a TLS file; never a path or a file's
+  // content. Empty when there is no more to say.
+  string detail = 3;
+}
+
+// ReceiverChecks are the checks of a receiver before it is saved.
+message ReceiverChecks {
+  // Whether every check that applies passed.
+  bool passed = 1;
+
+  // One result per check, in order: port, TLS, profile.
+  repeated ReceiverCheck results = 2;
 }
 
 // GetReceiverRequest names a receiver.
@@ -1430,8 +1538,8 @@ message ListReceiversResponse {
   string next_page_token = 2;
 }
 
-// SetReceiverRequest is the change to a receiver.
-message SetReceiverRequest {
+// UpdateReceiverRequest is the change to a receiver.
+message UpdateReceiverRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
@@ -1460,13 +1568,11 @@ message SetReceiverRequest {
   // is not reset to the default.
   google.protobuf.FieldMask update_mask = 3;
 
-  // When set, the change is made only while the receiver's update_time is
-  // this one, the update_time of the receiver as the caller read it, and
-  // is otherwise refused as a precondition failure: a caller that reads a
-  // receiver, changes a part of it (one route of its routing) and writes it
-  // back loses no change another made meanwhile. Absent changes whatever is
-  // stored.
-  google.protobuf.Timestamp expected_update_time = 4;
+  // Field 4 held the receiver's update time as the caller read it; the
+  // etag (field 8) took its place, so every resource that changes is
+  // guarded one way.
+  reserved 4;
+  reserved "expected_update_time";
 
   // Point the receiver at a profile version that was not tried over its last
   // receptions (TryReceiverProfile), whose trial read no file, or whose trial
@@ -1481,16 +1587,32 @@ message SetReceiverRequest {
   // Why the change is forced: 1 to 1,000 characters, required with force,
   // and empty without it. Recorded in the audit entry.
   string force_reason = 6;
+
+  // Check the change, and the receiver as it would leave it as far as can
+  // be without listening, and save nothing (AIP-163).
+  bool validate_only = 7;
+
+  // When set, the receiver's etag as the caller read it: the change is made
+  // only while the stored receiver still has it, and is otherwise refused as
+  // ABORTED with the reason STALE_ETAG, so a caller that reads the receiver,
+  // changes a part of it and writes it back loses no change another made
+  // meanwhile. Empty changes whatever is stored.
+  string etag = 8;
 }
 
-// SetReceiverResponse is the receiver as changed.
-message SetReceiverResponse {
-  // The receiver, as stored, and its health now.
+// UpdateReceiverResponse is the receiver as changed.
+message UpdateReceiverResponse {
+  // The receiver, as stored, and its health now; with validate_only, as
+  // the change would leave it, without a health.
   Receiver receiver = 1;
+
+  // With validate_only, the checks made without listening; absent
+  // otherwise.
+  ReceiverChecks checks = 2;
 }
 
-// RemoveReceiverRequest names the receiver to remove.
-message RemoveReceiverRequest {
+// DeleteReceiverRequest names the receiver to remove.
+message DeleteReceiverRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
@@ -1498,8 +1620,8 @@ message RemoveReceiverRequest {
   string name = 2;
 }
 
-// RemoveReceiverResponse is the configuration that was removed.
-message RemoveReceiverResponse {
+// DeleteReceiverResponse is the configuration that was removed.
+message DeleteReceiverResponse {
   // The receiver as it was, stopped.
   Receiver receiver = 1;
 }
@@ -1533,7 +1655,7 @@ message TryReceiverProfileResponse {
   // The version of profile tried, as fixed.
   int32 profile_version = 2;
 
-  // When the trial ran; the record SetReceiver reads is this one.
+  // When the trial ran; the record UpdateReceiver reads is this one.
   google.protobuf.Timestamp tried = 3;
 
   // The sessions read: at most deid.change-trial-sessions.

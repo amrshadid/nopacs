@@ -63,18 +63,26 @@ const (
 	// token cannot be recovered from an exported entry by trying every
 	// value, while two entries of one URL still carry the same digest.
 	AuditURL
+	// RequestFingerprint derives the HMAC-SHA-256 key (RFC 2104) of the
+	// fingerprint a claim of an idempotency key keeps of its request (see
+	// FingerprintMAC): keyed, so a request that carried a secret or a
+	// patient's values is never kept as a plain hash anyone holding the
+	// database could test guesses against, while the same request sent
+	// again still gives the same fingerprint.
+	RequestFingerprint
 )
 
 // labels holds each purpose's HKDF info string, in ASCII.
 var labels = map[Purpose]string{ //nolint:gosec // G101: public HKDF info strings (RFC 5869 2.3), not credentials.
-	AuditSeal:        "nopacs/audit-seal/v1",
-	Backup:           "nopacs/backup/v1",
-	ConfirmToken:     "nopacs/confirm-token/v1",
-	CorrectionRecord: "nopacs/correction-record/v1",
-	OwnerRecord:      "nopacs/owner-record/v1",
-	HoldRecord:       "nopacs/hold-record/v1",
-	DownloadLink:     "nopacs/download-link/v1",
-	AuditURL:         "nopacs/audit-url/v1",
+	AuditSeal:          "nopacs/audit-seal/v1",
+	Backup:             "nopacs/backup/v1",
+	ConfirmToken:       "nopacs/confirm-token/v1",
+	CorrectionRecord:   "nopacs/correction-record/v1",
+	OwnerRecord:        "nopacs/owner-record/v1",
+	HoldRecord:         "nopacs/hold-record/v1",
+	DownloadLink:       "nopacs/download-link/v1",
+	AuditURL:           "nopacs/audit-url/v1",
+	RequestFingerprint: "nopacs/request-fingerprint/v1",
 }
 
 // derivedSize is the length of every derived key: 32 bytes, which is the
@@ -304,6 +312,25 @@ func (k *Keys) URLMAC(version uint32, message []byte) ([]byte, error) {
 		return nil, err
 	}
 	dd, err := d.need(AuditURL)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(dd.key[:])
+	return hmacSHA256(dd.key, message), nil
+}
+
+// FingerprintMAC returns the HMAC-SHA-256 (RFC 2104) of message under the
+// key derived for RequestFingerprint from the given version of the
+// installation key: a writer passes SealVersion and keeps it beside the
+// MAC, so a request sent again is digested under the same version and
+// compared, after a rotation too. A version the key file does not hold is
+// NotFound.
+func (k *Keys) FingerprintMAC(version uint32, message []byte) ([]byte, error) {
+	d, err := k.DeriveVersion(RequestFingerprint, version)
+	if err != nil {
+		return nil, err
+	}
+	dd, err := d.need(RequestFingerprint)
 	if err != nil {
 		return nil, err
 	}

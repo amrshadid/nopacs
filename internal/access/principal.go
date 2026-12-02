@@ -141,6 +141,10 @@ type Decision struct {
 	// requestID is the id the caller gave the request (WithClientRequestID),
 	// carried by every entry made from d.
 	requestID string
+	// fingerprint is the keyed digest of the request requestID came with
+	// (WithClientRequestFingerprint), carried by every entry made from d
+	// for its store to keep with the claim, never in the log.
+	fingerprint string
 }
 
 // WithClientRequestID returns a copy of d whose every entry carries id as
@@ -155,6 +159,19 @@ func (d Decision) WithClientRequestID(id string) Decision {
 
 // ClientRequestID returns the id WithClientRequestID gave d, "" for none.
 func (d Decision) ClientRequestID() string { return d.requestID }
+
+// WithClientRequestFingerprint returns a copy of d whose every entry
+// carries fp as master.AuditEntry.ClaimFingerprint, which a store keeps
+// with the claim of the request id so the id sent again with another
+// request is told apart. It carries nothing without a request id.
+func (d Decision) WithClientRequestFingerprint(fp string) Decision {
+	d.fingerprint = fp
+	return d
+}
+
+// ClientRequestFingerprint returns the fingerprint
+// WithClientRequestFingerprint gave d, "" for none.
+func (d Decision) ClientRequestFingerprint() string { return d.fingerprint }
 
 // Entered reports whether an audit entry of the request was made from d or
 // a copy of it: by Entry, so by Record, RecordTo or a change. A request whose
@@ -225,6 +242,7 @@ func (d Decision) Entry(outcome master.Outcome, reason string, facts Facts) mast
 	e = facts.apply(e)
 	if d.requestID != "" {
 		e = e.WithDetails(master.DetailClientRequestID, d.requestID)
+		e.ClaimFingerprint = d.fingerprint
 	}
 	return d.principal.markMasked(e)
 }

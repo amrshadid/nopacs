@@ -1212,7 +1212,12 @@ type SendJob struct {
 	Reception string `protobuf:"bytes,5,opt,name=reception,proto3" json:"reception,omitempty"`
 	// The name of the receiver whose forward_to made the job, with
 	// reception. Answered by the server; must be empty in CreateJob.
-	Receiver      string `protobuf:"bytes,6,opt,name=receiver,proto3" json:"receiver,omitempty"`
+	Receiver string `protobuf:"bytes,6,opt,name=receiver,proto3" json:"receiver,omitempty"`
+	// The stable id of the subject, session or scan to send, instead of its
+	// labels: one or the other, never both. Read when the job is made, which
+	// keeps the labels it names; a job answered gives the labels and leaves
+	// this empty.
+	Id            string `protobuf:"bytes,7,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1289,6 +1294,13 @@ func (x *SendJob) GetReceiver() string {
 	return ""
 }
 
+func (x *SendJob) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
 // SendTarget is one target of a batch send (SendBatchJob): a subject, a
 // session of it, or a scan of that, by labels.
 type SendTarget struct {
@@ -1299,7 +1311,10 @@ type SendTarget struct {
 	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
 	// The scan's label; empty for every scan of the session; needs
 	// session_label.
-	ScanLabel     string `protobuf:"bytes,3,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	ScanLabel string `protobuf:"bytes,3,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The stable id of the subject, session or scan sent, instead of its labels: one or the other,
+	// never both.
+	Id            string `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1351,6 +1366,13 @@ func (x *SendTarget) GetSessionLabel() string {
 func (x *SendTarget) GetScanLabel() string {
 	if x != nil {
 		return x.ScanLabel
+	}
+	return ""
+}
+
+func (x *SendTarget) GetId() string {
+	if x != nil {
+		return x.Id
 	}
 	return ""
 }
@@ -1475,7 +1497,12 @@ type DeidJob struct {
 	// required then, 1 to 1,000 characters; recorded with the request in the
 	// audit log. The new revisions the job writes say which job made them.
 	// Empty in every other mode.
-	Reason        string `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
+	Reason string `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The stable id of the subject, session or scan to run over, instead of
+	// its labels: one or the other, never both. Read when the job is made,
+	// which keeps the labels it names; a job answered gives the labels and
+	// leaves this empty.
+	Id            string `protobuf:"bytes,8,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1555,6 +1582,13 @@ func (x *DeidJob) GetScanLabel() string {
 func (x *DeidJob) GetReason() string {
 	if x != nil {
 		return x.Reason
+	}
+	return ""
+}
+
+func (x *DeidJob) GetId() string {
+	if x != nil {
+		return x.Id
 	}
 	return ""
 }
@@ -3768,7 +3802,13 @@ type JobFailure struct {
 	// The revision of the instance that was sent, refused or judged
 	// (ArchivedFile.revision); 0 when the instance was refused before a
 	// revision was read, as one deleted in the archive.
-	Revision      int32 `protobuf:"varint,12,opt,name=revision,proto3" json:"revision,omitempty"`
+	Revision int32 `protobuf:"varint,12,opt,name=revision,proto3" json:"revision,omitempty"`
+	// Whether instance_id was left empty for this caller: a masked key is
+	// never answered an id that is a SOP Instance UID as received, nor one
+	// of an instance the catalog no longer vouches for. So a client tells a
+	// withheld id from a failure that names none. False for every other
+	// caller.
+	Withheld      bool `protobuf:"varint,13,opt,name=withheld,proto3" json:"withheld,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3887,6 +3927,13 @@ func (x *JobFailure) GetRevision() int32 {
 	return 0
 }
 
+func (x *JobFailure) GetWithheld() bool {
+	if x != nil {
+		return x.Withheld
+	}
+	return false
+}
+
 // CreateJobRequest is the job to make.
 type CreateJobRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3903,14 +3950,17 @@ type CreateJobRequest struct {
 	//	*CreateJobRequest_ImportJob
 	//	*CreateJobRequest_SendBatch
 	Kind isCreateJobRequest_Kind `protobuf_oneof:"kind"`
-	// An id the caller gives the request so it may send it again after a lost
-	// answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for none.
-	// The same id from the same key within 24 hours answers the job the
-	// first request made instead of making a second, whatever the rest of the
-	// request says; the id is kept with the audit entry.
-	RequestId     string `protobuf:"bytes,7,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for
+	// none. The same key from the same key within 24 hours answers the job the
+	// first request made instead of making a second; the key is kept with the
+	// audit entry. The same key with another request (one whose fields, the key
+	// aside, differ) is refused as FAILED_PRECONDITION with the reason
+	// IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+	// answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateJobRequest) Reset() {
@@ -4011,9 +4061,9 @@ func (x *CreateJobRequest) GetSendBatch() *SendBatchJob {
 	return nil
 }
 
-func (x *CreateJobRequest) GetRequestId() string {
+func (x *CreateJobRequest) GetIdempotencyKey() string {
 	if x != nil {
-		return x.RequestId
+		return x.IdempotencyKey
 	}
 	return ""
 }
@@ -4030,7 +4080,8 @@ type CreateJobRequest_Send struct {
 
 type CreateJobRequest_Deid struct {
 	// Judge a subject, a session, a scan or the whole tenant against a
-	// de-identification profile version. Role: operator, as every job.
+	// de-identification profile version.
+	// Role: operator, as every job.
 	Deid *DeidJob `protobuf:"bytes,3,opt,name=deid,proto3,oneof"`
 }
 
@@ -5524,7 +5575,7 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x05scans\x18\v \x01(\x03R\x05scans\x12\x1d\n" +
 	"\n" +
 	"scans_done\x18\f \x01(\x03R\tscansDone\x12\x16\n" +
-	"\x06listed\x18\r \x01(\bR\x06listed\"\xc4\x01\n" +
+	"\x06listed\x18\r \x01(\bR\x06listed\"\xd4\x01\n" +
 	"\aSendJob\x12\x16\n" +
 	"\x06sender\x18\x01 \x01(\tR\x06sender\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
@@ -5532,18 +5583,20 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\n" +
 	"scan_label\x18\x04 \x01(\tR\tscanLabel\x12\x1c\n" +
 	"\treception\x18\x05 \x01(\tR\treception\x12\x1a\n" +
-	"\breceiver\x18\x06 \x01(\tR\breceiver\"u\n" +
+	"\breceiver\x18\x06 \x01(\tR\breceiver\x12\x0e\n" +
+	"\x02id\x18\a \x01(\tR\x02id\"\x85\x01\n" +
 	"\n" +
 	"SendTarget\x12#\n" +
 	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
 	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x1d\n" +
 	"\n" +
-	"scan_label\x18\x03 \x01(\tR\tscanLabel\"\x88\x01\n" +
+	"scan_label\x18\x03 \x01(\tR\tscanLabel\x12\x0e\n" +
+	"\x02id\x18\x04 \x01(\tR\x02id\"\x88\x01\n" +
 	"\fSendBatchJob\x12\x16\n" +
 	"\x06sender\x18\x01 \x01(\tR\x06sender\x12/\n" +
 	"\atargets\x18\x02 \x03(\v2\x15.nopacs.v1.SendTargetR\atargets\x12\x14\n" +
 	"\x05level\x18\x03 \x01(\tR\x05level\x12\x19\n" +
-	"\x05query\x18\x04 \x01(\tB\x03\x80\x01\x01R\x05query\"\xf9\x01\n" +
+	"\x05query\x18\x04 \x01(\tB\x03\x80\x01\x01R\x05query\"\x89\x02\n" +
 	"\aDeidJob\x12*\n" +
 	"\x04mode\x18\x01 \x01(\x0e2\x16.nopacs.v1.DeidJobModeR\x04mode\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x12'\n" +
@@ -5552,7 +5605,8 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\rsession_label\x18\x05 \x01(\tR\fsessionLabel\x12\x1d\n" +
 	"\n" +
 	"scan_label\x18\x06 \x01(\tR\tscanLabel\x12\x16\n" +
-	"\x06reason\x18\a \x01(\tR\x06reason\"B\n" +
+	"\x06reason\x18\a \x01(\tR\x06reason\x12\x0e\n" +
+	"\x02id\x18\b \x01(\tR\x02id\"B\n" +
 	"\bScrubJob\x12\x18\n" +
 	"\astorage\x18\x01 \x01(\tR\astorage\x12\x1c\n" +
 	"\tscheduled\x18\x02 \x01(\bR\tscheduled\"\x85\x01\n" +
@@ -5712,7 +5766,7 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x13failures_not_listed\x18\r \x01(\x03R\x11failuresNotListed\x12-\n" +
 	"\atallies\x18\x0f \x03(\v2\x13.nopacs.v1.JobTallyR\atallies\x12\x16\n" +
 	"\x06paused\x18\x17 \x01(\bR\x06pausedB\x06\n" +
-	"\x04kind\"\xc8\x03\n" +
+	"\x04kind\"\xe4\x03\n" +
 	"\n" +
 	"JobFailure\x12\x1f\n" +
 	"\vinstance_id\x18\x01 \x01(\tR\n" +
@@ -5730,7 +5784,8 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x04time\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12(\n" +
 	"\x10peer_status_http\x18\v \x01(\bR\x0epeerStatusHttp\x12\x1a\n" +
-	"\brevision\x18\f \x01(\x05R\brevision\"\xf6\x02\n" +
+	"\brevision\x18\f \x01(\x05R\brevision\x12\x1a\n" +
+	"\bwithheld\x18\r \x01(\bR\bwithheld\"\x80\x03\n" +
 	"\x10CreateJobRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12(\n" +
 	"\x04send\x18\x02 \x01(\v2\x12.nopacs.v1.SendJobH\x00R\x04send\x12(\n" +
@@ -5740,9 +5795,8 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\n" +
 	"import_job\x18\x06 \x01(\v2\x14.nopacs.v1.ImportJobH\x00R\timportJob\x128\n" +
 	"\n" +
-	"send_batch\x18\b \x01(\v2\x17.nopacs.v1.SendBatchJobH\x00R\tsendBatch\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\a \x01(\tR\trequestIdB\x06\n" +
+	"send_batch\x18\b \x01(\v2\x17.nopacs.v1.SendBatchJobH\x00R\tsendBatch\x12'\n" +
+	"\x0fidempotency_key\x18\a \x01(\tR\x0eidempotencyKeyB\x06\n" +
 	"\x04kind\"Y\n" +
 	"\x11CreateJobResponse\x12 \n" +
 	"\x03job\x18\x01 \x01(\v2\x0e.nopacs.v1.JobR\x03job\x12\"\n" +

@@ -14,15 +14,15 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
-// testAddStorage guards AddStorage: admin on the tenant and no other role,
+// testCreateStorage guards CreateStorage: admin on the tenant and no other role,
 // at either scope; a tenant the caller may not know answered as no grant;
 // the order of checks; each refusal with its code; the directory made with
 // a mode only the server's user can use; and the entry in the tenant's log
 // with the storage's name and type, or none there when refused.
-func testAddStorage(t *testing.T) {
+func testCreateStorage(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.downTenant("down")
-	add := func(tenantName string, s *v1.Storage) func(clients) outcome { return addStorage(tenantName, s) }
+	add := func(tenantName string, s *v1.Storage) func(clients) outcome { return createStorage(tenantName, s) }
 	f.run(t, []tcase{
 		{name: "no key", as: nobody, call: add("lab1", dirStorage("main", "fast", "mri")), code: connect.CodeUnauthenticated},
 		{name: "no grant", as: f.noGrant, call: add("lab1", dirStorage("main", "fast", "mri")), code: connect.CodePermissionDenied, msg: access.MessageDenied},
@@ -57,7 +57,7 @@ func testAddStorage(t *testing.T) {
 		{name: "added", as: f.lab1Admin, call: add("lab1", dirStorage("main", "fast", "mri")),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "main", tenant: "lab1", details: map[string]string{"type": "directory"}},
 			check: func(t *testing.T, o outcome) {
-				s := o.res.(*v1.AddStorageResponse).GetStorage()
+				s := o.res.(*v1.CreateStorageResponse).GetStorage()
 				if s.GetName() != "main" || s.GetDirectory().GetRoot() != "fast" || s.GetDirectory().GetPath() != "mri" || s.GetCreateTime() == nil {
 					t.Errorf("%v", s)
 				}
@@ -88,7 +88,7 @@ func testAddStorage(t *testing.T) {
 // not there, and an answer that never holds a secret.
 func testGetStorage(t *testing.T) {
 	f := newPlaceFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	get := func(tenantName, name string) func(clients) outcome {
 		return func(c clients) outcome {
 			return call(c.storages.GetStorage, &v1.GetStorageRequest{Tenant: tenantName, Name: name})
@@ -122,7 +122,7 @@ func testGetStorage(t *testing.T) {
 func testListStorages(t *testing.T) {
 	f := newPlaceFixture(t)
 	for _, n := range []string{"c", "a", "b"} {
-		mustCall[*v1.AddStorageResponse](t, "add", addStorage("lab1", dirStorage(n, "fast", n))(f.as(local)))
+		mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", dirStorage(n, "fast", n))(f.as(local)))
 	}
 	list := func(tenantName string, size int32, token string) func(clients) outcome {
 		return func(c clients) outcome {
@@ -158,20 +158,20 @@ func testListStorages(t *testing.T) {
 	})
 }
 
-// testSetStorage guards SetStorage: admin only; the update mask in every
+// testUpdateStorage guards UpdateStorage: admin only; the update mask in every
 // form the contract refuses; a change of the other type's field; the
 // credentials named together; a change repeated answers the same; and the
 // entry with the mask's paths.
-func testSetStorage(t *testing.T) {
+func testUpdateStorage(t *testing.T) {
 	f := newPlaceFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	set := func(s *v1.Storage, m []string) func(clients) outcome {
 		return func(c clients) outcome {
-			req := &v1.SetStorageRequest{Tenant: "lab1", Storage: s}
+			req := &v1.UpdateStorageRequest{Tenant: "lab1", Storage: s}
 			if m != nil {
 				req.UpdateMask = mask(m...)
 			}
-			return call(c.storages.SetStorage, req)
+			return call(c.storages.UpdateStorage, req)
 		}
 	}
 	capacity := &v1.Storage{Name: "main", CapacityBytes: 1 << 40}
@@ -201,15 +201,16 @@ func testSetStorage(t *testing.T) {
 		{name: "the capacity", as: f.lab1Admin, call: set(capacity, []string{"capacity_bytes"}),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "main", details: map[string]string{"update_mask": "capacity_bytes", "capacity_bytes_before": "0", "capacity_bytes_after": "1099511627776"}},
 			check: func(t *testing.T, o outcome) {
-				first = o.res.(*v1.SetStorageResponse).GetStorage()
+				first = o.res.(*v1.UpdateStorageResponse).GetStorage()
 				if first.GetCapacityBytes() != 1<<40 || first.GetDirectory().GetPath() != "mri" {
 					t.Errorf("%v", first)
 				}
 			}},
 		{name: "the capacity again", as: f.lab1Admin, call: set(capacity, []string{"capacity_bytes"}),
 			check: func(t *testing.T, o outcome) {
-				again := proto.Clone(o.res.(*v1.SetStorageResponse).GetStorage()).(*v1.Storage)
-				again.UpdateTime = first.GetUpdateTime()
+				again := proto.Clone(o.res.(*v1.UpdateStorageResponse).GetStorage()).(*v1.Storage)
+				// A change made again is a change: its update time and etag move.
+				again.UpdateTime, again.Etag = first.GetUpdateTime(), first.GetEtag()
 				if !proto.Equal(again, first) {
 					t.Errorf("a repeated change answers %v, the first %v", again, first)
 				}
@@ -224,16 +225,16 @@ func testSetStorage(t *testing.T) {
 	})
 }
 
-// testRemoveStorage guards RemoveStorage: admin only, refused while a
+// testDeleteStorage guards DeleteStorage: admin only, refused while a
 // receiver names the storage, the entry with its type, and a repeat
 // answered NOT_FOUND.
-func testRemoveStorage(t *testing.T) {
+func testDeleteStorage(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.receiving(t)
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("lab1", dirStorage("spare", "fast", "spare"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", dirStorage("spare", "fast", "spare"))(f.as(local)))
 	remove := func(name string) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.storages.RemoveStorage, &v1.RemoveStorageRequest{Tenant: "lab1", Name: name})
+			return call(c.storages.DeleteStorage, &v1.DeleteStorageRequest{Tenant: "lab1", Name: name})
 		}
 	}
 	f.run(t, []tcase{
@@ -245,7 +246,7 @@ func testRemoveStorage(t *testing.T) {
 		{name: "removed", as: f.lab1Admin, call: remove("spare"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "spare", details: map[string]string{"type": "directory"}},
 			check: func(t *testing.T, o outcome) {
-				if o.res.(*v1.RemoveStorageResponse).GetStorage().GetName() != "spare" {
+				if o.res.(*v1.DeleteStorageResponse).GetStorage().GetName() != "spare" {
 					t.Error(o.res)
 				}
 				if _, err := os.Stat(filepath.Join(f.root, "lab1", "spare")); err != nil {
@@ -262,8 +263,8 @@ func testRemoveStorage(t *testing.T) {
 // a result, not an error.
 func testTestStorage(t *testing.T) {
 	f := newPlaceFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("lab1", dirStorage("gone", "fast", "gone"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", dirStorage("gone", "fast", "gone"))(f.as(local)))
 	if err := os.Remove(filepath.Join(f.root, "lab1", "gone")); err != nil {
 		t.Fatal(err)
 	}

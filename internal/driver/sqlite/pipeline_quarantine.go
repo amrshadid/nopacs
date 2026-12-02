@@ -15,7 +15,7 @@ import (
 const quarantineColumns = `id, reason, details, state, receiver, reception_id, calling_ae, called_ae, remote_addr, size,
 	sha256, kept_sha256, sop_class_uid, sop_instance_uid, study_uid, series_uid, transfer_syntax_uid, incoming,
 	content_kept, at, decided_at, release_mode, release_reception, release_receiver, reject_reason, released_from, release_reason,
-	deidentified`
+	deidentified, cause, device_manufacturer, device_model, device_station`
 
 // quarantineReadColumns are the columns a record is read with: those it
 // is written with, the storage and profile version its release named,
@@ -26,17 +26,21 @@ const quarantineReadColumns = quarantineColumns + `, release_storage, release_pr
 // scanQuarantined reads one row of quarantineReadColumns.
 func scanQuarantined(row interface{ Scan(...any) error }) (tenant.QuarantinedFile, error) {
 	var q tenant.QuarantinedFile
-	var reason, details, state, mode, releaseProfile string
+	// cause is the "cause" detail again, written for the filter; the
+	// details are what a record answers.
+	var reason, details, state, mode, releaseProfile, cause string
 	var sum, kept []byte
 	var at int64
 	var decided sql.NullInt64
 	if err := row.Scan(&q.ID, &reason, &details, &state, &q.Receiver, &q.ReceptionID, &q.Caller.CallingAETitle,
 		&q.Caller.CalledAETitle, &q.Caller.Address, &q.Size, &sum, &kept, &q.SOPClassUID, &q.SOPInstanceUID, &q.StudyUID,
 		&q.SeriesUID, &q.TransferSyntaxUID, &q.Incoming, &q.ContentKept, &at, &decided, &mode, &q.ReleaseReception,
-		&q.ReleaseReceiver, &q.RejectReason, &q.ReleasedFrom, &q.ReleaseReason, &q.Deidentified, &q.ReleaseStorage, &releaseProfile,
+		&q.ReleaseReceiver, &q.RejectReason, &q.ReleasedFrom, &q.ReleaseReason, &q.Deidentified, &cause,
+		&q.Device.Manufacturer, &q.Device.Model, &q.Device.Station, &q.ReleaseStorage, &releaseProfile,
 		&q.ImportJob, &q.ImportPath); err != nil {
 		return q, err
 	}
+	_ = cause
 	q.Reason, q.State, q.ReleaseMode = tenant.QuarantineReason(reason), tenant.QuarantineState(state), tenant.ReleaseMode(mode)
 	q.SHA256, q.KeptSHA256 = sqlkit.ToSHA256(sum), sqlkit.ToSHA256(kept)
 	q.Quarantined, q.Decided = fromMicros(at), fromNullMicros(decided)
@@ -129,12 +133,12 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 				return err
 			}
 			res, err := tx.ExecContext(ctx, `INSERT INTO quarantine (`+quarantineColumns+`)
-				VALUES (?, ?, ?, 'held', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', '', '', '', ?, '', ?)
+				VALUES (?, ?, ?, 'held', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', '', '', '', ?, '', ?, ?, ?, ?, ?)
 				ON CONFLICT (id) DO NOTHING`,
 				q.ID, string(q.Reason), details, q.Receiver, q.ReceptionID, q.Caller.CallingAETitle, q.Caller.CalledAETitle,
 				q.Caller.Address, q.Size, nullBlob(q.SHA256), nullBlob(q.KeptSHA256), q.SOPClassUID, q.SOPInstanceUID,
 				q.StudyUID, q.SeriesUID, q.TransferSyntaxUID, q.Incoming, boolInt(q.ContentKept), micros(q.Quarantined),
-				q.ReleasedFrom, boolInt(q.Deidentified))
+				q.ReleasedFrom, boolInt(q.Deidentified), q.Cause(), q.Device.Manufacturer, q.Device.Model, q.Device.Station)
 			if err != nil {
 				return err
 			}
@@ -224,8 +228,10 @@ func (t *Tenant) ListQuarantined(ctx context.Context, filter tenant.QuarantineFi
 	if err := filter.Validate(); err != nil {
 		return nil, "", err
 	}
+	filter = filter.Folded()
 	binding := t.binding(string(filter.State), string(filter.Reason), filter.Receiver, filter.ReceptionID, filter.StudyUID,
-		filter.SOPInstanceUID, sqlkit.MicrosText(filter.Since), sqlkit.MicrosText(filter.Until))
+		filter.SOPInstanceUID, sqlkit.MicrosText(filter.Since), sqlkit.MicrosText(filter.Until), filter.Cause,
+		filter.Device.Manufacturer, filter.Device.Model, filter.Device.Station)
 	pos, err := sqlkit.PageAfterTime(page, listQuarantine, binding)
 	if err != nil {
 		return nil, "", err
@@ -276,6 +282,8 @@ func quarantineQuery(filter tenant.QuarantineFilter, after []any, limit int) (st
 	for _, eq := range []struct{ column, value string }{
 		{"state", string(filter.State)}, {"reason", string(filter.Reason)}, {"receiver", filter.Receiver},
 		{"reception_id", filter.ReceptionID}, {"study_uid", filter.StudyUID}, {"sop_instance_uid", filter.SOPInstanceUID},
+		{"cause", filter.Cause}, {"device_manufacturer", filter.Device.Manufacturer}, {"device_model", filter.Device.Model},
+		{"device_station", filter.Device.Station},
 	} {
 		if eq.value != "" {
 			where, args = append(where, eq.column+" = ?"), append(args, eq.value)

@@ -17,11 +17,13 @@ how long to wait for it ("wait", seconds).
 "store" sends each file on a context of its own SOP class and transfer
 syntax and prints nothing on success. "ask" sends one N-ACTION (action type
 1) and prints one line of JSON: the N-ACTION's status (null when the
-association or its context was refused, with "refused" saying which), and,
-once the report came, where it came ("came": "association" or "new"), its
-event type, whether its Transaction UID is the request's, and the
-references it listed as committed and as failed, with their Failure
-Reasons, exactly as the report wrote them.
+association or its context was refused, with "refused" saying which) and
+how many seconds its response took ("response_seconds"), and, once the
+report came, where it came ("came": "association" or "new"), how many
+seconds after the N-ACTION was sent ("seconds"), its event type, whether
+its Transaction UID is the request's, and the references it listed as
+committed and as failed, with their Failure Reasons, exactly as the report
+wrote them.
 """
 import json
 import os
@@ -108,10 +110,13 @@ def ask(spec, name):
     refs = references(spec, request)
     transaction = generate_uid(prefix="2.25.")
     reports = queue.Queue()
+    sent = [time.time()]
 
     def on_report(event, came):
         try:
-            reports.put(report_of(int(event.request.EventTypeID), event.event_information, came, transaction))
+            out = report_of(int(event.request.EventTypeID), event.event_information, came, transaction)
+            out["seconds"] = round(time.time() - sent[0], 3)
+            reports.put(out)
         except Exception as exc:  # noqa: BLE001 - the answer says what failed.
             reports.put({"came": came, "error": str(exc)})
         return 0x0000, None
@@ -142,7 +147,9 @@ def ask(spec, name):
             assoc.release()
             return json.dumps(out)
         assoc.dimse_timeout = request.get("dimse_timeout", 90)
+        sent[0] = time.time()
         status, _reply = assoc.send_n_action(action_dataset(transaction, refs), 1, StorageCommitmentPushModel, PUSH_INSTANCE)
+        out["response_seconds"] = round(time.time() - sent[0], 3)
         out["status"] = None if status is None else int(status.Status)
         deadline = time.time() + request.get("wait", 60)
         if request["on"] == "association" and out["status"] == 0:

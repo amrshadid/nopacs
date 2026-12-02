@@ -125,13 +125,17 @@ CREATE INDEX audit_by_request ON audit (request_id) WHERE request_id <> '';
 -- The request ids callers gave changes they may send again: one claim per
 -- caller, method and id, taken in the change's transaction with its entry,
 -- so a retry within a day answers what the first made instead of making it
--- twice; result is the first change's object. Claims older than a day are
--- let go at the next claim, by created.
+-- twice; result is the first change's object, and fingerprint the keyed
+-- digest of the first request without its key (an HMAC under the
+-- installation key, never the request itself), so the key sent again with
+-- another request is told apart. Claims older than a day are let go at the
+-- next claim, by created.
 CREATE TABLE request_repeats (
     caller     text        NOT NULL,
     method     text        NOT NULL,
     request_id text        NOT NULL,
     result     text        NOT NULL,
+    fingerprint text       NOT NULL DEFAULT '',
     created    timestamptz NOT NULL,
     PRIMARY KEY (caller, method, request_id)
 );
@@ -446,6 +450,11 @@ CREATE TABLE received_files (
 -- reception its file joins; they are kept here when the file joins none and
 -- lands again, '' for none. import_job and import_path name the import job
 -- that handed the file in, and its path, '' for a file received otherwise.
+-- cause is the record's fixed cause (its details' "cause"), '' for a reason
+-- with none; the device columns are the file's Manufacturer, Manufacturer's
+-- Model Name and Station Name, folded as a pixel template's key is, '' when
+-- the header was not read where the file was held: a device's values, never
+-- another of the file.
 CREATE TABLE quarantine (
     id                  text        COLLATE "C" NOT NULL,
     reason              text        COLLATE "C" NOT NULL,
@@ -479,6 +488,10 @@ CREATE TABLE quarantine (
     release_profile     text        NOT NULL DEFAULT '',
     import_job          text        COLLATE "C" NOT NULL DEFAULT '',
     import_path         text        NOT NULL DEFAULT '',
+    cause               text        COLLATE "C" NOT NULL DEFAULT '',
+    device_manufacturer text        COLLATE "C" NOT NULL DEFAULT '',
+    device_model        text        COLLATE "C" NOT NULL DEFAULT '',
+    device_station      text        COLLATE "C" NOT NULL DEFAULT '',
     CONSTRAINT quarantine_pkey PRIMARY KEY (id),
     CONSTRAINT quarantine_state_check CHECK (state IN ('held', 'released', 'rejected')),
     CONSTRAINT quarantine_size_check CHECK (size >= 0),
@@ -498,6 +511,8 @@ CREATE INDEX quarantine_by_receiver              ON quarantine (receiver, at, id
 CREATE INDEX quarantine_by_reception             ON quarantine (reception_id, at, id);
 CREATE INDEX quarantine_by_study                 ON quarantine (study_uid, at, id);
 CREATE INDEX quarantine_by_instance              ON quarantine (sop_instance_uid, at, id);
+CREATE INDEX quarantine_by_cause                 ON quarantine (cause, at, id);
+CREATE INDEX quarantine_by_device                ON quarantine (device_manufacturer, device_model, at, id);
 CREATE INDEX quarantine_by_state_reason          ON quarantine (state, reason, at, id);
 CREATE INDEX quarantine_by_state_receiver        ON quarantine (state, receiver, at, id);
 CREATE INDEX quarantine_by_receiver_reason       ON quarantine (receiver, reason, at, id);
@@ -550,6 +565,14 @@ INSERT INTO quarantine_totals (only_row, files, bytes) VALUES (true, 0, 0);
 -- series number NULL. receiver is that of the reception that first archived
 -- into the row. Every page is a range of one index read in its order: no
 -- Sort and no join, whatever the size of the tables.
+--
+-- ref is the row's stable id (tenant.NewSubjectID and its kin: a kind
+-- prefix and 16 random characters), given when the row is first made and
+-- kept by every relabel, move, edit and undo; the id a platform keeps. The
+-- integer id stays the database's own key. A session keeps its subject's
+-- ref (subject_ref) and a scan its session's and its subject's, as they keep
+-- their parents' labels, so a list still reads one table; a move or a merge
+-- changes those copies in its publishing transaction, as it does the labels.
 CREATE TABLE subjects (
     id             bigint      GENERATED ALWAYS AS IDENTITY,
     label          text        COLLATE "C" NOT NULL,
@@ -559,16 +582,20 @@ CREATE TABLE subjects (
     instance_count bigint      NOT NULL DEFAULT 0,
     bytes          bigint      NOT NULL DEFAULT 0,
     updated        timestamptz NOT NULL DEFAULT 'epoch',
+    ref            text        COLLATE "C" NOT NULL,
     CONSTRAINT subjects_pkey PRIMARY KEY (id),
     CONSTRAINT subjects_folded_key UNIQUE (folded),
-    CONSTRAINT subjects_totals_check CHECK (session_count >= 0 AND instance_count >= 0 AND bytes >= 0)
+    CONSTRAINT subjects_totals_check CHECK (session_count >= 0 AND instance_count >= 0 AND bytes >= 0),
+    CONSTRAINT subjects_ref_check CHECK (length(ref) = 20)
 );
 
 -- The lists and the index each reads, in the list's order (sqlkit's catalog
 -- reads build the statements):
 --   subjects newest first, with a time range or none   subjects_by_created
 --   subjects by label                                  the unique folded
+--   a subject by its id                                subjects_by_ref
 CREATE INDEX subjects_by_created ON subjects (created, id);
+CREATE UNIQUE INDEX subjects_by_ref ON subjects (ref);
 
 -- A session. route is what the routing chose for it when its first scan was
 -- committed, so every later arrival of the session goes by the same choice;
@@ -597,10 +624,13 @@ CREATE TABLE sessions (
     calling_ae     text        COLLATE "C" NOT NULL DEFAULT '',
     called_ae      text        COLLATE "C" NOT NULL DEFAULT '',
     as_received    boolean     NOT NULL DEFAULT false,
+    ref            text        COLLATE "C" NOT NULL,
+    subject_ref    text        COLLATE "C" NOT NULL,
     CONSTRAINT sessions_pkey PRIMARY KEY (id),
     CONSTRAINT sessions_study_uid_key UNIQUE (study_uid),
     CONSTRAINT sessions_folded_key UNIQUE (subject_id, folded),
-    CONSTRAINT sessions_totals_check CHECK (scan_count >= 0 AND instance_count >= 0 AND bytes >= 0)
+    CONSTRAINT sessions_totals_check CHECK (scan_count >= 0 AND instance_count >= 0 AND bytes >= 0),
+    CONSTRAINT sessions_ref_check CHECK (length(ref) = 20 AND length(subject_ref) = 20)
 );
 
 -- The sessions on a storage, which make it in use; and the lists:
@@ -621,6 +651,7 @@ CREATE INDEX sessions_by_receiver ON sessions (receiver, created, id);
 CREATE INDEX sessions_by_study_date ON sessions (study_date, id);
 CREATE INDEX sessions_by_subject_study_date ON sessions (subject_id, study_date, id);
 CREATE UNIQUE INDEX sessions_by_label ON sessions (subject_folded, folded);
+CREATE UNIQUE INDEX sessions_by_ref ON sessions (ref);
 
 -- A scan. study_uid is its session's, so one row answers both what study a
 -- held instance is in and what scan. as_received is true when any instance it
@@ -648,11 +679,15 @@ CREATE TABLE scans (
     receiver           text        COLLATE "C" NOT NULL DEFAULT '',
     study_uid          text        COLLATE "C" NOT NULL DEFAULT '',
     as_received        boolean     NOT NULL DEFAULT false,
+    ref                text        COLLATE "C" NOT NULL,
+    subject_ref        text        COLLATE "C" NOT NULL,
+    session_ref        text        COLLATE "C" NOT NULL,
     CONSTRAINT scans_pkey PRIMARY KEY (id),
     CONSTRAINT scans_series_uid_key UNIQUE (series_uid),
     CONSTRAINT scans_folded_key UNIQUE (session_id, folded),
     CONSTRAINT scans_counts_check CHECK (instances >= 0 AND bytes >= 0),
-    CONSTRAINT scans_manifest_check CHECK (manifest_sha256 IS NULL OR octet_length(manifest_sha256) = 32)
+    CONSTRAINT scans_manifest_check CHECK (manifest_sha256 IS NULL OR octet_length(manifest_sha256) = 32),
+    CONSTRAINT scans_ref_check CHECK (length(ref) = 20 AND length(subject_ref) = 20 AND length(session_ref) = 20)
 );
 
 -- The lists:
@@ -673,6 +708,7 @@ CREATE INDEX scans_by_modality ON scans (modality, created, id);
 CREATE INDEX scans_by_receiver ON scans (receiver, created, id);
 CREATE INDEX scans_by_description ON scans (description_folded, id);
 CREATE UNIQUE INDEX scans_by_label ON scans (subject_folded, session_folded, folded);
+CREATE UNIQUE INDEX scans_by_ref ON scans (ref);
 
 -- Whether a storage holds an instance is whether a scan on it holds one: on
 -- the storage alone, the read keeps the test of instances > 0 as a filter
@@ -1534,6 +1570,13 @@ CREATE TABLE corrections (
     -- The move whose identity rewrite an edit was made for ('' for any other correction): how the rewrite finds its
     -- own edits again by id.
     identity_move      text        COLLATE "C" NOT NULL DEFAULT '',
+    -- The stable ids of the target and the rows above it, to its level, and of the subject a move files its sessions
+    -- under, read when it is prepared ('' for a correction a restore made from its record): its events name the rows by
+    -- them, whatever the labels are when each is written, and its publish refuses a destination that is no longer it.
+    target_subject_ref text        COLLATE "C" NOT NULL DEFAULT '',
+    target_session_ref text        COLLATE "C" NOT NULL DEFAULT '',
+    target_scan_ref    text        COLLATE "C" NOT NULL DEFAULT '',
+    to_ref             text        COLLATE "C" NOT NULL DEFAULT '',
     CONSTRAINT corrections_pkey PRIMARY KEY (id),
     CONSTRAINT corrections_identity_move_check CHECK (identity_move = '' OR (kind = 'edit' AND length(identity_move) = 26)),
     CONSTRAINT corrections_retention_check CHECK ((origin = 'retention') = (retention_rule <> '')),
@@ -1807,6 +1850,22 @@ CREATE TABLE relabels (
 -- index, so a not found stays as cheap as the read it follows.
 CREATE INDEX relabels_by_old_subject ON relabels (old_subject, correction_id);
 
+-- The id of a subject a merge absorbed (ref), the id of the subject it was
+-- merged into (into_ref) and the merge: written by the merge's publish,
+-- removed by its undo, kept for the tenant's life otherwise (as relabels
+-- are), so a platform that kept the absorbed id is told where the data went.
+-- A lookup by an id no row holds reads it by its key; the merge's undo
+-- finds its row by the merge (merged_refs_by_correction).
+CREATE TABLE merged_refs (
+    ref           text COLLATE "C" NOT NULL,
+    into_ref      text COLLATE "C" NOT NULL,
+    correction_id text COLLATE "C" NOT NULL,
+    CONSTRAINT merged_refs_pkey PRIMARY KEY (ref),
+    CONSTRAINT merged_refs_ref_check CHECK (length(ref) = 20 AND length(into_ref) = 20)
+);
+
+CREATE INDEX merged_refs_by_correction ON merged_refs (correction_id);
+
 -- The catalog's rows a committed delete hides, as they were: a delete's
 -- publishing transaction moves them here, each with the same columns as its
 -- catalog table and the correction's id, so no read of the catalog sees
@@ -1822,6 +1881,7 @@ CREATE TABLE hidden_subjects (
     instance_count bigint      NOT NULL,
     bytes          bigint      NOT NULL,
     updated        timestamptz NOT NULL,
+    ref            text        COLLATE "C" NOT NULL,
     PRIMARY KEY (correction_id, id)
 );
 
@@ -1846,6 +1906,8 @@ CREATE TABLE hidden_sessions (
     calling_ae     text        COLLATE "C" NOT NULL DEFAULT '',
     called_ae      text        COLLATE "C" NOT NULL DEFAULT '',
     as_received    boolean     NOT NULL DEFAULT false,
+    ref            text        COLLATE "C" NOT NULL,
+    subject_ref    text        COLLATE "C" NOT NULL,
     PRIMARY KEY (correction_id, id)
 );
 
@@ -1873,6 +1935,9 @@ CREATE TABLE hidden_scans (
     receiver           text        COLLATE "C" NOT NULL,
     study_uid          text        COLLATE "C" NOT NULL,
     as_received        boolean     NOT NULL DEFAULT false,
+    ref                text        COLLATE "C" NOT NULL,
+    subject_ref        text        COLLATE "C" NOT NULL,
+    session_ref        text        COLLATE "C" NOT NULL,
     PRIMARY KEY (correction_id, id)
 );
 
@@ -2857,19 +2922,22 @@ CREATE TABLE profile_trials (
 
 -- The rectangles to fill in the images of one device and size (a pixel rule
 -- that fills by template). The key is the folded manufacturer and model,
--- the image's size and its SOP class ('' for any class); the manufacturer
--- and model are kept as written. rectangles is a JSON list of x, y, w, h
--- and, when true, r and b (measured from the right and bottom edges).
+-- the image's size, its SOP class ('' for any class) and the folded
+-- station name ('' for any station); the manufacturer, model and station
+-- are kept as written. rectangles is a JSON list of x, y, w, h and, when
+-- true, r and b (measured from the right and bottom edges).
 CREATE TABLE pixel_templates (
     manufacturer_key text    COLLATE "C" NOT NULL,
     model_key        text    COLLATE "C" NOT NULL,
     image_rows       integer NOT NULL,
     image_columns    integer NOT NULL,
     sop_class        text    COLLATE "C" NOT NULL,
+    station_key      text    COLLATE "C" NOT NULL,
     manufacturer     text    COLLATE "C" NOT NULL,
     model            text    COLLATE "C" NOT NULL,
+    station          text    COLLATE "C" NOT NULL,
     rectangles       text    COLLATE "C" NOT NULL,
-    CONSTRAINT pixel_templates_pkey PRIMARY KEY (manufacturer_key, model_key, image_rows, image_columns, sop_class),
+    CONSTRAINT pixel_templates_pkey PRIMARY KEY (manufacturer_key, model_key, image_rows, image_columns, sop_class, station_key),
     CONSTRAINT pixel_templates_check CHECK (image_rows BETWEEN 1 AND 65535 AND image_columns BETWEEN 1 AND 65535)
 );
 

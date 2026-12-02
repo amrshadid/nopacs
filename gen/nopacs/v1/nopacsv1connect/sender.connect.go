@@ -27,26 +27,26 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// SenderServiceAddSenderProcedure is the procedure name of the SenderService's AddSender RPC.
-	SenderServiceAddSenderProcedure = "/nopacs.v1.SenderService/AddSender"
+	// SenderServiceCreateSenderProcedure is the procedure name of the SenderService's CreateSender RPC.
+	SenderServiceCreateSenderProcedure = "/nopacs.v1.SenderService/CreateSender"
 	// SenderServiceGetSenderProcedure is the procedure name of the SenderService's GetSender RPC.
 	SenderServiceGetSenderProcedure = "/nopacs.v1.SenderService/GetSender"
 	// SenderServiceListSendersProcedure is the procedure name of the SenderService's ListSenders RPC.
 	SenderServiceListSendersProcedure = "/nopacs.v1.SenderService/ListSenders"
-	// SenderServiceSetSenderProcedure is the procedure name of the SenderService's SetSender RPC.
-	SenderServiceSetSenderProcedure = "/nopacs.v1.SenderService/SetSender"
-	// SenderServiceRemoveSenderProcedure is the procedure name of the SenderService's RemoveSender RPC.
-	SenderServiceRemoveSenderProcedure = "/nopacs.v1.SenderService/RemoveSender"
+	// SenderServiceUpdateSenderProcedure is the procedure name of the SenderService's UpdateSender RPC.
+	SenderServiceUpdateSenderProcedure = "/nopacs.v1.SenderService/UpdateSender"
+	// SenderServiceDeleteSenderProcedure is the procedure name of the SenderService's DeleteSender RPC.
+	SenderServiceDeleteSenderProcedure = "/nopacs.v1.SenderService/DeleteSender"
 	// SenderServiceTestSenderProcedure is the procedure name of the SenderService's TestSender RPC.
 	SenderServiceTestSenderProcedure = "/nopacs.v1.SenderService/TestSender"
 )
 
 var (
-	senderServiceAddSenderSpec = sync.OnceValue(func() connect.Spec {
+	senderServiceCreateSenderSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_nopacs_v1_sender_proto.Services().ByName("SenderService").Methods().ByName("AddSender"),
-			Procedure:  SenderServiceAddSenderProcedure,
+			Schema:     v1.File_nopacs_v1_sender_proto.Services().ByName("SenderService").Methods().ByName("CreateSender"),
+			Procedure:  SenderServiceCreateSenderProcedure,
 		}
 	})
 	senderServiceGetSenderSpec = sync.OnceValue(func() connect.Spec {
@@ -65,19 +65,19 @@ var (
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
-	senderServiceSetSenderSpec = sync.OnceValue(func() connect.Spec {
+	senderServiceUpdateSenderSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_sender_proto.Services().ByName("SenderService").Methods().ByName("SetSender"),
-			Procedure:        SenderServiceSetSenderProcedure,
+			Schema:           v1.File_nopacs_v1_sender_proto.Services().ByName("SenderService").Methods().ByName("UpdateSender"),
+			Procedure:        SenderServiceUpdateSenderProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
-	senderServiceRemoveSenderSpec = sync.OnceValue(func() connect.Spec {
+	senderServiceDeleteSenderSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_sender_proto.Services().ByName("SenderService").Methods().ByName("RemoveSender"),
-			Procedure:        SenderServiceRemoveSenderProcedure,
+			Schema:           v1.File_nopacs_v1_sender_proto.Services().ByName("SenderService").Methods().ByName("DeleteSender"),
+			Procedure:        SenderServiceDeleteSenderProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
@@ -93,7 +93,7 @@ var (
 
 // SenderServiceClient is a client for the nopacs.v1.SenderService service.
 type SenderServiceClient interface {
-	// AddSender adds a sender to a tenant. Adding connects to nothing:
+	// CreateSender adds a sender to a tenant. Adding connects to nothing:
 	// TestSender tries the peer. A masked key (Key.masked) is refused it:
 	// where the archive's data is sent is a person's choice.
 	//
@@ -109,16 +109,27 @@ type SenderServiceClient interface {
 	// allow_identified set is also an event
 	// (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED).
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant; also a
-	// masked key; also allow_identified set by a caller without admin on the
-	// installation), invalid,
-	// not found (a tenant that does not exist, for a caller who may list every
-	// tenant), conflict (the tenant has a sender with that name, or a removed
-	// sender of that name is still named by jobs), precondition (a host or
-	// port sender.destinations does not allow; an http URL while
-	// sender.allow-plain-http is false), unavailable (the tenant's database
-	// does not answer, or the tenant is not ready).
-	AddSender(context.Context, *v1.AddSenderRequest) (*v1.AddSenderResponse, error)
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key; also allow_identified set by a caller without admin on the
+	// installation), invalid, not found (a tenant that does not exist, for a
+	// caller who may list every tenant), conflict (the tenant has a sender with
+	// that name, or a removed sender of that name is still named by jobs),
+	// precondition (a host or port sender.destinations does not allow; an http
+	// URL while sender.allow-plain-http is false), precondition (also
+	// IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+	// request within the last day), unavailable (the tenant's database does not
+	// answer, or the tenant is not ready).
+	//
+	// With validate_only (AIP-163) it makes every check the add makes, the
+	// same errors for the same faults (allow_identified's role among them),
+	// then runs TestSender's steps on the configuration given, a DICOM echo
+	// or a stow sender's search of its studies, and answers them in test,
+	// saving nothing: no row, no event, no sealed credential kept. A peer
+	// that fails a step is a result, not an error. Allowed to whoever the add
+	// itself is allowed to, and refused to a masked key as the add is.
+	// Audit, with validate_only: one entry in the tenant's log, with
+	// validate_only "true" and whether every step passed in details.
+	CreateSender(context.Context, *v1.CreateSenderRequest) (*v1.CreateSenderResponse, error)
 	// GetSender answers one sender of a tenant, with its health now. Its
 	// credential is never answered: the answer says only whether one is set.
 	//
@@ -143,7 +154,7 @@ type SenderServiceClient interface {
 	// tenant), unavailable (the tenant's database does not answer, or the
 	// tenant is not ready).
 	ListSenders(context.Context, *v1.ListSendersRequest) (*v1.ListSendersResponse, error)
-	// SetSender changes some fields of a sender: those its update_mask names,
+	// UpdateSender changes some fields of a sender: those its update_mask names,
 	// and no other. A credential the mask does not name is kept as it is, so
 	// a change of max_associations does not need the credential sent again.
 	// The change and its audit entry are written together or not at all. A
@@ -159,7 +170,7 @@ type SenderServiceClient interface {
 	// stow.authentication names stow.credential too, unless the
 	// authentication becomes none, which clears the held credential. A mask
 	// that breaks this rule is invalid. A masked key (Key.masked) is refused
-	// it, as AddSender. A mask that names "allow_identified" needs admin on
+	// it, as CreateSender. A mask that names "allow_identified" needs admin on
 	// the installation as well, whether it sets or clears the mark; a caller
 	// without it is refused before the request is validated, recorded refused
 	// in the installation's log. So does a change of where a sender whose
@@ -185,13 +196,22 @@ type SenderServiceClient interface {
 	// invalid
 	// (also an empty mask, a path that names no field, a read-only field or a
 	// type's whole message, a path into the other type's configuration, a
-	// URL or authentication without the credential, and every rule AddSender
+	// URL or authentication without the credential, and every rule CreateSender
 	// checks on a field), not found (the tenant has no sender with that name;
 	// a tenant that does not exist, for a caller who may list every tenant),
-	// precondition (every precondition AddSender checks), unavailable (the
+	// precondition (every precondition CreateSender checks), aborted
+	// (STALE_ETAG: etag is not the sender's), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
-	SetSender(context.Context, *v1.SetSenderRequest) (*v1.SetSenderResponse, error)
-	// RemoveSender removes a sender's configuration and its sealed
+	//
+	// With validate_only (AIP-163) it makes every check the change makes,
+	// then runs TestSender's steps on the sender as the change would leave
+	// it, the credential given or the one held, and answers them in test,
+	// saving nothing. Allowed and refused as the change itself.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// mask's paths, validate_only "true" and whether every step passed in
+	// details.
+	UpdateSender(context.Context, *v1.UpdateSenderRequest) (*v1.UpdateSenderResponse, error)
+	// DeleteSender removes a sender's configuration and its sealed
 	// credential. It is refused while a receiver names it in forward_to, and
 	// while a job to it is queued or running unless cancel_jobs is set: then
 	// those jobs are canceled in the same transaction, as CancelJob cancels
@@ -211,7 +231,7 @@ type SenderServiceClient interface {
 	// receiver forwards to it; a job to it is queued or running and
 	// cancel_jobs is not set; the message says which), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
-	RemoveSender(context.Context, *v1.RemoveSenderRequest) (*v1.RemoveSenderResponse, error)
+	DeleteSender(context.Context, *v1.DeleteSenderRequest) (*v1.DeleteSenderResponse, error)
 	// TestSender tries the sender's peer as a send would reach it, and
 	// reports each step; it sends no instance. A DIMSE sender: its host
 	// resolved and checked against sender.destinations, a connection, the TLS
@@ -253,7 +273,7 @@ func NewSenderServiceClient(client *connect.Client) SenderServiceClient {
 
 // SenderServiceHandler is an implementation of the nopacs.v1.SenderService service.
 type SenderServiceHandler interface {
-	// AddSender adds a sender to a tenant. Adding connects to nothing:
+	// CreateSender adds a sender to a tenant. Adding connects to nothing:
 	// TestSender tries the peer. A masked key (Key.masked) is refused it:
 	// where the archive's data is sent is a person's choice.
 	//
@@ -269,16 +289,27 @@ type SenderServiceHandler interface {
 	// allow_identified set is also an event
 	// (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED).
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant; also a
-	// masked key; also allow_identified set by a caller without admin on the
-	// installation), invalid,
-	// not found (a tenant that does not exist, for a caller who may list every
-	// tenant), conflict (the tenant has a sender with that name, or a removed
-	// sender of that name is still named by jobs), precondition (a host or
-	// port sender.destinations does not allow; an http URL while
-	// sender.allow-plain-http is false), unavailable (the tenant's database
-	// does not answer, or the tenant is not ready).
-	AddSender(context.Context, *v1.AddSenderRequest) (*v1.AddSenderResponse, error)
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key; also allow_identified set by a caller without admin on the
+	// installation), invalid, not found (a tenant that does not exist, for a
+	// caller who may list every tenant), conflict (the tenant has a sender with
+	// that name, or a removed sender of that name is still named by jobs),
+	// precondition (a host or port sender.destinations does not allow; an http
+	// URL while sender.allow-plain-http is false), precondition (also
+	// IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+	// request within the last day), unavailable (the tenant's database does not
+	// answer, or the tenant is not ready).
+	//
+	// With validate_only (AIP-163) it makes every check the add makes, the
+	// same errors for the same faults (allow_identified's role among them),
+	// then runs TestSender's steps on the configuration given, a DICOM echo
+	// or a stow sender's search of its studies, and answers them in test,
+	// saving nothing: no row, no event, no sealed credential kept. A peer
+	// that fails a step is a result, not an error. Allowed to whoever the add
+	// itself is allowed to, and refused to a masked key as the add is.
+	// Audit, with validate_only: one entry in the tenant's log, with
+	// validate_only "true" and whether every step passed in details.
+	CreateSender(context.Context, *v1.CreateSenderRequest) (*v1.CreateSenderResponse, error)
 	// GetSender answers one sender of a tenant, with its health now. Its
 	// credential is never answered: the answer says only whether one is set.
 	//
@@ -303,7 +334,7 @@ type SenderServiceHandler interface {
 	// tenant), unavailable (the tenant's database does not answer, or the
 	// tenant is not ready).
 	ListSenders(context.Context, *v1.ListSendersRequest) (*v1.ListSendersResponse, error)
-	// SetSender changes some fields of a sender: those its update_mask names,
+	// UpdateSender changes some fields of a sender: those its update_mask names,
 	// and no other. A credential the mask does not name is kept as it is, so
 	// a change of max_associations does not need the credential sent again.
 	// The change and its audit entry are written together or not at all. A
@@ -319,7 +350,7 @@ type SenderServiceHandler interface {
 	// stow.authentication names stow.credential too, unless the
 	// authentication becomes none, which clears the held credential. A mask
 	// that breaks this rule is invalid. A masked key (Key.masked) is refused
-	// it, as AddSender. A mask that names "allow_identified" needs admin on
+	// it, as CreateSender. A mask that names "allow_identified" needs admin on
 	// the installation as well, whether it sets or clears the mark; a caller
 	// without it is refused before the request is validated, recorded refused
 	// in the installation's log. So does a change of where a sender whose
@@ -345,13 +376,22 @@ type SenderServiceHandler interface {
 	// invalid
 	// (also an empty mask, a path that names no field, a read-only field or a
 	// type's whole message, a path into the other type's configuration, a
-	// URL or authentication without the credential, and every rule AddSender
+	// URL or authentication without the credential, and every rule CreateSender
 	// checks on a field), not found (the tenant has no sender with that name;
 	// a tenant that does not exist, for a caller who may list every tenant),
-	// precondition (every precondition AddSender checks), unavailable (the
+	// precondition (every precondition CreateSender checks), aborted
+	// (STALE_ETAG: etag is not the sender's), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
-	SetSender(context.Context, *v1.SetSenderRequest) (*v1.SetSenderResponse, error)
-	// RemoveSender removes a sender's configuration and its sealed
+	//
+	// With validate_only (AIP-163) it makes every check the change makes,
+	// then runs TestSender's steps on the sender as the change would leave
+	// it, the credential given or the one held, and answers them in test,
+	// saving nothing. Allowed and refused as the change itself.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// mask's paths, validate_only "true" and whether every step passed in
+	// details.
+	UpdateSender(context.Context, *v1.UpdateSenderRequest) (*v1.UpdateSenderResponse, error)
+	// DeleteSender removes a sender's configuration and its sealed
 	// credential. It is refused while a receiver names it in forward_to, and
 	// while a job to it is queued or running unless cancel_jobs is set: then
 	// those jobs are canceled in the same transaction, as CancelJob cancels
@@ -371,7 +411,7 @@ type SenderServiceHandler interface {
 	// receiver forwards to it; a job to it is queued or running and
 	// cancel_jobs is not set; the message says which), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
-	RemoveSender(context.Context, *v1.RemoveSenderRequest) (*v1.RemoveSenderResponse, error)
+	DeleteSender(context.Context, *v1.DeleteSenderRequest) (*v1.DeleteSenderResponse, error)
 	// TestSender tries the sender's peer as a send would reach it, and
 	// reports each step; it sends no instance. A DIMSE sender: its host
 	// resolved and checked against sender.destinations, a connection, the TLS
@@ -410,11 +450,11 @@ type SenderServiceHandler interface {
 func RegisterSenderServiceHandler(server *connect.Server, svc SenderServiceHandler) {
 	adapter := senderServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: senderServiceAddSenderSpec(), Handler: adapter.addSender},
+		connect.Method{Spec: senderServiceCreateSenderSpec(), Handler: adapter.createSender},
 		connect.Method{Spec: senderServiceGetSenderSpec(), Handler: adapter.getSender},
 		connect.Method{Spec: senderServiceListSendersSpec(), Handler: adapter.listSenders},
-		connect.Method{Spec: senderServiceSetSenderSpec(), Handler: adapter.setSender},
-		connect.Method{Spec: senderServiceRemoveSenderSpec(), Handler: adapter.removeSender},
+		connect.Method{Spec: senderServiceUpdateSenderSpec(), Handler: adapter.updateSender},
+		connect.Method{Spec: senderServiceDeleteSenderSpec(), Handler: adapter.deleteSender},
 		connect.Method{Spec: senderServiceTestSenderSpec(), Handler: adapter.testSender},
 	)
 }
@@ -422,8 +462,8 @@ func RegisterSenderServiceHandler(server *connect.Server, svc SenderServiceHandl
 // UnimplementedSenderServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedSenderServiceHandler struct{}
 
-func (UnimplementedSenderServiceHandler) AddSender(context.Context, *v1.AddSenderRequest) (*v1.AddSenderResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SenderService.AddSender is not implemented")
+func (UnimplementedSenderServiceHandler) CreateSender(context.Context, *v1.CreateSenderRequest) (*v1.CreateSenderResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SenderService.CreateSender is not implemented")
 }
 
 func (UnimplementedSenderServiceHandler) GetSender(context.Context, *v1.GetSenderRequest) (*v1.GetSenderResponse, error) {
@@ -434,12 +474,12 @@ func (UnimplementedSenderServiceHandler) ListSenders(context.Context, *v1.ListSe
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SenderService.ListSenders is not implemented")
 }
 
-func (UnimplementedSenderServiceHandler) SetSender(context.Context, *v1.SetSenderRequest) (*v1.SetSenderResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SenderService.SetSender is not implemented")
+func (UnimplementedSenderServiceHandler) UpdateSender(context.Context, *v1.UpdateSenderRequest) (*v1.UpdateSenderResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SenderService.UpdateSender is not implemented")
 }
 
-func (UnimplementedSenderServiceHandler) RemoveSender(context.Context, *v1.RemoveSenderRequest) (*v1.RemoveSenderResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SenderService.RemoveSender is not implemented")
+func (UnimplementedSenderServiceHandler) DeleteSender(context.Context, *v1.DeleteSenderRequest) (*v1.DeleteSenderResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SenderService.DeleteSender is not implemented")
 }
 
 func (UnimplementedSenderServiceHandler) TestSender(context.Context, *v1.TestSenderRequest) (*v1.TestSenderResponse, error) {
@@ -450,9 +490,9 @@ type senderServiceClient struct {
 	client *connect.Client
 }
 
-func (c *senderServiceClient) AddSender(ctx context.Context, req *v1.AddSenderRequest) (*v1.AddSenderResponse, error) {
-	var res v1.AddSenderResponse
-	if err := c.client.CallUnary(ctx, senderServiceAddSenderSpec(), req, &res); err != nil {
+func (c *senderServiceClient) CreateSender(ctx context.Context, req *v1.CreateSenderRequest) (*v1.CreateSenderResponse, error) {
+	var res v1.CreateSenderResponse
+	if err := c.client.CallUnary(ctx, senderServiceCreateSenderSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -474,17 +514,17 @@ func (c *senderServiceClient) ListSenders(ctx context.Context, req *v1.ListSende
 	return &res, nil
 }
 
-func (c *senderServiceClient) SetSender(ctx context.Context, req *v1.SetSenderRequest) (*v1.SetSenderResponse, error) {
-	var res v1.SetSenderResponse
-	if err := c.client.CallUnary(ctx, senderServiceSetSenderSpec(), req, &res); err != nil {
+func (c *senderServiceClient) UpdateSender(ctx context.Context, req *v1.UpdateSenderRequest) (*v1.UpdateSenderResponse, error) {
+	var res v1.UpdateSenderResponse
+	if err := c.client.CallUnary(ctx, senderServiceUpdateSenderSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *senderServiceClient) RemoveSender(ctx context.Context, req *v1.RemoveSenderRequest) (*v1.RemoveSenderResponse, error) {
-	var res v1.RemoveSenderResponse
-	if err := c.client.CallUnary(ctx, senderServiceRemoveSenderSpec(), req, &res); err != nil {
+func (c *senderServiceClient) DeleteSender(ctx context.Context, req *v1.DeleteSenderRequest) (*v1.DeleteSenderResponse, error) {
+	var res v1.DeleteSenderResponse
+	if err := c.client.CallUnary(ctx, senderServiceDeleteSenderSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -500,12 +540,12 @@ func (c *senderServiceClient) TestSender(ctx context.Context, req *v1.TestSender
 
 type senderServiceHandler struct{ svc SenderServiceHandler }
 
-func (h senderServiceHandler) addSender(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.AddSenderRequest
+func (h senderServiceHandler) createSender(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateSenderRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.AddSender(ctx, &req)
+	res, err := h.svc.CreateSender(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -536,24 +576,24 @@ func (h senderServiceHandler) listSenders(ctx context.Context, _ connect.Spec, s
 	return stream.Send(res)
 }
 
-func (h senderServiceHandler) setSender(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SetSenderRequest
+func (h senderServiceHandler) updateSender(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdateSenderRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.SetSender(ctx, &req)
+	res, err := h.svc.UpdateSender(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h senderServiceHandler) removeSender(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RemoveSenderRequest
+func (h senderServiceHandler) deleteSender(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteSenderRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.RemoveSender(ctx, &req)
+	res, err := h.svc.DeleteSender(ctx, &req)
 	if err != nil {
 		return err
 	}

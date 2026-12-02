@@ -67,7 +67,7 @@ func fileMessage(f tenant.QuarantinedFile) *v1.QuarantinedFile {
 		QuarantineTime: timestamp(f.Quarantined), DecideTime: timestamp(f.Decided),
 		ReleaseReception: f.ReleaseReception, RejectReason: f.RejectReason, ReleasedFrom: f.ReleasedFrom,
 		ReleaseReceiver: f.ReleaseReceiver, ReleaseReason: f.ReleaseReason, ReleaseStorage: f.ReleaseStorage,
-		ImportJob: f.ImportJob,
+		ImportJob: f.ImportJob, DeviceManufacturer: f.Device.Manufacturer, DeviceModel: f.Device.Model, DeviceStation: f.Device.Station,
 	}
 	if !f.ReleaseProfile.IsZero() {
 		m.ReleaseProfile = &v1.ProfileVersionRef{Name: f.ReleaseProfile.Name, Version: f.ReleaseProfile.Version}
@@ -100,13 +100,22 @@ func quarantineFilterDetails(r *v1.ListQuarantinedFilesRequest) map[string]strin
 	if r.GetSopInstanceUid() != "" {
 		d[detailSOPUID] = presentValue
 	}
+	if r.GetCause() != "" {
+		d[detailCause] = clip(r.GetCause(), 64)
+	}
+	if r.GetDeviceManufacturer() != "" || r.GetDeviceModel() != "" || r.GetDeviceStation() != "" {
+		// A device's values are the file's as received: recorded only as
+		// present, as a UID is.
+		d[detailDevice] = presentValue
+	}
 	timeDetails(d, r.GetStartTime().AsTime(), r.GetStartTime() != nil, r.GetEndTime().AsTime(), r.GetEndTime() != nil)
 	return d
 }
 
 // quarantineFilter returns the filter a listing asks for, checked.
 func quarantineFilter(r *v1.ListQuarantinedFilesRequest) (tenant.QuarantineFilter, error) {
-	f := tenant.QuarantineFilter{Receiver: r.GetReceiver(), ReceptionID: r.GetReception(), StudyUID: r.GetStudyInstanceUid(), SOPInstanceUID: r.GetSopInstanceUid()}
+	f := tenant.QuarantineFilter{Receiver: r.GetReceiver(), ReceptionID: r.GetReception(), StudyUID: r.GetStudyInstanceUid(), SOPInstanceUID: r.GetSopInstanceUid(),
+		Cause: r.GetCause(), Device: tenant.Device{Manufacturer: r.GetDeviceManufacturer(), Model: r.GetDeviceModel(), Station: r.GetDeviceStation()}}
 	if r.GetState() != v1.QuarantineState_QUARANTINE_STATE_UNSPECIFIED {
 		for s, v := range quarantineStates {
 			if v == r.GetState() {

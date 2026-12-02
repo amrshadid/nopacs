@@ -21,15 +21,15 @@ var batchTargets = []tenant.CorrectionTarget{{Subject: "sub-01", Session: "ses-1
 // places a hold on ses-2 and attaches the replica "copy" to "store".
 func (e *tenv) batchSetup() {
 	e.Helper()
-	e.addReceiver("recv", "store", 11112)
-	e.addReceiver("recv2", "store", 11113)
+	e.createReceiver("recv", "store", 11112)
+	e.createReceiver("recv2", "store", 11113)
 	e.archiveScans("recv", 1, []int{100}, 100, at(1), "ses-1", nil)
 	e.archiveScans("recv", 2, []int{200}, 200, at(2), "ses-2", nil)
 	e.archiveScans("recv2", 3, []int{300}, 300, at(3), "ses-3", nil)
 	e.addRule(tenant.RetentionRule{Name: "k", Selector: tenant.RetentionSelector{Receiver: "recv2"}, KeepAtLeast: tenant.RetentionPeriod{Years: 10},
 		Action: tenant.RetentionReview}, change(5))
 	e.place(tenant.HoldTarget{Subject: "sub-01", Session: "ses-2"}, "litigation", 10)
-	e.addStorage("copy")
+	e.createStorage("copy")
 	if _, _, _, err := e.p.AttachReplica(e.ctx, "copy", "store", at(11), e.audit(), nil); err != nil {
 		e.Fatalf("AttachReplica: %v", err)
 	}

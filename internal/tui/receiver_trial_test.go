@@ -11,7 +11,7 @@ import (
 // version of research to try.
 func trialPeers(f *fakeserver.Server) {
 	addPeers(f)
-	f.AddReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true,
+	f.CreateReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true,
 		Deidentification: &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: "research", Version: 1}},
 		Type:             &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11199, AeTitle: "NOPACS"}}})
 }

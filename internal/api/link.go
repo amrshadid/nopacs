@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -69,6 +70,16 @@ func (s dataService) MakeLinks(ctx context.Context, req *v1.MakeLinksRequest) (*
 	p, st, err := c.inTenant(readingOnly(ctx), d, name, details)
 	if err != nil {
 		return nil, err
+	}
+	if req.GetId() != "" {
+		levels := anyLevel
+		if req.GetInstanceId() != "" {
+			levels = scanLevel
+		}
+		req = proto.CloneOf(req)
+		if err := fillLabels(ctx, p, "id", &req.Id, &req.SubjectLabel, &req.SessionLabel, &req.ScanLabel, levels...); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
 	}
 	path := label.Path{Subject: req.GetSubjectLabel(), Session: req.GetSessionLabel(), Scan: req.GetScanLabel()}
 	if err := linkRequestValid(req); err != nil {

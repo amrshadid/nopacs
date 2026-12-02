@@ -301,7 +301,8 @@ func (u *upgrader) header(ctx context.Context, sc tenant.CatalogScan, path label
 	values := sc.Values
 	values.StudyDate = se.StudyDate
 	h := sidecar.ScanHeader{StudyUID: se.StudyUID, SeriesUID: sc.SeriesUID, SessionReceiver: se.Receiver, Receiver: sc.Receiver,
-		Values: sidecar.ValuesOf(values), Created: sc.Created.UTC(), Updated: sc.Updated.UTC()}
+		Values: sidecar.ValuesOf(values), Created: sc.Created.UTC(), Updated: sc.Updated.UTC(),
+		IDs: sidecar.IDsOf(tenant.CatalogIDs{Subject: sc.SubjectID, Session: sc.SessionID, Scan: sc.ID})}
 	if labels.Session != nil {
 		h.Route = sidecar.RouteOf(labels.Session.Route)
 	}

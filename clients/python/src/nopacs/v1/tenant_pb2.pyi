@@ -88,14 +88,16 @@ class TenantQuota(_message.Message):
     def __init__(self, used_bytes: _Optional[int] = ..., used_instances: _Optional[int] = ..., bytes_bound: _Optional[int] = ..., instances_bound: _Optional[int] = ..., warn_percent: _Optional[int] = ..., state: _Optional[_Union[QuotaState, str]] = ..., purge_bytes: _Optional[int] = ..., purge_instances: _Optional[int] = ...) -> None: ...
 
 class CreateTenantRequest(_message.Message):
-    __slots__ = ("name", "database_type", "database_address")
+    __slots__ = ("name", "database_type", "database_address", "idempotency_key")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DATABASE_TYPE_FIELD_NUMBER: _ClassVar[int]
     DATABASE_ADDRESS_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
     name: str
     database_type: DatabaseType
     database_address: str
-    def __init__(self, name: _Optional[str] = ..., database_type: _Optional[_Union[DatabaseType, str]] = ..., database_address: _Optional[str] = ...) -> None: ...
+    idempotency_key: str
+    def __init__(self, name: _Optional[str] = ..., database_type: _Optional[_Union[DatabaseType, str]] = ..., database_address: _Optional[str] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
 
 class CreateTenantResponse(_message.Message):
     __slots__ = ("tenant",)
@@ -131,7 +133,7 @@ class ListTenantsResponse(_message.Message):
     next_page_token: str
     def __init__(self, tenants: _Optional[_Iterable[_Union[Tenant, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
-class RemoveTenantRequest(_message.Message):
+class DeleteTenantRequest(_message.Message):
     __slots__ = ("name", "confirm_name")
     NAME_FIELD_NUMBER: _ClassVar[int]
     CONFIRM_NAME_FIELD_NUMBER: _ClassVar[int]
@@ -139,7 +141,7 @@ class RemoveTenantRequest(_message.Message):
     confirm_name: str
     def __init__(self, name: _Optional[str] = ..., confirm_name: _Optional[str] = ...) -> None: ...
 
-class RemoveTenantResponse(_message.Message):
+class DeleteTenantResponse(_message.Message):
     __slots__ = ("database_type", "data_location")
     DATABASE_TYPE_FIELD_NUMBER: _ClassVar[int]
     DATA_LOCATION_FIELD_NUMBER: _ClassVar[int]

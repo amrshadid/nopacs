@@ -49,6 +49,33 @@ func (*nodePeer) HandleCFind(_ context.Context, req *network.CFindRequest) ([]*n
 	return out, nil
 }
 
+// startNodePeer starts the test peer as the AE "PACS", answering C-ECHO
+// and, with find, the Study Root C-FIND; it returns its port. It is here,
+// with the other test peer, since only this file of the package may speak
+// DICOM on the network.
+func startNodePeer(t *testing.T, find bool) int32 {
+	t.Helper()
+	srv, err := network.StartServer(context.Background(), network.SCPConfig{AETitle: "PACS", Port: 0, BindAddress: "127.0.0.1"}, &nodePeer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	classes := []string{network.VerificationSOPClassUID}
+	if find {
+		classes = append(classes, network.StudyRootQueryRetrieveFind)
+	}
+	srv.SetSupportedAbstractSyntaxes(classes)
+	t.Cleanup(srv.Stop)
+	_, port, err := net.SplitHostPort(srv.Addr())
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := strconv.ParseInt(port, 10, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int32(n)
+}
+
 // peerNodes reaches every node at the test peer by a plain dial, in place of
 // the server's connections through sender.destinations.
 type peerNodes struct{ addr string }
@@ -82,7 +109,7 @@ func newNodeFixture(t *testing.T) *nodeFixture {
 	f.masked, _ = f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
 	ctx := context.Background()
 	if _, err := f.pipelineOf("lab1").Storage(ctx, "main"); err != nil {
-		mustCall[*v1.AddStorageResponse](t, "add lab1's storage", addStorage("lab1", dirStorage("main", "fast", "lab1"))(f.as(local)))
+		mustCall[*v1.CreateStorageResponse](t, "add lab1's storage", createStorage("lab1", dirStorage("main", "fast", "lab1"))(f.as(local)))
 	}
 	entry := master.AuditEntry{ID: "a-node-receivers", Time: t0, KeyID: "K1234567890a", RemoteAddress: "192.0.2.10:50000", Method: "Test",
 		TenantName: "lab1", Outcome: master.OutcomeDone, RequestID: "r-node"}
@@ -95,8 +122,8 @@ func newNodeFixture(t *testing.T) *nodeFixture {
 	} {
 		r.QuietPeriod, r.MaxOpenTime, r.MaxFileBytes = 5*time.Second, time.Minute, 1<<30
 		entry.ID = "a-node-receiver-" + r.Name
-		if _, err := f.pipelineOf("lab1").AddReceiver(ctx, r, t0, entry, nil); err != nil {
-			t.Fatalf("AddReceiver %s: %v", r.Name, err)
+		if _, err := f.pipelineOf("lab1").CreateReceiver(ctx, r, t0, entry, nil); err != nil {
+			t.Fatalf("CreateReceiver %s: %v", r.Name, err)
 		}
 	}
 	return f
@@ -436,7 +463,7 @@ func testRetrieve(t *testing.T) {
 	}
 	withID := func(studies []string, cond, id string) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.nodes.Retrieve, &v1.RetrieveRequest{Tenant: "lab1", Node: "pacs", StudyInstanceUids: studies, Condition: cond, Reason: "trial intake", RequestId: id})
+			return call(c.nodes.Retrieve, &v1.RetrieveRequest{Tenant: "lab1", Node: "pacs", StudyInstanceUids: studies, Condition: cond, Reason: "trial intake", IdempotencyKey: id})
 		}
 	}
 	var made string
@@ -493,7 +520,7 @@ func testRetrieve(t *testing.T) {
 		t.Fatal(err)
 	}
 	rcv.Profile = tenant.ProfileRef{}
-	if _, err := f.pipelineOf("lab1").SetReceiver(ctx, rcv, []tenant.ReceiverField{tenant.FieldDeidentification}, f.now(), f.setupEntry(), nil); err != nil {
+	if _, err := f.pipelineOf("lab1").UpdateReceiver(ctx, rcv, []tenant.ReceiverField{tenant.FieldDeidentification}, f.now(), f.setupEntry(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if o := r([]string{"1.2.840.99.3"}, "")(f.as(f.lab1Operator)); connect.CodeOf(o.err) != connect.CodeFailedPrecondition ||

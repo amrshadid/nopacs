@@ -186,7 +186,7 @@ func (e *eenv) stepOf(ev tenant.Event) *tenant.ReceptionStepReached {
 // rejection and a release with the totals after them, a release that opens
 // a reception, a failure and its retry, and a unit of work that gives up.
 func testEventsWithTheirChanges(e *eenv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	start := e.now()
 	r := e.openReception("a", 1, at(10))
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{file(r, 1, 1), file(r, 1, 2)}, at(11), nil)
@@ -307,7 +307,7 @@ func testEventsWithTheirChanges(e *eenv) {
 // together or not at all: a hook that fails, run after the store wrote the
 // event, undoes both, and a step refused writes no event.
 func testStepEventBothOrNeither(e *eenv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(10))
 	start := e.now()
 	refuse := errors.New("refused after the event was written")
@@ -336,7 +336,7 @@ func testStepEventBothOrNeither(e *eenv) {
 // study, series and instance UIDs of every reception and record written are
 // absent from every payload, whose JSON is read back whole.
 func testEventPayloadsHoldNoUID(e *eenv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	start := e.now()
 	r, _ := e.identified("a", 1, 1, 2)
 	_, err := e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Fail, At: at(200),

@@ -18,7 +18,7 @@ import (
 // listing makes them.
 func (e *tenv) transferSetup() []tenant.TransferNewItem {
 	e.Helper()
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	e.archiveScans("recv", 1, []int{100, 101}, 100, at(1), "ses-1", nil)
 	e.archiveScans("recv", 2, []int{200}, 200, at(2), "ses-2", nil)
 	var items []tenant.TransferNewItem

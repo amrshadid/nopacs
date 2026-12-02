@@ -78,7 +78,7 @@ func (r *replicaRig) addReplica(name string) blob.Store {
 	}
 	r.t.Cleanup(func() { _ = s.Close() })
 	at := time.Now().Add(-47 * time.Hour)
-	if _, err := r.p.AddStorage(r.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory,
+	if _, err := r.p.CreateStorage(r.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "replicas", Path: name}}, at, r.audit(), nil); err != nil {
 		r.t.Fatal(err)
 	}

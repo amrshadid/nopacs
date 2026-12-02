@@ -27,7 +27,7 @@ The examples move tenant `lab1` from `main` to `newb`.
 ## 1. Attach and backfill
 
 ```
-nopacs storage add lab1 newb --type s3 --endpoint https://s3.example.org --region eu-central-1 \
+nopacs storage create lab1 newb --type s3 --endpoint https://s3.example.org --region eu-central-1 \
   --bucket nopacs-lab1 --prefix nopacs/lab1/ --access-key-id AKIA... --credential-file /etc/nopacs/newb.secret
 nopacs storage test lab1 newb
 nopacs replica attach lab1 newb --primary main --wait
@@ -244,7 +244,7 @@ ordinary storage again and then remove its configuration:
 
 ```
 nopacs replica detach lab1 newb
-nopacs storage remove lab1 newb --yes
+nopacs storage delete lab1 newb --yes
 ```
 
 Detach deletes no file, and removing the configuration deletes none either: the files stay
@@ -254,7 +254,7 @@ correction withdraws would stay there unseen. `--abandon-purges --reason "..."` 
 anyway; each such correction then records the replica's objects as unknown and names the
 replica among its abandoned copies, so it never reads as if that copy had been removed.
 
-A storage with replicas, or a replica, cannot change its place by `storage set`; the move is
+A storage with replicas, or a replica, cannot change its place by `storage update`; the move is
 the way.
 
 ## What is weak

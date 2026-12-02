@@ -31,15 +31,15 @@ func noSecretInLog(t *testing.T, f *senderFixture, secret string) {
 	}
 }
 
-// testAddSender guards AddSender: admin on the tenant only; each rule of a
+// testCreateSender guards CreateSender: admin on the tenant only; each rule of a
 // sender's fields; the installation's destinations and plain http as
 // preconditions; the defaults filled in and answered; a credential sealed
 // for the sender's row and never answered or logged; a name taken; and the
 // entry with the sender's type and destination.
-func testAddSender(t *testing.T) {
+func testCreateSender(t *testing.T) {
 	f := newSenderFixture(t)
 	f.downTenant("down")
-	add := func(s *v1.Sender) func(clients) outcome { return addSender("lab1", s) }
+	add := func(s *v1.Sender) func(clients) outcome { return createSender("lab1", s) }
 	withDimse := func(edit func(d *v1.DimseSender)) *v1.Sender {
 		s := dimseTo("pacs", "pacs.lab.example", 104)
 		edit(s.GetDimse())
@@ -52,8 +52,8 @@ func testAddSender(t *testing.T) {
 		{name: "operator", as: f.lab1Operator, call: add(dimseTo("pacs", "pacs.lab.example", 104)), code: connect.CodePermissionDenied},
 		{name: "admin on the installation", as: f.instAdmin, call: add(dimseTo("pacs", "pacs.lab.example", 104)), code: connect.CodePermissionDenied},
 		{name: "admin of another tenant", as: f.lab2Admin, call: add(dimseTo("pacs", "pacs.lab.example", 104)), code: connect.CodePermissionDenied},
-		{name: "no such tenant, no right to know", as: f.lab1Admin, call: addSender("nolab", dimseTo("pacs", "pacs.lab.example", 104)), code: connect.CodePermissionDenied, msg: access.MessageDenied},
-		{name: "no such tenant, may list", as: local, call: addSender("nolab", dimseTo("pacs", "pacs.lab.example", 104)), code: connect.CodeNotFound},
+		{name: "no such tenant, no right to know", as: f.lab1Admin, call: createSender("nolab", dimseTo("pacs", "pacs.lab.example", 104)), code: connect.CodePermissionDenied, msg: access.MessageDenied},
+		{name: "no such tenant, may list", as: local, call: createSender("nolab", dimseTo("pacs", "pacs.lab.example", 104)), code: connect.CodeNotFound},
 		{name: "denied before invalid", as: f.lab1Reader, call: add(nil), code: connect.CodePermissionDenied},
 		{name: "no sender", as: f.lab1Admin, call: add(nil), code: connect.CodeInvalidArgument, msg: "sender: is required", audit: inTenant("lab1", master.OutcomeFailed)},
 		{name: "a bad name", as: f.lab1Admin, call: add(dimseTo("Pacs", "pacs.lab.example", 104)), code: connect.CodeInvalidArgument, msg: "sender.name"},
@@ -85,11 +85,11 @@ func testAddSender(t *testing.T) {
 		{name: "a stow URL port of zero", as: f.lab1Admin, call: add(stowTo("orthanc", "https://orthanc.lab.example:0/x", v1.StowAuthentication_STOW_AUTHENTICATION_NONE, "", "")), code: connect.CodeInvalidArgument, msg: "1 to 65535"},
 		{name: "an address outside the listed range", as: f.lab1Admin, call: add(dimseTo("pacs", "10.20.1.5", 104)), code: connect.CodeFailedPrecondition, msg: "sender.destinations"},
 		{name: "a plain http URL while it is not allowed", as: f.lab1Admin, call: add(stowTo("orthanc", "http://orthanc.lab.example/dicom-web", v1.StowAuthentication_STOW_AUTHENTICATION_NONE, "", "")), code: connect.CodeFailedPrecondition, msg: "plain http"},
-		{name: "a tenant not ready", as: local, call: addSender("down", dimseTo("pacs", "pacs.lab.example", 104)), code: connect.CodeUnavailable, audit: inMasterRerouted("down")},
+		{name: "a tenant not ready", as: local, call: createSender("down", dimseTo("pacs", "pacs.lab.example", 104)), code: connect.CodeUnavailable, audit: inMasterRerouted("down")},
 		{name: "added, a DIMSE sender", as: f.lab1Admin, call: add(withDimse(func(d *v1.DimseSender) { d.CalledAeTitle = "  PACS " })),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "pacs", tenant: "lab1", details: map[string]string{"type": "dimse", "destination": "pacs.lab.example:104"}},
 			check: func(t *testing.T, o outcome) {
-				s := o.res.(*v1.AddSenderResponse).GetSender()
+				s := o.res.(*v1.CreateSenderResponse).GetSender()
 				if s.GetDimse().GetCalledAeTitle() != "PACS" || s.GetMaxAssociations() != 2 || s.GetConnectTimeout().GetSeconds() != 30 ||
 					s.GetResponseTimeout().GetSeconds() != 300 || s.GetCreateTime() == nil || s.GetUpdateTime() == nil || !s.GetEnabled() {
 					t.Errorf("the defaults and the stored values: %v", s)
@@ -101,7 +101,7 @@ func testAddSender(t *testing.T) {
 		{name: "a name taken", as: f.lab1Admin, call: add(dimseTo("pacs", "pacs.lab.example", 11112)), code: connect.CodeAlreadyExists},
 		{name: "added, disabled", as: f.lab1Admin, call: add(func() *v1.Sender { s := dimseTo("spare", "10.20.0.7", 104); s.Enabled = false; return s }()),
 			check: func(t *testing.T, o outcome) {
-				h := o.res.(*v1.AddSenderResponse).GetSender().GetHealth()
+				h := o.res.(*v1.CreateSenderResponse).GetSender().GetHealth()
 				if h.GetState() != v1.SenderState_SENDER_STATE_DOWN || h.GetDownReason() != v1.SenderDownReason_SENDER_DOWN_REASON_DISABLED || h.GetDetail() != "" {
 					t.Errorf("the health of a disabled sender: %v", h)
 				}
@@ -109,7 +109,7 @@ func testAddSender(t *testing.T) {
 		{name: "added, a stow sender with a credential", as: f.lab1Admin, call: add(stowTo("orthanc", "https://orthanc.lab.example:8443/dicom-web", v1.StowAuthentication_STOW_AUTHENTICATION_BEARER, "", "s3cret-token")),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "orthanc", details: map[string]string{"type": "stow", "destination": "orthanc.lab.example:8443"}},
 			check: func(t *testing.T, o outcome) {
-				s := o.res.(*v1.AddSenderResponse).GetSender().GetStow()
+				s := o.res.(*v1.CreateSenderResponse).GetSender().GetStow()
 				if s.GetCredential() != "" || !s.GetCredentialSet() || s.GetMaxInstancesPerRequest() != 64 || s.GetMaxRequestBytes() != 1<<28 {
 					t.Errorf("the answer: %v", s)
 				}
@@ -231,20 +231,20 @@ func testListSenders(t *testing.T) {
 	})
 }
 
-// testSetSender guards SetSender: admin on the tenant only; the mask's
+// testUpdateSender guards UpdateSender: admin on the tenant only; the mask's
 // rules (empty, "*", a type's whole message, another type's field, a field
 // the server answers, a value-less duration or count); the installation's
 // destinations as preconditions; a credential kept unless the mask names
 // it, replaced when it does, cleared when the authentication becomes none,
 // never answered or logged; and the entry with the mask's paths and each
 // changed field before and after, a credential only as replaced.
-func testSetSender(t *testing.T) {
+func testUpdateSender(t *testing.T) {
 	f := newSenderFixture(t)
 	f.downTenant("down")
 	f.addedSenders(t, dimseTo("pacs", "pacs.lab.example", 104),
 		stowTo("orthanc", "https://orthanc.lab.example/dicom-web", v1.StowAuthentication_STOW_AUTHENTICATION_BEARER, "", "first-token"))
 	var before []byte
-	set := func(s *v1.Sender, paths ...string) func(clients) outcome { return setSender(s, paths...) }
+	set := func(s *v1.Sender, paths ...string) func(clients) outcome { return updateSender(s, paths...) }
 	f.run(t, []tcase{
 		{name: "no key", as: nobody, call: set(&v1.Sender{Name: "pacs"}, "enabled"), code: connect.CodeUnauthenticated},
 		{name: "no grant", as: f.noGrant, call: set(&v1.Sender{Name: "pacs"}, "enabled"), code: connect.CodePermissionDenied},
@@ -272,13 +272,13 @@ func testSetSender(t *testing.T) {
 		{name: "a credential named and empty", as: f.lab1Admin, call: set(stowTo("orthanc", "", v1.StowAuthentication_STOW_AUTHENTICATION_BEARER, "", ""), "stow.credential"),
 			code: connect.CodeInvalidArgument, msg: "credential"},
 		{name: "a tenant not ready", as: local, call: func(c clients) outcome {
-			return call(c.senders.SetSender, &v1.SetSenderRequest{Tenant: "down", Sender: &v1.Sender{Name: "pacs"}, UpdateMask: mask("enabled")})
+			return call(c.senders.UpdateSender, &v1.UpdateSenderRequest{Tenant: "down", Sender: &v1.Sender{Name: "pacs"}, UpdateMask: mask("enabled")})
 		}, code: connect.CodeUnavailable, audit: inMasterRerouted("down")},
 		{name: "enabled turned off", as: f.lab1Admin, call: set(&v1.Sender{Name: "pacs"}, "enabled"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "pacs", tenant: "lab1",
 				details: map[string]string{"update_mask": "enabled", "enabled_before": "true", "enabled_after": "false"}},
 			check: func(t *testing.T, o outcome) {
-				s := o.res.(*v1.SetSenderResponse).GetSender()
+				s := o.res.(*v1.UpdateSenderResponse).GetSender()
 				if s.GetEnabled() || s.GetHealth().GetDownReason() != v1.SenderDownReason_SENDER_DOWN_REASON_DISABLED || s.GetDimse().GetHost() != "pacs.lab.example" {
 					t.Errorf("only the named field changed: %v", s)
 				}
@@ -288,14 +288,14 @@ func testSetSender(t *testing.T) {
 				"max_associations_after": "4", "max_bytes_per_second_before": "0", "max_bytes_per_second_after": "1048576",
 				"dimse.port_before": "104", "dimse.port_after": "11112"}},
 			check: func(t *testing.T, o outcome) {
-				s := o.res.(*v1.SetSenderResponse).GetSender()
+				s := o.res.(*v1.UpdateSenderResponse).GetSender()
 				if s.GetMaxAssociations() != 4 || s.GetMaxBytesPerSecond() != 1<<20 || s.GetDimse().GetPort() != 11112 || s.GetDimse().GetCalledAeTitle() != "PACS" {
 					t.Errorf("%v", s)
 				}
 			}},
 		{name: "a credential kept when another field changes", as: f.lab1Admin, call: set(&v1.Sender{Name: "orthanc", MaxAssociations: 3}, "max_associations"),
 			check: func(t *testing.T, o outcome) {
-				if s := o.res.(*v1.SetSenderResponse).GetSender(); s.GetStow().GetCredentialSet() != true || s.GetMaxAssociations() != 3 {
+				if s := o.res.(*v1.UpdateSenderResponse).GetSender(); s.GetStow().GetCredentialSet() != true || s.GetMaxAssociations() != 3 {
 					t.Errorf("%v", s)
 				}
 				var err error
@@ -310,7 +310,7 @@ func testSetSender(t *testing.T) {
 			call:  set(&v1.Sender{Name: "orthanc", Type: &v1.Sender_Stow{Stow: &v1.StowSender{Credential: "rotated-token"}}}, "stow.credential"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "orthanc", details: map[string]string{"stow.credential": "replaced"}},
 			check: func(t *testing.T, o outcome) {
-				if s := o.res.(*v1.SetSenderResponse).GetSender().GetStow(); s.GetAuthentication() != v1.StowAuthentication_STOW_AUTHENTICATION_BEARER || !s.GetCredentialSet() {
+				if s := o.res.(*v1.UpdateSenderResponse).GetSender().GetStow(); s.GetAuthentication() != v1.StowAuthentication_STOW_AUTHENTICATION_BEARER || !s.GetCredentialSet() {
 					t.Errorf("%v", s)
 				}
 				sealed, err := f.sealedCredential("orthanc")
@@ -324,13 +324,13 @@ func testSetSender(t *testing.T) {
 		{name: "a field named, an empty stow message", as: f.lab1Admin,
 			call: set(&v1.Sender{Name: "orthanc", Enabled: false, Type: &v1.Sender_Stow{Stow: &v1.StowSender{}}}, "enabled"),
 			check: func(t *testing.T, o outcome) {
-				if s := o.res.(*v1.SetSenderResponse).GetSender(); s.GetEnabled() || s.GetStow().GetUrl() != "https://orthanc.lab.example/dicom-web" || s.GetStow().GetAuthentication() != v1.StowAuthentication_STOW_AUTHENTICATION_BEARER {
+				if s := o.res.(*v1.UpdateSenderResponse).GetSender(); s.GetEnabled() || s.GetStow().GetUrl() != "https://orthanc.lab.example/dicom-web" || s.GetStow().GetAuthentication() != v1.StowAuthentication_STOW_AUTHENTICATION_BEARER {
 					t.Errorf("%v", s)
 				}
 			}},
 		{name: "a URL and a new credential", as: f.lab1Admin, call: set(stowTo("orthanc", "https://orthanc.lab.example/v2/dicom-web", v1.StowAuthentication_STOW_AUTHENTICATION_BEARER, "", "second-token"), "stow.url", "stow.credential"),
 			check: func(t *testing.T, o outcome) {
-				s := o.res.(*v1.SetSenderResponse).GetSender().GetStow()
+				s := o.res.(*v1.UpdateSenderResponse).GetSender().GetStow()
 				if s.GetUrl() != "https://orthanc.lab.example/v2/dicom-web" || s.GetCredential() != "" || strings.Contains(prototext.Format(o.res), "second-token") {
 					t.Errorf("%v", s)
 				}
@@ -344,7 +344,7 @@ func testSetSender(t *testing.T) {
 			}},
 		{name: "the authentication becomes none", as: f.lab1Admin, call: set(stowTo("orthanc", "", v1.StowAuthentication_STOW_AUTHENTICATION_NONE, "", ""), "stow.authentication"),
 			check: func(t *testing.T, o outcome) {
-				s := o.res.(*v1.SetSenderResponse).GetSender().GetStow()
+				s := o.res.(*v1.UpdateSenderResponse).GetSender().GetStow()
 				if s.GetCredentialSet() || s.GetAuthentication() != v1.StowAuthentication_STOW_AUTHENTICATION_NONE {
 					t.Errorf("%v", s)
 				}
@@ -354,7 +354,7 @@ func testSetSender(t *testing.T) {
 			}},
 		{name: "TLS turned on", as: f.lab1Admin, call: set(&v1.Sender{Name: "pacs", Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{Tls: &v1.SenderTls{CaFile: "ca.pem", ServerName: "pacs.lab.example"}}}}, "dimse.tls"),
 			check: func(t *testing.T, o outcome) {
-				if tls := o.res.(*v1.SetSenderResponse).GetSender().GetDimse().GetTls(); tls.GetCaFile() != "ca.pem" || tls.GetServerName() != "pacs.lab.example" {
+				if tls := o.res.(*v1.UpdateSenderResponse).GetSender().GetDimse().GetTls(); tls.GetCaFile() != "ca.pem" || tls.GetServerName() != "pacs.lab.example" {
 					t.Errorf("%v", tls)
 				}
 			}},
@@ -364,36 +364,36 @@ func testSetSender(t *testing.T) {
 	noSecretInLog(t, f, "rotated-token")
 }
 
-// testRemoveSender guards RemoveSender: admin on the tenant only; a sender
+// testDeleteSender guards DeleteSender: admin on the tenant only; a sender
 // answered as it was, without a credential; a repeat answered NOT_FOUND; a
 // receiver that forwards to it, and a job of it in progress, as
 // preconditions; cancel_jobs canceling those jobs with the removal and
 // counting them; and the sealed credential gone with it.
-func testRemoveSender(t *testing.T) {
+func testDeleteSender(t *testing.T) {
 	d := newJobData(t)
 	f := d.sf
 	f.addedSenders(t, stowTo("orthanc", "https://orthanc.lab.example/dicom-web", v1.StowAuthentication_STOW_AUTHENTICATION_BASIC, "user", "s3cret-token"),
 		dimseTo("busy", "pacs.lab.example", 11112), dimseTo("fwd", "pacs.lab.example", 104))
 	subject := d.session.GetSubjectLabel()
 	job := d.makeJob(t, "busy", subject)
-	mustCall[*v1.AddReceiverResponse](t, "a receiver that forwards", addReceiver("lab1", func() *v1.Receiver {
+	mustCall[*v1.CreateReceiverResponse](t, "a receiver that forwards", createReceiver("lab1", func() *v1.Receiver {
 		r := dimseReceiver("scanner2", "main", 11120)
 		r.ForwardTo = []string{"fwd"}
 		return r
 	}())(f.as(local)))
 	f.run(t, []tcase{
-		{name: "no key", as: nobody, call: removeSender("orthanc", false), code: connect.CodeUnauthenticated},
-		{name: "no grant", as: f.noGrant, call: removeSender("orthanc", false), code: connect.CodePermissionDenied},
-		{name: "operator", as: f.lab1Operator, call: removeSender("orthanc", false), code: connect.CodePermissionDenied},
-		{name: "a bad name", as: f.lab1Admin, call: removeSender("Orthanc", false), code: connect.CodeInvalidArgument, msg: "name"},
-		{name: "a receiver forwards to it", as: f.lab1Admin, call: removeSender("fwd", false), code: connect.CodeFailedPrecondition, msg: "scanner2",
+		{name: "no key", as: nobody, call: deleteSender("orthanc", false), code: connect.CodeUnauthenticated},
+		{name: "no grant", as: f.noGrant, call: deleteSender("orthanc", false), code: connect.CodePermissionDenied},
+		{name: "operator", as: f.lab1Operator, call: deleteSender("orthanc", false), code: connect.CodePermissionDenied},
+		{name: "a bad name", as: f.lab1Admin, call: deleteSender("Orthanc", false), code: connect.CodeInvalidArgument, msg: "name"},
+		{name: "a receiver forwards to it", as: f.lab1Admin, call: deleteSender("fwd", false), code: connect.CodeFailedPrecondition, msg: "scanner2",
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, object: "fwd"}},
-		{name: "a job in progress", as: f.lab1Admin, call: removeSender("busy", false), code: connect.CodeFailedPrecondition,
+		{name: "a job in progress", as: f.lab1Admin, call: deleteSender("busy", false), code: connect.CodeFailedPrecondition,
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, object: "busy"}},
-		{name: "removed", as: f.lab1Admin, call: removeSender("orthanc", false),
+		{name: "removed", as: f.lab1Admin, call: deleteSender("orthanc", false),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "orthanc", tenant: "lab1", details: map[string]string{"type": "stow", "jobs_canceled": "0"}},
 			check: func(t *testing.T, o outcome) {
-				r := o.res.(*v1.RemoveSenderResponse)
+				r := o.res.(*v1.DeleteSenderResponse)
 				if r.GetSender().GetName() != "orthanc" || r.GetSender().GetStow().GetCredential() != "" || !r.GetSender().GetStow().GetCredentialSet() ||
 					r.GetJobsCanceled() != 0 || strings.Contains(prototext.Format(o.res), "s3cret-token") {
 					t.Errorf("%v", r)
@@ -402,11 +402,11 @@ func testRemoveSender(t *testing.T) {
 					t.Error("the sealed credential outlived its sender")
 				}
 			}},
-		{name: "again", as: f.lab1Admin, call: removeSender("orthanc", false), code: connect.CodeNotFound, msg: "no sender with this name"},
-		{name: "its jobs canceled with it", as: f.lab1Admin, call: removeSender("busy", true),
+		{name: "again", as: f.lab1Admin, call: deleteSender("orthanc", false), code: connect.CodeNotFound, msg: "no sender with this name"},
+		{name: "its jobs canceled with it", as: f.lab1Admin, call: deleteSender("busy", true),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "busy", details: map[string]string{"cancel_jobs": "true", "jobs_canceled": "1"}},
 			check: func(t *testing.T, o outcome) {
-				if n := o.res.(*v1.RemoveSenderResponse).GetJobsCanceled(); n != 1 {
+				if n := o.res.(*v1.DeleteSenderResponse).GetJobsCanceled(); n != 1 {
 					t.Errorf("jobs canceled: %d", n)
 				}
 				j := mustCall[*v1.GetJobResponse](t, "the job", getJob(job.GetId())(f.as(f.lab1Reader))).GetJob()
@@ -414,7 +414,7 @@ func testRemoveSender(t *testing.T) {
 					t.Errorf("the job of a removed sender: %v", j)
 				}
 			}},
-		{name: "its name is held while a job names it", as: f.lab1Admin, call: addSender("lab1", dimseTo("busy", "pacs.lab.example", 104)), code: connect.CodeAlreadyExists},
+		{name: "its name is held while a job names it", as: f.lab1Admin, call: createSender("lab1", dimseTo("busy", "pacs.lab.example", 104)), code: connect.CodeAlreadyExists},
 	})
 }
 

@@ -358,7 +358,7 @@ func TestAFailedStartReleasesTheIncomingArea(t *testing.T) {
 // another type is recorded as before.
 func TestALandedTransferFileWithNoRowIsHeldAtStartByAReceiverThatArchivesAsReceived(t *testing.T) {
 	e := newEnv(t, envOptions{manual: true, deid: &deidOptions{asReceived: true}})
-	if _, err := e.store.AddReceiver(e.ctx, tenant.Receiver{Name: "xfer", Type: tenant.ReceiverJob, Enabled: true, Storage: "main",
+	if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{Name: "xfer", Type: tenant.ReceiverJob, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

@@ -84,22 +84,24 @@ class LocalOperator(_message.Message):
     def __init__(self, user_id: _Optional[str] = ...) -> None: ...
 
 class CreateKeyRequest(_message.Message):
-    __slots__ = ("holder", "expire_after", "never_expire", "networks", "client_cert_sha256", "masked", "request_id")
+    __slots__ = ("holder", "expire_after", "never_expire", "networks", "client_cert_sha256", "masked", "idempotency_key", "grants")
     HOLDER_FIELD_NUMBER: _ClassVar[int]
     EXPIRE_AFTER_FIELD_NUMBER: _ClassVar[int]
     NEVER_EXPIRE_FIELD_NUMBER: _ClassVar[int]
     NETWORKS_FIELD_NUMBER: _ClassVar[int]
     CLIENT_CERT_SHA256_FIELD_NUMBER: _ClassVar[int]
     MASKED_FIELD_NUMBER: _ClassVar[int]
-    REQUEST_ID_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
+    GRANTS_FIELD_NUMBER: _ClassVar[int]
     holder: str
     expire_after: _duration_pb2.Duration
     never_expire: bool
     networks: _containers.RepeatedScalarFieldContainer[str]
     client_cert_sha256: str
     masked: bool
-    request_id: str
-    def __init__(self, holder: _Optional[str] = ..., expire_after: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., never_expire: _Optional[bool] = ..., networks: _Optional[_Iterable[str]] = ..., client_cert_sha256: _Optional[str] = ..., masked: _Optional[bool] = ..., request_id: _Optional[str] = ...) -> None: ...
+    idempotency_key: str
+    grants: _containers.RepeatedCompositeFieldContainer[Grant]
+    def __init__(self, holder: _Optional[str] = ..., expire_after: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., never_expire: _Optional[bool] = ..., networks: _Optional[_Iterable[str]] = ..., client_cert_sha256: _Optional[str] = ..., masked: _Optional[bool] = ..., idempotency_key: _Optional[str] = ..., grants: _Optional[_Iterable[_Union[Grant, _Mapping]]] = ...) -> None: ...
 
 class CreateKeyResponse(_message.Message):
     __slots__ = ("key", "secret")
@@ -189,7 +191,7 @@ class ListGrantsResponse(_message.Message):
     next_page_token: str
     def __init__(self, grants: _Optional[_Iterable[_Union[Grant, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
-class RemoveGrantRequest(_message.Message):
+class UnsetGrantRequest(_message.Message):
     __slots__ = ("key_id", "scope")
     KEY_ID_FIELD_NUMBER: _ClassVar[int]
     SCOPE_FIELD_NUMBER: _ClassVar[int]
@@ -197,7 +199,7 @@ class RemoveGrantRequest(_message.Message):
     scope: _scope_pb2.Scope
     def __init__(self, key_id: _Optional[str] = ..., scope: _Optional[_Union[_scope_pb2.Scope, _Mapping]] = ...) -> None: ...
 
-class RemoveGrantResponse(_message.Message):
+class UnsetGrantResponse(_message.Message):
     __slots__ = ("previous_role",)
     PREVIOUS_ROLE_FIELD_NUMBER: _ClassVar[int]
     previous_role: Role

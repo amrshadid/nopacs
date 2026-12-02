@@ -122,8 +122,11 @@ func ValidateWebhookDelivery(rawURL string, types []EventType, f WebhookFormat, 
 // mode removes the credential held, which nothing else is sent; a change of
 // the URL of a webhook that holds a credential names the credential too,
 // given again or removed, so a credential is never sent where it was not
-// given.
+// given. A c.IfUpdated not zero that is not w's Updated is StaleETag.
 func (c WebhookChange) Apply(w Webhook) (Webhook, error) {
+	if err := CheckUpdated("webhook", c.IfUpdated, w.Updated); err != nil {
+		return w, err
+	}
 	next := w
 	next.EventTypes = slices.Clone(w.EventTypes)
 	next.SealedCredential = bytes.Clone(w.SealedCredential)

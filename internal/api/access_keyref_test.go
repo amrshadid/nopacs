@@ -13,7 +13,7 @@ import (
 
 // TestWholeKeyInAKeyIDField guards every request field that takes a key id
 // against a whole key pasted in its place: GetKey, RevokeKey, SetKeyRules
-// and RotateKey's id, SetGrant and RemoveGrant's key_id, the key_id filters
+// and RotateKey's id, SetGrant and UnsetGrant's key_id, the key_id filters
 // of ListGrants and ListAuditEntries, and a stow receiver's key_ids, when it
 // is added and when it is changed. Each is answered invalid argument; the
 // secret is in no answer and in no audit entry's reason, object or details,
@@ -26,11 +26,11 @@ func TestWholeKeyInAKeyIDField(t *testing.T) {
 	f := newPlaceFixture(t)
 	whole := "nopacs_" + strings.Repeat("Q", 12) + "_" + strings.Repeat("w", 44)
 	secretPart := strings.Repeat("w", 44)
-	mustCall[*v1.AddStorageResponse](t, "add main", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	stow := func(name string, keys ...string) *v1.Receiver {
 		return &v1.Receiver{Name: name, Storage: "main", Enabled: true, Type: &v1.Receiver_Stow{Stow: &v1.StowReceiver{KeyIds: keys}}}
 	}
-	mustCall[*v1.AddReceiverResponse](t, "add web2", addReceiver("lab1", stow("web2", f.noGrantID))(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add web2", createReceiver("lab1", stow("web2", f.noGrantID))(f.as(local)))
 
 	calls := map[string]func(clients) outcome{
 		"GetKey":    func(c clients) outcome { return call(c.access.GetKey, &v1.GetKeyRequest{Id: whole}) },
@@ -42,8 +42,8 @@ func TestWholeKeyInAKeyIDField(t *testing.T) {
 		"SetGrant": func(c clients) outcome {
 			return call(c.access.SetGrant, &v1.SetGrantRequest{KeyId: whole, Scope: installation(), Role: v1.Role_ROLE_READER})
 		},
-		"RemoveGrant": func(c clients) outcome {
-			return call(c.access.RemoveGrant, &v1.RemoveGrantRequest{KeyId: whole, Scope: installation()})
+		"UnsetGrant": func(c clients) outcome {
+			return call(c.access.UnsetGrant, &v1.UnsetGrantRequest{KeyId: whole, Scope: installation()})
 		},
 		"ListGrants": func(c clients) outcome {
 			return call(c.access.ListGrants, &v1.ListGrantsRequest{Filter: &v1.ListGrantsRequest_KeyId{KeyId: whole}})
@@ -51,14 +51,14 @@ func TestWholeKeyInAKeyIDField(t *testing.T) {
 		"ListAuditEntries": func(c clients) outcome {
 			return call(c.audit.ListAuditEntries, &v1.ListAuditEntriesRequest{Scope: installation(), KeyId: whole})
 		},
-		"AddReceiver": addReceiver("lab1", stow("web", whole)),
-		"SetReceiver": func(c clients) outcome {
-			return call(c.receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", Receiver: stow("web2", whole), UpdateMask: mask("stow.key_ids")})
+		"CreateReceiver": createReceiver("lab1", stow("web", whole)),
+		"UpdateReceiver": func(c clients) outcome {
+			return call(c.receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: stow("web2", whole), UpdateMask: mask("stow.key_ids")})
 		},
 	}
 	for name, do := range calls {
 		as := f.instAdmin
-		if name == "AddReceiver" || name == "SetReceiver" {
+		if name == "CreateReceiver" || name == "UpdateReceiver" {
 			as = local // a tenant's receivers are its admins', not the installation's
 		}
 		o := do(f.as(as))

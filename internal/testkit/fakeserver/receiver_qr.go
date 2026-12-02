@@ -5,7 +5,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// CheckQueryRetrieve makes SetReceiver refuse a Query/Retrieve block as the
+// CheckQueryRetrieve makes UpdateReceiver refuse a Query/Retrieve block as the
 // server does (checkQR). Off by default: a test of how a client writes a
 // block sends ones the server would refuse.
 func (s *Server) CheckQueryRetrieve() {

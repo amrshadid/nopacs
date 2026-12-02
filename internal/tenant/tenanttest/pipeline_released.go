@@ -14,12 +14,12 @@ import (
 // archives as received is a precondition failure; and a released file that
 // lands again naming a version gives it to the reception it joins.
 func testReleasedProfile(e *penv) {
-	e.addStorage("store")
-	e.addReceiver("plain", "store", 11112)
+	e.createStorage("store")
+	e.createReceiver("plain", "store", 11112)
 	deid := receiverOf("deid", "store", 11113)
 	deid.Profile = tenant.ProfileRef{Name: "research", Version: 1}
-	_, err := e.p.AddReceiver(e.ctx, deid, at(1), e.audit(), nil)
-	e.ok("AddReceiver de-identifying", err)
+	_, err := e.p.CreateReceiver(e.ctx, deid, at(1), e.audit(), nil)
+	e.ok("CreateReceiver de-identifying", err)
 	fixed, other := tenant.ProfileRef{Name: "fixed", Version: 2}, tenant.ProfileRef{Name: "other", Version: 1}
 
 	a, b, plain := e.differentFile("deid", "", 21), e.differentFile("deid", "", 22), e.differentFile("plain", "", 23)

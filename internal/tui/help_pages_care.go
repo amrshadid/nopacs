@@ -13,7 +13,7 @@ func pagesCare() map[topic]helpPage {
 			keys: []keyHelp{
 				{"u", "the sessions due now for the rule, with the reason each is or is not disposable; reads only"},
 				{"t", "the tenant's retention state and clock"},
-				{"a", "add a rule (an admin): a form, checked by the server"},
+				{"a", "create a rule (an admin): a form, checked by the server"},
 				{"e", "changes the selected rule in a form the server checks"},
 				{"d", "removes the selected rule; asks first"},
 				{"x", "dispose: previews what would go, then asks you to confirm; deletes only what is due and not held"},
@@ -204,7 +204,7 @@ func pagesCare() map[topic]helpPage {
 				"A pixel template names rectangles of an image to blank out for one device (manufacturer, model and image size), where burned-in text such as a patient name is known to sit.",
 			},
 			keys: []keyHelp{
-				{"a", "add templates from a file: checked before they are stored"},
+				{"a", "create templates from a file: checked before they are stored"},
 				{"d", "remove the selected template, after asking"},
 			},
 			cmds: []keyHelp{

@@ -26,13 +26,14 @@ WORKLIST_STEP_STATUS_DISCONTINUED: WorklistStepStatus
 WORKLIST_STEP_STATUS_CANCELED: WorklistStepStatus
 
 class WorklistStep(_message.Message):
-    __slots__ = ("id", "status", "modality", "station_ae_titles", "create_time", "update_time", "remove_time", "arrived", "attributes", "study_instance_uid", "scheduled_start_date", "scheduled_start_time")
+    __slots__ = ("id", "status", "modality", "station_ae_titles", "create_time", "update_time", "etag", "remove_time", "arrived", "attributes", "study_instance_uid", "scheduled_start_date", "scheduled_start_time")
     ID_FIELD_NUMBER: _ClassVar[int]
     STATUS_FIELD_NUMBER: _ClassVar[int]
     MODALITY_FIELD_NUMBER: _ClassVar[int]
     STATION_AE_TITLES_FIELD_NUMBER: _ClassVar[int]
     CREATE_TIME_FIELD_NUMBER: _ClassVar[int]
     UPDATE_TIME_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
     REMOVE_TIME_FIELD_NUMBER: _ClassVar[int]
     ARRIVED_FIELD_NUMBER: _ClassVar[int]
     ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
@@ -45,21 +46,24 @@ class WorklistStep(_message.Message):
     station_ae_titles: _containers.RepeatedScalarFieldContainer[str]
     create_time: _timestamp_pb2.Timestamp
     update_time: _timestamp_pb2.Timestamp
+    etag: str
     remove_time: _timestamp_pb2.Timestamp
     arrived: bool
     attributes: str
     study_instance_uid: str
     scheduled_start_date: str
     scheduled_start_time: str
-    def __init__(self, id: _Optional[str] = ..., status: _Optional[_Union[WorklistStepStatus, str]] = ..., modality: _Optional[str] = ..., station_ae_titles: _Optional[_Iterable[str]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., remove_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., arrived: _Optional[bool] = ..., attributes: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., scheduled_start_date: _Optional[str] = ..., scheduled_start_time: _Optional[str] = ...) -> None: ...
+    def __init__(self, id: _Optional[str] = ..., status: _Optional[_Union[WorklistStepStatus, str]] = ..., modality: _Optional[str] = ..., station_ae_titles: _Optional[_Iterable[str]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., remove_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., arrived: _Optional[bool] = ..., attributes: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., scheduled_start_date: _Optional[str] = ..., scheduled_start_time: _Optional[str] = ...) -> None: ...
 
 class CreateStepRequest(_message.Message):
-    __slots__ = ("tenant", "attributes")
+    __slots__ = ("tenant", "attributes", "idempotency_key")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     attributes: str
-    def __init__(self, tenant: _Optional[str] = ..., attributes: _Optional[str] = ...) -> None: ...
+    idempotency_key: str
+    def __init__(self, tenant: _Optional[str] = ..., attributes: _Optional[str] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
 
 class CreateStepResponse(_message.Message):
     __slots__ = ("step", "study_instance_uid")
@@ -70,14 +74,16 @@ class CreateStepResponse(_message.Message):
     def __init__(self, step: _Optional[_Union[WorklistStep, _Mapping]] = ..., study_instance_uid: _Optional[str] = ...) -> None: ...
 
 class UpdateStepRequest(_message.Message):
-    __slots__ = ("tenant", "id", "attributes")
+    __slots__ = ("tenant", "id", "attributes", "etag")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     id: str
     attributes: str
-    def __init__(self, tenant: _Optional[str] = ..., id: _Optional[str] = ..., attributes: _Optional[str] = ...) -> None: ...
+    etag: str
+    def __init__(self, tenant: _Optional[str] = ..., id: _Optional[str] = ..., attributes: _Optional[str] = ..., etag: _Optional[str] = ...) -> None: ...
 
 class UpdateStepResponse(_message.Message):
     __slots__ = ("step",)

@@ -17,7 +17,7 @@ import (
 // exactly: a read from it answers the changes made after it and nothing
 // else.
 func testStatusSnapshot(e *eenv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	empty, err := e.ev.StatusSnapshot(e.ctx)
 	e.ok("StatusSnapshot", err)
 	if empty.EventCursor == "" || len(empty.InProgress) != 0 || empty.IncomingBytes != 0 || empty.Catalog != (tenant.CatalogCounts{}) || len(empty.StorageBytes) != 0 {
@@ -88,7 +88,7 @@ func testStatusSnapshot(e *eenv) {
 // On SQLite it passes by serialization: B cannot begin until A commits, so
 // the reader between them sees neither.
 func testLateCommit(e *eenv, other EventStore) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	ra := e.openReception("a", 1, at(1))
 	rb := e.openReception("a", 2, at(2))
 	start := e.now()
@@ -161,7 +161,7 @@ func testLateCommit(e *eenv, other EventStore) {
 // progress by step and the quarantine's totals can be replayed. A store
 // whose cursor and counts come from two moments fails it.
 func testSnapshotDividesTheFeed(e *eenv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	ctx, cancel := context.WithCancel(e.ctx)
 	defer cancel()
 	done := make(chan error, 4)

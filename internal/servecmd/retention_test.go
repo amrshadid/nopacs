@@ -64,7 +64,7 @@ func TestRetentionsPassDisposesThroughTheOrdinaryDelete(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := r.db.AddRetentionRule(r.ctx, tenant.RetentionRule{Name: "trial7", DisposeAfter: tenant.RetentionPeriod{Days: 1},
+	if _, err := r.db.CreateRetentionRule(r.ctx, tenant.RetentionRule{Name: "trial7", DisposeAfter: tenant.RetentionPeriod{Days: 1},
 		Action: tenant.RetentionDelete}, tenant.RetentionChange{Now: time.Now(), Notice: 24 * time.Hour}, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestRetentionsFirstPassAdoptsTheHoldsFoundOnStorage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := r.db.AddRetentionRule(r.ctx, tenant.RetentionRule{Name: "trial7", DisposeAfter: tenant.RetentionPeriod{Days: 1},
+	if _, err := r.db.CreateRetentionRule(r.ctx, tenant.RetentionRule{Name: "trial7", DisposeAfter: tenant.RetentionPeriod{Days: 1},
 		Action: tenant.RetentionDelete}, tenant.RetentionChange{Now: time.Now(), Notice: 24 * time.Hour}, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

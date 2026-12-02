@@ -77,7 +77,7 @@ type renv struct {
 // one of one scan of two instances.
 func (e *renv) rebuildSetup() {
 	e.Helper()
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	a := e.archive("recv", 1, 2, 3, 0, at(-7200), "ses-1")
 	e.finish(a)
 	b := e.archive("recv", 2, 1, 2, 500, at(-3600), "ses-2")
@@ -138,8 +138,11 @@ func (e *renv) liveScans() []liveScan {
 			e.ok("ManifestKey", err)
 			v := sc.Values
 			v.StudyDate = se.StudyDate
+			// The ids each scan's metadata names, as the catalog gives them: a
+			// shadow built so holds every id the catalog does.
+			ids := tenant.CatalogIDs{Subject: sc.SubjectID, Session: sc.SessionID, Scan: sc.ID}
 			ls := liveScan{key: key, scan: tenant.RebuiltScan{Storage: sc.Storage, Path: path, StudyUID: se.StudyUID, SeriesUID: sc.SeriesUID,
-				SessionReceiver: se.Receiver, Receiver: sc.Receiver, Route: labels.Session.Route, Values: v, Created: sc.Created,
+				IDs: ids, SessionReceiver: se.Receiver, Receiver: sc.Receiver, Route: labels.Session.Route, Values: v, Created: sc.Created,
 				Updated: sc.Updated, ManifestSHA256: sc.ManifestSHA256}}
 			ins, _, err := e.p.ListHeldInstances(e.ctx, path, master.Page{Limit: 1000})
 			e.ok("ListHeldInstances", err)

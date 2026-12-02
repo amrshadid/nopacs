@@ -4,6 +4,8 @@ import (
 	"context"
 	"strconv"
 
+	"google.golang.org/protobuf/proto"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
@@ -111,6 +113,12 @@ func transferReceiver(ctx context.Context, tp tenant.Pipeline, name string) (ten
 
 // CreateTransfer previews, or makes, a transfer.
 func (s transferService) CreateTransfer(ctx context.Context, req *v1.CreateTransferRequest) (*v1.CreateTransferResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateTransfer)
+}
+
+// serveCreateTransfer serves CreateTransfer once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s transferService) serveCreateTransfer(ctx context.Context, req *v1.CreateTransferRequest) (*v1.CreateTransferResponse, error) {
 	c := s.c
 	d, err := c.changing(ctx, nopacsv1connect.TransferServiceCreateTransferProcedure)
 	if err != nil {
@@ -120,6 +128,12 @@ func (s transferService) CreateTransfer(ctx context.Context, req *v1.CreateTrans
 	p, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
 	if err != nil {
 		return nil, err
+	}
+	if req.GetId() != "" {
+		req = proto.CloneOf(req)
+		if err := fillLabels(ctx, p, "id", &req.Id, &req.SubjectLabel, &req.SessionLabel, nil, "subject", "session"); err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
 	}
 	target, err := checkTransfer(req)
 	if err != nil {
@@ -158,10 +172,10 @@ func (s transferService) CreateTransfer(ctx context.Context, req *v1.CreateTrans
 	if !req.GetValidateOnly() {
 		// A request sent again with its id is answered the transfer the
 		// first made; a preview claims nothing.
-		if d, err = withRequestID(d, "request_id", req.GetRequestId()); err != nil {
+		if d, err = c.withIdempotencyKey(d, req, req.GetIdempotencyKey()); err != nil {
 			return nil, c.failWith(d, st, facts, err)
 		}
-		if first, err := c.repeatOf(ctx, d, st); err != nil {
+		if first, err := c.repeatOf(ctx, d, st, req); err != nil {
 			return nil, c.failWith(d, st, facts, err)
 		} else if first != "" {
 			tj, err := db.TransferJob(ctx, first)

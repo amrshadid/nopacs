@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/data.proto.
  */
 export const file_nopacs_v1_data: GenFile = /*@__PURE__*/
-  fileDesc("ChRub3BhY3MvdjEvZGF0YS5wcm90bxIJbm9wYWNzLnYxIs0BChBNYWtlTGlua3NSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCRITCgtpbnN0YW5jZV9pZBgFIAEoCRIrCghsaWZldGltZRgGIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIRCglwYWdlX3NpemUYByABKAUSEgoKcGFnZV90b2tlbhgIIAEoCSJlCgxEb3dubG9hZExpbmsSEwoLaW5zdGFuY2VfaWQYASABKAkSEAoDdXJsGAIgASgJQgOAAQESDgoGbGVuZ3RoGAMgASgDEg4KBnNoYTI1NhgEIAEoCRIOCgZkaXJlY3QYBSABKAgihQEKEU1ha2VMaW5rc1Jlc3BvbnNlEiYKBWxpbmtzGAEgAygLMhcubm9wYWNzLnYxLkRvd25sb2FkTGluaxIvCgtleHBpcmVfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPbmV4dF9wYWdlX3Rva2VuGAMgASgJIn8KClNjYW5NYXJrZXISFQoNc3ViamVjdF9sYWJlbBgBIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAIgASgJEhIKCnNjYW5fbGFiZWwYAyABKAkSFwoPbWFuaWZlc3Rfc2hhMjU2GAQgASgJEhYKDmluc3RhbmNlX2NvdW50GAUgASgDIs4BCgxBcmNoaXZlZEZpbGUSEwoLaW5zdGFuY2VfaWQYASABKAkSGAoQc29wX2luc3RhbmNlX3VpZBgCIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAMgASgJEhUKDXNlc3Npb25fbGFiZWwYBCABKAkSEgoKc2Nhbl9sYWJlbBgFIAEoCRILCgNrZXkYBiABKAkSDgoGb2Zmc2V0GAcgASgDEg4KBmxlbmd0aBgIIAEoAxIOCgZzaGEyNTYYCSABKAkSEAoIcmV2aXNpb24YCiABKAUiKQoJRmlsZUNodW5rEg4KBm9mZnNldBgBIAEoAxIMCgRkYXRhGAIgASgMIk4KDFJlYWRQb3NpdGlvbhIVCg1zZXNzaW9uX2xhYmVsGAEgASgJEhIKCnNjYW5fbGFiZWwYAiABKAkSEwoLaW5zdGFuY2VfaWQYAyABKAkivgEKEFJlYWRGaWxlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXN1YmplY3RfbGFiZWwYAiABKAkSFQoNc2Vzc2lvbl9sYWJlbBgDIAEoCRISCgpzY2FuX2xhYmVsGAQgASgJEhMKC2luc3RhbmNlX2lkGAUgASgJEiwKC3N0YXJ0X2FmdGVyGAYgASgLMhcubm9wYWNzLnYxLlJlYWRQb3NpdGlvbhIVCg1hbm5vdW5jZV9vbmx5GAcgASgIIpIBChFSZWFkRmlsZXNSZXNwb25zZRInCgRmaWxlGAEgASgLMhcubm9wYWNzLnYxLkFyY2hpdmVkRmlsZUgAEiUKBWNodW5rGAIgASgLMhQubm9wYWNzLnYxLkZpbGVDaHVua0gAEiUKBHNjYW4YAyABKAsyFS5ub3BhY3MudjEuU2Nhbk1hcmtlckgAQgYKBHBhcnQypgEKC0RhdGFTZXJ2aWNlEk0KCVJlYWRGaWxlcxIbLm5vcGFjcy52MS5SZWFkRmlsZXNSZXF1ZXN0Ghwubm9wYWNzLnYxLlJlYWRGaWxlc1Jlc3BvbnNlIgOQAgEwARJICglNYWtlTGlua3MSGy5ub3BhY3MudjEuTWFrZUxpbmtzUmVxdWVzdBocLm5vcGFjcy52MS5NYWtlTGlua3NSZXNwb25zZSIAYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("ChRub3BhY3MvdjEvZGF0YS5wcm90bxIJbm9wYWNzLnYxItkBChBNYWtlTGlua3NSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCRITCgtpbnN0YW5jZV9pZBgFIAEoCRIrCghsaWZldGltZRgGIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIRCglwYWdlX3NpemUYByABKAUSEgoKcGFnZV90b2tlbhgIIAEoCRIKCgJpZBgJIAEoCSJlCgxEb3dubG9hZExpbmsSEwoLaW5zdGFuY2VfaWQYASABKAkSEAoDdXJsGAIgASgJQgOAAQESDgoGbGVuZ3RoGAMgASgDEg4KBnNoYTI1NhgEIAEoCRIOCgZkaXJlY3QYBSABKAgihQEKEU1ha2VMaW5rc1Jlc3BvbnNlEiYKBWxpbmtzGAEgAygLMhcubm9wYWNzLnYxLkRvd25sb2FkTGluaxIvCgtleHBpcmVfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPbmV4dF9wYWdlX3Rva2VuGAMgASgJIrgBCgpTY2FuTWFya2VyEhUKDXN1YmplY3RfbGFiZWwYASABKAkSFQoNc2Vzc2lvbl9sYWJlbBgCIAEoCRISCgpzY2FuX2xhYmVsGAMgASgJEhcKD21hbmlmZXN0X3NoYTI1NhgEIAEoCRIWCg5pbnN0YW5jZV9jb3VudBgFIAEoAxIPCgdzY2FuX2lkGAYgASgJEhIKCnNlc3Npb25faWQYByABKAkSEgoKc3ViamVjdF9pZBgIIAEoCSLOAQoMQXJjaGl2ZWRGaWxlEhMKC2luc3RhbmNlX2lkGAEgASgJEhgKEHNvcF9pbnN0YW5jZV91aWQYAiABKAkSFQoNc3ViamVjdF9sYWJlbBgDIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAQgASgJEhIKCnNjYW5fbGFiZWwYBSABKAkSCwoDa2V5GAYgASgJEg4KBm9mZnNldBgHIAEoAxIOCgZsZW5ndGgYCCABKAMSDgoGc2hhMjU2GAkgASgJEhAKCHJldmlzaW9uGAogASgFIikKCUZpbGVDaHVuaxIOCgZvZmZzZXQYASABKAMSDAoEZGF0YRgCIAEoDCJOCgxSZWFkUG9zaXRpb24SFQoNc2Vzc2lvbl9sYWJlbBgBIAEoCRISCgpzY2FuX2xhYmVsGAIgASgJEhMKC2luc3RhbmNlX2lkGAMgASgJIsoBChBSZWFkRmlsZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCRITCgtpbnN0YW5jZV9pZBgFIAEoCRIsCgtzdGFydF9hZnRlchgGIAEoCzIXLm5vcGFjcy52MS5SZWFkUG9zaXRpb24SFQoNYW5ub3VuY2Vfb25seRgHIAEoCBIKCgJpZBgIIAEoCSKSAQoRUmVhZEZpbGVzUmVzcG9uc2USJwoEZmlsZRgBIAEoCzIXLm5vcGFjcy52MS5BcmNoaXZlZEZpbGVIABIlCgVjaHVuaxgCIAEoCzIULm5vcGFjcy52MS5GaWxlQ2h1bmtIABIlCgRzY2FuGAMgASgLMhUubm9wYWNzLnYxLlNjYW5NYXJrZXJIAEIGCgRwYXJ0MqYBCgtEYXRhU2VydmljZRJNCglSZWFkRmlsZXMSGy5ub3BhY3MudjEuUmVhZEZpbGVzUmVxdWVzdBocLm5vcGFjcy52MS5SZWFkRmlsZXNSZXNwb25zZSIDkAIBMAESSAoJTWFrZUxpbmtzEhsubm9wYWNzLnYxLk1ha2VMaW5rc1JlcXVlc3QaHC5ub3BhY3MudjEuTWFrZUxpbmtzUmVzcG9uc2UiAGIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
  * MakeLinksRequest names what to make links for: one instance of a scan, or
@@ -84,6 +84,15 @@ export type MakeLinksRequest = Message<"nopacs.v1.MakeLinksRequest"> & {
    * @generated from field: string page_token = 8;
    */
   pageToken: string;
+
+  /**
+   * The stable id of the subject, session or scan the links are of, instead of its labels: one or the other,
+   * never both.
+   * With instance_id it is a scan's id.
+   *
+   * @generated from field: string id = 9;
+   */
+  id: string;
 };
 
 /**
@@ -228,6 +237,28 @@ export type ScanMarker = Message<"nopacs.v1.ScanMarker"> & {
    * @generated from field: int64 instance_count = 5;
    */
   instanceCount: bigint;
+
+  /**
+   * The scan's stable id, kept by every relabel and move; the files that
+   * follow the marker are this scan's.
+   *
+   * @generated from field: string scan_id = 6;
+   */
+  scanId: string;
+
+  /**
+   * The stable id of the scan's session.
+   *
+   * @generated from field: string session_id = 7;
+   */
+  sessionId: string;
+
+  /**
+   * The stable id of the scan's subject.
+   *
+   * @generated from field: string subject_id = 8;
+   */
+  subjectId: string;
 };
 
 /**
@@ -468,6 +499,15 @@ export type ReadFilesRequest = Message<"nopacs.v1.ReadFilesRequest"> & {
    * @generated from field: bool announce_only = 7;
    */
   announceOnly: boolean;
+
+  /**
+   * The stable id of the subject, session or scan read, instead of its labels: one or the other,
+   * never both.
+   * With instance_id it is a scan's id.
+   *
+   * @generated from field: string id = 8;
+   */
+  id: string;
 };
 
 /**
@@ -748,7 +788,7 @@ export const DataService: GenService<{
    * browser, a tool, a pipeline's node) for a short time. A link is the
    * plain HTTP download above with a signed token in its query,
    *
-   *   GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?link=<token>
+   * 	GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?link=<token>
    *
    * fetched on the API's port with no Authorization header (a request that
    * carries both a link and a key is refused as a malformed key). The token

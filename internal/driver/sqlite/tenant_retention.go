@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -13,22 +14,27 @@ import (
 // migrations/tenant/0001_baseline.sql: package sqlkit's one
 // implementation, run here in SQLite's transactions.
 
-// AddRetentionRule implements tenant.Retention.
-func (t *Tenant) AddRetentionRule(ctx context.Context, r tenant.RetentionRule, ch tenant.RetentionChange, audit master.AuditEntry,
+// CreateRetentionRule implements tenant.Retention.
+func (t *Tenant) CreateRetentionRule(ctx context.Context, r tenant.RetentionRule, ch tenant.RetentionChange, audit master.AuditEntry,
 	guard tenant.Guard) (tenant.RetentionRule, error) {
-	return t.sending().AddRetentionRule(ctx, r, ch, audit, guard)
+	return t.sending().CreateRetentionRule(ctx, r, ch, audit, guard)
 }
 
-// SetRetentionRule implements tenant.Retention.
-func (t *Tenant) SetRetentionRule(ctx context.Context, r tenant.RetentionRule, ch tenant.RetentionChange, audit master.AuditEntry,
+// UpdateRetentionRule implements tenant.Retention.
+func (t *Tenant) UpdateRetentionRule(ctx context.Context, r tenant.RetentionRule, ch tenant.RetentionChange, audit master.AuditEntry,
 	guard tenant.Guard) (tenant.RetentionRule, error) {
-	return t.sending().SetRetentionRule(ctx, r, ch, audit, guard)
+	return t.sending().UpdateRetentionRule(ctx, r, ch, audit, guard)
 }
 
-// RemoveRetentionRule implements tenant.Retention.
-func (t *Tenant) RemoveRetentionRule(ctx context.Context, name string, ch tenant.RetentionChange, audit master.AuditEntry,
+// DeleteRetentionRule implements tenant.Retention.
+func (t *Tenant) DeleteRetentionRule(ctx context.Context, name string, ch tenant.RetentionChange, audit master.AuditEntry,
 	guard tenant.Guard) (tenant.RetentionRule, error) {
-	return t.sending().RemoveRetentionRule(ctx, name, ch, audit, guard)
+	return t.sending().DeleteRetentionRule(ctx, name, ch, audit, guard)
+}
+
+// PreviewRetentionChange implements tenant.Retention.
+func (t *Tenant) PreviewRetentionChange(ctx context.Context, c tenant.RetentionRuleChange, ch tenant.RetentionChange) (tenant.RetentionPreview, error) {
+	return t.sending().PreviewRetentionChange(ctx, c, ch)
 }
 
 // RetentionRule implements tenant.Retention.
@@ -150,6 +156,11 @@ func (t *Tenant) CorrectionHeld(ctx context.Context, id string) (string, error) 
 // PreviewDisposal implements tenant.Disposal.
 func (t *Tenant) PreviewDisposal(ctx context.Context, rule string, limit int, now time.Time) (tenant.DisposalPreview, error) {
 	return t.sending().PreviewDisposal(ctx, rule, limit, now)
+}
+
+// PreviewChosenDisposal implements tenant.Disposal.
+func (t *Tenant) PreviewChosenDisposal(ctx context.Context, rule string, chosen []label.Path, now time.Time) (tenant.DisposalPreview, error) {
+	return t.sending().PreviewChosenDisposal(ctx, rule, chosen, now)
 }
 
 // QueueDispose implements tenant.Disposal.

@@ -43,7 +43,7 @@ func stepObject(id string) string { return jobObject(id) }
 // not masked, as the values are.
 func stepMessage(d access.Decision, s tenant.WorklistStep, plain *worklist.Step) *v1.WorklistStep {
 	m := &v1.WorklistStep{Id: s.ID, Status: v1.WorklistStepStatus(word("WORKLIST_STEP_STATUS_", string(s.Status), v1.WorklistStepStatus_value)),
-		Modality: s.Modality, StationAeTitles: s.Stations, UpdateTime: timestamppb.New(s.Updated), Arrived: !s.Arrived.IsZero()}
+		Modality: s.Modality, StationAeTitles: s.Stations, UpdateTime: timestamppb.New(s.Updated), Etag: tenant.ETag(s.Updated), Arrived: !s.Arrived.IsZero()}
 	if mayReadPaths(d) {
 		m.CreateTime, m.RemoveTime = timestamppb.New(s.Created), timestamppb.New(s.RemoveAt)
 	}
@@ -110,6 +110,12 @@ func parseStep(text string) (worklist.Step, error) {
 // CreateStep adds a step to a tenant's worklist, sealed, and answers it
 // without its values.
 func (s worklistService) CreateStep(ctx context.Context, req *v1.CreateStepRequest) (*v1.CreateStepResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateStep)
+}
+
+// serveCreateStep serves CreateStep once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s worklistService) serveCreateStep(ctx context.Context, req *v1.CreateStepRequest) (*v1.CreateStepResponse, error) {
 	c := s.c
 	d, err := c.changing(ctx, nopacsv1connect.WorklistServiceCreateStepProcedure)
 	if err != nil {
@@ -118,6 +124,22 @@ func (s worklistService) CreateStep(ctx context.Context, req *v1.CreateStepReque
 	p, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
 	if err != nil {
 		return nil, err
+	}
+	// A request sent again with its id is answered the step the first made,
+	// so a system that retries an order whose answer it lost makes no
+	// second step a modality would be offered.
+	if d, err = c.withIdempotencyKey(d, req, req.GetIdempotencyKey()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if first, err := c.repeatOf(ctx, d, st, req); err != nil {
+		return nil, c.failIn(d, st, err)
+	} else if first != "" {
+		out, err := c.repeatedStep(ctx, d, p, first)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+		return out, nil
 	}
 	step, err := parseStep(req.GetAttributes())
 	if err != nil {
@@ -145,6 +167,32 @@ func (s worklistService) CreateStep(ctx context.Context, req *v1.CreateStepReque
 	return resp, nil
 }
 
+// repeatedStep answers a repeated CreateStep as the first was answered: the
+// step it made, without its values, and its Study Instance UID unless the
+// key is masked, read from the sealed step. A step removed since answers
+// not found.
+func (c *core) repeatedStep(ctx context.Context, d access.Decision, p tenant.Pipeline, id string) (*v1.CreateStepResponse, error) {
+	row, err := p.WorklistStep(ctx, id)
+	if err != nil {
+		return nil, stepError(err)
+	}
+	resp := &v1.CreateStepResponse{Step: stepMessage(d, row, nil)}
+	if d.Masked() {
+		return resp, nil
+	}
+	ref, _ := d.Tenant()
+	plain, err := place.OpenWorklistStep(c.keys, ref.ID, row.ID, row.Sealed)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := worklist.ParseStep(string(plain))
+	if err != nil {
+		return nil, fault.Wrap(fault.Internal, err, "a kept step could not be read")
+	}
+	resp.StudyInstanceUid = opened.StudyUID
+	return resp, nil
+}
+
 // UpdateStep replaces a step's attributes whole.
 func (s worklistService) UpdateStep(ctx context.Context, req *v1.UpdateStepRequest) (*v1.UpdateStepResponse, error) {
 	c := s.c
@@ -167,11 +215,17 @@ func (s worklistService) UpdateStep(ctx context.Context, req *v1.UpdateStepReque
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	// A change with IfUpdated set is made only while the stored step has it,
+	// in the store's transaction.
+	ifUpdated, err := etagTime(req.GetEtag())
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	now := c.now().UTC().Truncate(time.Microsecond)
 	if row.RemoveAt, err = c.stepRemoval(ctx, p, step, now); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	out, err := p.UpdateWorklistStep(ctx, tenant.WorklistStepChange{Step: row, Now: now},
+	out, err := p.UpdateWorklistStep(ctx, tenant.WorklistStepChange{Step: row, IfUpdated: ifUpdated, Now: now},
 		changeEntry(d, access.Facts{Details: map[string]string{detailModality: step.Modality}}), c.roleGuard(d, master.RoleWriter))
 	if err != nil {
 		return nil, c.failIn(d, st, stepError(err))

@@ -40,7 +40,7 @@ reception it retries in `retry_of`.
 ## Settled is quiet, not whole
 
 A sender that pauses for longer than the receiver's quiet period (`nopacs
-receiver set --quiet-period`) makes a second arrival of the same study when it
+receiver update --quiet-period`) makes a second arrival of the same study when it
 sends on. The second arrival writes its own `session_settled`, with
 `first_arrival` false. A platform that needs the study whole chooses its own rule
 on top: act on the first event and again on each later one (the labels name the

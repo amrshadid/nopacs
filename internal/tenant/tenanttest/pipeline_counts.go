@@ -18,7 +18,7 @@ import (
 // batch of the same file at once are ordered; SQLite's one writer orders
 // them anyway, and a Postgres run exercises the lock.
 func testHoldCountsReceived(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	f := file(r, 1, 1)
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{f}, at(2), nil)
@@ -48,8 +48,8 @@ func testHoldCountsReceived(e *penv) {
 // and checks the identity whenever a reception ends, and the catalog's
 // running totals against a recount after every round.
 func testCountIdentity(e *penv) {
-	e.addReceiver("a", "store", 11112)
-	e.addReceiver("b", "store", 11113)
+	e.createReceiver("a", "store", 11112)
+	e.createReceiver("b", "store", 11113)
 	rng := uint64(42)
 	next := func(n int) int {
 		rng ^= rng << 13

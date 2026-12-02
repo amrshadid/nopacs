@@ -132,10 +132,10 @@ func checkQueryRetrieve(t *testing.T, python, scu, corpus, tenantFields string) 
 		`{"setting":{"name":"qr.caller-finds-per-minute","scope":{"tenant":"`+tenantName+`"},"value":"10000"}}`)
 	post(t, hc, "/nopacs.v1.SettingsService/SetSetting",
 		`{"setting":{"name":"receiver.allow-as-received","scope":{"tenant":"`+tenantName+`"},"value":"true"}}`)
-	post(t, hc, "/nopacs.v1.StorageService/AddStorage", `{"tenant":"`+tenantName+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
-	post(t, hc, "/nopacs.v1.SenderService/AddSender", `{"tenant":"`+tenantName+`","sender":{"name":"viewer","enabled":true,"allowIdentified":true,`+
+	post(t, hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+tenantName+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
+	post(t, hc, "/nopacs.v1.SenderService/CreateSender", `{"tenant":"`+tenantName+`","sender":{"name":"viewer","enabled":true,"allowIdentified":true,`+
 		`"dimse":{"host":"127.0.0.1","port":`+strconv.Itoa(movePort)+`,"calledAeTitle":"VIEWER","callingAeTitle":"ARCHIVE"}}}`)
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"scanner","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"scanner","enabled":true,"storage":"main",`+
 		`"quietPeriod":"5s","asReceived":{},"dimse":{"port":`+strconv.Itoa(port)+`,"aeTitle":"ARCHIVE","allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]},`+
 		`"queryRetrieve":{"find":true,"move":true,"get":true,"patientRoot":true,"studyRoot":true,"allowIdentified":true,"destinations":["viewer"],`+
 		`"callers":[{"callingAeTitle":"FINDSCU","addressRange":"127.0.0.1/32"},{"callingAeTitle":"MOVESCU","addressRange":"127.0.0.1/32"},`+
@@ -257,7 +257,7 @@ func checkQRChanges(t *testing.T, hc *http.Client, tenantName, findscu string, p
 		return err
 	}
 	set := func(block string) {
-		post(t, hc, "/nopacs.v1.ReceiverService/SetReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"scanner","dimse":{`+block+`}},`+
+		post(t, hc, "/nopacs.v1.ReceiverService/UpdateReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"scanner","dimse":{`+block+`}},`+
 			`"updateMask":"dimse.queryRetrieve"}`)
 	}
 	set(`"queryRetrieve":{"find":true,"studyRoot":true,"allowIdentified":true,"callers":[{"callingAeTitle":"MOVESCU","addressRange":"127.0.0.1/32"}]}`)

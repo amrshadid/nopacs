@@ -442,12 +442,12 @@ func TestTrialRunsTheReceiversChecks(t *testing.T) {
 	storeVersion(t, f.env, "research", basicDocument())
 	mrOnly := dimseReceiver("mr-only", "main", 11120)
 	mrOnly.GetDimse().SopClasses = []string{"1.2.840.10008.5.1.4.1.1.4"}
-	mustCall[*v1.AddReceiverResponse](t, "add mr-only", addReceiver("lab1", mrOnly)(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add mr-only", createReceiver("lab1", mrOnly)(f.as(local)))
 	named := dimseReceiver("named", "main", 11121)
 	named.Naming = &v1.NamingRule{Subject: "sub-{#PatientID}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{#SeriesInstanceUID}",
 		Pattern: &v1.NamingPattern{Attribute: "PatientComments", Expression: "(?P<site>[A-Z]+)-.*"}}
 	named.Naming.Subject = "sub-{site}{#PatientID}"
-	mustCall[*v1.AddReceiverResponse](t, "add named", addReceiver("lab1", named)(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add named", createReceiver("lab1", named)(f.as(local)))
 
 	ct := corpusFile(t, "ct5n-2062.dcm")
 	root := "1.2.840.10008.99."
@@ -527,7 +527,7 @@ func TestTrialBounds(t *testing.T) {
 	if o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.message(), "128 MiB") || reads.Load() != 0 {
 		t.Errorf("held files past 128 MiB: %v, %d read", o.err, reads.Load())
 	}
-	mustCall[*v1.AddStorageResponse](t, "add main", addStorage("lab2", dirStorage("main", "fast", "mri2"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab2", dirStorage("main", "fast", "mri2"))(f.as(local)))
 	other := holdSized(t, f, "lab2", 1000)
 	o = call(f.as(f.lab1Operator).profiles.TryProfile, &v1.TryProfileRequest{Tenant: "lab1", Profile: storedVersion("research", 1), QuarantineRecords: []string{other}})
 	if o.code() != connect.CodeNotFound || reads.Load() != 0 {

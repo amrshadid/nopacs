@@ -104,6 +104,11 @@ type Failure struct {
 	// RiskCause is why an image refused with CauseBurnedInRisk is at risk:
 	// "burned_in_annotation", "secondary_capture" or "modality".
 	RiskCause string
+	// Pixels is what the work on the image had found when it was refused
+	// (its size, its frames, its risk, the rule), nil when the refusal came
+	// before the pixels were judged: a trial answers the frame's size of a
+	// file held for no pixel template. Never a value of the file.
+	Pixels *PixelWork
 }
 
 // Error says what failed, where and by which rule.

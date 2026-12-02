@@ -112,9 +112,9 @@ func TestFHIRWithHAPI(t *testing.T) {
 	port := freePort(t)
 	post(t, hc, "/nopacs.v1.SettingsService/SetSetting",
 		`{"setting":{"name":"receiver.ports","scope":{"tenant":"`+tenantName+`"},"value":"`+strconv.Itoa(port)+`"}}`)
-	post(t, hc, "/nopacs.v1.StorageService/AddStorage", `{"tenant":"`+tenantName+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
+	post(t, hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+tenantName+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
 	post(t, hc, "/nopacs.v1.ProfileService/CreateProfileVersion", `{"tenant":"`+tenantName+`","name":"research","document":{"bases":["annex-e/basic:2026d"]}}`)
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"scanner","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"scanner","enabled":true,"storage":"main",`+
 		`"quietPeriod":"5s","profile":{"name":"research","version":1},"dimse":{"port":`+strconv.Itoa(port)+`,"aeTitle":"ARCHIVE",`+
 		`"allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]}}}}`)
 	post(t, hc, "/nopacs.v1.WebhookService/CreateWebhook", `{"tenant":"`+tenantName+`","name":"fhir","url":`+quoted(base)+

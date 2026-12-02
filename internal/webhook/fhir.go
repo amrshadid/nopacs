@@ -11,6 +11,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/fhir"
 	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -51,6 +52,10 @@ type outgoing struct {
 	bearer bool
 	// credential is the credential opened for it, set by attempt.
 	credential string
+	// signWith, when not empty, are the secrets it is signed with in place
+	// of those the store holds for its webhook: a test of a webhook not
+	// yet made, which holds none.
+	signWith []secret.WebhookSecret
 }
 
 // header sets the headers of a request to a FHIR server: Accept of FHIR's

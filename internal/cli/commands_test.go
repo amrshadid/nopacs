@@ -183,7 +183,7 @@ func TestTenantRemoveNeedsYes(t *testing.T) {
 	r := newRig(t)
 	r.must("tenant", "create", "lab1")
 	before := r.fake.Requests()
-	const refusal = "tenant remove: nothing was removed: this would unregister tenant \"lab1\"; its database and files stay where they are; run it again with --yes to do it"
+	const refusal = "tenant delete: nothing was removed: this would unregister tenant \"lab1\"; its database and files stay where they are; run it again with --yes to do it"
 	expect(t, r.run("tenant", "remove", "lab1"), 2, "", "nopacs: "+refusal+"\n")
 	expectJSONError(t, r.run("tenant", "remove", "lab1", "--json"), 2, refusal, "INVALID_ARGUMENT")
 	if got := r.fake.Requests(); got != before {
@@ -228,6 +228,41 @@ func TestTenantCreateSecretsComeFromEnvOrFile(t *testing.T) {
 	}
 	if r.fake.Requests() != 0 {
 		t.Errorf("%d requests were sent", r.fake.Requests())
+	}
+}
+
+// TestKeyCreateWithRoles guards "key create --role": each --role goes with
+// the --tenant at its place ("" for the installation) in the request, so
+// the key is listed with its grants; a grant the server refuses (a tenant
+// it does not have) makes no key; a --tenant count that does not match the
+// --role count, and a --role with no tenant and no context, are usage
+// errors that send nothing.
+func TestKeyCreateWithRoles(t *testing.T) {
+	r := newRig(t)
+	r.must("tenant", "create", "lab1")
+	res := r.run("key", "create", "--holder", "ops", "--role", "reader", "--tenant", "lab1", "--role", "operator", "--tenant", "")
+	if res.code != 0 {
+		t.Fatalf("exit %d: %q", res.code, res.stderr)
+	}
+	got := r.run("grant", "list", "--key-id", "k00000000001")
+	if !strings.Contains(got.stdout, "reader") || !strings.Contains(got.stdout, "lab1") || !strings.Contains(got.stdout, "operator") {
+		t.Errorf("the key's grants: %q", got.stdout)
+	}
+	if res := r.run("key", "create", "--holder", "lost", "--role", "reader", "--tenant", "nope"); res.code == 0 {
+		t.Errorf("a grant on a tenant that does not exist: exit 0")
+	}
+	if list := r.run("key", "list"); strings.Contains(list.stdout, "lost") {
+		t.Errorf("a key whose grant was refused is listed: %q", list.stdout)
+	}
+	sent := r.fake.Requests()
+	if res := r.run("key", "create", "--holder", "x", "--role", "reader", "--role", "admin", "--tenant", "lab1"); res.code != 2 {
+		t.Errorf("two --role and one --tenant: exit %d, want 2", res.code)
+	}
+	if res := r.run("key", "create", "--holder", "x", "--role", "reader"); res.code != 2 || !strings.Contains(res.stderr, "--tenant") {
+		t.Errorf("--role with no tenant and no context: exit %d %q, want 2", res.code, res.stderr)
+	}
+	if n := r.fake.Requests() - sent; n != 0 {
+		t.Errorf("%d requests sent by refused usages", n)
 	}
 }
 
@@ -385,7 +420,7 @@ func TestGrantCommands(t *testing.T) {
 	}
 
 	if res := r.run("grant", "remove", "k00000000001", "--tenant", "lab1"); res.code != 2 || !strings.Contains(res.stderr, "nothing was removed") {
-		t.Errorf("grant remove without --yes and without a terminal: %+v, want exit 2", res)
+		t.Errorf("grant unset without --yes and without a terminal: %+v, want exit 2", res)
 	}
 	expect(t, r.run("grant", "remove", "k00000000001", "--tenant", "lab1", "--yes"), 0,
 		"key k00000000001 holds no grant on tenant lab1 (it was operator)\n", "")

@@ -35,7 +35,7 @@ func testEventCursors(e *eenv) {
 	e.wantIs("ReadEvents with another tenant's cursor", err, tenant.ErrForeignCursor, fault.Invalid)
 	_, err = other.ReadEvents(e.ctx, now, nil, 10)
 	e.wantIs("ReadEvents of another tenant with this one's cursor", err, tenant.ErrForeignCursor, fault.Invalid)
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	e.openReception("a", 1, at(1))
 	e.openReception("a", 2, at(2))
 	_, list, err := e.p.ListReceptions(e.ctx, tenant.ReceptionFilter{}, master.Page{Limit: 1})

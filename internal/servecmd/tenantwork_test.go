@@ -147,7 +147,7 @@ func TestASwitchAcrossARealReception(t *testing.T) {
 // holds it; the default minute is taken for a receiver of 4 GiB.
 func TestRepairLeaseRefusedWhenTooShort(t *testing.T) {
 	r := newWorkRig(t)
-	if _, err := r.db.AddReceiver(r.ctx, tenant.Receiver{Name: "big", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
+	if _, err := r.db.CreateReceiver(r.ctx, tenant.Receiver{Name: "big", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 32,
 		DIMSE: tenant.DIMSEReceiver{Port: 11113, AETitle: "BIG", AnyCaller: true}}, time.Now(), r.audit(), nil); err != nil {
 		t.Fatal(err)

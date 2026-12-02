@@ -12,6 +12,7 @@ import (
 
 	connect "connectrpc.com/connect/v2"
 	"connectrpc.com/grpchealth/v2"
+	"google.golang.org/protobuf/proto"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
@@ -79,26 +80,29 @@ type Server struct {
 	health    *grpchealth.StaticChecker
 	healthHdr []string
 	requests  int
-	nextKey   int
-	seen      []Seen
-	certPEM   []byte
-	arch      archive
-	read      readArchive
-	prof      profiles
-	deid      deid
-	seal      sealState
-	corr      corrections
-	backup    backupScript
-	repl      replicas
-	ret       retention
-	rts       routes
-	xfers     transfers
-	srch      searchData
-	hooks     webhooks
-	nds       nodes
-	wl        worklist
-	instFeed  []*v1.Event
-	mpps      map[string]*v1.MppsSummary
+	// received is the last request message of each procedure
+	// (received.go).
+	received map[string]proto.Message
+	nextKey  int
+	seen     []Seen
+	certPEM  []byte
+	arch     archive
+	read     readArchive
+	prof     profiles
+	deid     deid
+	seal     sealState
+	corr     corrections
+	backup   backupScript
+	repl     replicas
+	ret      retention
+	rts      routes
+	xfers    transfers
+	srch     searchData
+	hooks    webhooks
+	nds      nodes
+	wl       worklist
+	instFeed []*v1.Event
+	mpps     map[string]*v1.MppsSummary
 }
 
 // keyRecord is a key and the secret it was made with.
@@ -306,6 +310,7 @@ func (s *Server) interceptor(next connect.ServerFunc) connect.ServerFunc {
 		if forced != nil {
 			return forced
 		}
+		stream = recordingStream{ServerStream: stream, s: s, procedure: spec.Procedure}
 		if err := next(ctx, spec, stream); err != nil {
 			if ce, ok := passThrough(err); ok {
 				return ce

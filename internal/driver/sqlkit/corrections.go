@@ -39,7 +39,8 @@ const correctionColumns = `id, kind, level, state, records_state, origin, subjec
 // a row is written with them (correctionColumns, which a restore writes
 // too), then those a later change gave a default.
 const correctionSelect = correctionColumns + `, swept, retention_rule, retention_due, override_retention, override_reason,
-	copies_in_flight_until, rewrite_identity, identity_refused, identity_move`
+	copies_in_flight_until, rewrite_identity, identity_refused, identity_move, target_subject_ref, target_session_ref, target_scan_ref,
+	to_ref`
 
 // scanCorrection reads one row of correctionSelect.
 func scanCorrection(row Row) (tenant.Correction, error) {
@@ -53,7 +54,7 @@ func scanCorrection(row Row) (tenant.Correction, error) {
 		&c.InstanceSize, &c.RestoreLine, &c.ArrivalsAllowed, &c.UndoReason, &c.Unresolved, &c.Counts.Subjects,
 		&c.Counts.Sessions, &c.Counts.Scans, &c.Counts.Instances, &c.Counts.Bytes, &c.Counts.ObjectsCopied,
 		&c.Counts.ObjectsSuperseded, &c.Swept, &c.RetentionRule, &due, &c.OverrideRetention, &c.OverrideReason, &inFlight,
-		&c.RewriteIdentity, &c.IdentityRefused, &c.IdentityMove)
+		&c.RewriteIdentity, &c.IdentityRefused, &c.IdentityMove, &c.TargetIDs.Subject, &c.TargetIDs.Session, &c.TargetIDs.Scan, &c.ToID)
 	c.Kind, c.State, c.RecordsState = corr.Kind(kind), corr.State(state), corr.State(records)
 	c.Created, c.CommitTime, c.PurgeAfter, c.Ended, c.RetentionDue = created.T, committed.T, purgeAfter.T, ended.T, due.T
 	c.CopiesInFlightUntil = inFlight.T

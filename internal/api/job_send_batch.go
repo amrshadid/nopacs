@@ -129,7 +129,12 @@ func (s jobService) batchTargets(ctx context.Context, d access.Decision, p tenan
 			return nil, invalid("send_batch.level", "is empty unless a query is given")
 		}
 		for i, t := range b.GetTargets() {
-			jt := tenant.JobTarget{SubjectLabel: t.GetSubjectLabel(), SessionLabel: t.GetSessionLabel(), ScanLabel: t.GetScanLabel()}
+			path, err := byID(ctx, p, "send_batch.targets["+strconv.Itoa(i)+"].id", t.GetId(),
+				labelsOf(t.GetSubjectLabel(), t.GetSessionLabel(), t.GetScanLabel()), anyLevel...)
+			if err != nil {
+				return nil, err
+			}
+			jt := tenant.JobTarget{SubjectLabel: path.Subject, SessionLabel: path.Session, ScanLabel: path.Scan}
 			if err := jt.Validate(); err != nil {
 				return nil, fieldOf("send_batch.targets["+strconv.Itoa(i)+"]", err)
 			}

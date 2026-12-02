@@ -440,7 +440,7 @@ func TestInstanceMetadataNamesItsProfile(t *testing.T) {
 	storeVersion(t, f.env, "research", basicDocument())
 	deid := dimseReceiver("deid1", "main", 11121)
 	deid.Deidentification = &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: "research", Version: 1}}
-	mustCall[*v1.AddReceiverResponse](t, "add deid1", addReceiver("lab1", deid)(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add deid1", createReceiver("lab1", deid)(f.as(local)))
 	receiveWithTenantKey(t, f, "deid1", corpusFile(t, "ct5n-2062.dcm"))
 	scans := mustCall[*v1.ListScansResponse](t, "scans", call(f.as(local).catalog.ListScans, &v1.ListScansRequest{Tenant: "lab1"})).GetScans()
 	if len(scans) != 1 {

@@ -599,7 +599,19 @@ type CorrectionTarget struct {
 	// The id of one instance of the scan, as DataService names it. Empty for
 	// the whole scan; needs scan_label. Never written to a log or an event:
 	// in this version it holds a SOP Instance UID as received.
-	InstanceId    string `protobuf:"bytes,4,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
+	InstanceId string `protobuf:"bytes,4,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
+	// The stable id of the subject, session or scan the target is, instead
+	// of the labels: one or the other, never both. With instance_id it is a
+	// scan's id. A merged subject's id answers not found with the reason
+	// MERGED.
+	Id string `protobuf:"bytes,5,opt,name=id,proto3" json:"id,omitempty"`
+	// Whether instance_id was left empty for this caller although the target
+	// names one instance: an id that is a SOP Instance UID as received, or
+	// one the catalog no longer vouches for, is never answered to a masked
+	// key. So a client tells a whole scan's target (instance_id empty,
+	// withheld false) from one instance withheld. Answered by the server;
+	// ignored in a request. False for every other caller.
+	Withheld      bool `protobuf:"varint,6,opt,name=withheld,proto3" json:"withheld,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -660,6 +672,20 @@ func (x *CorrectionTarget) GetInstanceId() string {
 		return x.InstanceId
 	}
 	return ""
+}
+
+func (x *CorrectionTarget) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *CorrectionTarget) GetWithheld() bool {
+	if x != nil {
+		return x.Withheld
+	}
+	return false
 }
 
 // StorageDisposition sums what one storage did with the objects a
@@ -1482,8 +1508,15 @@ type Correction struct {
 	// identity they have. Empty while the rewrite is made, owed (it is
 	// tried again each pass, and stays owed under a hold) or not asked.
 	IdentityRewriteRefused string `protobuf:"bytes,33,opt,name=identity_rewrite_refused,json=identityRewriteRefused,proto3" json:"identity_rewrite_refused,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Whether holds lists only the subject's labels because the values it
+	// holds arrivals by are left out for this caller: a masked key, when
+	// the correction's target held data archived as received (or the
+	// catalog no longer vouches for it), is never answered a UID a sender
+	// gave. False for every other caller, and whenever holds is not
+	// answered (ListCorrections).
+	HoldsWithheld bool `protobuf:"varint,34,opt,name=holds_withheld,json=holdsWithheld,proto3" json:"holds_withheld,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Correction) Reset() {
@@ -1745,6 +1778,13 @@ func (x *Correction) GetIdentityRewriteRefused() string {
 		return x.IdentityRewriteRefused
 	}
 	return ""
+}
+
+func (x *Correction) GetHoldsWithheld() bool {
+	if x != nil {
+		return x.HoldsWithheld
+	}
+	return false
 }
 
 // DeleteRequest names what to delete, why, and, unless only a preview is
@@ -3246,8 +3286,14 @@ type MoveRequest struct {
 	// Issuer of Patient ID once the move is published, by an edit judged by
 	// the profile (see Move).
 	RewriteIdentity bool `protobuf:"varint,8,opt,name=rewrite_identity,json=rewriteIdentity,proto3" json:"rewrite_identity,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The stable id of the session moved, instead of subject_label and
+	// session_label: one or the other, never both. The session keeps it.
+	Id string `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
+	// The stable id of the subject the session is filed under, instead of
+	// to_subject_label: one or the other, never both.
+	ToSubjectId   string `protobuf:"bytes,10,opt,name=to_subject_id,json=toSubjectId,proto3" json:"to_subject_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MoveRequest) Reset() {
@@ -3336,6 +3382,20 @@ func (x *MoveRequest) GetRewriteIdentity() bool {
 	return false
 }
 
+func (x *MoveRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *MoveRequest) GetToSubjectId() string {
+	if x != nil {
+		return x.ToSubjectId
+	}
+	return ""
+}
+
 // MergeRequest asks to merge a whole subject into another.
 type MergeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3355,8 +3415,14 @@ type MergeRequest struct {
 	Confirm string `protobuf:"bytes,6,opt,name=confirm,proto3" json:"confirm,omitempty"`
 	// As MoveRequest's, for every session merged.
 	RewriteIdentity bool `protobuf:"varint,7,opt,name=rewrite_identity,json=rewriteIdentity,proto3" json:"rewrite_identity,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The stable id of the subject merged, instead of subject_label: one or
+	// the other, never both. It answers MERGED once the merge is published.
+	Id string `protobuf:"bytes,8,opt,name=id,proto3" json:"id,omitempty"`
+	// The stable id of the subject merged into, instead of
+	// into_subject_label: one or the other, never both. The data keeps it.
+	IntoSubjectId string `protobuf:"bytes,9,opt,name=into_subject_id,json=intoSubjectId,proto3" json:"into_subject_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MergeRequest) Reset() {
@@ -3436,6 +3502,20 @@ func (x *MergeRequest) GetRewriteIdentity() bool {
 		return x.RewriteIdentity
 	}
 	return false
+}
+
+func (x *MergeRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *MergeRequest) GetIntoSubjectId() string {
+	if x != nil {
+		return x.IntoSubjectId
+	}
+	return ""
 }
 
 // MovePreview is what a move or a merge would do.
@@ -4324,8 +4404,15 @@ type ScrubFinding struct {
 	// findings with its place, to the other name, keeping this generation,
 	// so a finding always names the place whose bytes were found wrong.
 	SwitchGeneration int64 `protobuf:"varint,20,opt,name=switch_generation,json=switchGeneration,proto3" json:"switch_generation,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Whether instance_id and key were left empty for this caller although
+	// the finding has one or both: a masked key is never answered an id or
+	// key that may hold a SOP Instance UID as received, such as one of an
+	// object the catalog no longer vouches for or an orphan's. So a client
+	// tells a value the finding does not have from one withheld. False for
+	// every other caller.
+	Withheld      bool `protobuf:"varint,21,opt,name=withheld,proto3" json:"withheld,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ScrubFinding) Reset() {
@@ -4496,6 +4583,13 @@ func (x *ScrubFinding) GetSwitchGeneration() int64 {
 		return x.SwitchGeneration
 	}
 	return 0
+}
+
+func (x *ScrubFinding) GetWithheld() bool {
+	if x != nil {
+		return x.Withheld
+	}
+	return false
 }
 
 // ListScrubFindingsRequest asks for a page of a tenant's scrub findings.
@@ -4934,14 +5028,16 @@ var File_nopacs_v1_correction_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\n" +
-	"\x1anopacs/v1/correction.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x13nopacs/v1/job.proto\"\x9c\x01\n" +
+	"\x1anopacs/v1/correction.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x13nopacs/v1/job.proto\"\xc8\x01\n" +
 	"\x10CorrectionTarget\x12#\n" +
 	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
 	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x1d\n" +
 	"\n" +
 	"scan_label\x18\x03 \x01(\tR\tscanLabel\x12\x1f\n" +
 	"\vinstance_id\x18\x04 \x01(\tR\n" +
-	"instanceId\"\x88\x03\n" +
+	"instanceId\x12\x0e\n" +
+	"\x02id\x18\x05 \x01(\tR\x02id\x12\x1a\n" +
+	"\bwithheld\x18\x06 \x01(\bR\bwithheld\"\x88\x03\n" +
 	"\x12StorageDisposition\x12\x18\n" +
 	"\astorage\x18\x01 \x01(\tR\astorage\x12'\n" +
 	"\x0fobjects_removed\x18\x02 \x01(\x03R\x0eobjectsRemoved\x12%\n" +
@@ -5000,7 +5096,7 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"receptions\x12(\n" +
 	"\x10held_after_purge\x18\x0e \x03(\tR\x0eheldAfterPurge\x12\x1f\n" +
 	"\vtenant_jobs\x18\x0f \x01(\x03R\n" +
-	"tenantJobs\"\x97\v\n" +
+	"tenantJobs\"\xbe\v\n" +
 	"\n" +
 	"Correction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12-\n" +
@@ -5044,7 +5140,8 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\x10copies_abandoned\x18\x1e \x03(\tR\x0fcopiesAbandoned\x12*\n" +
 	"\x05holds\x18\x1f \x03(\v2\x14.nopacs.v1.HeldValueR\x05holds\x12\x14\n" +
 	"\x05swept\x18  \x01(\bR\x05swept\x128\n" +
-	"\x18identity_rewrite_refused\x18! \x01(\tR\x16identityRewriteRefused\"\x8b\x02\n" +
+	"\x18identity_rewrite_refused\x18! \x01(\tR\x16identityRewriteRefused\x12%\n" +
+	"\x0eholds_withheld\x18\" \x01(\bR\rholdsWithheld\"\x8b\x02\n" +
 	"\rDeleteRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x123\n" +
 	"\x06target\x18\x02 \x01(\v2\x1b.nopacs.v1.CorrectionTargetR\x06target\x12\x16\n" +
@@ -5160,7 +5257,7 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\apreview\x18\x01 \x01(\v2\x16.nopacs.v1.EditPreviewR\apreview\x125\n" +
 	"\n" +
 	"correction\x18\x02 \x01(\v2\x15.nopacs.v1.CorrectionR\n" +
-	"correction\"\x9b\x02\n" +
+	"correction\"\xcf\x02\n" +
 	"\vMoveRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
@@ -5169,7 +5266,10 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\x06reason\x18\x05 \x01(\tR\x06reason\x12#\n" +
 	"\rvalidate_only\x18\x06 \x01(\bR\fvalidateOnly\x12\x18\n" +
 	"\aconfirm\x18\a \x01(\tR\aconfirm\x12)\n" +
-	"\x10rewrite_identity\x18\b \x01(\bR\x0frewriteIdentity\"\xfb\x01\n" +
+	"\x10rewrite_identity\x18\b \x01(\bR\x0frewriteIdentity\x12\x0e\n" +
+	"\x02id\x18\t \x01(\tR\x02id\x12\"\n" +
+	"\rto_subject_id\x18\n" +
+	" \x01(\tR\vtoSubjectId\"\xb3\x02\n" +
 	"\fMergeRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12,\n" +
@@ -5177,7 +5277,9 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\x12#\n" +
 	"\rvalidate_only\x18\x05 \x01(\bR\fvalidateOnly\x12\x18\n" +
 	"\aconfirm\x18\x06 \x01(\tR\aconfirm\x12)\n" +
-	"\x10rewrite_identity\x18\a \x01(\bR\x0frewriteIdentity\"\xba\x02\n" +
+	"\x10rewrite_identity\x18\a \x01(\bR\x0frewriteIdentity\x12\x0e\n" +
+	"\x02id\x18\b \x01(\tR\x02id\x12&\n" +
+	"\x0finto_subject_id\x18\t \x01(\tR\rintoSubjectId\"\xba\x02\n" +
 	"\vMovePreview\x123\n" +
 	"\x06counts\x18\x01 \x01(\v2\x1b.nopacs.v1.CorrectionCountsR\x06counts\x12\x1a\n" +
 	"\bsessions\x18\x02 \x03(\tR\bsessions\x12\x1a\n" +
@@ -5240,7 +5342,7 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\x15AllowArrivalsResponse\x125\n" +
 	"\n" +
 	"correction\x18\x01 \x01(\v2\x15.nopacs.v1.CorrectionR\n" +
-	"correction\"\xea\x05\n" +
+	"correction\"\x86\x06\n" +
 	"\fScrubFinding\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12/\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1b.nopacs.v1.ScrubFindingKindR\x04kind\x12\x18\n" +
@@ -5268,7 +5370,8 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"replica_of\x18\x12 \x01(\tR\treplicaOf\x12\x1d\n" +
 	"\n" +
 	"repair_job\x18\x13 \x01(\tR\trepairJob\x12+\n" +
-	"\x11switch_generation\x18\x14 \x01(\x03R\x10switchGenerationB\x10\n" +
+	"\x11switch_generation\x18\x14 \x01(\x03R\x10switchGeneration\x12\x1a\n" +
+	"\bwithheld\x18\x15 \x01(\bR\bwithheldB\x10\n" +
 	"\x0e_expected_sizeB\r\n" +
 	"\v_found_size\"\xe4\x01\n" +
 	"\x18ListScrubFindingsRequest\x12\x16\n" +

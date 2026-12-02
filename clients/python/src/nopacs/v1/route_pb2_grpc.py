@@ -201,8 +201,9 @@ class RouteServiceServicer:
         a storage that is a replica or of the archive tier, a profile on a
         receiver that archives as received, a destination profile that loosens;
         the receiver's last version made; the tenant moved or fenced),
-        unavailable (the tenant's database does not answer, or the tenant is
-        not ready).
+        precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
+        with another request within the last day), unavailable (the tenant's
+        database does not answer, or the tenant is not ready).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

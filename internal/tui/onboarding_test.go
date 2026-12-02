@@ -93,7 +93,7 @@ func TestStorageAddedThenTested(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, addPeers)
 		r.key("1", "enter", "o", "a")
-		r.expect("Add a storage to lab1", "a directory on the server")
+		r.expect("Create a storage in lab1", "a directory on the server")
 		r.typeText("cold")
 		r.key("enter", "enter", "enter")
 		r.expect("Add a directory on the server cold", "Root", "Path")
@@ -105,8 +105,8 @@ func TestStorageAddedThenTested(t *testing.T) {
 		r.typeText("lab1/cold")
 		r.key("enter")
 		r.expect("Test of storage cold", "passed")
-		var req v1.AddStorageRequest
-		lastRequest(t, r, "AddStorage", &req)
+		var req v1.CreateStorageRequest
+		lastRequest(t, r, "CreateStorage", &req)
 		if d := req.GetStorage().GetDirectory(); d.GetRoot() != "data" || d.GetPath() != "lab1/cold" || req.GetStorage().GetName() != "cold" {
 			t.Errorf("the storage sent is not what was typed: %v", &req)
 		}
@@ -128,7 +128,7 @@ func TestStorageAddedThenTested(t *testing.T) {
 		r.expect("*****************")
 		r.refuse("very-secret-words")
 		r.key("esc", "d")
-		r.expect("Remove storage cold")
+		r.expect("Delete storage cold")
 		r.typeText("cold")
 		r.key("enter")
 		r.expect("storage cold removed")

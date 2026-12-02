@@ -107,7 +107,7 @@ func TestJSONMessage(t *testing.T) {
 		t.Errorf("document:\n%s\nwant:\n%s", a.String(), want)
 	}
 	var empty bytes.Buffer
-	if err := output.JSONMessage(&empty, &v1.RemoveGrantResponse{}); err != nil {
+	if err := output.JSONMessage(&empty, &v1.UnsetGrantResponse{}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(empty.String(), "{\n  \"schemaVersion\": 1,\n  \"previousRole\": \"ROLE_UNSPECIFIED\"") {
@@ -176,5 +176,21 @@ func TestQuarantineReasonWords(t *testing.T) {
 		if got := output.QuarantineReason(r); got != want {
 			t.Errorf("reason %d: %q, want %q", r, got, want)
 		}
+	}
+}
+
+// TestPeerURLSaysShortened guards that a URL the server shortened to its
+// origin reads "(shortened)", in a sender's destination too, and that a
+// whole URL reads as it is: an origin shown bare reads as where data goes.
+func TestPeerURLSaysShortened(t *testing.T) {
+	if got := output.PeerURL("https://hooks.example", true); got != "https://hooks.example (shortened)" {
+		t.Errorf("a withheld URL reads %q", got)
+	}
+	if got := output.PeerURL("https://hooks.example/in", false); got != "https://hooks.example/in" {
+		t.Errorf("a whole URL reads %q", got)
+	}
+	s := &v1.Sender{Type: &v1.Sender_Stow{Stow: &v1.StowSender{Url: "https://pacs.example", UrlWithheld: true}}}
+	if got := output.SenderWhere(s); got != "https://pacs.example (shortened)" {
+		t.Errorf("a shortened sender's destination reads %q", got)
 	}
 }

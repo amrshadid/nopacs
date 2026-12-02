@@ -27,32 +27,32 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// ReceiverServiceAddReceiverProcedure is the procedure name of the ReceiverService's AddReceiver
-	// RPC.
-	ReceiverServiceAddReceiverProcedure = "/nopacs.v1.ReceiverService/AddReceiver"
+	// ReceiverServiceCreateReceiverProcedure is the procedure name of the ReceiverService's
+	// CreateReceiver RPC.
+	ReceiverServiceCreateReceiverProcedure = "/nopacs.v1.ReceiverService/CreateReceiver"
 	// ReceiverServiceGetReceiverProcedure is the procedure name of the ReceiverService's GetReceiver
 	// RPC.
 	ReceiverServiceGetReceiverProcedure = "/nopacs.v1.ReceiverService/GetReceiver"
 	// ReceiverServiceListReceiversProcedure is the procedure name of the ReceiverService's
 	// ListReceivers RPC.
 	ReceiverServiceListReceiversProcedure = "/nopacs.v1.ReceiverService/ListReceivers"
-	// ReceiverServiceSetReceiverProcedure is the procedure name of the ReceiverService's SetReceiver
-	// RPC.
-	ReceiverServiceSetReceiverProcedure = "/nopacs.v1.ReceiverService/SetReceiver"
-	// ReceiverServiceRemoveReceiverProcedure is the procedure name of the ReceiverService's
-	// RemoveReceiver RPC.
-	ReceiverServiceRemoveReceiverProcedure = "/nopacs.v1.ReceiverService/RemoveReceiver"
+	// ReceiverServiceUpdateReceiverProcedure is the procedure name of the ReceiverService's
+	// UpdateReceiver RPC.
+	ReceiverServiceUpdateReceiverProcedure = "/nopacs.v1.ReceiverService/UpdateReceiver"
+	// ReceiverServiceDeleteReceiverProcedure is the procedure name of the ReceiverService's
+	// DeleteReceiver RPC.
+	ReceiverServiceDeleteReceiverProcedure = "/nopacs.v1.ReceiverService/DeleteReceiver"
 	// ReceiverServiceTryReceiverProfileProcedure is the procedure name of the ReceiverService's
 	// TryReceiverProfile RPC.
 	ReceiverServiceTryReceiverProfileProcedure = "/nopacs.v1.ReceiverService/TryReceiverProfile"
 )
 
 var (
-	receiverServiceAddReceiverSpec = sync.OnceValue(func() connect.Spec {
+	receiverServiceCreateReceiverSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_nopacs_v1_receiver_proto.Services().ByName("ReceiverService").Methods().ByName("AddReceiver"),
-			Procedure:  ReceiverServiceAddReceiverProcedure,
+			Schema:     v1.File_nopacs_v1_receiver_proto.Services().ByName("ReceiverService").Methods().ByName("CreateReceiver"),
+			Procedure:  ReceiverServiceCreateReceiverProcedure,
 		}
 	})
 	receiverServiceGetReceiverSpec = sync.OnceValue(func() connect.Spec {
@@ -71,19 +71,19 @@ var (
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
-	receiverServiceSetReceiverSpec = sync.OnceValue(func() connect.Spec {
+	receiverServiceUpdateReceiverSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_receiver_proto.Services().ByName("ReceiverService").Methods().ByName("SetReceiver"),
-			Procedure:        ReceiverServiceSetReceiverProcedure,
+			Schema:           v1.File_nopacs_v1_receiver_proto.Services().ByName("ReceiverService").Methods().ByName("UpdateReceiver"),
+			Procedure:        ReceiverServiceUpdateReceiverProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
-	receiverServiceRemoveReceiverSpec = sync.OnceValue(func() connect.Spec {
+	receiverServiceDeleteReceiverSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_receiver_proto.Services().ByName("ReceiverService").Methods().ByName("RemoveReceiver"),
-			Procedure:        ReceiverServiceRemoveReceiverProcedure,
+			Schema:           v1.File_nopacs_v1_receiver_proto.Services().ByName("ReceiverService").Methods().ByName("DeleteReceiver"),
+			Procedure:        ReceiverServiceDeleteReceiverProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
@@ -98,7 +98,7 @@ var (
 
 // ReceiverServiceClient is a client for the nopacs.v1.ReceiverService service.
 type ReceiverServiceClient interface {
-	// AddReceiver adds a receiver to a tenant. It starts listening when it is
+	// CreateReceiver adds a receiver to a tenant. It starts listening when it is
 	// enabled; its health says whether it could. A receiver that forwards
 	// (forward_to) is refused to a masked key (Key.masked): where what
 	// arrives is sent on is a person's choice. Its routing rules are kept by
@@ -110,25 +110,40 @@ type ReceiverServiceClient interface {
 	// import receiver, its root's name and its layout, never a path.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant; also a
-	// receiver that forwards, from a masked key), invalid
-	// (also, for an import receiver, a naming template that uses a part
-	// neither its naming pattern nor its layout or map gives, or a part both
-	// would fill; a pattern, a map file or a map configuration that breaks
-	// its rule), not found (a tenant that does
-	// not exist, for a caller who may list every
-	// tenant), conflict (the tenant has a receiver with that name, or a
-	// removed receiver of that name is still named by receptions,
-	// quarantined files or jobs), precondition (a storage the tenant does not have; a
-	// sender in forward_to the tenant does not have; a profile version that
-	// cannot de-identify a receiver's files; a port outside the
-	// tenant's allotted ports; a bind address the installation does not list;
-	// another receiver of the tenant on the same port and an overlapping
-	// address; a root import.roots does not name, or one import.allowed-roots
-	// does not allot to the tenant; a map key part the layout does not give,
-	// or a map_gives part the layout already gives),
-	// unavailable (the tenant's database
-	// does not answer, or the tenant is not ready).
-	AddReceiver(context.Context, *v1.AddReceiverRequest) (*v1.AddReceiverResponse, error)
+	// receiver that forwards, from a masked key), invalid (also, for an import
+	// receiver, a naming template that uses a part neither its naming pattern
+	// nor its layout or map gives, or a part both would fill; a pattern, a map
+	// file or a map configuration that breaks its rule), not found (a tenant
+	// that does not exist, for a caller who may list every tenant), conflict
+	// (the tenant has a receiver with that name, or a removed receiver of that
+	// name is still named by receptions, quarantined files or jobs),
+	// precondition (a storage the tenant does not have; a sender in forward_to
+	// the tenant does not have; a profile version that cannot de-identify a
+	// receiver's files; a port outside the tenant's allotted ports; a bind
+	// address the installation does not list; another receiver of the tenant on
+	// the same port and an overlapping address; a root import.roots does not
+	// name, or one import.allowed-roots does not allot to the tenant; a map key
+	// part the layout does not give, or a map_gives part the layout already
+	// gives), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
+	// was given with another request within the last day), unavailable (the
+	// tenant's database does not answer, or the tenant is not ready).
+	//
+	// With validate_only (AIP-163) it makes every check the add makes, the
+	// same errors for the same faults (a masked key's refusals among them),
+	// and the name too (conflict when the tenant has a receiver of that
+	// name), then checks what can be checked without listening, each
+	// answered in checks: a DIMSE receiver's port bound for a moment on its
+	// address and let go (not when the request left the port to the server,
+	// which chose one it could bind); its TLS files read from the tenant's
+	// TLS directory, the certificate parsed, matched with its key and within
+	// its validity, and the client CA parsed; its profile version loaded
+	// for a receiver's files. Nothing is saved, nothing listens and no event
+	// is written. A check that fails is a result, not an error. Allowed to
+	// whoever the add itself is allowed to.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// receiver's details as the add records them, and validate_only "true"
+	// and whether every check passed.
+	CreateReceiver(context.Context, *v1.CreateReceiverRequest) (*v1.CreateReceiverResponse, error)
 	// GetReceiver answers one receiver of a tenant, with its health now.
 	//
 	// Role: reader on the tenant.
@@ -151,7 +166,7 @@ type ReceiverServiceClient interface {
 	// tenant), unavailable (the tenant's database does not answer, or the
 	// tenant is not ready).
 	ListReceivers(context.Context, *v1.ListReceiversRequest) (*v1.ListReceiversResponse, error)
-	// SetReceiver changes some fields of a receiver: those its update_mask
+	// UpdateReceiver changes some fields of a receiver: those its update_mask
 	// names, and no other. The change and its audit entry are written
 	// together or not at all. A change of anything in the receiver's type
 	// (for a DIMSE receiver: port, bind address, AE title, TLS, callers, SOP
@@ -163,7 +178,7 @@ type ReceiverServiceClient interface {
 	// file) cannot change while one of its jobs is queued or running, since
 	// the job's cursor and counts are read by them (precondition). A change
 	// that makes the receiver forward (forward_to set to name a sender) is
-	// refused to a masked key (Key.masked), as AddReceiver; one that stops
+	// refused to a masked key (Key.masked), as CreateReceiver; one that stops
 	// forwarding is not. A change of the receiver to as_received while the
 	// rule set it runs has an archive rule naming a profile version is a
 	// precondition failure.
@@ -176,15 +191,25 @@ type ReceiverServiceClient interface {
 	// change that forwards, from a masked key), invalid
 	// (also an empty mask, a path that names no field, a read-only field or a
 	// type's whole message, a path into another type's configuration, and
-	// every rule AddReceiver checks on a field), not found (the tenant has no
+	// every rule CreateReceiver checks on a field), not found (the tenant has no
 	// receiver with that name; a tenant that does not exist, for a caller who
-	// may list every tenant), precondition (every precondition AddReceiver
-	// checks; expected_update_time is not the receiver's update_time, as a
-	// stale expected version is everywhere in this API; a field of an import
-	// receiver while one of its jobs is queued or running), unavailable (the tenant's database does not answer, or the
-	// tenant is not ready).
-	SetReceiver(context.Context, *v1.SetReceiverRequest) (*v1.SetReceiverResponse, error)
-	// RemoveReceiver stops a receiver and removes its configuration. The
+	// may list every tenant), precondition (every precondition CreateReceiver
+	// checks; a field of an import receiver while one of its jobs is queued
+	// or running), aborted (STALE_ETAG: etag is not the receiver's),
+	// unavailable (the tenant's database does not answer, or the tenant is
+	// not ready).
+	//
+	// With validate_only (AIP-163) it makes every check the change makes,
+	// then the checks CreateReceiver's validate_only makes, on the receiver as
+	// the change would leave it, each answered in checks; the port is bound
+	// only when the change gives the receiver another port number (a new bind
+	// address on the same port is not tried), since the receiver itself may
+	// hold the port it has. Nothing is saved and nothing restarts. Allowed and refused as the change itself.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// mask's paths, validate_only "true" and whether every check passed in
+	// details.
+	UpdateReceiver(context.Context, *v1.UpdateReceiverRequest) (*v1.UpdateReceiverResponse, error)
+	// DeleteReceiver stops a receiver and removes its configuration. The
 	// stores in flight are finished, within a bound, before it stops. Its
 	// receptions stay, and those in progress go on to their end: files
 	// already received are archived as if the receiver were still there. Its
@@ -205,7 +230,7 @@ type ReceiverServiceClient interface {
 	// not exist, for a caller who may list every tenant), precondition (an
 	// import receiver one of whose jobs is queued or running), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
-	RemoveReceiver(context.Context, *v1.RemoveReceiverRequest) (*v1.RemoveReceiverResponse, error)
+	DeleteReceiver(context.Context, *v1.DeleteReceiverRequest) (*v1.DeleteReceiverResponse, error)
 	// TryReceiverProfile tries a profile version over what a receiver last
 	// received (change control), before the receiver is pointed at it: the
 	// version is run, as a re-run's preview runs it, over the first archived
@@ -214,7 +239,7 @@ type ReceiverServiceClient interface {
 	// version would change, leave and hold, names each element it changes
 	// with its action and how many files, and why files would be held; it
 	// holds no value of any file. The result is recorded for the receiver and
-	// version, and SetReceiver then points the receiver at the version only
+	// version, and UpdateReceiver then points the receiver at the version only
 	// when it was tried and held no file, or with force and a reason. A
 	// receiver that received nothing is tried over no file, and the trial
 	// says so.
@@ -239,7 +264,7 @@ func NewReceiverServiceClient(client *connect.Client) ReceiverServiceClient {
 
 // ReceiverServiceHandler is an implementation of the nopacs.v1.ReceiverService service.
 type ReceiverServiceHandler interface {
-	// AddReceiver adds a receiver to a tenant. It starts listening when it is
+	// CreateReceiver adds a receiver to a tenant. It starts listening when it is
 	// enabled; its health says whether it could. A receiver that forwards
 	// (forward_to) is refused to a masked key (Key.masked): where what
 	// arrives is sent on is a person's choice. Its routing rules are kept by
@@ -251,25 +276,40 @@ type ReceiverServiceHandler interface {
 	// import receiver, its root's name and its layout, never a path.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant; also a
-	// receiver that forwards, from a masked key), invalid
-	// (also, for an import receiver, a naming template that uses a part
-	// neither its naming pattern nor its layout or map gives, or a part both
-	// would fill; a pattern, a map file or a map configuration that breaks
-	// its rule), not found (a tenant that does
-	// not exist, for a caller who may list every
-	// tenant), conflict (the tenant has a receiver with that name, or a
-	// removed receiver of that name is still named by receptions,
-	// quarantined files or jobs), precondition (a storage the tenant does not have; a
-	// sender in forward_to the tenant does not have; a profile version that
-	// cannot de-identify a receiver's files; a port outside the
-	// tenant's allotted ports; a bind address the installation does not list;
-	// another receiver of the tenant on the same port and an overlapping
-	// address; a root import.roots does not name, or one import.allowed-roots
-	// does not allot to the tenant; a map key part the layout does not give,
-	// or a map_gives part the layout already gives),
-	// unavailable (the tenant's database
-	// does not answer, or the tenant is not ready).
-	AddReceiver(context.Context, *v1.AddReceiverRequest) (*v1.AddReceiverResponse, error)
+	// receiver that forwards, from a masked key), invalid (also, for an import
+	// receiver, a naming template that uses a part neither its naming pattern
+	// nor its layout or map gives, or a part both would fill; a pattern, a map
+	// file or a map configuration that breaks its rule), not found (a tenant
+	// that does not exist, for a caller who may list every tenant), conflict
+	// (the tenant has a receiver with that name, or a removed receiver of that
+	// name is still named by receptions, quarantined files or jobs),
+	// precondition (a storage the tenant does not have; a sender in forward_to
+	// the tenant does not have; a profile version that cannot de-identify a
+	// receiver's files; a port outside the tenant's allotted ports; a bind
+	// address the installation does not list; another receiver of the tenant on
+	// the same port and an overlapping address; a root import.roots does not
+	// name, or one import.allowed-roots does not allot to the tenant; a map key
+	// part the layout does not give, or a map_gives part the layout already
+	// gives), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
+	// was given with another request within the last day), unavailable (the
+	// tenant's database does not answer, or the tenant is not ready).
+	//
+	// With validate_only (AIP-163) it makes every check the add makes, the
+	// same errors for the same faults (a masked key's refusals among them),
+	// and the name too (conflict when the tenant has a receiver of that
+	// name), then checks what can be checked without listening, each
+	// answered in checks: a DIMSE receiver's port bound for a moment on its
+	// address and let go (not when the request left the port to the server,
+	// which chose one it could bind); its TLS files read from the tenant's
+	// TLS directory, the certificate parsed, matched with its key and within
+	// its validity, and the client CA parsed; its profile version loaded
+	// for a receiver's files. Nothing is saved, nothing listens and no event
+	// is written. A check that fails is a result, not an error. Allowed to
+	// whoever the add itself is allowed to.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// receiver's details as the add records them, and validate_only "true"
+	// and whether every check passed.
+	CreateReceiver(context.Context, *v1.CreateReceiverRequest) (*v1.CreateReceiverResponse, error)
 	// GetReceiver answers one receiver of a tenant, with its health now.
 	//
 	// Role: reader on the tenant.
@@ -292,7 +332,7 @@ type ReceiverServiceHandler interface {
 	// tenant), unavailable (the tenant's database does not answer, or the
 	// tenant is not ready).
 	ListReceivers(context.Context, *v1.ListReceiversRequest) (*v1.ListReceiversResponse, error)
-	// SetReceiver changes some fields of a receiver: those its update_mask
+	// UpdateReceiver changes some fields of a receiver: those its update_mask
 	// names, and no other. The change and its audit entry are written
 	// together or not at all. A change of anything in the receiver's type
 	// (for a DIMSE receiver: port, bind address, AE title, TLS, callers, SOP
@@ -304,7 +344,7 @@ type ReceiverServiceHandler interface {
 	// file) cannot change while one of its jobs is queued or running, since
 	// the job's cursor and counts are read by them (precondition). A change
 	// that makes the receiver forward (forward_to set to name a sender) is
-	// refused to a masked key (Key.masked), as AddReceiver; one that stops
+	// refused to a masked key (Key.masked), as CreateReceiver; one that stops
 	// forwarding is not. A change of the receiver to as_received while the
 	// rule set it runs has an archive rule naming a profile version is a
 	// precondition failure.
@@ -317,15 +357,25 @@ type ReceiverServiceHandler interface {
 	// change that forwards, from a masked key), invalid
 	// (also an empty mask, a path that names no field, a read-only field or a
 	// type's whole message, a path into another type's configuration, and
-	// every rule AddReceiver checks on a field), not found (the tenant has no
+	// every rule CreateReceiver checks on a field), not found (the tenant has no
 	// receiver with that name; a tenant that does not exist, for a caller who
-	// may list every tenant), precondition (every precondition AddReceiver
-	// checks; expected_update_time is not the receiver's update_time, as a
-	// stale expected version is everywhere in this API; a field of an import
-	// receiver while one of its jobs is queued or running), unavailable (the tenant's database does not answer, or the
-	// tenant is not ready).
-	SetReceiver(context.Context, *v1.SetReceiverRequest) (*v1.SetReceiverResponse, error)
-	// RemoveReceiver stops a receiver and removes its configuration. The
+	// may list every tenant), precondition (every precondition CreateReceiver
+	// checks; a field of an import receiver while one of its jobs is queued
+	// or running), aborted (STALE_ETAG: etag is not the receiver's),
+	// unavailable (the tenant's database does not answer, or the tenant is
+	// not ready).
+	//
+	// With validate_only (AIP-163) it makes every check the change makes,
+	// then the checks CreateReceiver's validate_only makes, on the receiver as
+	// the change would leave it, each answered in checks; the port is bound
+	// only when the change gives the receiver another port number (a new bind
+	// address on the same port is not tried), since the receiver itself may
+	// hold the port it has. Nothing is saved and nothing restarts. Allowed and refused as the change itself.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// mask's paths, validate_only "true" and whether every check passed in
+	// details.
+	UpdateReceiver(context.Context, *v1.UpdateReceiverRequest) (*v1.UpdateReceiverResponse, error)
+	// DeleteReceiver stops a receiver and removes its configuration. The
 	// stores in flight are finished, within a bound, before it stops. Its
 	// receptions stay, and those in progress go on to their end: files
 	// already received are archived as if the receiver were still there. Its
@@ -346,7 +396,7 @@ type ReceiverServiceHandler interface {
 	// not exist, for a caller who may list every tenant), precondition (an
 	// import receiver one of whose jobs is queued or running), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
-	RemoveReceiver(context.Context, *v1.RemoveReceiverRequest) (*v1.RemoveReceiverResponse, error)
+	DeleteReceiver(context.Context, *v1.DeleteReceiverRequest) (*v1.DeleteReceiverResponse, error)
 	// TryReceiverProfile tries a profile version over what a receiver last
 	// received (change control), before the receiver is pointed at it: the
 	// version is run, as a re-run's preview runs it, over the first archived
@@ -355,7 +405,7 @@ type ReceiverServiceHandler interface {
 	// version would change, leave and hold, names each element it changes
 	// with its action and how many files, and why files would be held; it
 	// holds no value of any file. The result is recorded for the receiver and
-	// version, and SetReceiver then points the receiver at the version only
+	// version, and UpdateReceiver then points the receiver at the version only
 	// when it was tried and held no file, or with force and a reason. A
 	// receiver that received nothing is tried over no file, and the trial
 	// says so.
@@ -377,11 +427,11 @@ type ReceiverServiceHandler interface {
 func RegisterReceiverServiceHandler(server *connect.Server, svc ReceiverServiceHandler) {
 	adapter := receiverServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: receiverServiceAddReceiverSpec(), Handler: adapter.addReceiver},
+		connect.Method{Spec: receiverServiceCreateReceiverSpec(), Handler: adapter.createReceiver},
 		connect.Method{Spec: receiverServiceGetReceiverSpec(), Handler: adapter.getReceiver},
 		connect.Method{Spec: receiverServiceListReceiversSpec(), Handler: adapter.listReceivers},
-		connect.Method{Spec: receiverServiceSetReceiverSpec(), Handler: adapter.setReceiver},
-		connect.Method{Spec: receiverServiceRemoveReceiverSpec(), Handler: adapter.removeReceiver},
+		connect.Method{Spec: receiverServiceUpdateReceiverSpec(), Handler: adapter.updateReceiver},
+		connect.Method{Spec: receiverServiceDeleteReceiverSpec(), Handler: adapter.deleteReceiver},
 		connect.Method{Spec: receiverServiceTryReceiverProfileSpec(), Handler: adapter.tryReceiverProfile},
 	)
 }
@@ -389,8 +439,8 @@ func RegisterReceiverServiceHandler(server *connect.Server, svc ReceiverServiceH
 // UnimplementedReceiverServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedReceiverServiceHandler struct{}
 
-func (UnimplementedReceiverServiceHandler) AddReceiver(context.Context, *v1.AddReceiverRequest) (*v1.AddReceiverResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.ReceiverService.AddReceiver is not implemented")
+func (UnimplementedReceiverServiceHandler) CreateReceiver(context.Context, *v1.CreateReceiverRequest) (*v1.CreateReceiverResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.ReceiverService.CreateReceiver is not implemented")
 }
 
 func (UnimplementedReceiverServiceHandler) GetReceiver(context.Context, *v1.GetReceiverRequest) (*v1.GetReceiverResponse, error) {
@@ -401,12 +451,12 @@ func (UnimplementedReceiverServiceHandler) ListReceivers(context.Context, *v1.Li
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.ReceiverService.ListReceivers is not implemented")
 }
 
-func (UnimplementedReceiverServiceHandler) SetReceiver(context.Context, *v1.SetReceiverRequest) (*v1.SetReceiverResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.ReceiverService.SetReceiver is not implemented")
+func (UnimplementedReceiverServiceHandler) UpdateReceiver(context.Context, *v1.UpdateReceiverRequest) (*v1.UpdateReceiverResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.ReceiverService.UpdateReceiver is not implemented")
 }
 
-func (UnimplementedReceiverServiceHandler) RemoveReceiver(context.Context, *v1.RemoveReceiverRequest) (*v1.RemoveReceiverResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.ReceiverService.RemoveReceiver is not implemented")
+func (UnimplementedReceiverServiceHandler) DeleteReceiver(context.Context, *v1.DeleteReceiverRequest) (*v1.DeleteReceiverResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.ReceiverService.DeleteReceiver is not implemented")
 }
 
 func (UnimplementedReceiverServiceHandler) TryReceiverProfile(context.Context, *v1.TryReceiverProfileRequest) (*v1.TryReceiverProfileResponse, error) {
@@ -417,9 +467,9 @@ type receiverServiceClient struct {
 	client *connect.Client
 }
 
-func (c *receiverServiceClient) AddReceiver(ctx context.Context, req *v1.AddReceiverRequest) (*v1.AddReceiverResponse, error) {
-	var res v1.AddReceiverResponse
-	if err := c.client.CallUnary(ctx, receiverServiceAddReceiverSpec(), req, &res); err != nil {
+func (c *receiverServiceClient) CreateReceiver(ctx context.Context, req *v1.CreateReceiverRequest) (*v1.CreateReceiverResponse, error) {
+	var res v1.CreateReceiverResponse
+	if err := c.client.CallUnary(ctx, receiverServiceCreateReceiverSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -441,17 +491,17 @@ func (c *receiverServiceClient) ListReceivers(ctx context.Context, req *v1.ListR
 	return &res, nil
 }
 
-func (c *receiverServiceClient) SetReceiver(ctx context.Context, req *v1.SetReceiverRequest) (*v1.SetReceiverResponse, error) {
-	var res v1.SetReceiverResponse
-	if err := c.client.CallUnary(ctx, receiverServiceSetReceiverSpec(), req, &res); err != nil {
+func (c *receiverServiceClient) UpdateReceiver(ctx context.Context, req *v1.UpdateReceiverRequest) (*v1.UpdateReceiverResponse, error) {
+	var res v1.UpdateReceiverResponse
+	if err := c.client.CallUnary(ctx, receiverServiceUpdateReceiverSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *receiverServiceClient) RemoveReceiver(ctx context.Context, req *v1.RemoveReceiverRequest) (*v1.RemoveReceiverResponse, error) {
-	var res v1.RemoveReceiverResponse
-	if err := c.client.CallUnary(ctx, receiverServiceRemoveReceiverSpec(), req, &res); err != nil {
+func (c *receiverServiceClient) DeleteReceiver(ctx context.Context, req *v1.DeleteReceiverRequest) (*v1.DeleteReceiverResponse, error) {
+	var res v1.DeleteReceiverResponse
+	if err := c.client.CallUnary(ctx, receiverServiceDeleteReceiverSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -467,12 +517,12 @@ func (c *receiverServiceClient) TryReceiverProfile(ctx context.Context, req *v1.
 
 type receiverServiceHandler struct{ svc ReceiverServiceHandler }
 
-func (h receiverServiceHandler) addReceiver(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.AddReceiverRequest
+func (h receiverServiceHandler) createReceiver(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateReceiverRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.AddReceiver(ctx, &req)
+	res, err := h.svc.CreateReceiver(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -503,24 +553,24 @@ func (h receiverServiceHandler) listReceivers(ctx context.Context, _ connect.Spe
 	return stream.Send(res)
 }
 
-func (h receiverServiceHandler) setReceiver(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SetReceiverRequest
+func (h receiverServiceHandler) updateReceiver(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdateReceiverRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.SetReceiver(ctx, &req)
+	res, err := h.svc.UpdateReceiver(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h receiverServiceHandler) removeReceiver(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RemoveReceiverRequest
+func (h receiverServiceHandler) deleteReceiver(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteReceiverRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.RemoveReceiver(ctx, &req)
+	res, err := h.svc.DeleteReceiver(ctx, &req)
 	if err != nil {
 		return err
 	}

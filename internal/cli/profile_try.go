@@ -14,6 +14,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/cli/pixeltemplate"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/trial"
 )
@@ -94,6 +95,7 @@ func (f *trialProfileFlags) reception() *v1.TrialReception {
 func (a *app) newProfileTry() *cobra.Command {
 	var f trialProfileFlags
 	var records []string
+	var templateFile string
 	var failOnHeld, changedOnly, local, showValues bool
 	cmd := &cobra.Command{
 		Use:   "try (<tenant> (--profile NAME[@VERSION] | --document FILE|-) [FILE|DIR ...] [--record ID ...] | --local --document FILE|- FILE|DIR ...) [--show-values]",
@@ -167,13 +169,25 @@ people and agents iterating on a profile offline.`,
 			if len(files)+len(records) == 0 {
 				return fault.New(fault.Invalid, "name at least one file or directory, or give --record")
 			}
+			var candidates []*v1.TrialPixelTemplate
+			if templateFile != "" {
+				read, err := pixeltemplate.ReadFile(templateFile)
+				if err != nil {
+					return err
+				}
+				for _, t := range read {
+					candidates = append(candidates, &v1.TrialPixelTemplate{Manufacturer: t.GetManufacturer(), Model: t.GetModel(), Rows: t.GetRows(),
+						Columns: t.GetColumns(), SopClass: t.GetSopClass(), Rectangles: t.GetRectangles()})
+				}
+			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
 				return err
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.TryProfileResponse, error) {
-				return c.Profiles.TryProfile(ctx, &v1.TryProfileRequest{Tenant: args[0], Profile: p, Files: files, QuarantineRecords: records, Reception: f.reception(), ShowValues: showValues})
+				return c.Profiles.TryProfile(ctx, &v1.TryProfileRequest{Tenant: args[0], Profile: p, Files: files, QuarantineRecords: records, Reception: f.reception(),
+					ShowValues: showValues, PixelTemplates: candidates})
 			})
 			if err != nil {
 				return a.withProblems(err)
@@ -190,6 +204,7 @@ people and agents iterating on a profile offline.`,
 	cmd.Flags().StringArrayVar(&records, "record", nil, "the id of a quarantine record whose held file to try; repeat for more (refused to a masked key)")
 	cmd.Flags().BoolVar(&failOnHeld, "fail-on-held", false, "exit 5 when any file would be held or is undecided, or no receiver could name the profile")
 	cmd.Flags().BoolVar(&changedOnly, "changed-only", false, "show only the elements whose value or presence changes")
+	cmd.Flags().StringVar(&templateFile, "template-file", "", "pixel templates to try in place of the tenant's, a JSON or CSV file as \"deid template import\" reads; nothing is stored")
 	return cmd
 }
 
@@ -322,6 +337,9 @@ func (a *app) trialText(w io.Writer, res *v1.TryProfileResponse, changedOnly, sh
 		if n := r.GetLookupsUnassigned(); n > 0 {
 			_, _ = fmt.Fprintf(w, "(%d lookup(s) UNASSIGNED: a receiver would assign the table's next code)\n", n)
 		}
+		if p := r.GetPixels(); p != nil {
+			_, _ = fmt.Fprintln(w, pixelsText(p))
+		}
 	}
 	s := res.GetSummary()
 	_, _ = fmt.Fprintf(w, "\n%d file(s): %d passed, %d held, %d undecided\n", s.GetFiles(), s.GetPassed(), s.GetHeld(), s.GetUndecided())
@@ -330,6 +348,31 @@ func (a *app) trialText(w io.Writer, res *v1.TryProfileResponse, changedOnly, sh
 	}
 	_, _ = fmt.Fprintln(w, "Keyed values (remapped UIDs, hashes, shifted dates, codes) come from keys made for this trial, never the archive's.")
 	return nil
+}
+
+// pixelsText words the work on a tried file's pixels: the frame's size,
+// whether it is at risk of burned-in text, the rule and what it does, the
+// template it matched and the rectangles filled; never a value of the file.
+func pixelsText(p *v1.TrialPixels) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Pixels: %dx%d (rows x columns), %d frame(s)", p.GetRows(), p.GetColumns(), p.GetFrames())
+	if p.GetAtRisk() {
+		b.WriteString(", at risk of burned-in text (" + output.Clean(p.GetRiskCause()) + ")")
+	}
+	if p.GetRule() != "" {
+		b.WriteString("; rule " + output.Clean(p.GetRule()) + " " + output.Clean(p.GetAction()))
+	}
+	if t := p.GetTemplate(); t != nil {
+		class := "any class"
+		if t.GetSopClass() != "" {
+			class = t.GetSopClass()
+		}
+		fmt.Fprintf(&b, "; template %s / %s %dx%d (%s)", output.Clean(t.GetManufacturer()), output.Clean(t.GetModel()), t.GetRows(), t.GetColumns(), class)
+	}
+	if len(p.GetRegions()) > 0 {
+		b.WriteString("; filled " + rectsText(p.GetRegions()))
+	}
+	return b.String()
 }
 
 // newProfileExplain builds "profile explain".

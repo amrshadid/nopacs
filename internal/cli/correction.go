@@ -54,7 +54,10 @@ a value read from a file.`,
 // correctionTarget reads a target given as <subject>[/<session>[/<scan>]],
 // with one instance named by instance.
 func correctionTarget(arg, instance string) (*v1.CorrectionTarget, error) {
-	ref, err := splitRef(arg, 1, 3, "a subject, session or scan: use <subject>[/<session>[/<scan>]]")
+	if id := refID(arg, "subject", "session", "scan"); id != "" {
+		return &v1.CorrectionTarget{Id: id, InstanceId: instance}, nil
+	}
+	ref, err := splitRef(arg, 1, 3, "a subject, session or scan: use <subject>[/<session>[/<scan>]], or its id")
 	if err != nil {
 		return nil, err
 	}

@@ -116,6 +116,16 @@ func (p CorrectionPrepare) Validate() error {
 	if err := ValidateCorrectionID(p.ID); err != nil {
 		return err
 	}
+	if p.TargetID != "" {
+		if err := ValidateCatalogID("", p.TargetID); err != nil {
+			return err
+		}
+	}
+	if p.ToID != "" {
+		if err := ValidateCatalogID("subject", p.ToID); err != nil {
+			return err
+		}
+	}
 	if err := validateCorrectionReason("correction's reason", p.Reason); err != nil {
 		return err
 	}
@@ -502,6 +512,15 @@ type CatalogChanged struct {
 	// ToLabel is a relabel's new label, or the subject a move files its
 	// sessions under.
 	ToLabel string `json:"to_label"`
+	// SubjectID, SessionID and ScanID are the ids of the target and the
+	// rows above it, to its level, as the correction recorded them when it
+	// was prepared (Correction.TargetIDs): ids no correction changes, so a
+	// platform follows the data through a relabel or a move by them, and
+	// a purge names what it removed for good. Empty for a correction a
+	// restore made from its record.
+	SubjectID string `json:"subject_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
+	ScanID    string `json:"scan_id,omitempty"`
 	// Instances counts the instances the change covers.
 	Instances int64 `json:"instances"`
 	// Revision is a replace's new revision.
@@ -515,6 +534,9 @@ func (*CatalogChanged) EventType() EventType { return EventCatalogChanged }
 
 // validate implements EventPayload.
 func (p *CatalogChanged) validate() error {
+	if err := validateEventIDs(p.SubjectID, p.SessionID, p.ScanID); err != nil {
+		return err
+	}
 	if err := ValidateCorrectionID(p.Correction); err != nil {
 		return err
 	}
@@ -542,5 +564,5 @@ func CatalogChangedEvent(c Correction, at time.Time) (EventRecord, error) {
 	}
 	return NewEvent(&CatalogChanged{Correction: c.ID, Kind: c.Kind, State: c.State, SubjectLabel: c.Target.Subject,
 		SessionLabel: c.Target.Session, ScanLabel: c.Target.Scan, ToLabel: c.ToLabel, Instances: c.Counts.Instances,
-		Revision: rev, Origin: c.Origin}, at)
+		Revision: rev, Origin: c.Origin, SubjectID: c.TargetIDs.Subject, SessionID: c.TargetIDs.Session, ScanID: c.TargetIDs.Scan}, at)
 }

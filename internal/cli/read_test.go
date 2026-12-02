@@ -148,7 +148,8 @@ func TestCatalogCommands(t *testing.T) {
 
 // TestScanShow guards the scan's catalog row and, with --metadata, every
 // instance's header in order, as text and as JSON where the header is an
-// object, a header too large marked as such, and a scan that does not exist
+// object, a header too large marked as such, a scan named by its stable id
+// (its labels then read from the answer), and a scan that does not exist
 // answered with exit 4.
 func TestScanShow(t *testing.T) {
 	r := newArchiveRig(t)
@@ -158,7 +159,8 @@ func TestScanShow(t *testing.T) {
 	r.fake.AddScan("lab1", &v1.Scan{SubjectLabel: "sub-c", SessionLabel: "ses-1", Label: "scan-1", InstanceCount: 2, ArchiveTime: timestamppb.New(fixedNow)}, inst("1.9.1", 10), big)
 
 	expect(t, r.run("scan", "show", "lab1", "sub-a/ses-1/scan-1"), 0,
-		"Subject:          sub-a\nSession:          ses-1\nScan:             scan-1\nSeries UID:       1.2.3.1\nModality:         MR\nSeries number:    7\n"+
+		"Subject:          sub-a\nSession:          ses-1\nScan:             scan-1\nID:               -\nSession ID:       -\nSubject ID:       -\n"+
+			"Series UID:       1.2.3.1\nModality:         MR\nSeries number:    7\n"+
 			"Description:      T1 axial\nInstances:        2\nSize:             2.0 KiB\nStorage:          main\nManifest SHA-256: "+strings.Repeat("ab", 32)+"\n"+
 			"Receiver:         scanner1\nArchived:         2026-11-17 05:00:00 +03:00\nUpdated:          2026-11-17 06:00:00 +03:00\n", "")
 	res := r.run("scan", "show", "lab1", "sub-a/ses-1/scan-1", "--metadata")
@@ -169,6 +171,13 @@ func TestScanShow(t *testing.T) {
 	}
 	if res := r.run("scan", "show", "lab1", "sub-c/ses-1/scan-1", "--metadata"); !strings.Contains(res.stdout, "(header not shown: longer than 1 MiB)") {
 		t.Errorf("a header too large:\n%s", res.stdout)
+	}
+	r.fake.AddScan("lab1", &v1.Scan{SubjectLabel: "sub-d", SessionLabel: "ses-1", Label: "scan-1", Id: "scn_aaaaaaaaaaaaaaaa",
+		SessionId: "ses_bbbbbbbbbbbbbbbb", SubjectId: "sub_cccccccccccccccc", InstanceCount: 1, ArchiveTime: timestamppb.New(fixedNow)}, inst("1.9.2", 10))
+	if res := r.run("scan", "show", "lab1", "scn_aaaaaaaaaaaaaaaa", "--metadata"); res.code != 0 || !strings.Contains(res.stdout, "Scan:             scan-1\n"+
+		"ID:               scn_aaaaaaaaaaaaaaaa\nSession ID:       ses_bbbbbbbbbbbbbbbb\nSubject ID:       sub_cccccccccccccccc\n") ||
+		!strings.Contains(res.stdout, "Instance 1.9.2 ") {
+		t.Errorf("a scan named by its id: %d\n%s\n%s", res.code, res.stdout, res.stderr)
 	}
 	doc := document(t, r.run("scan", "show", "lab1", "sub-a/ses-1/scan-1", "--metadata", "--json"))
 	ins := doc["instances"].([]any)

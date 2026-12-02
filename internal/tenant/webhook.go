@@ -247,6 +247,9 @@ type WebhookChange struct {
 	AllowIdentified bool
 	// Now is when it is changed.
 	Now time.Time
+	// IfUpdated, when not zero, is the update time the change's etag named
+	// (ETag): the change is made only while the stored webhook still has it.
+	IfUpdated time.Time
 }
 
 // WebhookRotation is what RotateWebhookSecret records.

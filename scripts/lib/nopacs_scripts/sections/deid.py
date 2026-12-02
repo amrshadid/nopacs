@@ -1,7 +1,7 @@
 """The proof of de-identification, from outside the binary.
 
 It builds and runs the real program, sets it up with its own command line
-only (profile create, receiver add --profile, route create, quarantine
+only (profile create, receiver create --profile, route create, quarantine
 release, profile try, explain and diff, deid check and dry-run), and sends
 it public corpus files (pydicom's test files, its character set files, this
 repository's receive corpus) and files this script builds with pydicom, in

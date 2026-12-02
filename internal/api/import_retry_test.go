@@ -66,7 +66,7 @@ func TestRetryImportJob(t *testing.T) {
 	op := f.as(f.lab1Operator)
 	ends := map[string]string{}
 	for _, name := range []string{"small", "small-layout", "small-gone", "small-path"} {
-		mustCall[*v1.AddReceiverResponse](t, "add "+name, addReceiver("lab1", smallReceiver(name))(f.as(local)))
+		mustCall[*v1.CreateReceiverResponse](t, "add "+name, createReceiver("lab1", smallReceiver(name))(f.as(local)))
 		made := mustCall[*v1.CreateJobResponse](t, "import through "+name, call(op.jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1",
 			Kind: &v1.CreateJobRequest_ImportJob{ImportJob: &v1.ImportJob{Receiver: name, Path: "proj1"}}}))
 		ends[name] = made.GetJob().GetId()
@@ -119,11 +119,11 @@ func TestRetryImportJob(t *testing.T) {
 	}
 
 	// The tree and the receivers change, then each retry meets its change.
-	mustCall[*v1.SetReceiverResponse](t, "change the pattern", call(f.as(local).receivers.SetReceiver, &v1.SetReceiverRequest{
+	mustCall[*v1.UpdateReceiverResponse](t, "change the pattern", call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{
 		Tenant: "lab1", Receiver: &v1.Receiver{Name: "small-layout", Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{
 			PathPattern: `^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$`}}}, UpdateMask: mask("importer.path_pattern")}))
-	mustCall[*v1.RemoveReceiverResponse](t, "remove small-gone", call(f.as(local).receivers.RemoveReceiver,
-		&v1.RemoveReceiverRequest{Tenant: "lab1", Name: "small-gone"}))
+	mustCall[*v1.DeleteReceiverResponse](t, "remove small-gone", call(f.as(local).receivers.DeleteReceiver,
+		&v1.DeleteReceiverRequest{Tenant: "lab1", Name: "small-gone"}))
 	f.run(t, []tcase{
 		{name: "the layout changed", as: f.lab1Operator, call: retry(ends["small-layout"]), code: connect.CodeFailedPrecondition, msg: "changed since the job was made"},
 		{name: "the receiver removed", as: f.lab1Operator, call: retry(ends["small-gone"]), code: connect.CodeFailedPrecondition, msg: "no receiver"},
@@ -141,7 +141,7 @@ func TestRetryImportJob(t *testing.T) {
 // walk again, and one still queued.
 func TestRetryImportJobRefusals(t *testing.T) {
 	f, id, _ := endedImport(t)
-	mustCall[*v1.AddReceiverResponse](t, "add a disabled receiver", addReceiver("lab1", func() *v1.Receiver {
+	mustCall[*v1.CreateReceiverResponse](t, "add a disabled receiver", createReceiver("lab1", func() *v1.Receiver {
 		r := importReceiverMsg("off")
 		r.Enabled = false
 		return r
@@ -174,13 +174,13 @@ func TestRetryImportJobReceiverGainsMap(t *testing.T) {
 		Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{Root: "src", Layout: v1.ImportLayout_IMPORT_LAYOUT_PATTERN,
 			PathPattern: `^(?P<project>[^/]+)/(?P<session>[^/]+)/[^/]+$`, UnitDepth: 1}},
 		Deidentification: &v1.Receiver_AsReceived{AsReceived: &v1.AsReceived{}}}
-	mustCall[*v1.AddReceiverResponse](t, "add plain", addReceiver("lab1", plain)(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add plain", createReceiver("lab1", plain)(f.as(local)))
 	made := mustCall[*v1.CreateJobResponse](t, "import with no map", call(op.jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1",
 		Kind: &v1.CreateJobRequest_ImportJob{ImportJob: &v1.ImportJob{Receiver: "plain", Path: "proj1"}}})).GetJob().GetId()
 	if j := waitImportEnded(t, f, made); skippedAs(j, v1.ImportSkipCode_IMPORT_SKIP_CODE_TOO_LARGE) != 1 {
 		t.Fatalf("the import is %v, want a file skipped as too large", j)
 	}
-	mustCall[*v1.SetReceiverResponse](t, "the receiver gains a map", call(f.as(local).receivers.SetReceiver, &v1.SetReceiverRequest{
+	mustCall[*v1.UpdateReceiverResponse](t, "the receiver gains a map", call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{
 		Tenant: "lab1", Receiver: &v1.Receiver{Name: "plain", Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{
 			MapFile: "proj1/map.csv", MapKeyColumns: []string{"project", "label"}, MapKeyParts: []string{"project", "session"},
 			MapValueColumn: "subject_label", MapGives: "subject"}}},

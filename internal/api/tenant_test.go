@@ -270,15 +270,15 @@ func testListTenants(t *testing.T) {
 	})
 }
 
-// testRemoveTenant guards RemoveTenant: admin on the installation;
+// testDeleteTenant guards DeleteTenant: admin on the installation;
 // confirm_name; the database type and the file's place in the answer and
 // the entry; the registration gone and the file left; a repeat not found.
-func testRemoveTenant(t *testing.T) {
+func testDeleteTenant(t *testing.T) {
 	f := newFixture(t)
 	f.tenant("lab2")
 	remove := func(name, confirm string) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.tenants.RemoveTenant, &v1.RemoveTenantRequest{Name: name, ConfirmName: confirm})
+			return call(c.tenants.DeleteTenant, &v1.DeleteTenantRequest{Name: name, ConfirmName: confirm})
 		}
 	}
 	file := filepath.Join(f.data, "tenants", "lab2.db")
@@ -291,7 +291,7 @@ func testRemoveTenant(t *testing.T) {
 		{name: "at the role", as: f.instAdmin, call: remove("lab2", "lab2"),
 			audit: &wantAudit{outcome: master.OutcomeDone, tenant: "lab2", details: map[string]string{"database_type": "sqlite", "data_location": file}},
 			check: func(t *testing.T, o outcome) {
-				r := o.res.(*v1.RemoveTenantResponse)
+				r := o.res.(*v1.DeleteTenantResponse)
 				if r.GetDatabaseType() != sqliteType || r.GetDataLocation() != file {
 					t.Errorf("got %v, want the file %s", r, file)
 				}

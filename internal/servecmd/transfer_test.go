@@ -70,7 +70,7 @@ func TestTransferMoveThroughServe(t *testing.T) {
 	const from, to = "srca", "dstb"
 	for _, tn := range []string{from, to} {
 		post(t, hc, "/nopacs.v1.TenantService/CreateTenant", `{"name":"`+tn+`","databaseType":"DATABASE_TYPE_SQLITE"}`)
-		post(t, hc, "/nopacs.v1.StorageService/AddStorage", `{"tenant":"`+tn+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
+		post(t, hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+tn+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
 	}
 	post(t, hc, "/nopacs.v1.SettingsService/SetSetting", `{"setting":{"name":"import.allowed-roots","scope":{"tenant":"`+from+`"},"value":"old"}}`)
 	post(t, hc, "/nopacs.v1.SettingsService/SetSetting", `{"setting":{"name":"receiver.allow-as-received","scope":{"tenant":"`+from+`"},"value":"true"}}`)

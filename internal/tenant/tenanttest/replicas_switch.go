@@ -268,8 +268,8 @@ func testSwitchSecrets(e *renv) {
 		sealed, err := place.SealSecret(keys, SuiteTenant, name, plain)
 		e.ok("SealSecret", err)
 		s.S3.SealedSecret = sealed
-		got, err := e.p.AddStorage(e.ctx, s, at(1), e.audit(), nil)
-		e.ok("AddStorage", err)
+		got, err := e.p.CreateStorage(e.ctx, s, at(1), e.audit(), nil)
+		e.ok("CreateStorage", err)
 		return got
 	}
 	primary := add("bucket-a", "a/", "", "secret-of-a")
@@ -381,8 +381,8 @@ func testSwitchRefusals(e *renv) {
 	e.wantKind("SwitchFacts of a storage the tenant does not have", err, fault.NotFound)
 	cold := s3Storage("cold", "cold/")
 	cold.ReplicaOf, cold.Tier = "store", tenant.TierArchive
-	_, err = e.p.AddStorage(e.ctx, cold, at(11), e.audit(), nil)
-	e.ok("AddStorage", err)
+	_, err = e.p.CreateStorage(e.ctx, cold, at(11), e.audit(), nil)
+	e.ok("CreateStorage", err)
 	_, _, err = e.p.BeginSwitch(e.ctx, tenant.SwitchStart{ID: "sw-0", Primary: "store", Replica: "cold", Token: "tok-0", Now: at(12)},
 		e.audit(), nil)
 	e.wantPrecondition("BeginSwitch to an archive-tier replica", err)

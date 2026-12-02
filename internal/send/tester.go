@@ -104,6 +104,20 @@ func (t *tester) skip(step string) {
 // studies (queryStudies). It sends no instance and changes no health; the whole
 // test is bounded by ctx. A failure of the server's own is an error.
 func (s *Supervisor) TestSender(ctx context.Context, tenantName string, row tenant.Sender) ([]TestStep, error) {
+	return s.test(ctx, tenantName, row, false)
+}
+
+// TestCandidate is TestSender for a sender not saved: an add or a change
+// asked with validate_only, row as it would be stored, with its sealed
+// credential in row.STOW.SealedCredential (nil for none), which no store
+// holds yet. A stow sender's search is sent with that credential and URL,
+// never a stored row's.
+func (s *Supervisor) TestCandidate(ctx context.Context, tenantName string, row tenant.Sender) ([]TestStep, error) {
+	return s.test(ctx, tenantName, row, true)
+}
+
+// test is TestSender and TestCandidate; candidate says row is not stored.
+func (s *Supervisor) test(ctx context.Context, tenantName string, row tenant.Sender, candidate bool) ([]TestStep, error) {
 	t := &tester{ctx: ctx}
 	host, port, err := endpoint(row)
 	if err != nil {
@@ -161,7 +175,7 @@ func (s *Supervisor) TestSender(ctx context.Context, tenantName string, row tena
 	}
 	if row.Type == tenant.SenderSTOW {
 		t.skip(StepAssociate)
-		t.run(StepRequest, func() error { return s.testStowRequest(ctx, tenantName, row, t) })
+		t.run(StepRequest, func() error { return s.testStowRequest(ctx, tenantName, row, candidate, t) })
 		t.skip(StepRelease)
 		return t.steps, nil
 	}
@@ -221,20 +235,22 @@ func (s *Supervisor) testDIMSE(ctx context.Context, tenantName string, row tenan
 // (probeFailure), and names the status in the step's detail: "HTTP 200",
 // or the status and why it failed, such as "HTTP 404: the URL does not
 // name a DICOMweb service".
-func (s *Supervisor) testStowRequest(ctx context.Context, tenantName string, row tenant.Sender, t *tester) error {
-	st, err := s.cfg.Tenants.Store(tenantName)
-	if err != nil {
-		return fault.Wrap(fault.Unavailable, err, "the tenant is not ready")
-	}
-	p, ok := st.(tenant.Pipeline)
-	if !ok {
-		return fault.New(fault.Internal, "the tenant's database keeps no senders")
-	}
-	// The URL and the credential as stored together, never the
-	// credential of one row with the URL of another.
-	stored, sealed, err := storedSender(ctx, p, row.Name)
-	if err != nil {
-		return err
+func (s *Supervisor) testStowRequest(ctx context.Context, tenantName string, row tenant.Sender, candidate bool, t *tester) error {
+	stored, sealed := row, row.STOW.SealedCredential
+	if !candidate {
+		st, err := s.cfg.Tenants.Store(tenantName)
+		if err != nil {
+			return fault.Wrap(fault.Unavailable, err, "the tenant is not ready")
+		}
+		p, ok := st.(tenant.Pipeline)
+		if !ok {
+			return fault.New(fault.Internal, "the tenant's database keeps no senders")
+		}
+		// The URL and the credential as stored together, never the
+		// credential of one row with the URL of another.
+		if stored, sealed, err = storedSender(ctx, p, row.Name); err != nil {
+			return err
+		}
 	}
 	peer, err := s.stowPeerOf(ctx, tenantName, stored, sealed)
 	if err != nil {

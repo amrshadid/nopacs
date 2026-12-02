@@ -239,11 +239,11 @@ func newEnv(t *testing.T, postgres string) *env {
 	t.Cleanup(func() { _ = ds.Close() })
 	e.storage = ds
 	now := e.clock.Now()
-	if _, err := e.store.AddStorage(e.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory,
+	if _, err := e.store.CreateStorage(e.ctx, tenant.Storage{Name: "main", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "archive"}}, now, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.AddReceiver(e.ctx, testReceiver(), now, e.audit(), nil); err != nil {
+	if _, err := e.store.CreateReceiver(e.ctx, testReceiver(), now, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	hasher, err := naming.NewHasher(bytes.Repeat([]byte{7}, naming.MinKeyLength))

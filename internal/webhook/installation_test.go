@@ -50,7 +50,7 @@ func TestInstallationWebhookDelivers(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := f.audit()
-	a.Method, a.Object = "/nopacs.v1.StorageService/AddStorage", "disk"
+	a.Method, a.Object = "/nopacs.v1.StorageService/CreateStorage", "disk"
 	rec, _, err := tenant.ConfigEvent(a)
 	if err != nil {
 		t.Fatal(err)

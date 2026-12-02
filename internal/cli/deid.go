@@ -45,17 +45,26 @@ them needs the admin role.`,
 }
 
 // parseTarget reads an optional target: none for the whole tenant, or a
-// subject, a session or a scan by labels.
+// subject, a session or a scan by labels. A target given as an id (refID)
+// is answered as targetID's, its labels empty.
 func parseTarget(args []string) (subject, session, scan string, err error) {
-	if len(args) == 0 {
+	if len(args) == 0 || targetID(args) != "" {
 		return "", "", "", nil
 	}
-	parts, err := splitRef(args[0], 1, 3, "<subject>, <subject>/<session> or <subject>/<session>/<scan>")
+	parts, err := splitRef(args[0], 1, 3, "<subject>, <subject>/<session> or <subject>/<session>/<scan>, or an id")
 	if err != nil {
 		return "", "", "", err
 	}
 	parts = append(parts, "", "")
 	return parts[0], parts[1], parts[2], nil
+}
+
+// targetID returns the id an optional target is given as, or "".
+func targetID(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	return refID(args[0], "subject", "session", "scan")
 }
 
 // createDeidJob makes the deid job and answers it, or follows it with
@@ -121,7 +130,7 @@ archived as received records no version and passes with a note.` + deidLong,
 				return err
 			}
 			return a.createDeidJob(ctx, cmd, args[0], &v1.DeidJob{Mode: v1.DeidJobMode_DEID_JOB_MODE_CHECK,
-				SubjectLabel: sub, SessionLabel: ses, ScanLabel: scan}, wait)
+				SubjectLabel: sub, SessionLabel: ses, ScanLabel: scan, Id: targetID(args[1:])}, wait)
 		}),
 	}
 	cmd.Flags().BoolVar(&wait, "wait", false, `follow the job until it ends, as "job watch" does, with its exit codes`)
@@ -176,6 +185,7 @@ and 256 MiB.` + deidLong,
 			if dj.SubjectLabel, dj.SessionLabel, dj.ScanLabel, err = parseTarget(rest); err != nil {
 				return err
 			}
+			dj.Id = targetID(rest)
 			return a.createDeidJob(ctx, cmd, args[0], dj, wait)
 		}),
 	}

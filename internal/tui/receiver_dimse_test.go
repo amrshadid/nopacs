@@ -15,8 +15,8 @@ import (
 // and MPPS and storage commitment, and a second DICOM sender.
 func blocksSetup(f *fakeserver.Server) {
 	addPeers(f)
-	f.AddSender("lab1", &v1.Sender{Name: "pacs2", Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{Host: "h2", Port: 104, CalledAeTitle: "MODALITY", CallingAeTitle: "N"}}})
-	f.AddReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true, Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{
+	f.CreateSender("lab1", &v1.Sender{Name: "pacs2", Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{Host: "h2", Port: 104, CalledAeTitle: "MODALITY", CallingAeTitle: "N"}}})
+	f.CreateReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true, Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{
 		Port: 11199, AeTitle: "NOPACS", Tls: &v1.ReceiverTls{CertificateFile: "rx.pem", PrivateKeyFile: "rx.key"},
 		Worklist: &v1.ModalityWorklist{Find: true, Mpps: true, Callers: []*v1.WorklistCaller{
 			{Rule: &v1.CallerRule{CallingAeTitle: "MR1", AddressRange: "10.20.0.0/24"}, Stations: []string{"MR1", "MR2"}},
@@ -67,7 +67,7 @@ func TestReceiverScreenShowsWorklistAndCommitment(t *testing.T) {
 func TestEditReceiverWorklistBlock(t *testing.T) {
 	r := newRig(t, 120, 50, blocksSetup)
 	r.key("1", "enter", "N", "enter", "W")
-	r.expect("Change worklist and MPPS of scanner1", "$ nopacs receiver set lab1 scanner1 --wl-find")
+	r.expect("Change worklist and MPPS of scanner1", "$ nopacs receiver update lab1 scanner1 --wl-find")
 	r.refuseWhole(lblQRAnswers, lblCMOn, lblEnabled)
 	r.focus(lblWLAnswers)
 	r.expect("2 chosen: worklist queries, MPPS")
@@ -76,8 +76,8 @@ func TestEditReceiverWorklistBlock(t *testing.T) {
 	r.pick(lblWLOver, "TLS only")
 	r.submit()
 	r.expect("receiver scanner1 changed: dimse.worklist")
-	var req v1.SetReceiverRequest
-	lastRequest(t, r, "SetReceiver", &req)
+	var req v1.UpdateReceiverRequest
+	lastRequest(t, r, "UpdateReceiver", &req)
 	if got := strings.Join(req.GetUpdateMask().GetPaths(), ","); got != "dimse.worklist" {
 		t.Errorf("the mask is %q, want the worklist block alone", got)
 	}
@@ -87,18 +87,18 @@ func TestEditReceiverWorklistBlock(t *testing.T) {
 		strings.Join(w.GetCallers()[1].GetStations(), ",") != "*" {
 		t.Errorf("the block sent is not what the form holds: %v", w)
 	}
-	n := r.calls("SetReceiver")
+	n := r.calls("UpdateReceiver")
 	r.key("W")
 	r.replace(lblWLCallers, "MR1=MR1")
 	r.submit()
 	r.expectWhole("MR1=MR1: a worklist caller names neither a range nor a certificate")
-	if r.calls("SetReceiver") != n {
+	if r.calls("UpdateReceiver") != n {
 		t.Error("a caller of an AE title alone was sent")
 	}
 	r.replace(lblWLCallers, "")
 	r.mark(lblWLAnswers, "worklist queries")
 	r.submit()
-	lastRequest(t, r, "SetReceiver", &req)
+	lastRequest(t, r, "UpdateReceiver", &req)
 	if req.GetReceiver().GetDimse().GetWorklist() != nil || strings.Join(req.GetUpdateMask().GetPaths(), ",") != "dimse.worklist" {
 		t.Errorf("no service marked did not remove the block: %v", req.GetUpdateMask().GetPaths())
 	}
@@ -118,16 +118,16 @@ func TestEditReceiverCommitmentBlock(t *testing.T) {
 	r.expect("1 chosen: pacs2", "pacs1 (AE PACS)", "pacs2 (AE MODALITY)")
 	r.replace(lblCMWait, "0s")
 	r.replace(lblCMCallers, "VIEWER@10.40.0.0/24")
-	n := r.calls("SetReceiver")
+	n := r.calls("UpdateReceiver")
 	r.submit()
 	r.expect("warning: the wait is 0 and no destination's called AE title is VIEWER")
-	if r.calls("SetReceiver") != n {
+	if r.calls("UpdateReceiver") != n {
 		t.Fatal("a block warned of was sent before a second enter")
 	}
 	r.key("enter")
 	r.expect("receiver scanner1 changed: dimse.commitment")
-	var req v1.SetReceiverRequest
-	lastRequest(t, r, "SetReceiver", &req)
+	var req v1.UpdateReceiverRequest
+	lastRequest(t, r, "UpdateReceiver", &req)
 	s := req.GetReceiver().GetDimse().GetCommitment()
 	if s.GetWait() != nil || strings.Join(s.GetDestinations(), ",") != "pacs2" || !s.GetProtected() || !s.GetRequireTls() ||
 		len(s.GetCallers()) != 1 || s.GetCallers()[0].GetCallingAeTitle() != "VIEWER" || strings.Join(req.GetUpdateMask().GetPaths(), ",") != "dimse.commitment" {
@@ -140,7 +140,7 @@ func TestEditReceiverCommitmentBlock(t *testing.T) {
 	r.expect("a storage commitment block answers on the association (a wait) or to a listed sender")
 	r.pick(lblCMOn, "off")
 	r.submit()
-	lastRequest(t, r, "SetReceiver", &req)
+	lastRequest(t, r, "UpdateReceiver", &req)
 	if req.GetReceiver().GetDimse().GetCommitment() != nil || strings.Join(req.GetUpdateMask().GetPaths(), ",") != "dimse.commitment" {
 		t.Errorf("off did not remove the block: %v", req.GetUpdateMask().GetPaths())
 	}

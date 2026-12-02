@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // splitRef reads "<subject>/<session>/<scan>" style references: between lo and
@@ -32,6 +34,19 @@ func splitRef(arg string, lo, hi int, shape string) ([]string, error) {
 	return parts, nil
 }
 
+// refID returns arg when it is the stable id of a row of one of levels (a
+// kind prefix, sub_, ses_ or scn_, and 16 characters of a-z and 2-7, as
+// "show" prints them), which a command takes wherever it takes labels; ""
+// otherwise. A text of that shape is always an id: the label rule refuses
+// it as a label (label.IDShaped), wherever a label is made or given.
+func refID(arg string, levels ...string) string {
+	level, ok := tenant.CatalogIDLevel(arg)
+	if !ok || !slices.Contains(levels, level) {
+		return ""
+	}
+	return arg
+}
+
 // newScan builds the scan noun.
 func (a *app) newScan() *cobra.Command {
 	return group("scan", "Show a scan of the archive, and its DICOM headers",
@@ -45,6 +60,9 @@ func (a *app) scanDetails(s *v1.Scan) []output.Pair {
 		{Label: "Subject", Value: s.GetSubjectLabel()},
 		{Label: "Session", Value: s.GetSessionLabel()},
 		{Label: "Scan", Value: s.GetLabel()},
+		{Label: "ID", Value: output.Dash(s.GetId())},
+		{Label: "Session ID", Value: output.Dash(s.GetSessionId())},
+		{Label: "Subject ID", Value: output.Dash(s.GetSubjectId())},
 		{Label: "Series UID", Value: output.Value(s.GetValuesWithheld(), s.GetSeriesInstanceUid())},
 		{Label: "Modality", Value: output.Value(s.GetValuesWithheld(), s.GetModality())},
 		{Label: "Series number", Value: seriesNumber(s)},
@@ -113,9 +131,13 @@ included.`,
   nopacs scan show lab1 sub-3f9a/ses-81c2/scan-07d4 --instance i-5b1e2c`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			ref, err := splitRef(args[1], 3, 3, "a scan: use <subject>/<session>/<scan>")
-			if err != nil {
-				return err
+			id := refID(args[1], "scan")
+			ref := []string{"", "", ""}
+			if id == "" {
+				var err error
+				if ref, err = splitRef(args[1], 3, 3, "a scan: use <subject>/<session>/<scan>, or its id"); err != nil {
+					return err
+				}
 			}
 			if cmd.Flags().Changed("instance") {
 				if instance == "" {
@@ -129,11 +151,13 @@ included.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetScanResponse, error) {
-				return c.Catalog.GetScan(ctx, &v1.GetScanRequest{Tenant: args[0], SubjectLabel: ref[0], SessionLabel: ref[1], ScanLabel: ref[2]})
+				return c.Catalog.GetScan(ctx, &v1.GetScanRequest{Tenant: args[0], SubjectLabel: ref[0], SessionLabel: ref[1], ScanLabel: ref[2], Id: id})
 			})
 			if err != nil {
 				return err
 			}
+			// A scan named by its id is read on by the labels it has now.
+			ref = []string{res.GetScan().GetSubjectLabel(), res.GetScan().GetSessionLabel(), res.GetScan().GetLabel()}
 			readPages := func(each func(*v1.GetScanMetadataResponse) error) error {
 				if instance != "" {
 					// One instance's header is one call, answered in the

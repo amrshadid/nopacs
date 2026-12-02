@@ -20,6 +20,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/qr"
 	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/version"
 	"github.com/amrshadid/nopacs/internal/worklist"
 )
 
@@ -37,6 +38,17 @@ const (
 	// 128 KiB, so a large instance crosses in few PDUs, while the two PDUs
 	// the library holds per association stay small.
 	maxPDUSize = 128 << 10
+	// maxNonStoreDataSet bounds the data set of every request that is not a
+	// C-STORE: a C-FIND, C-MOVE or C-GET identifier, an N-ACTION, N-CREATE
+	// or N-SET attribute list. The library reads such a data set whole
+	// into memory, and aborts the association once it passes the bound,
+	// before more is read. A real one is kilobytes; the largest this
+	// archive takes, a storage commitment request of its 20,000 references
+	// (tenant.MaxCommitmentInstances), is under 3 MiB. Without it the store
+	// bound applies, twice the receiver's largest file, gigabytes, and a
+	// caller admitted only to ask could fill the server's memory with a
+	// few large queries.
+	maxNonStoreDataSet = 16 << 20
 )
 
 // Refusal says why the archive cannot take files now: a transient failure
@@ -272,7 +284,22 @@ func (l *Listener) Start(ctx context.Context) error {
 			// max_file_bytes), while the bytes the library reads and drops
 			// for a refused store stay bounded.
 			MaxDataSetSize: 2 * r.MaxFileBytes,
+			// Every request other than a store is read whole into memory
+			// before its handler sees it, so the store bound above would
+			// let one query of gigabytes take that much of the server's
+			// memory (maxNonStoreDataSet).
+			MaxNonStoreDataSetSize: maxNonStoreDataSet,
+			// The archive's own identity (PS3.7 D.3.3.2) in every
+			// A-ASSOCIATE-AC, and in the associations the library opens
+			// for the listener (C-MOVE sub-operations, commitment
+			// reports) whose sender names none.
+			ImplementationClassUID:    version.ImplementationClassUID,
+			ImplementationVersionName: version.ImplementationVersionName(),
 		},
+		// How long a commitment's association waits for its report after
+		// the N-ACTION's answer (reportWait).
+		StorageCommitmentReportWait: reportWait(r.DIMSE),
+		// The bound of the receiver's associations at once.
 		MaxAssociations: l.cfg.MaxAssociations,
 		Admit:           l.admit,
 		// The called title is decided in admit, after the caller, so a

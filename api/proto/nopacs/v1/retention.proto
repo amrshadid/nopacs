@@ -134,25 +134,31 @@ import "nopacs/v1/scope.proto";
 // into a tenant that is not ready is answered UNAVAILABLE. No answer of
 // this service speaks of another tenant.
 service RetentionService {
-  // AddRetentionRule adds a rule to a tenant. What it keeps applies at
+  // CreateRetentionRule adds a rule to a tenant. What it keeps applies at
   // once; what it makes due is clamped by the notice (the service says
-  // how).
+  // how). With validate_only it checks the rule as an add would, saves
+  // nothing, and answers what the rule would make due (RetentionRulePreview),
+  // computed by the same rules and clamp an add applies, so a person sees
+  // what a rule removes before it exists.
   //
   // Role: admin on the tenant.
   // Audit: one entry in the tenant's log, with the rule's name as its
-  // object, and its selector, periods and action in details.
+  // object, and its selector, periods, action and validate_only in
+  // details.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid
   // (also a name that breaks the rule of a tenant's name; a selector with
   // both a receiver and a storage, or a route without a receiver; neither
-  // period, a period outside its bounds, or a dispose_after shorter than
-  // the keep_at_least), not found (a tenant that does not exist, for a
-  // caller who may list every tenant), conflict (the tenant has a rule with
-  // that name), precondition (a receiver, a route of it or a storage the
-  // tenant does not have; a storage that is a replica; the tenant moved or
-  // fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
-  // (the tenant's database does not answer, or the tenant is not ready).
-  rpc AddRetentionRule(AddRetentionRuleRequest) returns (AddRetentionRuleResponse);
+  // period, a period outside its bounds, or a dispose_after shorter than the
+  // keep_at_least), not found (a tenant that does not exist, for a caller who
+  // may list every tenant), conflict (the tenant has a rule with that name),
+  // precondition (a receiver, a route of it or a storage the tenant does not
+  // have; a storage that is a replica; the tenant moved or fenced, with the
+  // reason TENANT_MOVED or TENANT_FENCED), precondition (also
+  // IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+  // request within the last day), unavailable (the tenant's database does not
+  // answer, or the tenant is not ready).
+  rpc CreateRetentionRule(CreateRetentionRuleRequest) returns (CreateRetentionRuleResponse);
 
   // GetRetentionRule answers one rule of a tenant.
   //
@@ -181,55 +187,62 @@ service RetentionService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
-  // SetRetentionRule changes some fields of a rule: those its update_mask
+  // UpdateRetentionRule changes some fields of a rule: those its update_mask
   // names, and no other. The change applies at once, its due and keep
   // times clamped by the notice (the service says how); the change, the
   // times it stores again and its audit entry are written together or not
-  // at all. The same change made again changes nothing more.
+  // at all. The same change made again changes nothing more. With
+  // validate_only it checks the change as a set would, saves nothing, and
+  // answers what the rule as changed would make due (RetentionRulePreview).
   //
   // Role: admin on the tenant.
   // Audit: one entry in the tenant's log, with the rule's name as its
-  // object, and the mask's paths and the new values in details.
+  // object, and the mask's paths, the new values and validate_only in
+  // details.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid
   // (also an empty mask, "*", a path that names no field or a read-only
-  // field, and every rule AddRetentionRule checks of the rule as it would
+  // field, and every rule CreateRetentionRule checks of the rule as it would
   // stand), not found (the tenant has no rule with that name; a tenant that
   // does not exist, for a caller who may list every tenant), precondition
-  // (every precondition AddRetentionRule checks; the tenant moved or
-  // fenced), unavailable (the tenant's database does not answer, or the
+  // (every precondition CreateRetentionRule checks; the tenant moved or
+  // fenced), aborted (STALE_ETAG: etag is not the rule's), unavailable (the
+  // tenant's database does not answer, or the
   // tenant is not ready).
-  rpc SetRetentionRule(SetRetentionRuleRequest) returns (SetRetentionRuleResponse) {
+  rpc UpdateRetentionRule(UpdateRetentionRuleRequest) returns (UpdateRetentionRuleResponse) {
     option idempotency_level = IDEMPOTENT;
   }
 
-  // RemoveRetentionRule removes a rule at once; what it kept is kept until
+  // DeleteRetentionRule removes a rule at once; what it kept is kept until
   // the notice ends, by the clamp (the service says how). Corrections and
   // jobs it made keep its name. A repeated call finds no rule and is
-  // answered NOT_FOUND; it removes nothing more.
+  // answered NOT_FOUND; it removes nothing more. With validate_only it
+  // removes nothing and answers what would stop being due, and what
+  // would become due once the notice ends (RetentionRulePreview).
   //
   // Role: admin on the tenant.
   // Audit: one entry in the tenant's log, with the rule's name as its
-  // object.
+  // object and validate_only in details.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid,
   // not found (the tenant has no rule with that name; a tenant that does
   // not exist, for a caller who may list every tenant), precondition (the
   // tenant moved or fenced), unavailable (the tenant's database does not
   // answer, or the tenant is not ready).
-  rpc RemoveRetentionRule(RemoveRetentionRuleRequest) returns (RemoveRetentionRuleResponse) {
+  rpc DeleteRetentionRule(DeleteRetentionRuleRequest) returns (DeleteRetentionRuleResponse) {
     option idempotency_level = IDEMPOTENT;
   }
 
   // ListDueSessions answers the sessions due now, by rule, oldest due
   // first; it changes nothing. Held sessions are left out unless asked
-  // for, and then marked.
+  // for, and then marked. With due_before it answers the sessions coming
+  // due by then instead, those due now among them.
   //
   // Role: reader on the tenant.
   // Audit: one entry in the tenant's log, with the filters in details.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
-  // does not exist, for a caller who may not list every tenant), invalid,
-  // not found (the tenant has no rule with that name; a tenant that does
+  // does not exist, for a caller who may not list every tenant), invalid
+  // (also a due_before that is not a valid time), not found (the tenant has no rule with that name; a tenant that does
   // not exist, for a caller who may list every tenant), unavailable (the
   // tenant's database does not answer, or the tenant is not ready).
   rpc ListDueSessions(ListDueSessionsRequest) returns (ListDueSessionsResponse) {
@@ -249,19 +262,33 @@ service RetentionService {
   // a token already used answers the job it made, whatever its state, so a
   // client that lost the answer may send the same request again.
   //
+  // Sessions chosen. With sessions, the disposal takes exactly the
+  // sessions named, of the rule's due sessions, and no other: the preview
+  // lists those, its token binds that set, and the disposal sends the
+  // same sessions with it (a token of a preview of other sessions, or of
+  // the whole rule, is refused). A session named that is not due under
+  // the rule now, or that a hold covers, refuses the whole request, so a
+  // person never disposes of less than they chose without being told.
+  //
   // Role: admin on the tenant.
   // Audit: one entry in the tenant's log, with the rule's name as its
-  // object, and validate_only, the sessions, the job's id and the reason
-  // in details; and each delete's own entry, as CorrectionService writes
-  // it.
+  // object, and validate_only, the sessions, the number of sessions
+  // chosen, the job's id and the reason in details; and each delete's own
+  // entry, as CorrectionService writes it.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid
   // (also a missing or too long reason; a confirm token with validate_only,
-  // or none without it; max_sessions outside 0 to 1000), not found (the
-  // tenant has no rule with that name; a tenant that does not exist, for a
+  // or none without it; max_sessions outside 0 to 1000; more than 1000
+  // sessions, a session named twice, a session by both its id and its
+  // labels, a label that breaks the label rule, an id that is not a
+  // session's), not found (the tenant has no rule with that name, or no
+  // session a chosen id or labels name; a tenant that does not exist, for a
   // caller who may list every tenant), precondition (the confirm token does
   // not match what the disposal would now delete, or is more than an hour
-  // old; nothing is due under the rule; the tenant's retention is paused
+  // old; a chosen session not due under the rule now; a chosen session a
+  // hold covers, with the reason HELD; more sessions chosen than the
+  // tenant's retention.max-per-pass; nothing is due under the rule; the
+  // tenant's retention is paused
   // for a clock jump; a rebuild of the tenant is running; the tenant moved
   // or fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
   // (the tenant's database does not answer, or the tenant is not ready).
@@ -314,14 +341,16 @@ service RetentionService {
   // reason in details.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid
-  // (also a missing or too long reason; a label that does not pass the
-  // label rule; a level named without the one above it; no label and not
+  // (also a missing or too long reason; a label that does not pass the label
+  // rule; a level named without the one above it; no label and not
   // whole_tenant, or labels with whole_tenant), not found (the tenant holds
   // no such subject, session or scan, nor one under a committed delete; a
   // tenant that does not exist, for a caller who may list every tenant),
   // precondition (the target's data is purged already; the tenant moved or
-  // fenced), unavailable (the tenant's database or a primary the target
-  // touches does not answer, or the tenant is not ready).
+  // fenced), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
+  // was given with another request within the last day), unavailable (the
+  // tenant's database or a primary the target touches does not answer, or the
+  // tenant is not ready).
   rpc PlaceHold(PlaceHoldRequest) returns (PlaceHoldResponse) {
     option idempotency_level = IDEMPOTENT;
   }
@@ -453,6 +482,12 @@ message RetentionRule {
   // Answered by the server; ignored in a request.
   google.protobuf.Timestamp update_time = 7;
 
+  // The etag of the retention rule as stored (AIP-154): it changes with
+  // every change of the retention rule and stays the same while nothing
+  // changes it. Give it to UpdateRetentionRule as etag, and the change is
+  // made only on the retention rule as it was read. Output only.
+  string etag = 10;
+
   // Until when the clamp of its last change that made anything due sooner
   // or kept it less holds (the change's time plus
   // retention.shorten-notice): no session becomes due sooner by that
@@ -547,6 +582,13 @@ message RetentionStatus {
   // The hold records owed to replicas that did not answer (Hold
   // storages_pending), counted once per hold and replica.
   int64 hold_records_owed = 11;
+
+  // When the daily pass runs next: a day after last_pass_time. The server
+  // checks the clock every hour, so the pass runs at the first check at or
+  // after this time, at most an hour later. Absent before the first pass,
+  // when the next hourly check makes the pass, and while retention is
+  // paused, when no pass runs until an admin confirms the time.
+  google.protobuf.Timestamp next_pass_time = 12;
 }
 
 // HoldTarget names what a hold covers: a subject, a session of it, a scan
@@ -566,6 +608,11 @@ message HoldTarget {
   // empty; set on purpose, so an empty request never holds a whole tenant
   // by mistake.
   bool whole_tenant = 4;
+
+  // The stable id of the subject, session or scan held, instead of its labels: one or the other,
+  // never both.
+  // Never with whole_tenant.
+  string id = 5;
 }
 
 // HoldState is whether a hold holds. It goes from active to released only.
@@ -635,20 +682,137 @@ message Hold {
   repeated string storages_pending = 12;
 }
 
-// AddRetentionRuleRequest is the rule to add.
-message AddRetentionRuleRequest {
+// CreateRetentionRuleRequest is the rule to add.
+message CreateRetentionRuleRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
   // The rule. Its name and at least one period are required; the fields
   // the server answers are ignored.
   RetentionRule rule = 2;
+
+  // Check the rule and answer what it would make due, saving nothing.
+  bool validate_only = 3;
+
+  // A key the caller chooses for the request so it may send it again after a
+  // lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+  // ":" and "-"; empty for none. The same key from the same caller within 24
+  // hours answers the rule the first request made instead of making it again;
+  // a validate_only request claims nothing. The key is kept with the audit
+  // entry, so it is never a value a patient could be known by. The same key
+  // with another request (one whose fields, the key aside, differ) is refused
+  // as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED; two
+  // requests with the key at once are each answered what the first made.
+  string idempotency_key = 4;
 }
 
-// AddRetentionRuleResponse is the rule added.
-message AddRetentionRuleResponse {
-  // The rule, as stored.
+// CreateRetentionRuleResponse is the rule added.
+message CreateRetentionRuleResponse {
+  // The rule, as stored; with validate_only, as it would be stored, with
+  // the sessions it would make due now.
   RetentionRule rule = 1;
+
+  // With validate_only, what the rule would make due. Absent otherwise.
+  RetentionRulePreview preview = 2;
+}
+
+// RetentionRulePreview is what a change of a tenant's rules would make
+// due, computed as the change would store it (the gentler reading, the
+// latest keep and earliest dispose, the clamp of the notice) from the
+// sessions the catalog holds now, saving nothing. The counts are of every
+// session of the tenant, under every rule as the change would leave them,
+// held sessions included, since a hold is released by a person and the
+// rules still make them due; each is set beside the same count as the
+// rules stand now, so the difference is what the change does. Sessions
+// archived later, and holds placed or released later, are not foreseen.
+message RetentionRulePreview {
+  // The sessions that would be due now.
+  int64 sessions_due_now = 1;
+
+  // The bytes those sessions hold, as archived.
+  int64 bytes_due_now = 2;
+
+  // The sessions due now as the rules stand.
+  int64 sessions_due_now_before = 3;
+
+  // The bytes those sessions hold, as archived.
+  int64 bytes_due_now_before = 4;
+
+  // The next 12 months, by calendar month in UTC: the first from now to
+  // the end of this month, then each whole month. A session is counted in
+  // the month it would become due, once.
+  repeated RetentionDueMonth months = 5;
+
+  // The sessions whose due time the change would move, sooner, later or
+  // to never, of those due by the end of the 12 months before or after
+  // the change.
+  int64 sessions_changed = 6;
+
+  // The first of those, at most 20, by the earlier of their two due
+  // times, then by subject and session label.
+  repeated RetentionSessionChange sessions = 7;
+
+  // The sessions the notice would hold back: the rules alone would make
+  // them due sooner than the change stores.
+  int64 sessions_held_back = 8;
+
+  // Until when the notice would hold them back: the change's time plus
+  // retention.shorten-notice. Absent when none is held back.
+  google.protobuf.Timestamp notice_until = 9;
+}
+
+// RetentionDueMonth is the sessions that would become due in one month.
+message RetentionDueMonth {
+  // Where the month starts: now, for the first; included.
+  google.protobuf.Timestamp start_time = 1;
+
+  // Where it ends: the first instant of the next month, not included.
+  google.protobuf.Timestamp end_time = 2;
+
+  // The sessions that would become due in it.
+  int64 sessions = 3;
+
+  // The bytes those sessions hold, as archived.
+  int64 bytes = 4;
+
+  // The sessions that become due in it as the rules stand.
+  int64 sessions_before = 5;
+
+  // The bytes those sessions hold, as archived.
+  int64 bytes_before = 6;
+}
+
+// RetentionSessionChange is one session whose due time a change moves.
+message RetentionSessionChange {
+  // The label of its subject.
+  string subject_label = 1;
+
+  // Its label.
+  string session_label = 2;
+
+  // Its due time as the rules stand now. Absent when no rule makes it
+  // due.
+  google.protobuf.Timestamp due_time_before = 3;
+
+  // Its due time after the change. Absent when it would never be due.
+  google.protobuf.Timestamp due_time = 4;
+
+  // The rule it would be due under after the change; empty when it would
+  // never be due.
+  string rule = 5;
+
+  // That rule's action, as DueSession.action says; unspecified when it
+  // would never be due.
+  RetentionAction action = 6;
+
+  // Whether an active hold covers it now.
+  bool held = 7;
+
+  // The instances it holds.
+  int64 instances = 8;
+
+  // The bytes of those instances, as archived.
+  int64 bytes = 9;
 }
 
 // GetRetentionRuleRequest names a rule.
@@ -690,8 +854,8 @@ message ListRetentionRulesResponse {
   string next_page_token = 2;
 }
 
-// SetRetentionRuleRequest is the change to a rule.
-message SetRetentionRuleRequest {
+// UpdateRetentionRuleRequest is the change to a rule.
+message UpdateRetentionRuleRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
@@ -706,27 +870,50 @@ message SetRetentionRuleRequest {
   // the fields the server answers are refused. Required and not empty;
   // "*" is refused, so every field a call changes is named.
   google.protobuf.FieldMask update_mask = 3;
+
+  // Check the change and answer what the rule as changed would make due,
+  // saving nothing.
+  bool validate_only = 4;
+
+  // When set, the rule's etag as the caller read it: the change is made only
+  // while the stored rule still has it, and is otherwise refused as ABORTED
+  // with the reason STALE_ETAG, so a caller that reads the rule, changes a
+  // part of it and writes it back loses no change another made meanwhile.
+  // Empty changes whatever is stored.
+  string etag = 5;
 }
 
-// SetRetentionRuleResponse is the rule as changed.
-message SetRetentionRuleResponse {
-  // The rule, as stored.
+// UpdateRetentionRuleResponse is the rule as changed.
+message UpdateRetentionRuleResponse {
+  // The rule, as stored; with validate_only, as it would be stored, with
+  // the sessions it would make due now.
   RetentionRule rule = 1;
+
+  // With validate_only, what the change would make due. Absent otherwise.
+  RetentionRulePreview preview = 2;
 }
 
-// RemoveRetentionRuleRequest names the rule to remove.
-message RemoveRetentionRuleRequest {
+// DeleteRetentionRuleRequest names the rule to remove.
+message DeleteRetentionRuleRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
   // The rule's name. Required.
   string name = 2;
+
+  // Answer what the removal would change, removing nothing.
+  bool validate_only = 3;
 }
 
-// RemoveRetentionRuleResponse is the rule removed.
-message RemoveRetentionRuleResponse {
-  // The rule as it was.
+// DeleteRetentionRuleResponse is the rule removed.
+message DeleteRetentionRuleResponse {
+  // The rule as it was; with validate_only, as it is.
   RetentionRule rule = 1;
+
+  // With validate_only, what the removal would change: the sessions that
+  // would stop being due under it and those that would become due once
+  // the notice ends. Absent otherwise.
+  RetentionRulePreview preview = 2;
 }
 
 // ListDueSessionsRequest asks for a page of a tenant's due sessions.
@@ -748,6 +935,14 @@ message ListDueSessionsRequest {
   // Opaque; at most 1 KiB; refused as invalid with a tenant or filters other
   // than those it was made with.
   string page_token = 5;
+
+  // List the sessions whose due time stored is at or before this time,
+  // whether due yet or not, to answer what comes due by a date: those due
+  // now are among them. Absent for the sessions due now. A forecast from
+  // the rules and catalog as they stand: a session archived, a rule
+  // changed or a hold placed later changes it, and while retention is
+  // paused none of them becomes due.
+  google.protobuf.Timestamp due_before = 6;
 }
 
 // ListDueSessionsResponse is a page of due sessions.
@@ -783,8 +978,29 @@ message DisposeRequest {
 
   // With validate_only, the most sessions the preview lists, and so the
   // job deletes: 1 to 1000, and no more than retention.max-per-pass; 0
-  // means 100. Ignored without validate_only, where the token decides.
+  // means 100. Ignored without validate_only, where the token decides,
+  // and with sessions, which decide.
   int32 max_sessions = 6;
+
+  // The sessions to dispose of, of the rule's due sessions: exactly these
+  // and no other (the service says how). At most 1000, each once. Empty
+  // for the rule's due sessions, oldest due first, as max_sessions bounds
+  // them. A disposal sends the same sessions as the preview its token is
+  // from.
+  repeated ChosenSession sessions = 7;
+}
+
+// ChosenSession names one session a disposal takes: by its stable id or
+// by its labels, one or the other.
+message ChosenSession {
+  // The label of its subject. Required unless id.
+  string subject_label = 1;
+
+  // Its label. Required unless id.
+  string session_label = 2;
+
+  // Its stable id (Session.id), instead of the labels.
+  string id = 3;
 }
 
 // DisposalPreview is what a disposal deletes, as the catalog and the rules
@@ -795,11 +1011,11 @@ message DisposalPreview {
   string rule = 1;
 
   // The sessions it deletes, oldest due first: at most max_sessions, none
-  // held.
+  // held; with sessions chosen, exactly those.
   repeated DueSession sessions = 2;
 
-  // The sessions due under the rule and not held, past those listed: a
-  // later disposal takes them.
+  // The sessions due under the rule and not held, past those listed (with
+  // sessions chosen, those not chosen): a later disposal takes them.
   int64 sessions_not_listed = 3;
 
   // The sessions due under the rule that a hold keeps, never deleted.
@@ -809,8 +1025,8 @@ message DisposalPreview {
   CorrectionCounts counts = 5;
 
   // The token the disposal must carry: opaque, at most 128 bytes, a digest
-  // of the rule, the sessions listed, their counts and the time it was
-  // issued. It matches only while a preview made now would list the same,
+  // of the rule, the sessions listed, whether they were chosen, their
+  // counts and the time it was issued. It matches only while a preview made now would list the same,
   // for at most one hour after its issue; once used, it answers the job
   // it made.
   string confirm = 6;
@@ -874,6 +1090,17 @@ message PlaceHoldRequest {
   // Why, in the person's own words: 1 to 1024 bytes of UTF-8 with no
   // control characters, never a value read from a file. Required.
   string reason = 3;
+
+  // A key the caller chooses for the request so it may send it again after a
+  // lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+  // ":" and "-"; empty for none. The same key from the same caller within 24
+  // hours answers the hold the first request made instead of making it again.
+  // The key is kept with the audit entry, so it is never a value a patient
+  // could be known by. The same key with another request (one whose fields,
+  // the key aside, differ) is refused as FAILED_PRECONDITION with the reason
+  // IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+  // answered what the first made.
+  string idempotency_key = 4;
 }
 
 // PlaceHoldResponse is the hold placed, or the active one with the same
@@ -940,6 +1167,10 @@ message ListHoldsRequest {
   // Opaque; at most 1 KiB; refused as invalid with a tenant or filters other
   // than those it was made with.
   string page_token = 5;
+
+  // Only the holds that cover the subject with this stable id, instead of
+  // subject_label: one or the other, never both.
+  string subject_id = 6;
 }
 
 // ListHoldsResponse is a page of holds.

@@ -686,20 +686,40 @@ class TrialReception(_message.Message):
     def __init__(self, receiver: _Optional[str] = ..., calling_ae_title: _Optional[str] = ..., called_ae_title: _Optional[str] = ...) -> None: ...
 
 class TryProfileRequest(_message.Message):
-    __slots__ = ("tenant", "profile", "files", "quarantine_records", "reception", "show_values")
+    __slots__ = ("tenant", "profile", "files", "quarantine_records", "reception", "show_values", "pixel_templates")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     PROFILE_FIELD_NUMBER: _ClassVar[int]
     FILES_FIELD_NUMBER: _ClassVar[int]
     QUARANTINE_RECORDS_FIELD_NUMBER: _ClassVar[int]
     RECEPTION_FIELD_NUMBER: _ClassVar[int]
     SHOW_VALUES_FIELD_NUMBER: _ClassVar[int]
+    PIXEL_TEMPLATES_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     profile: TrialProfile
     files: _containers.RepeatedCompositeFieldContainer[TrialFile]
     quarantine_records: _containers.RepeatedScalarFieldContainer[str]
     reception: TrialReception
     show_values: bool
-    def __init__(self, tenant: _Optional[str] = ..., profile: _Optional[_Union[TrialProfile, _Mapping]] = ..., files: _Optional[_Iterable[_Union[TrialFile, _Mapping]]] = ..., quarantine_records: _Optional[_Iterable[str]] = ..., reception: _Optional[_Union[TrialReception, _Mapping]] = ..., show_values: _Optional[bool] = ...) -> None: ...
+    pixel_templates: _containers.RepeatedCompositeFieldContainer[TrialPixelTemplate]
+    def __init__(self, tenant: _Optional[str] = ..., profile: _Optional[_Union[TrialProfile, _Mapping]] = ..., files: _Optional[_Iterable[_Union[TrialFile, _Mapping]]] = ..., quarantine_records: _Optional[_Iterable[str]] = ..., reception: _Optional[_Union[TrialReception, _Mapping]] = ..., show_values: _Optional[bool] = ..., pixel_templates: _Optional[_Iterable[_Union[TrialPixelTemplate, _Mapping]]] = ...) -> None: ...
+
+class TrialPixelTemplate(_message.Message):
+    __slots__ = ("manufacturer", "model", "rows", "columns", "sop_class", "rectangles", "station")
+    MANUFACTURER_FIELD_NUMBER: _ClassVar[int]
+    MODEL_FIELD_NUMBER: _ClassVar[int]
+    ROWS_FIELD_NUMBER: _ClassVar[int]
+    COLUMNS_FIELD_NUMBER: _ClassVar[int]
+    SOP_CLASS_FIELD_NUMBER: _ClassVar[int]
+    RECTANGLES_FIELD_NUMBER: _ClassVar[int]
+    STATION_FIELD_NUMBER: _ClassVar[int]
+    manufacturer: str
+    model: str
+    rows: int
+    columns: int
+    sop_class: str
+    rectangles: _containers.RepeatedCompositeFieldContainer[PixelRectangle]
+    station: str
+    def __init__(self, manufacturer: _Optional[str] = ..., model: _Optional[str] = ..., rows: _Optional[int] = ..., columns: _Optional[int] = ..., sop_class: _Optional[str] = ..., rectangles: _Optional[_Iterable[_Union[PixelRectangle, _Mapping]]] = ..., station: _Optional[str] = ...) -> None: ...
 
 class TryProfileResponse(_message.Message):
     __slots__ = ("version", "checksum", "reception_refusal", "results", "summary")
@@ -754,7 +774,7 @@ class TrialResult(_message.Message):
     def __init__(self, name: _Optional[str] = ..., quarantine_record: _Optional[str] = ..., verdict: _Optional[_Union[TrialVerdict, str]] = ..., reason: _Optional[str] = ..., cause: _Optional[str] = ..., path: _Optional[str] = ..., rule: _Optional[str] = ..., elements: _Optional[_Iterable[_Union[TrialElement, _Mapping]]] = ..., elements_omitted: _Optional[int] = ..., values_searched: _Optional[int] = ..., values_skipped: _Optional[int] = ..., lookups_unassigned: _Optional[int] = ..., receiver: _Optional[str] = ..., deidentification_only: _Optional[bool] = ..., pixels: _Optional[_Union[TrialPixels, _Mapping]] = ..., route: _Optional[str] = ..., routed_profile: _Optional[_Union[ProfileVersionName, _Mapping]] = ...) -> None: ...
 
 class TrialPixels(_message.Message):
-    __slots__ = ("at_risk", "risk_cause", "rule", "origin", "action", "regions", "frames", "decoded_bytes", "decoded", "segments_removed")
+    __slots__ = ("at_risk", "risk_cause", "rule", "origin", "action", "regions", "frames", "decoded_bytes", "decoded", "segments_removed", "template", "rows", "columns")
     AT_RISK_FIELD_NUMBER: _ClassVar[int]
     RISK_CAUSE_FIELD_NUMBER: _ClassVar[int]
     RULE_FIELD_NUMBER: _ClassVar[int]
@@ -765,6 +785,9 @@ class TrialPixels(_message.Message):
     DECODED_BYTES_FIELD_NUMBER: _ClassVar[int]
     DECODED_FIELD_NUMBER: _ClassVar[int]
     SEGMENTS_REMOVED_FIELD_NUMBER: _ClassVar[int]
+    TEMPLATE_FIELD_NUMBER: _ClassVar[int]
+    ROWS_FIELD_NUMBER: _ClassVar[int]
+    COLUMNS_FIELD_NUMBER: _ClassVar[int]
     at_risk: bool
     risk_cause: str
     rule: str
@@ -775,7 +798,10 @@ class TrialPixels(_message.Message):
     decoded_bytes: int
     decoded: bool
     segments_removed: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, at_risk: _Optional[bool] = ..., risk_cause: _Optional[str] = ..., rule: _Optional[str] = ..., origin: _Optional[str] = ..., action: _Optional[str] = ..., regions: _Optional[_Iterable[_Union[PixelRectangle, _Mapping]]] = ..., frames: _Optional[int] = ..., decoded_bytes: _Optional[int] = ..., decoded: _Optional[bool] = ..., segments_removed: _Optional[_Iterable[str]] = ...) -> None: ...
+    template: TrialPixelTemplate
+    rows: int
+    columns: int
+    def __init__(self, at_risk: _Optional[bool] = ..., risk_cause: _Optional[str] = ..., rule: _Optional[str] = ..., origin: _Optional[str] = ..., action: _Optional[str] = ..., regions: _Optional[_Iterable[_Union[PixelRectangle, _Mapping]]] = ..., frames: _Optional[int] = ..., decoded_bytes: _Optional[int] = ..., decoded: _Optional[bool] = ..., segments_removed: _Optional[_Iterable[str]] = ..., template: _Optional[_Union[TrialPixelTemplate, _Mapping]] = ..., rows: _Optional[int] = ..., columns: _Optional[int] = ...) -> None: ...
 
 class TrialElement(_message.Message):
     __slots__ = ("path", "keyword", "vr", "action", "rule", "rule_name", "origin", "reason", "changed", "before", "after", "present_after", "redactions", "pattern_matches", "before_length", "after_length")

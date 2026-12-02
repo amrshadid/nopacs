@@ -13,14 +13,19 @@ import (
 
 var _ tenant.PixelTemplates = (*Tenant)(nil)
 
-// AddPixelTemplates implements tenant.PixelTemplates.
-func (t *Tenant) AddPixelTemplates(ctx context.Context, templates []tenant.PixelTemplate, audit master.AuditEntry, guard tenant.Guard) error {
-	return t.deidentification().AddPixelTemplates(ctx, templates, audit, guard)
+// CreatePixelTemplates implements tenant.PixelTemplates.
+func (t *Tenant) CreatePixelTemplates(ctx context.Context, templates []tenant.PixelTemplate, audit master.AuditEntry, guard tenant.Guard) error {
+	return t.deidentification().CreatePixelTemplates(ctx, templates, audit, guard)
 }
 
-// RemovePixelTemplate implements tenant.PixelTemplates.
-func (t *Tenant) RemovePixelTemplate(ctx context.Context, key tenant.PixelTemplateKey, audit master.AuditEntry, guard tenant.Guard) error {
-	return t.deidentification().RemovePixelTemplate(ctx, key, audit, guard)
+// UpdatePixelTemplate implements tenant.PixelTemplates.
+func (t *Tenant) UpdatePixelTemplate(ctx context.Context, tp tenant.PixelTemplate, etag string, audit master.AuditEntry, guard tenant.Guard) error {
+	return t.deidentification().UpdatePixelTemplate(ctx, tp, etag, audit, guard)
+}
+
+// DeletePixelTemplate implements tenant.PixelTemplates.
+func (t *Tenant) DeletePixelTemplate(ctx context.Context, key tenant.PixelTemplateKey, audit master.AuditEntry, guard tenant.Guard) error {
+	return t.deidentification().DeletePixelTemplate(ctx, key, audit, guard)
 }
 
 // ListPixelTemplates implements tenant.PixelTemplates.

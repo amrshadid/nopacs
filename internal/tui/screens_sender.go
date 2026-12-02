@@ -53,11 +53,11 @@ func newAllowIdentifiedForm(c *ctx, tenant string, s *v1.Sender) screen {
 func setAllowIdentified(c *ctx, owner int, tenant, name string, allow bool) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "sender set", func(ctx context.Context) (*v1.SetSenderResponse, error) {
-			return cl.Senders.SetSender(ctx, &v1.SetSenderRequest{Tenant: tenant, Sender: &v1.Sender{Name: name, AllowIdentified: allow},
+		res, err := client.Call(ctx, cl, "sender update", func(ctx context.Context) (*v1.UpdateSenderResponse, error) {
+			return cl.Senders.UpdateSender(ctx, &v1.UpdateSenderRequest{Tenant: tenant, Sender: &v1.Sender{Name: name, AllowIdentified: allow},
 				UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"allow_identified"}}})
 		})
-		return answer(res, err, func(r *v1.SetSenderResponse) tea.Msg {
+		return answer(res, err, func(r *v1.UpdateSenderResponse) tea.Msg {
 			if r.GetSender().GetAllowIdentified() {
 				return actionDoneMsg{note: "sender " + name + " may now send instances that are not de-identified"}
 			}

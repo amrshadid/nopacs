@@ -55,15 +55,15 @@ func (e *senv) auditByID(id string) master.AuditEntry {
 // guard refuses keeps the mark and writes no event; a list answers it.
 func testSenderMark(e *senv) {
 	start := e.now()
-	plain := e.addSender("plain")
+	plain := e.createSender("plain")
 	if plain.AllowIdentified {
 		e.Errorf("a sender added without the mark reads it set")
 	}
 	marked := dimseSender("open")
 	marked.AllowIdentified = true
 	a := e.audit()
-	got, err := e.p.AddSender(e.ctx, marked, T0, a, nil)
-	e.ok("AddSender marked", err)
+	got, err := e.p.CreateSender(e.ctx, marked, T0, a, nil)
+	e.ok("CreateSender marked", err)
 	if !got.AllowIdentified {
 		e.Errorf("a sender added marked reads %+v", got)
 	}
@@ -72,12 +72,12 @@ func testSenderMark(e *senv) {
 	}
 	set := func(s tenant.Sender, fields ...tenant.SenderField) (tenant.Sender, master.AuditEntry, error) {
 		a := e.audit()
-		out, err := e.p.SetSender(e.ctx, s, fields, at(10), a, nil)
+		out, err := e.p.UpdateSender(e.ctx, s, fields, at(10), a, nil)
 		return out, a, err
 	}
 	// Not named: kept, nothing reported.
 	out, a, err := set(tenant.Sender{Name: "open", MaxAssociations: 3}, tenant.FieldSenderAssociations)
-	e.ok("SetSender of another field", err)
+	e.ok("UpdateSender of another field", err)
 	if !out.AllowIdentified {
 		e.Error("a change that does not name the mark cleared it")
 	}
@@ -86,10 +86,10 @@ func testSenderMark(e *senv) {
 	}
 	// Named with the value it has: nothing moves.
 	_, _, err = set(tenant.Sender{Name: "open", AllowIdentified: true}, tenant.FieldSenderAllowIdentified)
-	e.ok("SetSender of the mark it has", err)
+	e.ok("UpdateSender of the mark it has", err)
 	// Cleared, then set again on the other.
 	out, a, err = set(tenant.Sender{Name: "open"}, tenant.FieldSenderAllowIdentified)
-	e.ok("SetSender clearing the mark", err)
+	e.ok("UpdateSender clearing the mark", err)
 	if out.AllowIdentified {
 		e.Error("a change clearing the mark left it set")
 	}
@@ -97,10 +97,10 @@ func testSenderMark(e *senv) {
 		e.Errorf("a change clearing the mark is audited with allow_identified %q, want false", v)
 	}
 	_, _, err = set(tenant.Sender{Name: "plain", AllowIdentified: true}, tenant.FieldSenderAllowIdentified)
-	e.ok("SetSender setting the mark", err)
+	e.ok("UpdateSender setting the mark", err)
 	// A change its guard refuses: nothing changes, nothing is reported.
 	refused := errors.New("the caller's grant was revoked")
-	_, err = e.p.SetSender(e.ctx, tenant.Sender{Name: "plain"}, []tenant.SenderField{tenant.FieldSenderAllowIdentified}, at(20), e.audit(),
+	_, err = e.p.UpdateSender(e.ctx, tenant.Sender{Name: "plain"}, []tenant.SenderField{tenant.FieldSenderAllowIdentified}, at(20), e.audit(),
 		func(context.Context) error { return refused })
 	if err == nil {
 		e.Error("a change its guard refused was made")
@@ -127,8 +127,8 @@ func testSenderMark(e *senv) {
 // that records an accepted pixel risk with no profile version is Invalid
 // and commits nothing.
 func testInstancePixelRisk(e *senv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addSender("pacs")
+	e.createReceiver("recv", "store", 11112)
+	e.createSender("pacs")
 	v, _, err := e.p.CreateProfileVersion(e.ctx, newVersion("research", "one"), at(0), e.audit(), nil)
 	e.ok("CreateProfileVersion", err)
 	e.profile, e.pixelRisk = v.Ref(), true

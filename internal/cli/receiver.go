@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
@@ -19,7 +20,7 @@ import (
 
 // newReceiver builds the receiver noun.
 func (a *app) newReceiver() *cobra.Command {
-	return group("receiver", "Add, list, show, change and remove a tenant's receivers",
+	return group("receiver", "Create, list, show, update and delete a tenant's receivers",
 		`A receiver is a way for data to arrive at a tenant: a DICOM listener on one
 port of the server that admits only the callers it lists (type dimse), or the
 tenant's STOW-RS service for the keys it lists (type stow), or the files its
@@ -30,15 +31,18 @@ are the installation's to allot (the settings receiver.ports and
 receiver.bind-addresses).
 Every command takes the tenant first. Adding, changing and removing need the
 admin role on the tenant; list and show need the reader role.`,
-		a.newReceiverAdd(), a.newReceiverList(), a.newReceiverShow(), a.newReceiverSet(), a.newReceiverTryProfile(), a.newReceiverRemove())
+		a.newReceiverCreate(), a.newReceiverList(), a.newReceiverShow(), a.newReceiverUpdate(), a.newReceiverTryProfile(), a.newReceiverDelete())
 }
 
-// newReceiverAdd builds "receiver add".
-func (a *app) newReceiverAdd() *cobra.Command {
+// newReceiverCreate builds "receiver create".
+func (a *app) newReceiverCreate() *cobra.Command {
+	var idempotencyKey string
 	var f receiverFlags
+	var testOnly bool
 	cmd := &cobra.Command{
-		Use:   "add <tenant> <name> --storage NAME [--port N] --aet TITLE [--allow-aet T | --allow-from CIDR | --any-caller] [--enabled] | --type stow --storage NAME [--allow-key ID] [--enabled] | --type import --storage NAME --root ROOT --layout plain|pattern [--pattern RE --unit-depth N] [--enabled]",
-		Short: "Add a receiver to a tenant",
+		Use:     "create <tenant> <name> --storage NAME [--port N] --aet TITLE [--allow-aet T | --allow-from CIDR | --any-caller] [--enabled] | --type stow --storage NAME [--allow-key ID] [--enabled] | --type import --storage NAME --root ROOT --layout plain|pattern [--pattern RE --unit-depth N] [--enabled]",
+		Aliases: []string{"add"},
+		Short:   "Create a receiver in a tenant",
 		Long: `Add a DICOM receiver to a tenant. It listens on its port only when it is
 enabled (--enabled), and admits only the callers it lists: a receiver added
 with no caller admits nobody, and one is open to everyone only with
@@ -94,14 +98,14 @@ receiver.allow-as-received must allow. Try a version on sample files first
 
 The answer says whether the receiver could start: its health is up, or down
 with the reason, such as a port the server could not take.`,
-		Example: `  nopacs storage add lab1 main --type dir --root fast
-  nopacs receiver add lab1 scanner1 --storage main --port 11112 --aet NOPACS \
+		Example: `  nopacs storage create lab1 main --type dir --root fast
+  nopacs receiver create lab1 scanner1 --storage main --port 11112 --aet NOPACS \
       --allow-aet PRISMA1 --allow-from 10.20.0.0/24 --enabled
-  nopacs receiver add lab1 forwarded --storage main --port 11114 --aet FWD --allow-aet PRISMA1 --forward-to pacs
-  nopacs receiver add lab1 research --storage main --port 11115 --aet RESEARCH --allow-aet PRISMA1 --profile research@3
-  nopacs receiver add lab1 open --storage main --port 11113 --aet OPEN --any-caller
-  nopacs receiver add lab1 web --type stow --storage main --allow-key 7QmXc2LpZ4 --enabled
-  nopacs receiver add lab1 old-tree --type import --storage main --root old --layout pattern \
+  nopacs receiver create lab1 forwarded --storage main --port 11114 --aet FWD --allow-aet PRISMA1 --forward-to pacs
+  nopacs receiver create lab1 research --storage main --port 11115 --aet RESEARCH --allow-aet PRISMA1 --profile research@3
+  nopacs receiver create lab1 open --storage main --port 11113 --aet OPEN --any-caller
+  nopacs receiver create lab1 web --type stow --storage main --allow-key 7QmXc2LpZ4 --enabled
+  nopacs receiver create lab1 old-tree --type import --storage main --root old --layout pattern \
       --pattern '^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$' --unit-depth 2 \
       --naming-subject '{project}_{subject}' --naming-session '{project}_{session}' --naming-scan '{#SeriesInstanceUID}' \
       --map-file subjects.csv --map-key-column project --map-key-column label --map-key-part project \
@@ -120,17 +124,41 @@ with the reason, such as a port the server could not take.`,
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.AddReceiverResponse, error) {
-				return c.Receivers.AddReceiver(ctx, &v1.AddReceiverRequest{Tenant: args[0], Receiver: r})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateReceiverResponse, error) {
+				return c.Receivers.CreateReceiver(ctx, &v1.CreateReceiverRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Receiver: r, ValidateOnly: testOnly})
 			})
 			if err != nil {
 				return err
+			}
+			if testOnly {
+				return a.receiverTestOnlyOut(res, res.GetReceiver(), res.GetChecks(), args[0])
 			}
 			return messageOut(a, res, func(w io.Writer) error { return a.receiverDetails(w, res.GetReceiver()) })
 		}),
 	}
 	f.add(cmd, false)
+	addTestOnly(cmd, &testOnly, "what needs no listening (the port free, the TLS files readable and matching, the profile loadable)")
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	return cmd
+}
+
+// receiverTestOnlyOut prints the answer of an add or a change asked with
+// --test-only: the receiver as it would be and its checks, and exits 1 when
+// a check failed.
+func (a *app) receiverTestOnlyOut(res proto.Message, r *v1.Receiver, checks *v1.ReceiverChecks, tenantName string) error {
+	what := fmt.Sprintf("receiver %s of tenant %s", output.Clean(r.GetName()), output.Clean(tenantName))
+	if err := messageOut(a, res, func(w io.Writer) error {
+		if err := testOnlyHeader(w, what); err != nil {
+			return err
+		}
+		if err := a.receiverDetails(w, r); err != nil {
+			return err
+		}
+		return a.receiverChecksTable(w, checks)
+	}); err != nil {
+		return err
+	}
+	return testOnlyFailed(checks.GetPassed(), what)
 }
 
 // spanText words a length of time in the units a flag takes: 1h, 5m, 90s.
@@ -274,7 +302,8 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver) error {
 	}
 	pairs = append(pairs,
 		output.Pair{Label: "Created", Value: a.when(r.GetCreateTime())},
-		output.Pair{Label: "Updated", Value: a.when(r.GetUpdateTime())})
+		output.Pair{Label: "Updated", Value: a.when(r.GetUpdateTime())},
+		output.Pair{Label: "Etag", Value: output.Dash(r.GetEtag())})
 	return output.Details(w, a.style(), pairs)
 }
 
@@ -357,14 +386,16 @@ TLS files, its naming rule and limits, and whether it accepts data now.`,
 	}
 }
 
-// newReceiverSet builds "receiver set".
-func (a *app) newReceiverSet() *cobra.Command {
-	var force bool
+// newReceiverUpdate builds "receiver update".
+func (a *app) newReceiverUpdate() *cobra.Command {
+	var ifMatch string
+	var force, testOnly bool
 	var forceReason string
 	var f receiverFlags
 	cmd := &cobra.Command{
-		Use:   "set <tenant> <name> [flags of the fields to change]",
-		Short: "Change some fields of a receiver",
+		Use:     "update <tenant> <name> [flags of the fields to change]",
+		Aliases: []string{"set"},
+		Short:   "Change some fields of a receiver",
 		Long: `Change the fields of a receiver that the flags name, and no other. A change of
 the port, address, AE title, TLS, callers, SOP classes or transfer syntaxes
 restarts the listener after the stores in flight finish; a change of the storage,
@@ -388,14 +419,14 @@ tried or whose trial held files, and the reason is audited.
 --root, --layout, --pattern, --unit-depth, --map-file and --map-* flags each
 change that field alone, and are refused while one of its jobs is queued or
 running.`,
-		Example: `  nopacs receiver set lab1 scanner1 --profile research@5 --force --force-reason "the site's new rule, tried on another receiver"
-  nopacs receiver set lab1 scanner1 --quiet-period 5m
-  nopacs receiver set lab1 scanner1 --allow-aet PRISMA1 --allow-aet SKYRA2
-  nopacs receiver set lab1 scanner1 --enabled=false
-  nopacs receiver set lab1 scanner1 --forward-to pacs --forward-to archive2
-  nopacs receiver set lab1 scanner1 --profile research@4
-  nopacs receiver set lab1 web --allow-key 7QmXc2LpZ4 --allow-key 9FvTb8RkW3
-  nopacs receiver set lab1 old-tree --pattern '^(?P<project>[^/]+)/arc[0-9]{3}/(?P<session>[^/]+)/.+$' --unit-depth 3`,
+		Example: `  nopacs receiver update lab1 scanner1 --profile research@5 --force --force-reason "the site's new rule, tried on another receiver"
+  nopacs receiver update lab1 scanner1 --quiet-period 5m
+  nopacs receiver update lab1 scanner1 --allow-aet PRISMA1 --allow-aet SKYRA2
+  nopacs receiver update lab1 scanner1 --enabled=false
+  nopacs receiver update lab1 scanner1 --forward-to pacs --forward-to archive2
+  nopacs receiver update lab1 scanner1 --profile research@4
+  nopacs receiver update lab1 web --allow-key 7QmXc2LpZ4 --allow-key 9FvTb8RkW3
+  nopacs receiver update lab1 old-tree --pattern '^(?P<project>[^/]+)/arc[0-9]{3}/(?P<session>[^/]+)/.+$' --unit-depth 3`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			r, paths, err := f.receiver(cmd, args[1])
@@ -410,12 +441,15 @@ running.`,
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.SetReceiverResponse, error) {
-				return c.Receivers.SetReceiver(ctx, &v1.SetReceiverRequest{Tenant: args[0], Receiver: r, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
-					Force: force, ForceReason: forceReason})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.UpdateReceiverResponse, error) {
+				return c.Receivers.UpdateReceiver(ctx, &v1.UpdateReceiverRequest{Etag: ifMatch, Tenant: args[0], Receiver: r, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
+					Force: force, ForceReason: forceReason, ValidateOnly: testOnly})
 			})
 			if err != nil {
 				return err
+			}
+			if testOnly {
+				return a.receiverTestOnlyOut(res, res.GetReceiver(), res.GetChecks(), args[0])
 			}
 			return messageOut(a, res, func(w io.Writer) error { return a.receiverDetails(w, res.GetReceiver()) })
 		}),
@@ -423,15 +457,18 @@ running.`,
 	f.add(cmd, true)
 	cmd.Flags().BoolVar(&force, "force", false, "point the receiver at a profile version that was not tried or whose trial held files; needs --force-reason")
 	cmd.Flags().StringVar(&forceReason, "force-reason", "", "why the change is forced; audited")
+	addTestOnly(cmd, &testOnly, "check the receiver as the change would leave it, without listening")
+	addIfMatchFlag(cmd, &ifMatch)
 	return cmd
 }
 
-// newReceiverRemove builds "receiver remove".
-func (a *app) newReceiverRemove() *cobra.Command {
+// newReceiverDelete builds "receiver delete".
+func (a *app) newReceiverDelete() *cobra.Command {
 	var cf confirmFlags
 	cmd := &cobra.Command{
-		Use:   "remove <tenant> <name> [--yes | --dry-run]",
-		Short: "Stop a receiver and remove its configuration",
+		Use:     "delete <tenant> <name> [--yes | --dry-run]",
+		Aliases: []string{"remove"},
+		Short:   "Stop a receiver and delete its configuration",
 		Long: `Stop a receiver, after the stores in flight finish, and remove its
 configuration. Its receptions stay and those in progress go on to their end,
 and its name stays held, so a name in a record always means one receiver, while
@@ -441,8 +478,8 @@ receiver and exits 4.
 On a terminal the command asks for the receiver's name to be typed again;
 --yes skips the question, and without a terminal --yes is required (exit 2
 otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
-		Example: `  nopacs receiver remove lab1 scanner1 --dry-run
-  nopacs receiver remove lab1 scanner1 --yes`,
+		Example: `  nopacs receiver delete lab1 scanner1 --dry-run
+  nopacs receiver delete lab1 scanner1 --yes`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if ok, err := a.gate(cf, "the name of receiver", args[1], "removed",
@@ -454,8 +491,8 @@ otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RemoveReceiverResponse, error) {
-				return c.Receivers.RemoveReceiver(ctx, &v1.RemoveReceiverRequest{Tenant: args[0], Name: args[1]})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DeleteReceiverResponse, error) {
+				return c.Receivers.DeleteReceiver(ctx, &v1.DeleteReceiverRequest{Tenant: args[0], Name: args[1]})
 			})
 			if err != nil {
 				return err

@@ -40,10 +40,10 @@ func changes() []change {
 					return got.State != master.StateReady
 				}
 		}},
-		{"RemoveTenant", func(e *env) (func(master.AuditEntry, master.Actor) error, func() bool) {
+		{"DeleteTenant", func(e *env) (func(master.AuditEntry, master.Actor) error, func() bool) {
 			t := e.mustTenant(e.id("t"))
 			return func(a master.AuditEntry, by master.Actor) error {
-					return e.s.RemoveTenant(e.ctx, t.ID, a, by)
+					return e.s.DeleteTenant(e.ctx, t.ID, a, by)
 				}, func() bool {
 					_, err := e.s.Tenant(e.ctx, t.ID)
 					return err != nil
@@ -80,11 +80,11 @@ func changes() []change {
 					return r.Installation != ""
 				}
 		}},
-		{"RemoveGrant", func(e *env) (func(master.AuditEntry, master.Actor) error, func() bool) {
+		{"UnsetGrant", func(e *env) (func(master.AuditEntry, master.Actor) error, func() bool) {
 			k := e.mustKey()
 			e.mustGrant(k.ID, master.Installation, master.RoleReader)
 			return func(a master.AuditEntry, by master.Actor) error {
-					_, err := e.s.RemoveGrant(e.ctx, k.ID, master.Installation, a, by)
+					_, err := e.s.UnsetGrant(e.ctx, k.ID, master.Installation, a, by)
 					return err
 				}, func() bool {
 					r, err := e.s.RolesFor(e.ctx, k.ID, "")
@@ -153,8 +153,8 @@ func lapses() []lapse {
 			return master.ActingKey(k.ID, by.Scope(), by.Role(), at(k.Expires))
 		}},
 		{"whose grant was removed", fault.Denied, master.RefusedNoRole, func(e *env, k master.Key, by master.Actor) master.Actor {
-			_, err := e.s.RemoveGrant(e.ctx, k.ID, master.Installation, e.audit(), master.LocalOperator())
-			e.ok("RemoveGrant", err)
+			_, err := e.s.UnsetGrant(e.ctx, k.ID, master.Installation, e.audit(), master.LocalOperator())
+			e.ok("UnsetGrant", err)
 			return by
 		}},
 		{"whose grant was lowered", fault.Denied, master.RefusedNoRole, func(e *env, k master.Key, by master.Actor) master.Actor {
@@ -235,7 +235,7 @@ func testActorChecked(e *env) {
 	k, by := e.adminKey()
 	_, err := e.s.RevokeKey(e.ctx, k.ID, T0, e.audit(), master.LocalOperator())
 	e.ok("RevokeKey", err)
-	e.wantKind("RemoveTenant of no tenant by a revoked key", e.s.RemoveTenant(e.ctx, "no-such-tenant", e.audit(), by), fault.Unauthenticated)
+	e.wantKind("DeleteTenant of no tenant by a revoked key", e.s.DeleteTenant(e.ctx, "no-such-tenant", e.audit(), by), fault.Unauthenticated)
 }
 
 // testActorOnTenant guards a role on a tenant, inside a change: a key that is
@@ -259,7 +259,7 @@ func testActorOnTenant(e *env) {
 	e.wantRefused("SetSetting needing admin on the tenant, by its operator who is admin on the installation", err,
 		fault.Denied, master.RefusedNoRole, func() bool { return false }, audit)
 
-	e.ok("RemoveTenant", e.s.RemoveTenant(e.ctx, t.ID, e.audit(), master.LocalOperator()))
+	e.ok("DeleteTenant", e.s.DeleteTenant(e.ctx, t.ID, e.audit(), master.LocalOperator()))
 	name := e.id("s")
 	audit = e.audit()
 	err = e.s.SetSetting(e.ctx, name, "v", audit, on(master.RoleOperator))

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -226,7 +227,7 @@ func nodeTarget(n *v1.Node) (where, how string) {
 		}
 		return output.Clean(d.GetCalledAeTitle()) + " at " + output.Clean(d.GetHost()) + ":" + strconv.Itoa(int(d.GetPort())), "dimse, " + method
 	}
-	return output.Clean(n.GetDicomweb().GetUrl()), "dicomweb, wado"
+	return output.Clean(output.PeerURL(n.GetDicomweb().GetUrl(), n.GetDicomweb().GetUrlWithheld())), "dicomweb, wado"
 }
 
 // nodeDetails lists one node as labeled values.
@@ -258,7 +259,8 @@ func (a *app) nodeDetails(n *v1.Node) []output.Pair {
 		}
 		pairs = append(pairs, output.Pair{Label: "Authentication", Value: auth}, output.Pair{Label: "TLS", Value: tlsText(w.GetTls())})
 	}
-	return append(pairs, output.Pair{Label: "Added", Value: a.when(n.GetCreateTime())}, output.Pair{Label: "Changed", Value: a.when(n.GetUpdateTime())})
+	return append(pairs, output.Pair{Label: "Added", Value: a.when(n.GetCreateTime())}, output.Pair{Label: "Changed", Value: a.when(n.GetUpdateTime())},
+		output.Pair{Label: "Etag", Value: output.Dash(n.GetEtag())})
 }
 
 // tlsText says a node's TLS settings in a few words.
@@ -288,7 +290,9 @@ func (a *app) nodeOut(w io.Writer, n *v1.Node, warnings []string) error {
 
 // newNodeCreate builds "node create".
 func (a *app) newNodeCreate() *cobra.Command {
+	var idempotencyKey string
 	var f nodeFlags
+	var testOnly bool
 	cmd := &cobra.Command{
 		Use:   "create <tenant> <name> --receiver NAME (--host H --port P --called-aet AE --calling-aet AE | --url URL --authentication A)",
 		Short: "Add a node: a DICOM peer or a DICOMweb service the tenant pulls studies in from",
@@ -327,17 +331,41 @@ check.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateNodeResponse, error) {
-				return c.Nodes.CreateNode(ctx, &v1.CreateNodeRequest{Tenant: args[0], Node: n})
+				return c.Nodes.CreateNode(ctx, &v1.CreateNodeRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Node: n, ValidateOnly: testOnly})
 			})
 			if err != nil {
 				return err
+			}
+			if testOnly {
+				return a.nodeTestOnlyOut(res, res.GetNode(), res.GetWarnings(), res.GetTest(), args[0])
 			}
 			return messageOut(a, res, func(w io.Writer) error { return a.nodeOut(w, res.GetNode(), res.GetWarnings()) })
 		}),
 	}
 	f.add(cmd, false)
 	_ = cmd.MarkFlagRequired("receiver")
+	addTestOnly(cmd, &testOnly, "try the node (an echo, then for a DICOM peer a C-FIND that matches nothing and asks for nothing naming a patient)")
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	return cmd
+}
+
+// nodeTestOnlyOut prints the answer of an add or a change asked with
+// --test-only: the node as it would be, its warnings and its try's steps,
+// and exits 1 when a step failed.
+func (a *app) nodeTestOnlyOut(res proto.Message, n *v1.Node, warnings []string, test *v1.NodeTest, tenantName string) error {
+	what := fmt.Sprintf("node %s of tenant %s", output.Clean(n.GetName()), output.Clean(tenantName))
+	if err := messageOut(a, res, func(w io.Writer) error {
+		if err := testOnlyHeader(w, what); err != nil {
+			return err
+		}
+		if err := a.nodeOut(w, n, warnings); err != nil {
+			return err
+		}
+		return a.nodeTestTable(w, test)
+	}); err != nil {
+		return err
+	}
+	return testOnlyFailed(test.GetPassed(), what)
 }
 
 // newNodeList builds "node list".
@@ -413,7 +441,9 @@ func (a *app) newNodeShow() *cobra.Command {
 
 // newNodeUpdate builds "node update".
 func (a *app) newNodeUpdate() *cobra.Command {
+	var ifMatch string
 	var f nodeFlags
+	var testOnly bool
 	cmd := &cobra.Command{
 		Use:   "update <tenant> <name> [flags]",
 		Short: "Change a node's fields; only the flags given change",
@@ -453,15 +483,20 @@ off.`,
 				}
 			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.UpdateNodeResponse, error) {
-				return c.Nodes.UpdateNode(ctx, &v1.UpdateNodeRequest{Tenant: args[0], Node: n, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
+				return c.Nodes.UpdateNode(ctx, &v1.UpdateNodeRequest{Etag: ifMatch, Tenant: args[0], Node: n, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}, ValidateOnly: testOnly})
 			})
 			if err != nil {
 				return err
+			}
+			if testOnly {
+				return a.nodeTestOnlyOut(res, res.GetNode(), res.GetWarnings(), res.GetTest(), args[0])
 			}
 			return messageOut(a, res, func(w io.Writer) error { return a.nodeOut(w, res.GetNode(), res.GetWarnings()) })
 		}),
 	}
 	f.add(cmd, true)
+	addTestOnly(cmd, &testOnly, "try the node as the change would leave it")
+	addIfMatchFlag(cmd, &ifMatch)
 	return cmd
 }
 

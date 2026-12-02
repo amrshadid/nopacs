@@ -167,20 +167,20 @@ func testImportCrashResumes(e *ienv) {
 }
 
 // testImportNameHeld guards the name of a removed receiver an import job
-// names: the job, ended, still names it, so AddReceiver of that name is a
+// names: the job, ended, still names it, so CreateReceiver of that name is a
 // Conflict, as a name a reception holds is, and another name is taken.
 func testImportNameHeld(e *ienv) {
 	e.setupImport()
 	e.newImport("j", "p")
 	_, err := e.p.CancelJob(e.ctx, "j", at(11), e.audit(), nil)
 	e.ok("CancelJob", err)
-	_, err = e.p.RemoveReceiver(e.ctx, importReceiver, e.audit(), nil)
-	e.ok("RemoveReceiver", err)
-	if _, err := e.p.AddReceiver(e.ctx, receiverOf(importReceiver, "store", 11112), at(12), e.audit(), nil); fault.KindOf(err) != fault.Conflict {
-		e.Errorf("AddReceiver of a name an ended import job names: %v, want a Conflict", err)
+	_, err = e.p.DeleteReceiver(e.ctx, importReceiver, e.audit(), nil)
+	e.ok("DeleteReceiver", err)
+	if _, err := e.p.CreateReceiver(e.ctx, receiverOf(importReceiver, "store", 11112), at(12), e.audit(), nil); fault.KindOf(err) != fault.Conflict {
+		e.Errorf("CreateReceiver of a name an ended import job names: %v, want a Conflict", err)
 	}
-	if _, err := e.p.AddReceiver(e.ctx, receiverOf("imp2", "store", 11112), at(12), e.audit(), nil); err != nil {
-		e.Errorf("AddReceiver of another name: %v", err)
+	if _, err := e.p.CreateReceiver(e.ctx, receiverOf("imp2", "store", 11112), at(12), e.audit(), nil); err != nil {
+		e.Errorf("CreateReceiver of another name: %v", err)
 	}
 }
 

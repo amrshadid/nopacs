@@ -69,7 +69,7 @@ func TestShippedMigrationsUnchanged(t *testing.T) {
 
 // shippedBaseline is the SHA-256 of migrations/master/0001_baseline.sql as
 // this change ships it.
-const shippedBaseline = "ee4aa63e2e932bb424f09efdb1cc041f59f4eb7b280c14bb5374019c5bd17d86"
+const shippedBaseline = "e410e1d00a100fc9febcc734a17070b94f4a8f13af4cb75e93d000a94b00350a"
 
 // openPair opens two stores on one fresh, migrated file, as two processes
 // would, for the suite's tests across instances.

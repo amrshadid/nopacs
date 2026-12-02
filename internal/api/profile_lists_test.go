@@ -160,7 +160,7 @@ func TestTextListsEndToEnd(t *testing.T) {
 	}
 	deid := dimseReceiver("deid1", "main", 11121)
 	deid.Deidentification = &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: "lists", Version: 1}}
-	mustCall[*v1.AddReceiverResponse](t, "add deid1", addReceiver("lab1", deid)(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add deid1", createReceiver("lab1", deid)(f.as(local)))
 
 	// The corpus file's Series Description, "SmartScore - Gated 0.5 sec",
 	// written over with text of its length holding the term.

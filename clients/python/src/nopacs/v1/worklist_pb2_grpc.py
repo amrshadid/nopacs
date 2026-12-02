@@ -120,24 +120,33 @@ class WorklistServiceServicer:
 
     def CreateStep(self, request, context):
         """CreateStep adds a step to the tenant's worklist, scheduled, and answers
-        it without its values, with its Study Instance UID. A step that names
-        no Study Instance UID is given one (under 2.25, from a UUID), and one
-        with no Referenced Study Sequence a reference to it (IHE RAD TF-2 4.5).
-        A step is answered by every method with its create_time and
-        remove_time only to an operator whose key is not masked, since either
-        tells when the patient is seen (WorklistStep).
+        it without its values, with its Study Instance UID. A step that names no
+        Study Instance UID is given one (under 2.25, from a UUID), and one with
+        no Referenced Study Sequence a reference to it (IHE RAD TF-2 4.5). A step
+        is answered by every method with its create_time and remove_time only to
+        an operator whose key is not masked, since either tells when the patient
+        is seen (WorklistStep). An idempotency_key sent again with the same
+        request by the same caller within 24 hours answers the step the first
+        request made, as CreateJob's does, so a system that retries a lost answer
+        makes no second step for one order.
 
         Role: writer on the tenant.
         Audit: one entry in the tenant's log, with the step's id as its object
-        and its modality in details; never a value of its attributes.
+        and its modality in details, and the idempotency_key; never a value of its
+        attributes. A repeat answered with the first step writes its own entry,
+        naming that step, with repeated in details.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
         (attributes that are not DICOM JSON, longer than 32 KiB, or that lack a
         type 1 key of Table K.6-1: Patient's Name, Patient ID, Requested
         Procedure ID, and in one SPS item Modality, SPS Start Date and Time and
-        SPS ID; the attribute named, never its value), not found (a tenant that
-        does not exist, for a caller who may list every tenant), unavailable
-        (the tenant's database does not answer, or the tenant is not ready).
+        SPS ID; the attribute named, never its value; an idempotency_key that
+        breaks its rule), not found (a tenant that does not exist, for a caller
+        who may list every tenant; the step a repeated idempotency_key made,
+        removed since), precondition (also IDEMPOTENCY_KEY_REUSED: the
+        idempotency_key was given with another request within the last day),
+        unavailable (the tenant's database does not answer, or the tenant is not
+        ready).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -150,8 +159,15 @@ class WorklistServiceServicer:
 
         Role: writer on the tenant.
         Audit: one entry in the tenant's log, with the step's id as its object.
-        Errors: as CreateStep's, and not found (the tenant has no step with
-        that id), precondition (the step ended).
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant), invalid
+        (attributes that are not DICOM JSON, longer than 32 KiB, or that lack a
+        type 1 key of Table K.6-1, as CreateStep's; the attribute named, never
+        its value; an etag that is not one this archive gave), not found (the
+        tenant has no step with that id; a tenant that does not exist, for a
+        caller who may list every tenant), precondition (the step ended), aborted
+        (STALE_ETAG: etag is not the step's), unavailable (the tenant's database
+        does not answer, or the tenant is not ready).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

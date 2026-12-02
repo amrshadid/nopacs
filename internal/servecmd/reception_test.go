@@ -164,7 +164,7 @@ func archiveThroughServe(t *testing.T, scu string, c receptionCase, n int) {
 
 	var open func() blob.Store
 	if c.s3 == "" {
-		post(t, hc, "/nopacs.v1.StorageService/AddStorage", `{"tenant":"`+tenantName+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
+		post(t, hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+tenantName+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
 		open = func() blob.Store {
 			s, err := dir.Open(filepath.Join(roots, tenantName, "main"))
 			if err != nil {
@@ -190,7 +190,7 @@ func archiveThroughServe(t *testing.T, scu string, c receptionCase, n int) {
 		post(t, hc, "/nopacs.v1.SettingsService/SetSetting",
 			`{"setting":{"name":"storage.s3-endpoints","scope":{"installation":{}},"value":`+quoted(entry)+`}}`)
 		prefix := fmt.Sprintf("serve-e2e-%d-%d/", time.Now().UnixNano(), n)
-		post(t, hc, "/nopacs.v1.StorageService/AddStorage", `{"tenant":"`+tenantName+`","storage":{"name":"main","s3":{"endpoint":`+quoted(endpoint)+
+		post(t, hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+tenantName+`","storage":{"name":"main","s3":{"endpoint":`+quoted(endpoint)+
 			`,"region":`+quoted(region)+`,"bucket":`+quoted(u.Path[1:])+`,"prefix":`+quoted(prefix)+`,"pathStyle":true,"accessKeyId":`+
 			quoted(u.User.Username())+`,"secretAccessKey":`+quoted(secret)+`}}}`)
 		open = func() blob.Store {
@@ -205,7 +205,7 @@ func archiveThroughServe(t *testing.T, scu string, c receptionCase, n int) {
 			return s
 		}
 	}
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"scanner","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+tenantName+`","receiver":{"name":"scanner","enabled":true,"storage":"main",`+
 		`"quietPeriod":"5s","dimse":{"port":`+strconv.Itoa(port)+`,"aeTitle":"ARCHIVE","allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]}}}}`)
 	// Within seconds, well inside the supervisor's periodic read (30
 	// seconds): the handler's notice of the new receiver starts it at once.
@@ -250,7 +250,7 @@ func archiveThroughServe(t *testing.T, scu string, c receptionCase, n int) {
 	// A removal is acted on at once too: the API answers a removed
 	// receiver without asking its health, so only the handler's notice
 	// stops it before the supervisor's periodic read (30 seconds).
-	post(t, hc, "/nopacs.v1.ReceiverService/RemoveReceiver", `{"tenant":"`+tenantName+`","name":"scanner"}`)
+	post(t, hc, "/nopacs.v1.ReceiverService/DeleteReceiver", `{"tenant":"`+tenantName+`","name":"scanner"}`)
 	waitWithin(t, "the removed receiver's port to close", 10*time.Second, func() bool {
 		c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), time.Second)
 		if err != nil {

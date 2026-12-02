@@ -43,7 +43,7 @@ func (f *fixture) addEmptyStorage(name string) blob.Store {
 		f.t.Fatal(err)
 	}
 	f.t.Cleanup(func() { _ = s.Close() })
-	if _, err := f.p.AddStorage(f.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory,
+	if _, err := f.p.CreateStorage(f.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "other", Path: name}}, time.Now().Add(-47*time.Hour), f.audit(), nil); err != nil {
 		f.t.Fatal(err)
 	}

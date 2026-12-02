@@ -22,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/retention.proto.
  */
 export const file_nopacs_v1_retention: GenFile = /*@__PURE__*/
-  fileDesc("Chlub3BhY3MvdjEvcmV0ZW50aW9uLnByb3RvEglub3BhY3MudjEiLgoPUmV0ZW50aW9uUGVyaW9kEg0KBXllYXJzGAEgASgFEgwKBGRheXMYAiABKAUiRQoRUmV0ZW50aW9uU2VsZWN0b3ISEAoIcmVjZWl2ZXIYASABKAkSDQoFcm91dGUYAiABKAkSDwoHc3RvcmFnZRgDIAEoCSKJAwoNUmV0ZW50aW9uUnVsZRIMCgRuYW1lGAEgASgJEi4KCHNlbGVjdG9yGAIgASgLMhwubm9wYWNzLnYxLlJldGVudGlvblNlbGVjdG9yEjEKDWtlZXBfYXRfbGVhc3QYAyABKAsyGi5ub3BhY3MudjEuUmV0ZW50aW9uUGVyaW9kEjEKDWRpc3Bvc2VfYWZ0ZXIYBCABKAsyGi5ub3BhY3MudjEuUmV0ZW50aW9uUGVyaW9kEioKBmFjdGlvbhgFIAEoDjIaLm5vcGFjcy52MS5SZXRlbnRpb25BY3Rpb24SLwoLY3JlYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgxub3RpY2VfdW50aWwYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhQKDHNlc3Npb25zX2R1ZRgJIAEoAyKSAgoKRHVlU2Vzc2lvbhIVCg1zdWJqZWN0X2xhYmVsGAEgASgJEhUKDXNlc3Npb25fbGFiZWwYAiABKAkSDAoEcnVsZRgDIAEoCRIqCgZhY3Rpb24YBCABKA4yGi5ub3BhY3MudjEuUmV0ZW50aW9uQWN0aW9uEi4KCnN0YXJ0X3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGR1ZV90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRoZWxkGAcgASgIEhEKCWluc3RhbmNlcxgIIAEoAxINCgVieXRlcxgJIAEoAxIOCgZ1bmRvbmUYCiABKAgi2wIKD1JldGVudGlvblN0YXR1cxINCgVydWxlcxgBIAEoAxIUCgxzZXNzaW9uc19kdWUYAiABKAMSGwoTc2Vzc2lvbnNfZHVlX3JldmlldxgDIAEoAxIZChFzZXNzaW9uc19kdWVfaGVsZBgEIAEoAxIxCg1uZXh0X2R1ZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCg5sYXN0X3Bhc3NfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGcGF1c2VkGAcgASgIEhQKDHBhdXNlX3JlYXNvbhgIIAEoCRItCgpjbG9ja19zdGVwGAkgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhQKDGFjdGl2ZV9ob2xkcxgKIAEoAxIZChFob2xkX3JlY29yZHNfb3dlZBgLIAEoAyJkCgpIb2xkVGFyZ2V0EhUKDXN1YmplY3RfbGFiZWwYASABKAkSFQoNc2Vzc2lvbl9sYWJlbBgCIAEoCRISCgpzY2FuX2xhYmVsGAMgASgJEhQKDHdob2xlX3RlbmFudBgEIAEoCCLkAgoESG9sZBIKCgJpZBgBIAEoCRIlCgZ0YXJnZXQYAiABKAsyFS5ub3BhY3MudjEuSG9sZFRhcmdldBIOCgZyZWFzb24YAyABKAkSIwoFc3RhdGUYBCABKA4yFC5ub3BhY3MudjEuSG9sZFN0YXRlEhgKEHBsYWNlZF9ieV9rZXlfaWQYBSABKAkSLgoKcGxhY2VfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOcmVsZWFzZV9yZWFzb24YByABKAkSGgoScmVsZWFzZWRfYnlfa2V5X2lkGAggASgJEjAKDHJlbGVhc2VfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGAoQZm91bmRfb25fc3RvcmFnZRgKIAEoCBIQCghzdG9yYWdlcxgLIAMoCRIYChBzdG9yYWdlc19wZW5kaW5nGAwgAygJIlEKF0FkZFJldGVudGlvblJ1bGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRImCgRydWxlGAIgASgLMhgubm9wYWNzLnYxLlJldGVudGlvblJ1bGUiQgoYQWRkUmV0ZW50aW9uUnVsZVJlc3BvbnNlEiYKBHJ1bGUYASABKAsyGC5ub3BhY3MudjEuUmV0ZW50aW9uUnVsZSI3ChdHZXRSZXRlbnRpb25SdWxlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJCChhHZXRSZXRlbnRpb25SdWxlUmVzcG9uc2USJgoEcnVsZRgBIAEoCzIYLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlIlIKGUxpc3RSZXRlbnRpb25SdWxlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIl4KGkxpc3RSZXRlbnRpb25SdWxlc1Jlc3BvbnNlEicKBXJ1bGVzGAEgAygLMhgubm9wYWNzLnYxLlJldGVudGlvblJ1bGUSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIoIBChdTZXRSZXRlbnRpb25SdWxlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSJgoEcnVsZRgCIAEoCzIYLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlEi8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayJCChhTZXRSZXRlbnRpb25SdWxlUmVzcG9uc2USJgoEcnVsZRgBIAEoCzIYLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlIjoKGlJlbW92ZVJldGVudGlvblJ1bGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIkUKG1JlbW92ZVJldGVudGlvblJ1bGVSZXNwb25zZRImCgRydWxlGAEgASgLMhgubm9wYWNzLnYxLlJldGVudGlvblJ1bGUicwoWTGlzdER1ZVNlc3Npb25zUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEcnVsZRgCIAEoCRIUCgxpbmNsdWRlX2hlbGQYAyABKAgSEQoJcGFnZV9zaXplGAQgASgFEhIKCnBhZ2VfdG9rZW4YBSABKAkiWwoXTGlzdER1ZVNlc3Npb25zUmVzcG9uc2USJwoIc2Vzc2lvbnMYASADKAsyFS5ub3BhY3MudjEuRHVlU2Vzc2lvbhIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkifAoORGlzcG9zZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBHJ1bGUYAiABKAkSDgoGcmVhc29uGAMgASgJEhUKDXZhbGlkYXRlX29ubHkYBCABKAgSDwoHY29uZmlybRgFIAEoCRIUCgxtYXhfc2Vzc2lvbnMYBiABKAUiugEKD0Rpc3Bvc2FsUHJldmlldxIMCgRydWxlGAEgASgJEicKCHNlc3Npb25zGAIgAygLMhUubm9wYWNzLnYxLkR1ZVNlc3Npb24SGwoTc2Vzc2lvbnNfbm90X2xpc3RlZBgDIAEoAxIVCg1zZXNzaW9uc19oZWxkGAQgASgDEisKBmNvdW50cxgFIAEoCzIbLm5vcGFjcy52MS5Db3JyZWN0aW9uQ291bnRzEg8KB2NvbmZpcm0YBiABKAkiWwoPRGlzcG9zZVJlc3BvbnNlEisKB3ByZXZpZXcYASABKAsyGi5ub3BhY3MudjEuRGlzcG9zYWxQcmV2aWV3EhsKA2pvYhgCIAEoCzIOLm5vcGFjcy52MS5Kb2IieQoTQ29uZmlybUNsb2NrUmVxdWVzdBIfCgVzY29wZRgBIAEoCzIQLm5vcGFjcy52MS5TY29wZRIxCg1vYnNlcnZlZF90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWFzb24YAyABKAkibAoUQ29uZmlybUNsb2NrUmVzcG9uc2USDwoHdGVuYW50cxgBIAMoCRIqCgZzdGF0dXMYAiABKAsyGi5ub3BhY3MudjEuUmV0ZW50aW9uU3RhdHVzEhcKD3RlbmFudHNfcmVmdXNlZBgDIAMoCSJZChBQbGFjZUhvbGRSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgZ0YXJnZXQYAiABKAsyFS5ub3BhY3MudjEuSG9sZFRhcmdldBIOCgZyZWFzb24YAyABKAkiMgoRUGxhY2VIb2xkUmVzcG9uc2USHQoEaG9sZBgBIAEoCzIPLm5vcGFjcy52MS5Ib2xkIkAKElJlbGVhc2VIb2xkUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkSDgoGcmVhc29uGAMgASgJIjQKE1JlbGVhc2VIb2xkUmVzcG9uc2USHQoEaG9sZBgBIAEoCzIPLm5vcGFjcy52MS5Ib2xkIiwKDkdldEhvbGRSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSIwCg9HZXRIb2xkUmVzcG9uc2USHQoEaG9sZBgBIAEoCzIPLm5vcGFjcy52MS5Ib2xkIoYBChBMaXN0SG9sZHNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIkCgZzdGF0ZXMYAiADKA4yFC5ub3BhY3MudjEuSG9sZFN0YXRlEhUKDXN1YmplY3RfbGFiZWwYAyABKAkSEQoJcGFnZV9zaXplGAQgASgFEhIKCnBhZ2VfdG9rZW4YBSABKAkiTAoRTGlzdEhvbGRzUmVzcG9uc2USHgoFaG9sZHMYASADKAsyDy5ub3BhY3MudjEuSG9sZBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkqbQoPUmV0ZW50aW9uQWN0aW9uEiAKHFJFVEVOVElPTl9BQ1RJT05fVU5TUEVDSUZJRUQQABIbChdSRVRFTlRJT05fQUNUSU9OX1JFVklFVxABEhsKF1JFVEVOVElPTl9BQ1RJT05fREVMRVRFEAIqVwoJSG9sZFN0YXRlEhoKFkhPTERfU1RBVEVfVU5TUEVDSUZJRUQQABIVChFIT0xEX1NUQVRFX0FDVElWRRABEhcKE0hPTERfU1RBVEVfUkVMRUFTRUQQAjK2CAoQUmV0ZW50aW9uU2VydmljZRJbChBBZGRSZXRlbnRpb25SdWxlEiIubm9wYWNzLnYxLkFkZFJldGVudGlvblJ1bGVSZXF1ZXN0GiMubm9wYWNzLnYxLkFkZFJldGVudGlvblJ1bGVSZXNwb25zZRJgChBHZXRSZXRlbnRpb25SdWxlEiIubm9wYWNzLnYxLkdldFJldGVudGlvblJ1bGVSZXF1ZXN0GiMubm9wYWNzLnYxLkdldFJldGVudGlvblJ1bGVSZXNwb25zZSIDkAIBEmYKEkxpc3RSZXRlbnRpb25SdWxlcxIkLm5vcGFjcy52MS5MaXN0UmV0ZW50aW9uUnVsZXNSZXF1ZXN0GiUubm9wYWNzLnYxLkxpc3RSZXRlbnRpb25SdWxlc1Jlc3BvbnNlIgOQAgESYAoQU2V0UmV0ZW50aW9uUnVsZRIiLm5vcGFjcy52MS5TZXRSZXRlbnRpb25SdWxlUmVxdWVzdBojLm5vcGFjcy52MS5TZXRSZXRlbnRpb25SdWxlUmVzcG9uc2UiA5ACAhJpChNSZW1vdmVSZXRlbnRpb25SdWxlEiUubm9wYWNzLnYxLlJlbW92ZVJldGVudGlvblJ1bGVSZXF1ZXN0GiYubm9wYWNzLnYxLlJlbW92ZVJldGVudGlvblJ1bGVSZXNwb25zZSIDkAICEl0KD0xpc3REdWVTZXNzaW9ucxIhLm5vcGFjcy52MS5MaXN0RHVlU2Vzc2lvbnNSZXF1ZXN0GiIubm9wYWNzLnYxLkxpc3REdWVTZXNzaW9uc1Jlc3BvbnNlIgOQAgESRQoHRGlzcG9zZRIZLm5vcGFjcy52MS5EaXNwb3NlUmVxdWVzdBoaLm5vcGFjcy52MS5EaXNwb3NlUmVzcG9uc2UiA5ACAhJUCgxDb25maXJtQ2xvY2sSHi5ub3BhY3MudjEuQ29uZmlybUNsb2NrUmVxdWVzdBofLm5vcGFjcy52MS5Db25maXJtQ2xvY2tSZXNwb25zZSIDkAICEksKCVBsYWNlSG9sZBIbLm5vcGFjcy52MS5QbGFjZUhvbGRSZXF1ZXN0Ghwubm9wYWNzLnYxLlBsYWNlSG9sZFJlc3BvbnNlIgOQAgISUQoLUmVsZWFzZUhvbGQSHS5ub3BhY3MudjEuUmVsZWFzZUhvbGRSZXF1ZXN0Gh4ubm9wYWNzLnYxLlJlbGVhc2VIb2xkUmVzcG9uc2UiA5ACAhJFCgdHZXRIb2xkEhkubm9wYWNzLnYxLkdldEhvbGRSZXF1ZXN0Ghoubm9wYWNzLnYxLkdldEhvbGRSZXNwb25zZSIDkAIBEksKCUxpc3RIb2xkcxIbLm5vcGFjcy52MS5MaXN0SG9sZHNSZXF1ZXN0Ghwubm9wYWNzLnYxLkxpc3RIb2xkc1Jlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_correction, file_nopacs_v1_job, file_nopacs_v1_scope]);
+  fileDesc("Chlub3BhY3MvdjEvcmV0ZW50aW9uLnByb3RvEglub3BhY3MudjEiLgoPUmV0ZW50aW9uUGVyaW9kEg0KBXllYXJzGAEgASgFEgwKBGRheXMYAiABKAUiRQoRUmV0ZW50aW9uU2VsZWN0b3ISEAoIcmVjZWl2ZXIYASABKAkSDQoFcm91dGUYAiABKAkSDwoHc3RvcmFnZRgDIAEoCSKXAwoNUmV0ZW50aW9uUnVsZRIMCgRuYW1lGAEgASgJEi4KCHNlbGVjdG9yGAIgASgLMhwubm9wYWNzLnYxLlJldGVudGlvblNlbGVjdG9yEjEKDWtlZXBfYXRfbGVhc3QYAyABKAsyGi5ub3BhY3MudjEuUmV0ZW50aW9uUGVyaW9kEjEKDWRpc3Bvc2VfYWZ0ZXIYBCABKAsyGi5ub3BhY3MudjEuUmV0ZW50aW9uUGVyaW9kEioKBmFjdGlvbhgFIAEoDjIaLm5vcGFjcy52MS5SZXRlbnRpb25BY3Rpb24SLwoLY3JlYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGAogASgJEjAKDG5vdGljZV91bnRpbBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMc2Vzc2lvbnNfZHVlGAkgASgDIpICCgpEdWVTZXNzaW9uEhUKDXN1YmplY3RfbGFiZWwYASABKAkSFQoNc2Vzc2lvbl9sYWJlbBgCIAEoCRIMCgRydWxlGAMgASgJEioKBmFjdGlvbhgEIAEoDjIaLm5vcGFjcy52MS5SZXRlbnRpb25BY3Rpb24SLgoKc3RhcnRfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZHVlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGhlbGQYByABKAgSEQoJaW5zdGFuY2VzGAggASgDEg0KBWJ5dGVzGAkgASgDEg4KBnVuZG9uZRgKIAEoCCKPAwoPUmV0ZW50aW9uU3RhdHVzEg0KBXJ1bGVzGAEgASgDEhQKDHNlc3Npb25zX2R1ZRgCIAEoAxIbChNzZXNzaW9uc19kdWVfcmV2aWV3GAMgASgDEhkKEXNlc3Npb25zX2R1ZV9oZWxkGAQgASgDEjEKDW5leHRfZHVlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjIKDmxhc3RfcGFzc190aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwYXVzZWQYByABKAgSFAoMcGF1c2VfcmVhc29uGAggASgJEi0KCmNsb2NrX3N0ZXAYCSABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SFAoMYWN0aXZlX2hvbGRzGAogASgDEhkKEWhvbGRfcmVjb3Jkc19vd2VkGAsgASgDEjIKDm5leHRfcGFzc190aW1lGAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJwCgpIb2xkVGFyZ2V0EhUKDXN1YmplY3RfbGFiZWwYASABKAkSFQoNc2Vzc2lvbl9sYWJlbBgCIAEoCRISCgpzY2FuX2xhYmVsGAMgASgJEhQKDHdob2xlX3RlbmFudBgEIAEoCBIKCgJpZBgFIAEoCSLkAgoESG9sZBIKCgJpZBgBIAEoCRIlCgZ0YXJnZXQYAiABKAsyFS5ub3BhY3MudjEuSG9sZFRhcmdldBIOCgZyZWFzb24YAyABKAkSIwoFc3RhdGUYBCABKA4yFC5ub3BhY3MudjEuSG9sZFN0YXRlEhgKEHBsYWNlZF9ieV9rZXlfaWQYBSABKAkSLgoKcGxhY2VfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOcmVsZWFzZV9yZWFzb24YByABKAkSGgoScmVsZWFzZWRfYnlfa2V5X2lkGAggASgJEjAKDHJlbGVhc2VfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGAoQZm91bmRfb25fc3RvcmFnZRgKIAEoCBIQCghzdG9yYWdlcxgLIAMoCRIYChBzdG9yYWdlc19wZW5kaW5nGAwgAygJIoQBChpDcmVhdGVSZXRlbnRpb25SdWxlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSJgoEcnVsZRgCIAEoCzIYLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlEhUKDXZhbGlkYXRlX29ubHkYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJIncKG0NyZWF0ZVJldGVudGlvblJ1bGVSZXNwb25zZRImCgRydWxlGAEgASgLMhgubm9wYWNzLnYxLlJldGVudGlvblJ1bGUSMAoHcHJldmlldxgCIAEoCzIfLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlUHJldmlldyLRAgoUUmV0ZW50aW9uUnVsZVByZXZpZXcSGAoQc2Vzc2lvbnNfZHVlX25vdxgBIAEoAxIVCg1ieXRlc19kdWVfbm93GAIgASgDEh8KF3Nlc3Npb25zX2R1ZV9ub3dfYmVmb3JlGAMgASgDEhwKFGJ5dGVzX2R1ZV9ub3dfYmVmb3JlGAQgASgDEiwKBm1vbnRocxgFIAMoCzIcLm5vcGFjcy52MS5SZXRlbnRpb25EdWVNb250aBIYChBzZXNzaW9uc19jaGFuZ2VkGAYgASgDEjMKCHNlc3Npb25zGAcgAygLMiEubm9wYWNzLnYxLlJldGVudGlvblNlc3Npb25DaGFuZ2USGgoSc2Vzc2lvbnNfaGVsZF9iYWNrGAggASgDEjAKDG5vdGljZV91bnRpbBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiwQEKEVJldGVudGlvbkR1ZU1vbnRoEi4KCnN0YXJ0X3RpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghzZXNzaW9ucxgDIAEoAxINCgVieXRlcxgEIAEoAxIXCg9zZXNzaW9uc19iZWZvcmUYBSABKAMSFAoMYnl0ZXNfYmVmb3JlGAYgASgDIpMCChZSZXRlbnRpb25TZXNzaW9uQ2hhbmdlEhUKDXN1YmplY3RfbGFiZWwYASABKAkSFQoNc2Vzc2lvbl9sYWJlbBgCIAEoCRIzCg9kdWVfdGltZV9iZWZvcmUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGR1ZV90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRydWxlGAUgASgJEioKBmFjdGlvbhgGIAEoDjIaLm5vcGFjcy52MS5SZXRlbnRpb25BY3Rpb24SDAoEaGVsZBgHIAEoCBIRCglpbnN0YW5jZXMYCCABKAMSDQoFYnl0ZXMYCSABKAMiNwoXR2V0UmV0ZW50aW9uUnVsZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiQgoYR2V0UmV0ZW50aW9uUnVsZVJlc3BvbnNlEiYKBHJ1bGUYASABKAsyGC5ub3BhY3MudjEuUmV0ZW50aW9uUnVsZSJSChlMaXN0UmV0ZW50aW9uUnVsZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJeChpMaXN0UmV0ZW50aW9uUnVsZXNSZXNwb25zZRInCgVydWxlcxgBIAMoCzIYLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSKqAQoaVXBkYXRlUmV0ZW50aW9uUnVsZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiYKBHJ1bGUYAiABKAsyGC5ub3BhY3MudjEuUmV0ZW50aW9uUnVsZRIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSFQoNdmFsaWRhdGVfb25seRgEIAEoCBIMCgRldGFnGAUgASgJIncKG1VwZGF0ZVJldGVudGlvblJ1bGVSZXNwb25zZRImCgRydWxlGAEgASgLMhgubm9wYWNzLnYxLlJldGVudGlvblJ1bGUSMAoHcHJldmlldxgCIAEoCzIfLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlUHJldmlldyJRChpEZWxldGVSZXRlbnRpb25SdWxlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg12YWxpZGF0ZV9vbmx5GAMgASgIIncKG0RlbGV0ZVJldGVudGlvblJ1bGVSZXNwb25zZRImCgRydWxlGAEgASgLMhgubm9wYWNzLnYxLlJldGVudGlvblJ1bGUSMAoHcHJldmlldxgCIAEoCzIfLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlUHJldmlldyKjAQoWTGlzdER1ZVNlc3Npb25zUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEcnVsZRgCIAEoCRIUCgxpbmNsdWRlX2hlbGQYAyABKAgSEQoJcGFnZV9zaXplGAQgASgFEhIKCnBhZ2VfdG9rZW4YBSABKAkSLgoKZHVlX2JlZm9yZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiWwoXTGlzdER1ZVNlc3Npb25zUmVzcG9uc2USJwoIc2Vzc2lvbnMYASADKAsyFS5ub3BhY3MudjEuRHVlU2Vzc2lvbhIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiqAEKDkRpc3Bvc2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRydWxlGAIgASgJEg4KBnJlYXNvbhgDIAEoCRIVCg12YWxpZGF0ZV9vbmx5GAQgASgIEg8KB2NvbmZpcm0YBSABKAkSFAoMbWF4X3Nlc3Npb25zGAYgASgFEioKCHNlc3Npb25zGAcgAygLMhgubm9wYWNzLnYxLkNob3NlblNlc3Npb24iSQoNQ2hvc2VuU2Vzc2lvbhIVCg1zdWJqZWN0X2xhYmVsGAEgASgJEhUKDXNlc3Npb25fbGFiZWwYAiABKAkSCgoCaWQYAyABKAkiugEKD0Rpc3Bvc2FsUHJldmlldxIMCgRydWxlGAEgASgJEicKCHNlc3Npb25zGAIgAygLMhUubm9wYWNzLnYxLkR1ZVNlc3Npb24SGwoTc2Vzc2lvbnNfbm90X2xpc3RlZBgDIAEoAxIVCg1zZXNzaW9uc19oZWxkGAQgASgDEisKBmNvdW50cxgFIAEoCzIbLm5vcGFjcy52MS5Db3JyZWN0aW9uQ291bnRzEg8KB2NvbmZpcm0YBiABKAkiWwoPRGlzcG9zZVJlc3BvbnNlEisKB3ByZXZpZXcYASABKAsyGi5ub3BhY3MudjEuRGlzcG9zYWxQcmV2aWV3EhsKA2pvYhgCIAEoCzIOLm5vcGFjcy52MS5Kb2IieQoTQ29uZmlybUNsb2NrUmVxdWVzdBIfCgVzY29wZRgBIAEoCzIQLm5vcGFjcy52MS5TY29wZRIxCg1vYnNlcnZlZF90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWFzb24YAyABKAkibAoUQ29uZmlybUNsb2NrUmVzcG9uc2USDwoHdGVuYW50cxgBIAMoCRIqCgZzdGF0dXMYAiABKAsyGi5ub3BhY3MudjEuUmV0ZW50aW9uU3RhdHVzEhcKD3RlbmFudHNfcmVmdXNlZBgDIAMoCSJyChBQbGFjZUhvbGRSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgZ0YXJnZXQYAiABKAsyFS5ub3BhY3MudjEuSG9sZFRhcmdldBIOCgZyZWFzb24YAyABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJIjIKEVBsYWNlSG9sZFJlc3BvbnNlEh0KBGhvbGQYASABKAsyDy5ub3BhY3MudjEuSG9sZCJAChJSZWxlYXNlSG9sZFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJEg4KBnJlYXNvbhgDIAEoCSI0ChNSZWxlYXNlSG9sZFJlc3BvbnNlEh0KBGhvbGQYASABKAsyDy5ub3BhY3MudjEuSG9sZCIsCg5HZXRIb2xkUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkiMAoPR2V0SG9sZFJlc3BvbnNlEh0KBGhvbGQYASABKAsyDy5ub3BhY3MudjEuSG9sZCKaAQoQTGlzdEhvbGRzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSJAoGc3RhdGVzGAIgAygOMhQubm9wYWNzLnYxLkhvbGRTdGF0ZRIVCg1zdWJqZWN0X2xhYmVsGAMgASgJEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEhIKCnN1YmplY3RfaWQYBiABKAkiTAoRTGlzdEhvbGRzUmVzcG9uc2USHgoFaG9sZHMYASADKAsyDy5ub3BhY3MudjEuSG9sZBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkqbQoPUmV0ZW50aW9uQWN0aW9uEiAKHFJFVEVOVElPTl9BQ1RJT05fVU5TUEVDSUZJRUQQABIbChdSRVRFTlRJT05fQUNUSU9OX1JFVklFVxABEhsKF1JFVEVOVElPTl9BQ1RJT05fREVMRVRFEAIqVwoJSG9sZFN0YXRlEhoKFkhPTERfU1RBVEVfVU5TUEVDSUZJRUQQABIVChFIT0xEX1NUQVRFX0FDVElWRRABEhcKE0hPTERfU1RBVEVfUkVMRUFTRUQQAjLICAoQUmV0ZW50aW9uU2VydmljZRJkChNDcmVhdGVSZXRlbnRpb25SdWxlEiUubm9wYWNzLnYxLkNyZWF0ZVJldGVudGlvblJ1bGVSZXF1ZXN0GiYubm9wYWNzLnYxLkNyZWF0ZVJldGVudGlvblJ1bGVSZXNwb25zZRJgChBHZXRSZXRlbnRpb25SdWxlEiIubm9wYWNzLnYxLkdldFJldGVudGlvblJ1bGVSZXF1ZXN0GiMubm9wYWNzLnYxLkdldFJldGVudGlvblJ1bGVSZXNwb25zZSIDkAIBEmYKEkxpc3RSZXRlbnRpb25SdWxlcxIkLm5vcGFjcy52MS5MaXN0UmV0ZW50aW9uUnVsZXNSZXF1ZXN0GiUubm9wYWNzLnYxLkxpc3RSZXRlbnRpb25SdWxlc1Jlc3BvbnNlIgOQAgESaQoTVXBkYXRlUmV0ZW50aW9uUnVsZRIlLm5vcGFjcy52MS5VcGRhdGVSZXRlbnRpb25SdWxlUmVxdWVzdBomLm5vcGFjcy52MS5VcGRhdGVSZXRlbnRpb25SdWxlUmVzcG9uc2UiA5ACAhJpChNEZWxldGVSZXRlbnRpb25SdWxlEiUubm9wYWNzLnYxLkRlbGV0ZVJldGVudGlvblJ1bGVSZXF1ZXN0GiYubm9wYWNzLnYxLkRlbGV0ZVJldGVudGlvblJ1bGVSZXNwb25zZSIDkAICEl0KD0xpc3REdWVTZXNzaW9ucxIhLm5vcGFjcy52MS5MaXN0RHVlU2Vzc2lvbnNSZXF1ZXN0GiIubm9wYWNzLnYxLkxpc3REdWVTZXNzaW9uc1Jlc3BvbnNlIgOQAgESRQoHRGlzcG9zZRIZLm5vcGFjcy52MS5EaXNwb3NlUmVxdWVzdBoaLm5vcGFjcy52MS5EaXNwb3NlUmVzcG9uc2UiA5ACAhJUCgxDb25maXJtQ2xvY2sSHi5ub3BhY3MudjEuQ29uZmlybUNsb2NrUmVxdWVzdBofLm5vcGFjcy52MS5Db25maXJtQ2xvY2tSZXNwb25zZSIDkAICEksKCVBsYWNlSG9sZBIbLm5vcGFjcy52MS5QbGFjZUhvbGRSZXF1ZXN0Ghwubm9wYWNzLnYxLlBsYWNlSG9sZFJlc3BvbnNlIgOQAgISUQoLUmVsZWFzZUhvbGQSHS5ub3BhY3MudjEuUmVsZWFzZUhvbGRSZXF1ZXN0Gh4ubm9wYWNzLnYxLlJlbGVhc2VIb2xkUmVzcG9uc2UiA5ACAhJFCgdHZXRIb2xkEhkubm9wYWNzLnYxLkdldEhvbGRSZXF1ZXN0Ghoubm9wYWNzLnYxLkdldEhvbGRSZXNwb25zZSIDkAIBEksKCUxpc3RIb2xkcxIbLm5vcGFjcy52MS5MaXN0SG9sZHNSZXF1ZXN0Ghwubm9wYWNzLnYxLkxpc3RIb2xkc1Jlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_correction, file_nopacs_v1_job, file_nopacs_v1_scope]);
 
 /**
  * RetentionPeriod is a length of time counted from a session's start time:
@@ -160,6 +160,16 @@ export type RetentionRule = Message<"nopacs.v1.RetentionRule"> & {
    * @generated from field: google.protobuf.Timestamp update_time = 7;
    */
   updateTime?: Timestamp | undefined;
+
+  /**
+   * The etag of the retention rule as stored (AIP-154): it changes with
+   * every change of the retention rule and stays the same while nothing
+   * changes it. Give it to UpdateRetentionRule as etag, and the change is
+   * made only on the retention rule as it was read. Output only.
+   *
+   * @generated from field: string etag = 10;
+   */
+  etag: string;
 
   /**
    * Until when the clamp of its last change that made anything due sooner
@@ -369,6 +379,17 @@ export type RetentionStatus = Message<"nopacs.v1.RetentionStatus"> & {
    * @generated from field: int64 hold_records_owed = 11;
    */
   holdRecordsOwed: bigint;
+
+  /**
+   * When the daily pass runs next: a day after last_pass_time. The server
+   * checks the clock every hour, so the pass runs at the first check at or
+   * after this time, at most an hour later. Absent before the first pass,
+   * when the next hourly check makes the pass, and while retention is
+   * paused, when no pass runs until an admin confirms the time.
+   *
+   * @generated from field: google.protobuf.Timestamp next_pass_time = 12;
+   */
+  nextPassTime?: Timestamp | undefined;
 };
 
 /**
@@ -415,6 +436,15 @@ export type HoldTarget = Message<"nopacs.v1.HoldTarget"> & {
    * @generated from field: bool whole_tenant = 4;
    */
   wholeTenant: boolean;
+
+  /**
+   * The stable id of the subject, session or scan held, instead of its labels: one or the other,
+   * never both.
+   * Never with whole_tenant.
+   *
+   * @generated from field: string id = 5;
+   */
+  id: string;
 };
 
 /**
@@ -539,11 +569,11 @@ export const HoldSchema: GenMessage<Hold> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_retention, 6);
 
 /**
- * AddRetentionRuleRequest is the rule to add.
+ * CreateRetentionRuleRequest is the rule to add.
  *
- * @generated from message nopacs.v1.AddRetentionRuleRequest
+ * @generated from message nopacs.v1.CreateRetentionRuleRequest
  */
-export type AddRetentionRuleRequest = Message<"nopacs.v1.AddRetentionRuleRequest"> & {
+export type CreateRetentionRuleRequest = Message<"nopacs.v1.CreateRetentionRuleRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -558,35 +588,293 @@ export type AddRetentionRuleRequest = Message<"nopacs.v1.AddRetentionRuleRequest
    * @generated from field: nopacs.v1.RetentionRule rule = 2;
    */
   rule?: RetentionRule | undefined;
+
+  /**
+   * Check the rule and answer what it would make due, saving nothing.
+   *
+   * @generated from field: bool validate_only = 3;
+   */
+  validateOnly: boolean;
+
+  /**
+   * A key the caller chooses for the request so it may send it again after a
+   * lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+   * ":" and "-"; empty for none. The same key from the same caller within 24
+   * hours answers the rule the first request made instead of making it again;
+   * a validate_only request claims nothing. The key is kept with the audit
+   * entry, so it is never a value a patient could be known by. The same key
+   * with another request (one whose fields, the key aside, differ) is refused
+   * as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED; two
+   * requests with the key at once are each answered what the first made.
+   *
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
 };
 
 /**
- * Describes the message nopacs.v1.AddRetentionRuleRequest.
- * Use `create(AddRetentionRuleRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.CreateRetentionRuleRequest.
+ * Use `create(CreateRetentionRuleRequestSchema)` to create a new message.
  */
-export const AddRetentionRuleRequestSchema: GenMessage<AddRetentionRuleRequest> = /*@__PURE__*/
+export const CreateRetentionRuleRequestSchema: GenMessage<CreateRetentionRuleRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_retention, 7);
 
 /**
- * AddRetentionRuleResponse is the rule added.
+ * CreateRetentionRuleResponse is the rule added.
  *
- * @generated from message nopacs.v1.AddRetentionRuleResponse
+ * @generated from message nopacs.v1.CreateRetentionRuleResponse
  */
-export type AddRetentionRuleResponse = Message<"nopacs.v1.AddRetentionRuleResponse"> & {
+export type CreateRetentionRuleResponse = Message<"nopacs.v1.CreateRetentionRuleResponse"> & {
   /**
-   * The rule, as stored.
+   * The rule, as stored; with validate_only, as it would be stored, with
+   * the sessions it would make due now.
    *
    * @generated from field: nopacs.v1.RetentionRule rule = 1;
    */
   rule?: RetentionRule | undefined;
+
+  /**
+   * With validate_only, what the rule would make due. Absent otherwise.
+   *
+   * @generated from field: nopacs.v1.RetentionRulePreview preview = 2;
+   */
+  preview?: RetentionRulePreview | undefined;
 };
 
 /**
- * Describes the message nopacs.v1.AddRetentionRuleResponse.
- * Use `create(AddRetentionRuleResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.CreateRetentionRuleResponse.
+ * Use `create(CreateRetentionRuleResponseSchema)` to create a new message.
  */
-export const AddRetentionRuleResponseSchema: GenMessage<AddRetentionRuleResponse> = /*@__PURE__*/
+export const CreateRetentionRuleResponseSchema: GenMessage<CreateRetentionRuleResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_retention, 8);
+
+/**
+ * RetentionRulePreview is what a change of a tenant's rules would make
+ * due, computed as the change would store it (the gentler reading, the
+ * latest keep and earliest dispose, the clamp of the notice) from the
+ * sessions the catalog holds now, saving nothing. The counts are of every
+ * session of the tenant, under every rule as the change would leave them,
+ * held sessions included, since a hold is released by a person and the
+ * rules still make them due; each is set beside the same count as the
+ * rules stand now, so the difference is what the change does. Sessions
+ * archived later, and holds placed or released later, are not foreseen.
+ *
+ * @generated from message nopacs.v1.RetentionRulePreview
+ */
+export type RetentionRulePreview = Message<"nopacs.v1.RetentionRulePreview"> & {
+  /**
+   * The sessions that would be due now.
+   *
+   * @generated from field: int64 sessions_due_now = 1;
+   */
+  sessionsDueNow: bigint;
+
+  /**
+   * The bytes those sessions hold, as archived.
+   *
+   * @generated from field: int64 bytes_due_now = 2;
+   */
+  bytesDueNow: bigint;
+
+  /**
+   * The sessions due now as the rules stand.
+   *
+   * @generated from field: int64 sessions_due_now_before = 3;
+   */
+  sessionsDueNowBefore: bigint;
+
+  /**
+   * The bytes those sessions hold, as archived.
+   *
+   * @generated from field: int64 bytes_due_now_before = 4;
+   */
+  bytesDueNowBefore: bigint;
+
+  /**
+   * The next 12 months, by calendar month in UTC: the first from now to
+   * the end of this month, then each whole month. A session is counted in
+   * the month it would become due, once.
+   *
+   * @generated from field: repeated nopacs.v1.RetentionDueMonth months = 5;
+   */
+  months: RetentionDueMonth[];
+
+  /**
+   * The sessions whose due time the change would move, sooner, later or
+   * to never, of those due by the end of the 12 months before or after
+   * the change.
+   *
+   * @generated from field: int64 sessions_changed = 6;
+   */
+  sessionsChanged: bigint;
+
+  /**
+   * The first of those, at most 20, by the earlier of their two due
+   * times, then by subject and session label.
+   *
+   * @generated from field: repeated nopacs.v1.RetentionSessionChange sessions = 7;
+   */
+  sessions: RetentionSessionChange[];
+
+  /**
+   * The sessions the notice would hold back: the rules alone would make
+   * them due sooner than the change stores.
+   *
+   * @generated from field: int64 sessions_held_back = 8;
+   */
+  sessionsHeldBack: bigint;
+
+  /**
+   * Until when the notice would hold them back: the change's time plus
+   * retention.shorten-notice. Absent when none is held back.
+   *
+   * @generated from field: google.protobuf.Timestamp notice_until = 9;
+   */
+  noticeUntil?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.RetentionRulePreview.
+ * Use `create(RetentionRulePreviewSchema)` to create a new message.
+ */
+export const RetentionRulePreviewSchema: GenMessage<RetentionRulePreview> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_retention, 9);
+
+/**
+ * RetentionDueMonth is the sessions that would become due in one month.
+ *
+ * @generated from message nopacs.v1.RetentionDueMonth
+ */
+export type RetentionDueMonth = Message<"nopacs.v1.RetentionDueMonth"> & {
+  /**
+   * Where the month starts: now, for the first; included.
+   *
+   * @generated from field: google.protobuf.Timestamp start_time = 1;
+   */
+  startTime?: Timestamp | undefined;
+
+  /**
+   * Where it ends: the first instant of the next month, not included.
+   *
+   * @generated from field: google.protobuf.Timestamp end_time = 2;
+   */
+  endTime?: Timestamp | undefined;
+
+  /**
+   * The sessions that would become due in it.
+   *
+   * @generated from field: int64 sessions = 3;
+   */
+  sessions: bigint;
+
+  /**
+   * The bytes those sessions hold, as archived.
+   *
+   * @generated from field: int64 bytes = 4;
+   */
+  bytes: bigint;
+
+  /**
+   * The sessions that become due in it as the rules stand.
+   *
+   * @generated from field: int64 sessions_before = 5;
+   */
+  sessionsBefore: bigint;
+
+  /**
+   * The bytes those sessions hold, as archived.
+   *
+   * @generated from field: int64 bytes_before = 6;
+   */
+  bytesBefore: bigint;
+};
+
+/**
+ * Describes the message nopacs.v1.RetentionDueMonth.
+ * Use `create(RetentionDueMonthSchema)` to create a new message.
+ */
+export const RetentionDueMonthSchema: GenMessage<RetentionDueMonth> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_retention, 10);
+
+/**
+ * RetentionSessionChange is one session whose due time a change moves.
+ *
+ * @generated from message nopacs.v1.RetentionSessionChange
+ */
+export type RetentionSessionChange = Message<"nopacs.v1.RetentionSessionChange"> & {
+  /**
+   * The label of its subject.
+   *
+   * @generated from field: string subject_label = 1;
+   */
+  subjectLabel: string;
+
+  /**
+   * Its label.
+   *
+   * @generated from field: string session_label = 2;
+   */
+  sessionLabel: string;
+
+  /**
+   * Its due time as the rules stand now. Absent when no rule makes it
+   * due.
+   *
+   * @generated from field: google.protobuf.Timestamp due_time_before = 3;
+   */
+  dueTimeBefore?: Timestamp | undefined;
+
+  /**
+   * Its due time after the change. Absent when it would never be due.
+   *
+   * @generated from field: google.protobuf.Timestamp due_time = 4;
+   */
+  dueTime?: Timestamp | undefined;
+
+  /**
+   * The rule it would be due under after the change; empty when it would
+   * never be due.
+   *
+   * @generated from field: string rule = 5;
+   */
+  rule: string;
+
+  /**
+   * That rule's action, as DueSession.action says; unspecified when it
+   * would never be due.
+   *
+   * @generated from field: nopacs.v1.RetentionAction action = 6;
+   */
+  action: RetentionAction;
+
+  /**
+   * Whether an active hold covers it now.
+   *
+   * @generated from field: bool held = 7;
+   */
+  held: boolean;
+
+  /**
+   * The instances it holds.
+   *
+   * @generated from field: int64 instances = 8;
+   */
+  instances: bigint;
+
+  /**
+   * The bytes of those instances, as archived.
+   *
+   * @generated from field: int64 bytes = 9;
+   */
+  bytes: bigint;
+};
+
+/**
+ * Describes the message nopacs.v1.RetentionSessionChange.
+ * Use `create(RetentionSessionChangeSchema)` to create a new message.
+ */
+export const RetentionSessionChangeSchema: GenMessage<RetentionSessionChange> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_retention, 11);
 
 /**
  * GetRetentionRuleRequest names a rule.
@@ -614,7 +902,7 @@ export type GetRetentionRuleRequest = Message<"nopacs.v1.GetRetentionRuleRequest
  * Use `create(GetRetentionRuleRequestSchema)` to create a new message.
  */
 export const GetRetentionRuleRequestSchema: GenMessage<GetRetentionRuleRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 9);
+  messageDesc(file_nopacs_v1_retention, 12);
 
 /**
  * GetRetentionRuleResponse is the rule named.
@@ -635,7 +923,7 @@ export type GetRetentionRuleResponse = Message<"nopacs.v1.GetRetentionRuleRespon
  * Use `create(GetRetentionRuleResponseSchema)` to create a new message.
  */
 export const GetRetentionRuleResponseSchema: GenMessage<GetRetentionRuleResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 10);
+  messageDesc(file_nopacs_v1_retention, 13);
 
 /**
  * ListRetentionRulesRequest asks for a page of a tenant's rules.
@@ -673,7 +961,7 @@ export type ListRetentionRulesRequest = Message<"nopacs.v1.ListRetentionRulesReq
  * Use `create(ListRetentionRulesRequestSchema)` to create a new message.
  */
 export const ListRetentionRulesRequestSchema: GenMessage<ListRetentionRulesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 11);
+  messageDesc(file_nopacs_v1_retention, 14);
 
 /**
  * ListRetentionRulesResponse is a page of rules.
@@ -701,14 +989,14 @@ export type ListRetentionRulesResponse = Message<"nopacs.v1.ListRetentionRulesRe
  * Use `create(ListRetentionRulesResponseSchema)` to create a new message.
  */
 export const ListRetentionRulesResponseSchema: GenMessage<ListRetentionRulesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 12);
+  messageDesc(file_nopacs_v1_retention, 15);
 
 /**
- * SetRetentionRuleRequest is the change to a rule.
+ * UpdateRetentionRuleRequest is the change to a rule.
  *
- * @generated from message nopacs.v1.SetRetentionRuleRequest
+ * @generated from message nopacs.v1.UpdateRetentionRuleRequest
  */
-export type SetRetentionRuleRequest = Message<"nopacs.v1.SetRetentionRuleRequest"> & {
+export type UpdateRetentionRuleRequest = Message<"nopacs.v1.UpdateRetentionRuleRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -735,42 +1023,69 @@ export type SetRetentionRuleRequest = Message<"nopacs.v1.SetRetentionRuleRequest
    * @generated from field: google.protobuf.FieldMask update_mask = 3;
    */
   updateMask?: FieldMask | undefined;
+
+  /**
+   * Check the change and answer what the rule as changed would make due,
+   * saving nothing.
+   *
+   * @generated from field: bool validate_only = 4;
+   */
+  validateOnly: boolean;
+
+  /**
+   * When set, the rule's etag as the caller read it: the change is made only
+   * while the stored rule still has it, and is otherwise refused as ABORTED
+   * with the reason STALE_ETAG, so a caller that reads the rule, changes a
+   * part of it and writes it back loses no change another made meanwhile.
+   * Empty changes whatever is stored.
+   *
+   * @generated from field: string etag = 5;
+   */
+  etag: string;
 };
 
 /**
- * Describes the message nopacs.v1.SetRetentionRuleRequest.
- * Use `create(SetRetentionRuleRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.UpdateRetentionRuleRequest.
+ * Use `create(UpdateRetentionRuleRequestSchema)` to create a new message.
  */
-export const SetRetentionRuleRequestSchema: GenMessage<SetRetentionRuleRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 13);
+export const UpdateRetentionRuleRequestSchema: GenMessage<UpdateRetentionRuleRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_retention, 16);
 
 /**
- * SetRetentionRuleResponse is the rule as changed.
+ * UpdateRetentionRuleResponse is the rule as changed.
  *
- * @generated from message nopacs.v1.SetRetentionRuleResponse
+ * @generated from message nopacs.v1.UpdateRetentionRuleResponse
  */
-export type SetRetentionRuleResponse = Message<"nopacs.v1.SetRetentionRuleResponse"> & {
+export type UpdateRetentionRuleResponse = Message<"nopacs.v1.UpdateRetentionRuleResponse"> & {
   /**
-   * The rule, as stored.
+   * The rule, as stored; with validate_only, as it would be stored, with
+   * the sessions it would make due now.
    *
    * @generated from field: nopacs.v1.RetentionRule rule = 1;
    */
   rule?: RetentionRule | undefined;
+
+  /**
+   * With validate_only, what the change would make due. Absent otherwise.
+   *
+   * @generated from field: nopacs.v1.RetentionRulePreview preview = 2;
+   */
+  preview?: RetentionRulePreview | undefined;
 };
 
 /**
- * Describes the message nopacs.v1.SetRetentionRuleResponse.
- * Use `create(SetRetentionRuleResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.UpdateRetentionRuleResponse.
+ * Use `create(UpdateRetentionRuleResponseSchema)` to create a new message.
  */
-export const SetRetentionRuleResponseSchema: GenMessage<SetRetentionRuleResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 14);
+export const UpdateRetentionRuleResponseSchema: GenMessage<UpdateRetentionRuleResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_retention, 17);
 
 /**
- * RemoveRetentionRuleRequest names the rule to remove.
+ * DeleteRetentionRuleRequest names the rule to remove.
  *
- * @generated from message nopacs.v1.RemoveRetentionRuleRequest
+ * @generated from message nopacs.v1.DeleteRetentionRuleRequest
  */
-export type RemoveRetentionRuleRequest = Message<"nopacs.v1.RemoveRetentionRuleRequest"> & {
+export type DeleteRetentionRuleRequest = Message<"nopacs.v1.DeleteRetentionRuleRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -784,35 +1099,51 @@ export type RemoveRetentionRuleRequest = Message<"nopacs.v1.RemoveRetentionRuleR
    * @generated from field: string name = 2;
    */
   name: string;
+
+  /**
+   * Answer what the removal would change, removing nothing.
+   *
+   * @generated from field: bool validate_only = 3;
+   */
+  validateOnly: boolean;
 };
 
 /**
- * Describes the message nopacs.v1.RemoveRetentionRuleRequest.
- * Use `create(RemoveRetentionRuleRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.DeleteRetentionRuleRequest.
+ * Use `create(DeleteRetentionRuleRequestSchema)` to create a new message.
  */
-export const RemoveRetentionRuleRequestSchema: GenMessage<RemoveRetentionRuleRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 15);
+export const DeleteRetentionRuleRequestSchema: GenMessage<DeleteRetentionRuleRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_retention, 18);
 
 /**
- * RemoveRetentionRuleResponse is the rule removed.
+ * DeleteRetentionRuleResponse is the rule removed.
  *
- * @generated from message nopacs.v1.RemoveRetentionRuleResponse
+ * @generated from message nopacs.v1.DeleteRetentionRuleResponse
  */
-export type RemoveRetentionRuleResponse = Message<"nopacs.v1.RemoveRetentionRuleResponse"> & {
+export type DeleteRetentionRuleResponse = Message<"nopacs.v1.DeleteRetentionRuleResponse"> & {
   /**
-   * The rule as it was.
+   * The rule as it was; with validate_only, as it is.
    *
    * @generated from field: nopacs.v1.RetentionRule rule = 1;
    */
   rule?: RetentionRule | undefined;
+
+  /**
+   * With validate_only, what the removal would change: the sessions that
+   * would stop being due under it and those that would become due once
+   * the notice ends. Absent otherwise.
+   *
+   * @generated from field: nopacs.v1.RetentionRulePreview preview = 2;
+   */
+  preview?: RetentionRulePreview | undefined;
 };
 
 /**
- * Describes the message nopacs.v1.RemoveRetentionRuleResponse.
- * Use `create(RemoveRetentionRuleResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.DeleteRetentionRuleResponse.
+ * Use `create(DeleteRetentionRuleResponseSchema)` to create a new message.
  */
-export const RemoveRetentionRuleResponseSchema: GenMessage<RemoveRetentionRuleResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 16);
+export const DeleteRetentionRuleResponseSchema: GenMessage<DeleteRetentionRuleResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_retention, 19);
 
 /**
  * ListDueSessionsRequest asks for a page of a tenant's due sessions.
@@ -857,6 +1188,18 @@ export type ListDueSessionsRequest = Message<"nopacs.v1.ListDueSessionsRequest">
    * @generated from field: string page_token = 5;
    */
   pageToken: string;
+
+  /**
+   * List the sessions whose due time stored is at or before this time,
+   * whether due yet or not, to answer what comes due by a date: those due
+   * now are among them. Absent for the sessions due now. A forecast from
+   * the rules and catalog as they stand: a session archived, a rule
+   * changed or a hold placed later changes it, and while retention is
+   * paused none of them becomes due.
+   *
+   * @generated from field: google.protobuf.Timestamp due_before = 6;
+   */
+  dueBefore?: Timestamp | undefined;
 };
 
 /**
@@ -864,7 +1207,7 @@ export type ListDueSessionsRequest = Message<"nopacs.v1.ListDueSessionsRequest">
  * Use `create(ListDueSessionsRequestSchema)` to create a new message.
  */
 export const ListDueSessionsRequestSchema: GenMessage<ListDueSessionsRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 17);
+  messageDesc(file_nopacs_v1_retention, 20);
 
 /**
  * ListDueSessionsResponse is a page of due sessions.
@@ -893,7 +1236,7 @@ export type ListDueSessionsResponse = Message<"nopacs.v1.ListDueSessionsResponse
  * Use `create(ListDueSessionsResponseSchema)` to create a new message.
  */
 export const ListDueSessionsResponseSchema: GenMessage<ListDueSessionsResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 18);
+  messageDesc(file_nopacs_v1_retention, 21);
 
 /**
  * DisposeRequest names the rule whose due sessions to delete, why, and,
@@ -943,11 +1286,23 @@ export type DisposeRequest = Message<"nopacs.v1.DisposeRequest"> & {
   /**
    * With validate_only, the most sessions the preview lists, and so the
    * job deletes: 1 to 1000, and no more than retention.max-per-pass; 0
-   * means 100. Ignored without validate_only, where the token decides.
+   * means 100. Ignored without validate_only, where the token decides,
+   * and with sessions, which decide.
    *
    * @generated from field: int32 max_sessions = 6;
    */
   maxSessions: number;
+
+  /**
+   * The sessions to dispose of, of the rule's due sessions: exactly these
+   * and no other (the service says how). At most 1000, each once. Empty
+   * for the rule's due sessions, oldest due first, as max_sessions bounds
+   * them. A disposal sends the same sessions as the preview its token is
+   * from.
+   *
+   * @generated from field: repeated nopacs.v1.ChosenSession sessions = 7;
+   */
+  sessions: ChosenSession[];
 };
 
 /**
@@ -955,7 +1310,43 @@ export type DisposeRequest = Message<"nopacs.v1.DisposeRequest"> & {
  * Use `create(DisposeRequestSchema)` to create a new message.
  */
 export const DisposeRequestSchema: GenMessage<DisposeRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 19);
+  messageDesc(file_nopacs_v1_retention, 22);
+
+/**
+ * ChosenSession names one session a disposal takes: by its stable id or
+ * by its labels, one or the other.
+ *
+ * @generated from message nopacs.v1.ChosenSession
+ */
+export type ChosenSession = Message<"nopacs.v1.ChosenSession"> & {
+  /**
+   * The label of its subject. Required unless id.
+   *
+   * @generated from field: string subject_label = 1;
+   */
+  subjectLabel: string;
+
+  /**
+   * Its label. Required unless id.
+   *
+   * @generated from field: string session_label = 2;
+   */
+  sessionLabel: string;
+
+  /**
+   * Its stable id (Session.id), instead of the labels.
+   *
+   * @generated from field: string id = 3;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ChosenSession.
+ * Use `create(ChosenSessionSchema)` to create a new message.
+ */
+export const ChosenSessionSchema: GenMessage<ChosenSession> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_retention, 23);
 
 /**
  * DisposalPreview is what a disposal deletes, as the catalog and the rules
@@ -974,15 +1365,15 @@ export type DisposalPreview = Message<"nopacs.v1.DisposalPreview"> & {
 
   /**
    * The sessions it deletes, oldest due first: at most max_sessions, none
-   * held.
+   * held; with sessions chosen, exactly those.
    *
    * @generated from field: repeated nopacs.v1.DueSession sessions = 2;
    */
   sessions: DueSession[];
 
   /**
-   * The sessions due under the rule and not held, past those listed: a
-   * later disposal takes them.
+   * The sessions due under the rule and not held, past those listed (with
+   * sessions chosen, those not chosen): a later disposal takes them.
    *
    * @generated from field: int64 sessions_not_listed = 3;
    */
@@ -1004,8 +1395,8 @@ export type DisposalPreview = Message<"nopacs.v1.DisposalPreview"> & {
 
   /**
    * The token the disposal must carry: opaque, at most 128 bytes, a digest
-   * of the rule, the sessions listed, their counts and the time it was
-   * issued. It matches only while a preview made now would list the same,
+   * of the rule, the sessions listed, whether they were chosen, their
+   * counts and the time it was issued. It matches only while a preview made now would list the same,
    * for at most one hour after its issue; once used, it answers the job
    * it made.
    *
@@ -1019,7 +1410,7 @@ export type DisposalPreview = Message<"nopacs.v1.DisposalPreview"> & {
  * Use `create(DisposalPreviewSchema)` to create a new message.
  */
 export const DisposalPreviewSchema: GenMessage<DisposalPreview> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 20);
+  messageDesc(file_nopacs_v1_retention, 24);
 
 /**
  * DisposeResponse is the preview, or the dispose job queued.
@@ -1051,7 +1442,7 @@ export type DisposeResponse = Message<"nopacs.v1.DisposeResponse"> & {
  * Use `create(DisposeResponseSchema)` to create a new message.
  */
 export const DisposeResponseSchema: GenMessage<DisposeResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 21);
+  messageDesc(file_nopacs_v1_retention, 25);
 
 /**
  * ConfirmClockRequest confirms the server's time after a clock jump.
@@ -1090,7 +1481,7 @@ export type ConfirmClockRequest = Message<"nopacs.v1.ConfirmClockRequest"> & {
  * Use `create(ConfirmClockRequestSchema)` to create a new message.
  */
 export const ConfirmClockRequestSchema: GenMessage<ConfirmClockRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 22);
+  messageDesc(file_nopacs_v1_retention, 26);
 
 /**
  * ConfirmClockResponse is what the confirmation resumed.
@@ -1131,7 +1522,7 @@ export type ConfirmClockResponse = Message<"nopacs.v1.ConfirmClockResponse"> & {
  * Use `create(ConfirmClockResponseSchema)` to create a new message.
  */
 export const ConfirmClockResponseSchema: GenMessage<ConfirmClockResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 23);
+  messageDesc(file_nopacs_v1_retention, 27);
 
 /**
  * PlaceHoldRequest names what to hold, and why.
@@ -1160,6 +1551,21 @@ export type PlaceHoldRequest = Message<"nopacs.v1.PlaceHoldRequest"> & {
    * @generated from field: string reason = 3;
    */
   reason: string;
+
+  /**
+   * A key the caller chooses for the request so it may send it again after a
+   * lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+   * ":" and "-"; empty for none. The same key from the same caller within 24
+   * hours answers the hold the first request made instead of making it again.
+   * The key is kept with the audit entry, so it is never a value a patient
+   * could be known by. The same key with another request (one whose fields,
+   * the key aside, differ) is refused as FAILED_PRECONDITION with the reason
+   * IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+   * answered what the first made.
+   *
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
 };
 
 /**
@@ -1167,7 +1573,7 @@ export type PlaceHoldRequest = Message<"nopacs.v1.PlaceHoldRequest"> & {
  * Use `create(PlaceHoldRequestSchema)` to create a new message.
  */
 export const PlaceHoldRequestSchema: GenMessage<PlaceHoldRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 24);
+  messageDesc(file_nopacs_v1_retention, 28);
 
 /**
  * PlaceHoldResponse is the hold placed, or the active one with the same
@@ -1189,7 +1595,7 @@ export type PlaceHoldResponse = Message<"nopacs.v1.PlaceHoldResponse"> & {
  * Use `create(PlaceHoldResponseSchema)` to create a new message.
  */
 export const PlaceHoldResponseSchema: GenMessage<PlaceHoldResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 25);
+  messageDesc(file_nopacs_v1_retention, 29);
 
 /**
  * ReleaseHoldRequest names the hold to release, and why.
@@ -1225,7 +1631,7 @@ export type ReleaseHoldRequest = Message<"nopacs.v1.ReleaseHoldRequest"> & {
  * Use `create(ReleaseHoldRequestSchema)` to create a new message.
  */
 export const ReleaseHoldRequestSchema: GenMessage<ReleaseHoldRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 26);
+  messageDesc(file_nopacs_v1_retention, 30);
 
 /**
  * ReleaseHoldResponse is the hold released.
@@ -1246,7 +1652,7 @@ export type ReleaseHoldResponse = Message<"nopacs.v1.ReleaseHoldResponse"> & {
  * Use `create(ReleaseHoldResponseSchema)` to create a new message.
  */
 export const ReleaseHoldResponseSchema: GenMessage<ReleaseHoldResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 27);
+  messageDesc(file_nopacs_v1_retention, 31);
 
 /**
  * GetHoldRequest names a hold.
@@ -1274,7 +1680,7 @@ export type GetHoldRequest = Message<"nopacs.v1.GetHoldRequest"> & {
  * Use `create(GetHoldRequestSchema)` to create a new message.
  */
 export const GetHoldRequestSchema: GenMessage<GetHoldRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 28);
+  messageDesc(file_nopacs_v1_retention, 32);
 
 /**
  * GetHoldResponse is the hold named.
@@ -1295,7 +1701,7 @@ export type GetHoldResponse = Message<"nopacs.v1.GetHoldResponse"> & {
  * Use `create(GetHoldResponseSchema)` to create a new message.
  */
 export const GetHoldResponseSchema: GenMessage<GetHoldResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 29);
+  messageDesc(file_nopacs_v1_retention, 33);
 
 /**
  * ListHoldsRequest asks for a page of a tenant's holds. Every filter given
@@ -1344,6 +1750,14 @@ export type ListHoldsRequest = Message<"nopacs.v1.ListHoldsRequest"> & {
    * @generated from field: string page_token = 5;
    */
   pageToken: string;
+
+  /**
+   * Only the holds that cover the subject with this stable id, instead of
+   * subject_label: one or the other, never both.
+   *
+   * @generated from field: string subject_id = 6;
+   */
+  subjectId: string;
 };
 
 /**
@@ -1351,7 +1765,7 @@ export type ListHoldsRequest = Message<"nopacs.v1.ListHoldsRequest"> & {
  * Use `create(ListHoldsRequestSchema)` to create a new message.
  */
 export const ListHoldsRequestSchema: GenMessage<ListHoldsRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 30);
+  messageDesc(file_nopacs_v1_retention, 34);
 
 /**
  * ListHoldsResponse is a page of holds.
@@ -1379,7 +1793,7 @@ export type ListHoldsResponse = Message<"nopacs.v1.ListHoldsResponse"> & {
  * Use `create(ListHoldsResponseSchema)` to create a new message.
  */
 export const ListHoldsResponseSchema: GenMessage<ListHoldsResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_retention, 31);
+  messageDesc(file_nopacs_v1_retention, 35);
 
 /**
  * RetentionAction is what is done with a rule's due sessions. An action
@@ -1580,31 +1994,37 @@ export const HoldStateSchema: GenEnum<HoldState> = /*@__PURE__*/
  */
 export const RetentionService: GenService<{
   /**
-   * AddRetentionRule adds a rule to a tenant. What it keeps applies at
+   * CreateRetentionRule adds a rule to a tenant. What it keeps applies at
    * once; what it makes due is clamped by the notice (the service says
-   * how).
+   * how). With validate_only it checks the rule as an add would, saves
+   * nothing, and answers what the rule would make due (RetentionRulePreview),
+   * computed by the same rules and clamp an add applies, so a person sees
+   * what a rule removes before it exists.
    *
    * Role: admin on the tenant.
    * Audit: one entry in the tenant's log, with the rule's name as its
-   * object, and its selector, periods and action in details.
+   * object, and its selector, periods, action and validate_only in
+   * details.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid
    * (also a name that breaks the rule of a tenant's name; a selector with
    * both a receiver and a storage, or a route without a receiver; neither
-   * period, a period outside its bounds, or a dispose_after shorter than
-   * the keep_at_least), not found (a tenant that does not exist, for a
-   * caller who may list every tenant), conflict (the tenant has a rule with
-   * that name), precondition (a receiver, a route of it or a storage the
-   * tenant does not have; a storage that is a replica; the tenant moved or
-   * fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
-   * (the tenant's database does not answer, or the tenant is not ready).
+   * period, a period outside its bounds, or a dispose_after shorter than the
+   * keep_at_least), not found (a tenant that does not exist, for a caller who
+   * may list every tenant), conflict (the tenant has a rule with that name),
+   * precondition (a receiver, a route of it or a storage the tenant does not
+   * have; a storage that is a replica; the tenant moved or fenced, with the
+   * reason TENANT_MOVED or TENANT_FENCED), precondition (also
+   * IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+   * request within the last day), unavailable (the tenant's database does not
+   * answer, or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.RetentionService.AddRetentionRule
+   * @generated from rpc nopacs.v1.RetentionService.CreateRetentionRule
    */
-  addRetentionRule: {
+  createRetentionRule: {
     methodKind: "unary";
-    input: typeof AddRetentionRuleRequestSchema;
-    output: typeof AddRetentionRuleResponseSchema;
+    input: typeof CreateRetentionRuleRequestSchema;
+    output: typeof CreateRetentionRuleResponseSchema;
   },
   /**
    * GetRetentionRule answers one rule of a tenant.
@@ -1644,41 +2064,47 @@ export const RetentionService: GenService<{
     output: typeof ListRetentionRulesResponseSchema;
   },
   /**
-   * SetRetentionRule changes some fields of a rule: those its update_mask
+   * UpdateRetentionRule changes some fields of a rule: those its update_mask
    * names, and no other. The change applies at once, its due and keep
    * times clamped by the notice (the service says how); the change, the
    * times it stores again and its audit entry are written together or not
-   * at all. The same change made again changes nothing more.
+   * at all. The same change made again changes nothing more. With
+   * validate_only it checks the change as a set would, saves nothing, and
+   * answers what the rule as changed would make due (RetentionRulePreview).
    *
    * Role: admin on the tenant.
    * Audit: one entry in the tenant's log, with the rule's name as its
-   * object, and the mask's paths and the new values in details.
+   * object, and the mask's paths, the new values and validate_only in
+   * details.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid
    * (also an empty mask, "*", a path that names no field or a read-only
-   * field, and every rule AddRetentionRule checks of the rule as it would
+   * field, and every rule CreateRetentionRule checks of the rule as it would
    * stand), not found (the tenant has no rule with that name; a tenant that
    * does not exist, for a caller who may list every tenant), precondition
-   * (every precondition AddRetentionRule checks; the tenant moved or
-   * fenced), unavailable (the tenant's database does not answer, or the
+   * (every precondition CreateRetentionRule checks; the tenant moved or
+   * fenced), aborted (STALE_ETAG: etag is not the rule's), unavailable (the
+   * tenant's database does not answer, or the
    * tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.RetentionService.SetRetentionRule
+   * @generated from rpc nopacs.v1.RetentionService.UpdateRetentionRule
    */
-  setRetentionRule: {
+  updateRetentionRule: {
     methodKind: "unary";
-    input: typeof SetRetentionRuleRequestSchema;
-    output: typeof SetRetentionRuleResponseSchema;
+    input: typeof UpdateRetentionRuleRequestSchema;
+    output: typeof UpdateRetentionRuleResponseSchema;
   },
   /**
-   * RemoveRetentionRule removes a rule at once; what it kept is kept until
+   * DeleteRetentionRule removes a rule at once; what it kept is kept until
    * the notice ends, by the clamp (the service says how). Corrections and
    * jobs it made keep its name. A repeated call finds no rule and is
-   * answered NOT_FOUND; it removes nothing more.
+   * answered NOT_FOUND; it removes nothing more. With validate_only it
+   * removes nothing and answers what would stop being due, and what
+   * would become due once the notice ends (RetentionRulePreview).
    *
    * Role: admin on the tenant.
    * Audit: one entry in the tenant's log, with the rule's name as its
-   * object.
+   * object and validate_only in details.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid,
    * not found (the tenant has no rule with that name; a tenant that does
@@ -1686,23 +2112,24 @@ export const RetentionService: GenService<{
    * tenant moved or fenced), unavailable (the tenant's database does not
    * answer, or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.RetentionService.RemoveRetentionRule
+   * @generated from rpc nopacs.v1.RetentionService.DeleteRetentionRule
    */
-  removeRetentionRule: {
+  deleteRetentionRule: {
     methodKind: "unary";
-    input: typeof RemoveRetentionRuleRequestSchema;
-    output: typeof RemoveRetentionRuleResponseSchema;
+    input: typeof DeleteRetentionRuleRequestSchema;
+    output: typeof DeleteRetentionRuleResponseSchema;
   },
   /**
    * ListDueSessions answers the sessions due now, by rule, oldest due
    * first; it changes nothing. Held sessions are left out unless asked
-   * for, and then marked.
+   * for, and then marked. With due_before it answers the sessions coming
+   * due by then instead, those due now among them.
    *
    * Role: reader on the tenant.
    * Audit: one entry in the tenant's log, with the filters in details.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
-   * does not exist, for a caller who may not list every tenant), invalid,
-   * not found (the tenant has no rule with that name; a tenant that does
+   * does not exist, for a caller who may not list every tenant), invalid
+   * (also a due_before that is not a valid time), not found (the tenant has no rule with that name; a tenant that does
    * not exist, for a caller who may list every tenant), unavailable (the
    * tenant's database does not answer, or the tenant is not ready).
    *
@@ -1727,19 +2154,33 @@ export const RetentionService: GenService<{
    * a token already used answers the job it made, whatever its state, so a
    * client that lost the answer may send the same request again.
    *
+   * Sessions chosen. With sessions, the disposal takes exactly the
+   * sessions named, of the rule's due sessions, and no other: the preview
+   * lists those, its token binds that set, and the disposal sends the
+   * same sessions with it (a token of a preview of other sessions, or of
+   * the whole rule, is refused). A session named that is not due under
+   * the rule now, or that a hold covers, refuses the whole request, so a
+   * person never disposes of less than they chose without being told.
+   *
    * Role: admin on the tenant.
    * Audit: one entry in the tenant's log, with the rule's name as its
-   * object, and validate_only, the sessions, the job's id and the reason
-   * in details; and each delete's own entry, as CorrectionService writes
-   * it.
+   * object, and validate_only, the sessions, the number of sessions
+   * chosen, the job's id and the reason in details; and each delete's own
+   * entry, as CorrectionService writes it.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid
    * (also a missing or too long reason; a confirm token with validate_only,
-   * or none without it; max_sessions outside 0 to 1000), not found (the
-   * tenant has no rule with that name; a tenant that does not exist, for a
+   * or none without it; max_sessions outside 0 to 1000; more than 1000
+   * sessions, a session named twice, a session by both its id and its
+   * labels, a label that breaks the label rule, an id that is not a
+   * session's), not found (the tenant has no rule with that name, or no
+   * session a chosen id or labels name; a tenant that does not exist, for a
    * caller who may list every tenant), precondition (the confirm token does
    * not match what the disposal would now delete, or is more than an hour
-   * old; nothing is due under the rule; the tenant's retention is paused
+   * old; a chosen session not due under the rule now; a chosen session a
+   * hold covers, with the reason HELD; more sessions chosen than the
+   * tenant's retention.max-per-pass; nothing is due under the rule; the
+   * tenant's retention is paused
    * for a clock jump; a rebuild of the tenant is running; the tenant moved
    * or fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
    * (the tenant's database does not answer, or the tenant is not ready).
@@ -1802,14 +2243,16 @@ export const RetentionService: GenService<{
    * reason in details.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid
-   * (also a missing or too long reason; a label that does not pass the
-   * label rule; a level named without the one above it; no label and not
+   * (also a missing or too long reason; a label that does not pass the label
+   * rule; a level named without the one above it; no label and not
    * whole_tenant, or labels with whole_tenant), not found (the tenant holds
    * no such subject, session or scan, nor one under a committed delete; a
    * tenant that does not exist, for a caller who may list every tenant),
    * precondition (the target's data is purged already; the tenant moved or
-   * fenced), unavailable (the tenant's database or a primary the target
-   * touches does not answer, or the tenant is not ready).
+   * fenced), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
+   * was given with another request within the last day), unavailable (the
+   * tenant's database or a primary the target touches does not answer, or the
+   * tenant is not ready).
    *
    * @generated from rpc nopacs.v1.RetentionService.PlaceHold
    */

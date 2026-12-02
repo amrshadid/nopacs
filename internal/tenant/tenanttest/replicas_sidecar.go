@@ -121,12 +121,12 @@ func testVerifiedFollowsTheScan(e *renv) {
 	}
 	_, _, err = e.p.DetachReplica(e.ctx, tenant.ReplicaDetach{Replica: "copy", Now: at(b + 460)}, e.audit(), nil)
 	e.ok("DetachReplica", err)
-	_, err = e.p.RemoveStorage(e.ctx, "copy", e.audit(), nil)
-	e.ok("RemoveStorage", err)
+	_, err = e.p.DeleteStorage(e.ctx, "copy", e.audit(), nil)
+	e.ok("DeleteStorage", err)
 	r := dirStorage("copy", "copy")
 	r.ReplicaOf = "store"
-	_, err = e.p.AddStorage(e.ctx, r, at(b+480), e.audit(), nil)
-	e.ok("AddStorage of the replica again", err)
+	_, err = e.p.CreateStorage(e.ctx, r, at(b+480), e.audit(), nil)
+	e.ok("CreateStorage of the replica again", err)
 	if n := e.verifiedCount("copy"); n != 0 {
 		e.Errorf("a storage added again under a removed one's name answers %d scans read whole; want none", n)
 	}

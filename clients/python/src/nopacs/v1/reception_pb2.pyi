@@ -262,14 +262,16 @@ class SessionArrival(_message.Message):
     def __init__(self, reception: _Optional[str] = ..., receiver: _Optional[str] = ..., arrival: _Optional[int] = ..., first_arrival: _Optional[bool] = ..., step: _Optional[_Union[ReceptionStep, str]] = ..., counts: _Optional[_Union[ReceptionCounts, _Mapping]] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., failure: _Optional[str] = ..., retry_of: _Optional[str] = ..., summary: _Optional[_Union[IngestSummary, _Mapping]] = ...) -> None: ...
 
 class GetSessionIngestRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label")
+    __slots__ = ("tenant", "subject_label", "session_label", "id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
     SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     subject_label: str
     session_label: str
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ...) -> None: ...
+    id: str
+    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
 
 class GetSessionIngestResponse(_message.Message):
     __slots__ = ("arrivals", "arrivals_truncated", "settled")

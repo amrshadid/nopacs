@@ -102,7 +102,7 @@ class RepairResponse(_message.Message):
     def __init__(self, job: _Optional[_Union[_job_pb2.Job, _Mapping]] = ...) -> None: ...
 
 class RecallRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label", "scan_label", "storage", "days", "validate_only", "confirm")
+    __slots__ = ("tenant", "subject_label", "session_label", "scan_label", "storage", "days", "validate_only", "confirm", "id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
     SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
@@ -111,6 +111,7 @@ class RecallRequest(_message.Message):
     DAYS_FIELD_NUMBER: _ClassVar[int]
     VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
     CONFIRM_FIELD_NUMBER: _ClassVar[int]
+    ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     subject_label: str
     session_label: str
@@ -119,7 +120,8 @@ class RecallRequest(_message.Message):
     days: int
     validate_only: bool
     confirm: str
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., storage: _Optional[str] = ..., days: _Optional[int] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ...) -> None: ...
+    id: str
+    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., storage: _Optional[str] = ..., days: _Optional[int] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
 
 class RecallResponse(_message.Message):
     __slots__ = ("storages", "objects", "bytes", "objects_online", "objects_recalling", "objects_requested", "bytes_requested", "confirm")
@@ -200,7 +202,7 @@ class VerifySampleRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., storage: _Optional[str] = ..., count: _Optional[int] = ..., seed: _Optional[int] = ...) -> None: ...
 
 class SampledObject(_message.Message):
-    __slots__ = ("key", "size_bytes", "sha256", "instance_id", "revision", "subject_label", "session_label", "scan_label")
+    __slots__ = ("key", "size_bytes", "sha256", "instance_id", "revision", "subject_label", "session_label", "scan_label", "withheld")
     KEY_FIELD_NUMBER: _ClassVar[int]
     SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
     SHA256_FIELD_NUMBER: _ClassVar[int]
@@ -209,6 +211,7 @@ class SampledObject(_message.Message):
     SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
     SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
     SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    WITHHELD_FIELD_NUMBER: _ClassVar[int]
     key: str
     size_bytes: int
     sha256: str
@@ -217,7 +220,8 @@ class SampledObject(_message.Message):
     subject_label: str
     session_label: str
     scan_label: str
-    def __init__(self, key: _Optional[str] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., instance_id: _Optional[str] = ..., revision: _Optional[int] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ...) -> None: ...
+    withheld: bool
+    def __init__(self, key: _Optional[str] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., instance_id: _Optional[str] = ..., revision: _Optional[int] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., withheld: _Optional[bool] = ...) -> None: ...
 
 class VerifySampleResponse(_message.Message):
     __slots__ = ("objects", "population")

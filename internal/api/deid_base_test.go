@@ -26,7 +26,7 @@ func withRules(rules ...*v1.ProfileRule) *v1.ProfileDocument {
 func baseFixture(t *testing.T) *placeFixture {
 	t.Helper()
 	f := newPlaceFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add main", addStorage("lab1", dirStorage("main", "fast", "main"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "main"))(f.as(local)))
 	storeVersion(t, f.env, "floor", withRules(removeRule("kvp", "KVP"), removeRule("station", "StationName")))
 	storeVersion(t, f.env, "tight", withRules(removeRule("kvp", "KVP"), removeRule("station", "StationName"), removeRule("protocol", "ProtocolName")))
 	storeVersion(t, f.env, "loose", withRules(keepRule("KVP")))
@@ -78,13 +78,13 @@ func TestBaseProfileRefusesALooserReceiver(t *testing.T) {
 	add := func(name, prof string, port int32) outcome {
 		r := dimseReceiver(name, "main", port)
 		r.Deidentification = &v1.Receiver_Profile{Profile: profileRef(prof)}
-		return addReceiver("lab1", r)(f.as(f.lab1Admin))
+		return createReceiver("lab1", r)(f.as(f.lab1Admin))
 	}
 	wantLoosens(t, "a receiver added with a looser profile", add("deid", "loose", 11120), "loosens_lower_layer")
 	if o := add("deid", "tight", 11120); o.err != nil {
 		t.Fatalf("a receiver added with a stricter profile: %v", o.err)
 	}
-	o := call(f.as(f.lab1Admin).receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1",
+	o := call(f.as(f.lab1Admin).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1",
 		Receiver:   &v1.Receiver{Name: "deid", Deidentification: &v1.Receiver_Profile{Profile: profileRef("loose")}},
 		UpdateMask: mask("deidentification")})
 	wantLoosens(t, "a receiver changed to a looser profile", o, "loosens_lower_layer")
@@ -108,7 +108,7 @@ func TestBaseTightenedPastARunningReceiverIsRefused(t *testing.T) {
 	f := baseFixture(t)
 	r := dimseReceiver("deid", "main", 11120)
 	r.Deidentification = &v1.Receiver_Profile{Profile: profileRef("loose")}
-	mustCall[*v1.AddReceiverResponse](t, "add", addReceiver("lab1", r)(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateReceiverResponse](t, "add", createReceiver("lab1", r)(f.as(f.lab1Admin)))
 	o := setBase("floor@1")(f.as(f.lab1Admin))
 	wantLoosens(t, "a base a running receiver's profile loosens", o, "loosens_lower_layer")
 	if o.err != nil && o.message() == "" {
@@ -126,8 +126,8 @@ func TestBaseTightenedPastARunningReceiverIsRefused(t *testing.T) {
 	// The rule set a receiver runs is judged too: a base that the active
 	// rule set's archive rule's profile, or a destination's, would loosen is
 	// refused although the receiver's own profile meets it.
-	mustCall[*v1.RemoveReceiverResponse](t, "remove", call(f.as(f.lab1Admin).receivers.RemoveReceiver, &v1.RemoveReceiverRequest{Tenant: "lab1", Name: "deid"}))
-	if _, err := f.pipelineOf("lab1").AddSender(ctx, tenant.Sender{Name: "pacs", Type: tenant.SenderDIMSE, Enabled: true,
+	mustCall[*v1.DeleteReceiverResponse](t, "remove", call(f.as(f.lab1Admin).receivers.DeleteReceiver, &v1.DeleteReceiverRequest{Tenant: "lab1", Name: "deid"}))
+	if _, err := f.pipelineOf("lab1").CreateSender(ctx, tenant.Sender{Name: "pacs", Type: tenant.SenderDIMSE, Enabled: true,
 		DIMSE: tenant.DIMSESender{Host: "pacs.example", Port: 4242, CalledAETitle: "PACS", CallingAETitle: "NOPACS"}},
 		f.now(), f.setupEntry(), nil); err != nil {
 		t.Fatal(err)
@@ -135,7 +135,7 @@ func TestBaseTightenedPastARunningReceiverIsRefused(t *testing.T) {
 	storeVersion(t, f.env, "dkeep", withRules(keepRule("KVP")))
 	rcv := dimseReceiver("deid2", "main", 11121)
 	rcv.Deidentification = &v1.Receiver_Profile{Profile: profileRef("plain")}
-	mustCall[*v1.AddReceiverResponse](t, "add deid2", addReceiver("lab1", rcv)(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateReceiverResponse](t, "add deid2", createReceiver("lab1", rcv)(f.as(f.lab1Admin)))
 	withDest := &v1.RuleSet{ArchiveRules: []*v1.ArchiveRule{{Name: "rest", Storage: "main"}},
 		ForwardRules: []*v1.ForwardRule{{Name: "t", Senders: []string{"pacs"}, DestinationProfile: profileRef("dkeep")}}}
 	mustCall[*v1.CreateRuleSetResponse](t, "run the rule set", createRuleSet("deid2", withDest, true)(f.as(f.lab1Admin)))
@@ -200,9 +200,9 @@ func TestDescribeEffectiveNamesEachLayer(t *testing.T) {
 	mustCall[*v1.SetSettingResponse](t, "set the base", setBase("floor@1")(f.as(f.lab1Admin)))
 	r := dimseReceiver("deid", "main", 11120)
 	r.Deidentification = &v1.Receiver_Profile{Profile: profileRef("tight")}
-	mustCall[*v1.AddReceiverResponse](t, "add", addReceiver("lab1", r)(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateReceiverResponse](t, "add", createReceiver("lab1", r)(f.as(f.lab1Admin)))
 	asReceived := dimseReceiver("raw", "main", 11121)
-	mustCall[*v1.AddReceiverResponse](t, "add as received", addReceiver("lab1", asReceived)(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateReceiverResponse](t, "add as received", createReceiver("lab1", asReceived)(f.as(f.lab1Admin)))
 	describe := func(req *v1.DescribeProfileRequest) outcome {
 		req.Tenant = "lab1"
 		return call(f.as(f.lab1Operator).profiles.DescribeProfile, req)
@@ -225,7 +225,7 @@ func TestDescribeEffectiveNamesEachLayer(t *testing.T) {
 	storeVersion(t, f.env, "stationonly", withRules(removeRule("station", "StationName")))
 	r2 := dimseReceiver("deid2", "main", 11122)
 	r2.Deidentification = &v1.Receiver_Profile{Profile: profileRef("stationonly")}
-	mustCall[*v1.AddReceiverResponse](t, "add deid2", addReceiver("lab1", r2)(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateReceiverResponse](t, "add deid2", createReceiver("lab1", r2)(f.as(f.lab1Admin)))
 	got = mustCall[*v1.DescribeProfileResponse](t, "describe deid2", describe(&v1.DescribeProfileRequest{EffectiveReceiver: "deid2"}))
 	byWhat := map[string]*v1.EffectiveElement{}
 	for _, e := range got.GetEffective() {
@@ -270,7 +270,7 @@ func TestBaseProfileLeavesPixelRulesToTheReceiver(t *testing.T) {
 	storeVersion(t, f.env, "withpixels", doc)
 	r := dimseReceiver("deid", "main", 11120)
 	r.Deidentification = &v1.Receiver_Profile{Profile: profileRef("withpixels")}
-	mustCall[*v1.AddReceiverResponse](t, "a receiver whose profile has pixel rules", addReceiver("lab1", r)(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateReceiverResponse](t, "a receiver whose profile has pixel rules", createReceiver("lab1", r)(f.as(f.lab1Admin)))
 	got := mustCall[*v1.DescribeProfileResponse](t, "describe", call(f.as(f.lab1Operator).profiles.DescribeProfile,
 		&v1.DescribeProfileRequest{Tenant: "lab1", EffectiveReceiver: "deid"}))
 	if len(got.GetEffective()) == 0 {
@@ -288,7 +288,7 @@ func TestTrialAsAReceiverRunsOverTheBase(t *testing.T) {
 	mustCall[*v1.SetSettingResponse](t, "set the base", setBase("floor@1")(f.as(f.lab1Admin)))
 	r := dimseReceiver("deid", "main", 11120)
 	r.Deidentification = &v1.Receiver_Profile{Profile: profileRef("tight")}
-	mustCall[*v1.AddReceiverResponse](t, "add", addReceiver("lab1", r)(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateReceiverResponse](t, "add", createReceiver("lab1", r)(f.as(f.lab1Admin)))
 	ct := corpusFile(t, "ct5n-2062.dcm")
 	try := func(profile, receiver string) outcome {
 		req := &v1.TryProfileRequest{Tenant: "lab1", Profile: &v1.TrialProfile{Kind: &v1.TrialProfile_Version{Version: &v1.ProfileVersionName{Name: profile, Version: 1}}},

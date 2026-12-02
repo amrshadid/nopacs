@@ -138,7 +138,7 @@ func newAddTemplates(c *ctx, tenant string) screen {
 func newRemoveTemplate(c *ctx, tenant string, t *v1.PixelTemplate) screen {
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Remove the template of " + clean(t.GetManufacturer()) + " " + clean(t.GetModel()),
+		heading: "Delete the template of " + clean(t.GetManufacturer()) + " " + clean(t.GetModel()),
 		intro: []string{
 			"Images of this device and size that are at risk of burned-in text are held in quarantine, with the cause no_pixel_template, from the next file on.",
 			"The removal is recorded in the audit log with the key that made it.",

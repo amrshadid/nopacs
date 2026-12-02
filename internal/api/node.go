@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"maps"
+	"net"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -135,6 +137,12 @@ func nodeWarnings(ctx context.Context, p tenant.Pipeline, n tenant.Node) []strin
 // lists, its credential sealed for the node's row before it reaches the
 // store.
 func (s nodeService) CreateNode(ctx context.Context, req *v1.CreateNodeRequest) (*v1.CreateNodeResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateNode)
+}
+
+// serveCreateNode serves CreateNode once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s nodeService) serveCreateNode(ctx context.Context, req *v1.CreateNodeRequest) (*v1.CreateNodeResponse, error) {
 	c := s.c
 	d, err := c.changing(ctx, nopacsv1connect.NodeServiceCreateNodeProcedure)
 	if err != nil {
@@ -158,6 +166,19 @@ func (s nodeService) CreateNode(ctx context.Context, req *v1.CreateNodeRequest) 
 		}
 		guard = c.markGuard(d)
 	}
+	// A request sent again with its idempotency key is answered the node
+	// the first made.
+	var first string
+	if d, first, err = c.keyedCreate(ctx, d, st, req, req.GetIdempotencyKey(), req.GetValidateOnly()); err != nil {
+		return nil, c.failIn(d, st, err)
+	} else if first != "" {
+		out, err := lookupNode(ctx, db, first)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+		return &v1.CreateNodeResponse{Node: nodeFor(d, out)}, nil
+	}
 	in, credential, err := nodeFromRequest("node", req.GetNode())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -166,7 +187,8 @@ func (s nodeService) CreateNode(ctx context.Context, req *v1.CreateNodeRequest) 
 	// The write lock, so the installation's destinations are read and the
 	// node checked and stored in one step, as a sender is.
 	c.places.Lock()
-	defer c.places.Unlock()
+	release := unlockOnce(&c.places)
+	defer release()
 	if err := c.allowNode(ctx, in); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -177,11 +199,84 @@ func (s nodeService) CreateNode(ctx context.Context, req *v1.CreateNodeRequest) 
 	}
 	facts := urlDigestFacts(c.auditURLDigest(in.Web.URL))
 	facts.Object = in.Name
-	out, err := db.AddNode(ctx, in, c.now(), changeEntry(d, facts), guard)
+	validate := req.GetValidateOnly()
+	out, err := db.AddNode(ctx, in, c.now(), changeEntry(d, facts), guardFor(guard, validate))
+	if validate {
+		if err = checked(err); err != nil {
+			return nil, c.failIn(d, st, fieldOf("node", err))
+		}
+		// The node may take the call's deadline to answer: the lock of
+		// where data may go is not held through it.
+		release()
+		test, err := c.tryNode(ctx, d, req.GetTenant(), in, in.Web.SealedCredential)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		c.recordValidated(d, st, withObject(validatedFacts(c.nodeDestination(in), test.GetPassed()), in.Name))
+		return &v1.CreateNodeResponse{Node: nodeFor(d, in), Warnings: nodeWarnings(ctx, p, in), Test: test}, nil
+	}
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("node", err))
 	}
 	return &v1.CreateNodeResponse{Node: nodeFor(d, out), Warnings: nodeWarnings(ctx, p, out)}, nil
+}
+
+// tryNode tries a node not saved, n as an add or a change would leave it,
+// with sealed its sealed credential (nil for none): EchoNode's try, then,
+// for a DIMSE node, a C-FIND that matches nothing and asks for nothing that
+// names a patient (remote.Client.FindOneStudy). A node that fails a step
+// is a result; a server that reaches no nodes is the error.
+func (c *core) tryNode(ctx context.Context, d access.Decision, tenantName string, n tenant.Node, sealed []byte) (*v1.NodeTest, error) {
+	ref, _ := d.Tenant()
+	client, err := c.nodes.Client(ctx, tenantName, ref.ID, n, func(context.Context) ([]byte, error) { return sealed, nil })
+	if err != nil {
+		return nil, err
+	}
+	out := &v1.NodeTest{Passed: true}
+	step := func(s v1.NodeTestStep, try func(context.Context) error) {
+		if !out.Passed {
+			out.Results = append(out.Results, &v1.NodeTestResult{Step: s, Outcome: v1.NodeTestOutcome_NODE_TEST_OUTCOME_SKIPPED})
+			return
+		}
+		start := time.Now()
+		r := &v1.NodeTestResult{Step: s, Outcome: v1.NodeTestOutcome_NODE_TEST_OUTCOME_PASSED}
+		if err := try(ctx); err != nil {
+			r.Outcome, r.Phrase = v1.NodeTestOutcome_NODE_TEST_OUTCOME_FAILED, echoPhrase(err)
+			if ctx.Err() != nil {
+				r.Phrase = phraseNodeDeadline
+			}
+			out.Passed = false
+		}
+		r.Elapsed = durationpb.New(time.Since(start).Round(time.Millisecond))
+		out.Results = append(out.Results, r)
+	}
+	step(v1.NodeTestStep_NODE_TEST_STEP_ECHO, client.Echo)
+	if n.Type == tenant.NodeDICOMweb {
+		out.Results = append(out.Results, &v1.NodeTestResult{Step: v1.NodeTestStep_NODE_TEST_STEP_FIND, Outcome: v1.NodeTestOutcome_NODE_TEST_OUTCOME_SKIPPED})
+		return out, nil
+	}
+	step(v1.NodeTestStep_NODE_TEST_STEP_FIND, client.FindOneStudy)
+	return out, nil
+}
+
+// nodeDestination returns the audit details of a node's try not saved:
+// where it was reached, a DIMSE node's host and port or a DICOMweb URL's
+// origin and keyed digest (auditURL), never a credential.
+func (c *core) nodeDestination(n tenant.Node) map[string]string {
+	if n.Type == tenant.NodeDICOMweb {
+		return map[string]string{"url": c.auditURL(n.Web.URL)}
+	}
+	return map[string]string{"destination": clip(net.JoinHostPort(n.DIMSE.Host, strconv.Itoa(n.DIMSE.Port)), 256)}
+}
+
+// phraseNodeDeadline is the phrase of a step of a node's try that the
+// call's deadline cut short.
+const phraseNodeDeadline = "the request ended before the node answered"
+
+// withObject returns facts with object as the entry's object.
+func withObject(facts access.Facts, object string) access.Facts {
+	facts.Object = object
+	return facts
 }
 
 // GetNode answers one node of a tenant, never its credential.
@@ -286,6 +381,11 @@ func (s nodeService) UpdateNode(ctx context.Context, req *v1.UpdateNodeRequest) 
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	// A change with IfUpdated set is made only while the stored node has it
+	// (tenant.ApplyNode), in the store's transaction.
+	if change.IfUpdated, err = etagTime(req.GetEtag()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	if newCredential && credential != "" {
 		if err := senderCredential("node.dicomweb.credential", credential); err != nil {
 			return nil, c.failIn(d, st, err)
@@ -293,7 +393,8 @@ func (s nodeService) UpdateNode(ctx context.Context, req *v1.UpdateNodeRequest) 
 	}
 	ref, _ := d.Tenant()
 	c.places.Lock()
-	defer c.places.Unlock()
+	release := unlockOnce(&c.places)
+	defer release()
 	stored, err := lookupNode(ctx, db, in.GetName())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -321,7 +422,30 @@ func (s nodeService) UpdateNode(ctx context.Context, req *v1.UpdateNodeRequest) 
 	// Each field named, before and after; the credential only as replaced.
 	facts := access.Facts{Object: in.GetName(), Details: changeDetails(req.GetUpdateMask().GetPaths(), nil,
 		changesOf(c.nodeForAudit(stored), c.nodeForAudit(result), in, req.GetUpdateMask().GetPaths()))}
-	out, err := db.SetNode(ctx, change, fields, c.now(), changeEntry(d, facts), guard)
+	validate := req.GetValidateOnly()
+	out, err := db.SetNode(ctx, change, fields, c.now(), changeEntry(d, facts), guardFor(guard, validate))
+	if validate {
+		if err = checked(err); err != nil {
+			return nil, c.failIn(d, st, fieldOf("node", err))
+		}
+		// The credential the node would be asked with: the one given, or
+		// the one it holds, read while the lock keeps the row as read.
+		sealed := change.Web.SealedCredential
+		if !newCredential && result.Type == tenant.NodeDICOMweb {
+			if sealed, err = db.NodeCredential(ctx, result.Name); err != nil && fault.KindOf(err) != fault.NotFound {
+				return nil, c.failIn(d, st, err)
+			}
+		}
+		release()
+		test, err := c.tryNode(ctx, d, req.GetTenant(), result, sealed)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		details := c.nodeDestination(result)
+		maps.Copy(details, maskDetails(req.GetUpdateMask().GetPaths()))
+		c.recordValidated(d, st, withObject(validatedFacts(details, test.GetPassed()), in.GetName()))
+		return &v1.UpdateNodeResponse{Node: nodeFor(d, result), Warnings: nodeWarnings(ctx, p, result), Test: test}, nil
+	}
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("node", err))
 	}

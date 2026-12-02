@@ -75,7 +75,7 @@ func storageStatusOf(t *testing.T, e *env, c caller, name string) (*v1.StorageSt
 
 // TestStorageStatusCopies guards what a status says of a storage's copies
 // and keeping: a directory's encryption is its admin's statement, declared
-// or not, which SetStorage changes; what the storage said, and its scrub
+// or not, which UpdateStorage changes; what the storage said, and its scrub
 // coverage, when the server has them; a replica's primary; the tenant's
 // replicas with their counts; and where its retention stands.
 func TestStorageStatusCopies(t *testing.T) {
@@ -93,13 +93,13 @@ func TestStorageStatusCopies(t *testing.T) {
 		t.Errorf("copy %v", c)
 	}
 
-	o := call(f.as(f.lab1Admin).storages.SetStorage, &v1.SetStorageRequest{Tenant: "lab1",
+	o := call(f.as(f.lab1Admin).storages.UpdateStorage, &v1.UpdateStorageRequest{Tenant: "lab1",
 		Storage:    &v1.Storage{Name: "main", Type: &v1.Storage_Directory{Directory: &v1.DirectoryStorage{EncryptedAtRestDeclared: true}}},
 		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"directory.encrypted_at_rest_declared"}}})
 	if o.err != nil {
 		t.Fatal(o.err)
 	}
-	if !o.res.(*v1.SetStorageResponse).GetStorage().GetDirectory().GetEncryptedAtRestDeclared() {
+	if !o.res.(*v1.UpdateStorageResponse).GetStorage().GetDirectory().GetEncryptedAtRestDeclared() {
 		t.Errorf("the statement was not kept: %v", o.res)
 	}
 	// What a directory's admin declared stands, whatever a report says.

@@ -50,7 +50,11 @@ type MakeLinksRequest struct {
 	PageSize int32 `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// The next_page_token of an earlier answer to the same request, to go on
 	// after its last instance; empty for the first page.
-	PageToken     string `protobuf:"bytes,8,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken string `protobuf:"bytes,8,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// The stable id of the subject, session or scan the links are of, instead of its labels: one or the other,
+	// never both.
+	// With instance_id it is a scan's id.
+	Id            string `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -137,6 +141,13 @@ func (x *MakeLinksRequest) GetPageSize() int32 {
 func (x *MakeLinksRequest) GetPageToken() string {
 	if x != nil {
 		return x.PageToken
+	}
+	return ""
+}
+
+func (x *MakeLinksRequest) GetId() string {
+	if x != nil {
+		return x.Id
 	}
 	return ""
 }
@@ -311,6 +322,13 @@ type ScanMarker struct {
 	// whatever start_after or an instance asked for leaves out of the
 	// stream.
 	InstanceCount int64 `protobuf:"varint,5,opt,name=instance_count,json=instanceCount,proto3" json:"instance_count,omitempty"`
+	// The scan's stable id, kept by every relabel and move; the files that
+	// follow the marker are this scan's.
+	ScanId string `protobuf:"bytes,6,opt,name=scan_id,json=scanId,proto3" json:"scan_id,omitempty"`
+	// The stable id of the scan's session.
+	SessionId string `protobuf:"bytes,7,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// The stable id of the scan's subject.
+	SubjectId     string `protobuf:"bytes,8,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -378,6 +396,27 @@ func (x *ScanMarker) GetInstanceCount() int64 {
 		return x.InstanceCount
 	}
 	return 0
+}
+
+func (x *ScanMarker) GetScanId() string {
+	if x != nil {
+		return x.ScanId
+	}
+	return ""
+}
+
+func (x *ScanMarker) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *ScanMarker) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
 }
 
 // ArchivedFile is the announcement of one archived instance, from its
@@ -672,7 +711,11 @@ type ReadFilesRequest struct {
 	// Whether to send only the markers and announcements, without the bytes:
 	// a listing of the instances with their places, lengths and checksums,
 	// which reads the manifests alone and no file.
-	AnnounceOnly  bool `protobuf:"varint,7,opt,name=announce_only,json=announceOnly,proto3" json:"announce_only,omitempty"`
+	AnnounceOnly bool `protobuf:"varint,7,opt,name=announce_only,json=announceOnly,proto3" json:"announce_only,omitempty"`
+	// The stable id of the subject, session or scan read, instead of its labels: one or the other,
+	// never both.
+	// With instance_id it is a scan's id.
+	Id            string `protobuf:"bytes,8,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -754,6 +797,13 @@ func (x *ReadFilesRequest) GetAnnounceOnly() bool {
 		return x.AnnounceOnly
 	}
 	return false
+}
+
+func (x *ReadFilesRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
 }
 
 // ReadFilesResponse is one message of the stream: a scan's marker, an
@@ -865,7 +915,7 @@ var File_nopacs_v1_data_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_data_proto_rawDesc = "" +
 	"\n" +
-	"\x14nopacs/v1/data.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa7\x02\n" +
+	"\x14nopacs/v1/data.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb7\x02\n" +
 	"\x10MakeLinksRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
@@ -877,7 +927,8 @@ const file_nopacs_v1_data_proto_rawDesc = "" +
 	"\blifetime\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\blifetime\x12\x1b\n" +
 	"\tpage_size\x18\a \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\b \x01(\tR\tpageToken\"\x8e\x01\n" +
+	"page_token\x18\b \x01(\tR\tpageToken\x12\x0e\n" +
+	"\x02id\x18\t \x01(\tR\x02id\"\x8e\x01\n" +
 	"\fDownloadLink\x12\x1f\n" +
 	"\vinstance_id\x18\x01 \x01(\tR\n" +
 	"instanceId\x12\x15\n" +
@@ -889,7 +940,7 @@ const file_nopacs_v1_data_proto_rawDesc = "" +
 	"\x05links\x18\x01 \x03(\v2\x17.nopacs.v1.DownloadLinkR\x05links\x12;\n" +
 	"\vexpire_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"expireTime\x12&\n" +
-	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\"\xc5\x01\n" +
+	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\"\x9c\x02\n" +
 	"\n" +
 	"ScanMarker\x12#\n" +
 	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
@@ -897,7 +948,12 @@ const file_nopacs_v1_data_proto_rawDesc = "" +
 	"\n" +
 	"scan_label\x18\x03 \x01(\tR\tscanLabel\x12'\n" +
 	"\x0fmanifest_sha256\x18\x04 \x01(\tR\x0emanifestSha256\x12%\n" +
-	"\x0einstance_count\x18\x05 \x01(\x03R\rinstanceCount\"\xb8\x02\n" +
+	"\x0einstance_count\x18\x05 \x01(\x03R\rinstanceCount\x12\x17\n" +
+	"\ascan_id\x18\x06 \x01(\tR\x06scanId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\a \x01(\tR\tsessionId\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\b \x01(\tR\tsubjectId\"\xb8\x02\n" +
 	"\fArchivedFile\x12\x1f\n" +
 	"\vinstance_id\x18\x01 \x01(\tR\n" +
 	"instanceId\x12(\n" +
@@ -920,7 +976,7 @@ const file_nopacs_v1_data_proto_rawDesc = "" +
 	"\n" +
 	"scan_label\x18\x02 \x01(\tR\tscanLabel\x12\x1f\n" +
 	"\vinstance_id\x18\x03 \x01(\tR\n" +
-	"instanceId\"\x93\x02\n" +
+	"instanceId\"\xa3\x02\n" +
 	"\x10ReadFilesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
@@ -931,7 +987,8 @@ const file_nopacs_v1_data_proto_rawDesc = "" +
 	"instanceId\x128\n" +
 	"\vstart_after\x18\x06 \x01(\v2\x17.nopacs.v1.ReadPositionR\n" +
 	"startAfter\x12#\n" +
-	"\rannounce_only\x18\a \x01(\bR\fannounceOnly\"\xa5\x01\n" +
+	"\rannounce_only\x18\a \x01(\bR\fannounceOnly\x12\x0e\n" +
+	"\x02id\x18\b \x01(\tR\x02id\"\xa5\x01\n" +
 	"\x11ReadFilesResponse\x12-\n" +
 	"\x04file\x18\x01 \x01(\v2\x17.nopacs.v1.ArchivedFileH\x00R\x04file\x12,\n" +
 	"\x05chunk\x18\x02 \x01(\v2\x14.nopacs.v1.FileChunkH\x00R\x05chunk\x12+\n" +

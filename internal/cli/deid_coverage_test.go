@@ -77,8 +77,8 @@ func TestProfileDescribeEffective(t *testing.T) {
  {"name": "station-gone", "selector": {"keyword": "StationName"}, "action": {"remove": {}}}]}`)
 	r.must("profile", "create", "lab1", "floor", "--document", base)
 	r.must("profile", "create", "lab1", "station", "--document", recv)
-	r.fake.AddReceiver("lab1", &v1.Receiver{Name: "scanner1", Deidentification: &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: "station", Version: 1}}})
-	r.fake.AddReceiver("lab1", &v1.Receiver{Name: "raw", Deidentification: &v1.Receiver_AsReceived{AsReceived: &v1.AsReceived{}}})
+	r.fake.CreateReceiver("lab1", &v1.Receiver{Name: "scanner1", Deidentification: &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: "station", Version: 1}}})
+	r.fake.CreateReceiver("lab1", &v1.Receiver{Name: "raw", Deidentification: &v1.Receiver_AsReceived{AsReceived: &v1.AsReceived{}}})
 
 	out := mustOut(r, "profile", "describe", "--effective", "lab1", "scanner1")
 	rows := map[string][]string{}

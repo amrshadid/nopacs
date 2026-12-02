@@ -20,10 +20,10 @@ func changeRig(t *testing.T) *rig {
 	t.Helper()
 	r := maskedRig(t)
 	r.fake.AddGrant("k00000000001", &v1.Scope{Kind: &v1.Scope_Tenant{Tenant: "lab1"}}, v1.Role_ROLE_ADMIN)
-	r.fake.AddStorage("lab1", &v1.Storage{Name: "main", Type: &v1.Storage_Directory{Directory: &v1.DirectoryStorage{Root: "fast", Path: "mri"}}})
-	r.fake.AddReceiver("lab1", &v1.Receiver{Name: "scanner1", Enabled: true, Storage: "main", QuietPeriod: durationpb.New(60 * time.Second),
+	r.fake.CreateStorage("lab1", &v1.Storage{Name: "main", Type: &v1.Storage_Directory{Directory: &v1.DirectoryStorage{Root: "fast", Path: "mri"}}})
+	r.fake.CreateReceiver("lab1", &v1.Receiver{Name: "scanner1", Enabled: true, Storage: "main", QuietPeriod: durationpb.New(60 * time.Second),
 		Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11300, AeTitle: "NOPACS"}}})
-	r.fake.AddSender("lab1", &v1.Sender{Name: "pacs1", Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{Host: "pacs.example.org", Port: 104, CalledAeTitle: "PACS", CallingAeTitle: "NOPACS"}}})
+	r.fake.CreateSender("lab1", &v1.Sender{Name: "pacs1", Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{Host: "pacs.example.org", Port: 104, CalledAeTitle: "PACS", CallingAeTitle: "NOPACS"}}})
 	r.fake.AddQuarantined("lab1", &v1.QuarantinedFile{Id: "q-0001", State: v1.QuarantineState_QUARANTINE_STATE_HELD, ContentKept: true, Receiver: "scanner1"}, `{}`)
 	return r
 }
@@ -118,7 +118,7 @@ func TestMCPChangesPreviewThenConfirm(t *testing.T) {
 	}
 
 	// A receiver: the preview shows the quiet period held now.
-	quiet := `{"action":"receiver set","args":["lab1","scanner1"],"flags":{"quiet-period":"2m"}}`
+	quiet := `{"action":"receiver update","args":["lab1","scanner1"],"flags":{"quiet-period":"2m"}}`
 	p = m.toolDoc("manage_receivers", quiet)
 	if f := p["fields"].([]any)[0].(map[string]any); f["field"] != "quiet-period" || f["before"] != "60s" || f["after"] != "2m" || p["current"] == nil {
 		t.Errorf("receiver preview: %v", p)
@@ -128,15 +128,15 @@ func TestMCPChangesPreviewThenConfirm(t *testing.T) {
 	}
 
 	// Forwarding chooses where data goes: the server refuses the masked key.
-	fwd := `{"action":"receiver set","args":["lab1","scanner1"],"flags":{"forward-to":["pacs1"]}}`
+	fwd := `{"action":"receiver update","args":["lab1","scanner1"],"flags":{"forward-to":["pacs1"]}}`
 	p = m.toolDoc("manage_receivers", fwd)
 	if text, isErr := m.tool("manage_receivers", withToken(fwd, p["confirmToken"].(string))); !isErr ||
-		!strings.HasPrefix(text, "PERMISSION_DENIED: receiver set: ") || !strings.Contains(text, "a masked key may not choose where archived data goes") {
+		!strings.HasPrefix(text, "PERMISSION_DENIED: receiver update: ") || !strings.Contains(text, "a masked key may not choose where archived data goes") {
 		t.Errorf("a forward by a masked key: %v %s", isErr, text)
 	}
 
 	// A retention rule, and a quarantine decision.
-	rule := `{"action":"retention rule add","args":["lab1","seven-years"],"flags":{"keep-at-least":"7y","action":"review"}}`
+	rule := `{"action":"retention rule create","args":["lab1","seven-years"],"flags":{"keep-at-least":"7y","action":"review"}}`
 	p = m.toolDoc("manage_retention", rule)
 	if done := m.toolDoc("manage_retention", withToken(rule, p["confirmToken"].(string))); done["done"] != true || !strings.Contains(fmt.Sprint(done["answer"]), "seven-years") {
 		t.Errorf("retention rule confirmed: %v", done)
@@ -152,10 +152,10 @@ func TestMCPChangesPreviewThenConfirm(t *testing.T) {
 
 	// What a tool never takes.
 	for _, c := range []struct{ tool, args, want string }{
-		{"manage_storages", `{"action":"storage remove","args":["lab1","main"],"flags":{"yes":true}}`, "--yes is not taken through the assistant"},
+		{"manage_storages", `{"action":"storage delete","args":["lab1","main"],"flags":{"yes":true}}`, "--yes is not taken through the assistant"},
 		{"manage_jobs", `{"action":"job import","args":["lab1","scanner1"],"flags":{"map-csv":"/etc/passwd"}}`, "it reads a file of this computer"},
 		{"manage_settings", `{"action":"setting set","args":["a","b"],"flags":{"server":"https://x"}}`, "the tools use the key this server was started with"},
-		{"manage_settings", `{"action":"storage add","args":["lab1","x"]}`, "is not an action of manage_settings"},
+		{"manage_settings", `{"action":"storage create","args":["lab1","x"]}`, "is not an action of manage_settings"},
 		{"manage_settings", `{"action":"setting set","args":["a","b"],"flags":{"nope":"1"}}`, `has no flag "nope"`},
 		{"manage_routes", `{"action":"route create","args":["lab1","scanner1"]}`, `give it in the "document" argument`},
 	} {
@@ -163,10 +163,10 @@ func TestMCPChangesPreviewThenConfirm(t *testing.T) {
 			t.Errorf("%s %s: %v %s; want %s", c.tool, c.args, isErr, text, c.want)
 		}
 	}
-	if text, isErr := m.tool("manage_receivers", `{"action":"receiver set","args":["lab1","scanner1"],"flags":{"map-file":"x","quiet-period":true}}`); !isErr || !strings.Contains(text, "takes a value") {
+	if text, isErr := m.tool("manage_receivers", `{"action":"receiver update","args":["lab1","scanner1"],"flags":{"map-file":"x","quiet-period":true}}`); !isErr || !strings.Contains(text, "takes a value") {
 		t.Errorf("a switch value for a flag that takes one: %v %s", isErr, text)
 	}
-	if text, _ := m.tool("command_help", `{"command":"receiver set"}`); !strings.Contains(text, "quiet-period") || !strings.Contains(text, "manage_receivers") {
+	if text, _ := m.tool("command_help", `{"command":"receiver update"}`); !strings.Contains(text, "quiet-period") || !strings.Contains(text, "manage_receivers") {
 		t.Errorf("command_help: %s", text)
 	}
 
@@ -254,14 +254,14 @@ func TestMCPToolsRunAtOnce(t *testing.T) {
 	m := startMCP(t, r.env)
 	meta := `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`
 	calls := []string{
-		`"name":"manage_receivers","arguments":{"action":"receiver set","args":["lab1","scanner1"],"flags":{"quiet-period":"2m"}}`,
+		`"name":"manage_receivers","arguments":{"action":"receiver update","args":["lab1","scanner1"],"flags":{"quiet-period":"2m"}}`,
 		`"name":"manage_settings","arguments":{"action":"setting get","args":["test.retention"],"flags":{"tenant":"lab1"}}`,
-		`"name":"command_help","arguments":{"command":"receiver add"}`,
+		`"name":"command_help","arguments":{"command":"receiver create"}`,
 		`"name":"manage_storages","arguments":{"action":"storage test","args":["lab1","main"]}`,
 		`"name":"manage_quarantine","arguments":{"action":"quarantine reject","args":["lab1","q-0001"],"flags":{"reason":"r"}}`,
 		`"name":"command_help","arguments":{"command":"profile create"}`,
 		`"name":"manage_settings","arguments":{"action":"setting set","args":["test.retention","9d"],"flags":{"tenant":"lab1"}}`,
-		`"name":"manage_receivers","arguments":{"action":"receiver set","args":["lab1","scanner1"],"flags":{"enabled":false}}`,
+		`"name":"manage_receivers","arguments":{"action":"receiver update","args":["lab1","scanner1"],"flags":{"enabled":false}}`,
 	}
 	for i, c := range calls {
 		line := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{%s,%s}}`, 100+i, meta, c)

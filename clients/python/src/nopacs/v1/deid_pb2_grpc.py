@@ -85,15 +85,20 @@ class DeidServiceStub:
                 request_serializer=nopacs_dot_v1_dot_deid__pb2.RefreshCoverageRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_deid__pb2.RefreshCoverageResponse.FromString,
                 _registered_method=True)
-        self.AddPixelTemplates = channel.unary_unary(
-                '/nopacs.v1.DeidService/AddPixelTemplates',
-                request_serializer=nopacs_dot_v1_dot_deid__pb2.AddPixelTemplatesRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_deid__pb2.AddPixelTemplatesResponse.FromString,
+        self.CreatePixelTemplates = channel.unary_unary(
+                '/nopacs.v1.DeidService/CreatePixelTemplates',
+                request_serializer=nopacs_dot_v1_dot_deid__pb2.CreatePixelTemplatesRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_deid__pb2.CreatePixelTemplatesResponse.FromString,
                 _registered_method=True)
-        self.RemovePixelTemplate = channel.unary_unary(
-                '/nopacs.v1.DeidService/RemovePixelTemplate',
-                request_serializer=nopacs_dot_v1_dot_deid__pb2.RemovePixelTemplateRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_deid__pb2.RemovePixelTemplateResponse.FromString,
+        self.UpdatePixelTemplate = channel.unary_unary(
+                '/nopacs.v1.DeidService/UpdatePixelTemplate',
+                request_serializer=nopacs_dot_v1_dot_deid__pb2.UpdatePixelTemplateRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_deid__pb2.UpdatePixelTemplateResponse.FromString,
+                _registered_method=True)
+        self.DeletePixelTemplate = channel.unary_unary(
+                '/nopacs.v1.DeidService/DeletePixelTemplate',
+                request_serializer=nopacs_dot_v1_dot_deid__pb2.DeletePixelTemplateRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_deid__pb2.DeletePixelTemplateResponse.FromString,
                 _registered_method=True)
         self.ListPixelTemplates = channel.unary_unary(
                 '/nopacs.v1.DeidService/ListPixelTemplates',
@@ -325,8 +330,8 @@ class DeidServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def AddPixelTemplates(self, request, context):
-        """AddPixelTemplates stores pixel templates in the tenant: for a device
+    def CreatePixelTemplates(self, request, context):
+        """CreatePixelTemplates stores pixel templates in the tenant: for a device
         (manufacturer and model, compared with case folded) and an image size
         (rows and columns, exactly) and, optionally, a SOP class, the rectangles
         of the image that burned-in text is drawn in. A pixel rule of a profile
@@ -340,12 +345,13 @@ class DeidServiceServicer:
         All or nothing: every template is stored in one transaction, or none.
         Refused, storing nothing: a template whose manufacturer or model is
         empty after its padding, is longer than 256 bytes or not UTF-8 without
-        control characters; rows or columns not 1 to 65535; a SOP class that is
-        not a UID; no rectangle or more than 64; a rectangle with a negative
-        position, a side not 1 to 65535, or reaching past the image's size,
-        measured from the edge it names; two templates of one device, size and
-        SOP class in the request, or one the tenant already holds (precondition:
-        remove it first), each named by its position from 1. A tenant holds at
+        control characters (a station likewise, when given); rows or columns
+        not 1 to 65535; a SOP class that is not a UID; no rectangle or more than
+        64; a rectangle with a negative position, a side not 1 to 65535, or
+        reaching past the image's size, measured from the edge it names; two
+        templates of one device, size, SOP class and station in the request,
+        or one the tenant already holds (precondition: UpdatePixelTemplate
+        changes it), each named by its position from 1. A tenant holds at
         most 10000 templates, and a request carries 1 to 1000.
 
         A masked key (Key.masked) is refused, whatever its role: a template is
@@ -354,25 +360,53 @@ class DeidServiceServicer:
 
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the number of templates in
-        its details, written with the templates; an entry of a request refused
+        its details and, for a request with an idempotency key, as its object,
+        written with the templates; an entry of a request refused
         after its tenant was found is written before the answer.
         Errors: unauthenticated, permission denied (no grant, a masked key; also
         a tenant that does not exist, for a caller who may not list every
         tenant), invalid, not found (a tenant that does not exist, for a caller
         who may list every tenant), precondition (a template held already; the
-        bound of 10000 passed), unavailable (the tenant's database does not
-        answer, the tenant is not ready, or the audit entry cannot be written).
+        bound of 10000 passed), precondition (also IDEMPOTENCY_KEY_REUSED: the
+        idempotency_key was given with another request within the last day),
+        unavailable (the tenant's database does not answer, the tenant is not
+        ready, or the audit entry cannot be written).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def RemovePixelTemplate(self, request, context):
-        """RemovePixelTemplate removes the template of one device, size and SOP
+    def UpdatePixelTemplate(self, request, context):
+        """UpdatePixelTemplate replaces a template the tenant holds with the one
+        given, of the same device, size, SOP class and station (its key), in
+        one step: an image of the device is matched by the template before the
+        change or after it, never by none, so no image at risk is held while
+        the change is made, as it would be between a removal and an add. The
+        template is checked as CreatePixelTemplates checks one; its manufacturer,
+        model and station are kept as written in the request.
+
+        A masked key is refused, as for CreatePixelTemplates.
+
+        Role: admin on the tenant.
+        Audit: one entry in the tenant's log, with the template's key as its
+        object, written with the change.
+        Errors: unauthenticated, permission denied (no grant, a masked key;
+        also a tenant that does not exist, for a caller who may not list every
+        tenant), invalid (a template CreatePixelTemplates would refuse), not found
+        (the tenant has no template of that key; also a tenant that does not
+        exist, for a caller who may list every tenant), aborted (STALE_ETAG:
+        etag is not the template's), unavailable.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DeletePixelTemplate(self, request, context):
+        """DeletePixelTemplate removes the template of one device, size and SOP
         class. Images that matched it are held (cause "no_pixel_template") when
         they are at risk of burned-in text, from the next file on.
 
-        A masked key is refused, as for AddPixelTemplates.
+        A masked key is refused, as for CreatePixelTemplates.
 
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the template's key as its
@@ -389,8 +423,15 @@ class DeidServiceServicer:
 
     def ListPixelTemplates(self, request, context):
         """ListPixelTemplates answers a page of the tenant's pixel templates, in
-        order of manufacturer, model, rows, columns and SOP class, each as it was
-        written.
+        order of manufacturer, model, rows, columns, SOP class and station, each as it was
+        written; and, on every page, where templates are in force: each profile
+        version a receiver of the tenant de-identifies with, or a route of the
+        rule set it runs names, that has a pixel rule filling by template
+        (redact_by_template), with the receivers whose files it decides; and
+        the tenant's base profile (deid.base-profile) when it has such a rule,
+        with every receiver that de-identifies, since a reception stacks the
+        base's pixel rules under the receiver's. A version no receiver runs is
+        not listed: no file meets its templates.
 
         Role: operator on the tenant.
         Audit: one entry in the tenant's log.
@@ -431,15 +472,20 @@ def add_DeidServiceServicer_to_server(servicer, server):
                     request_deserializer=nopacs_dot_v1_dot_deid__pb2.RefreshCoverageRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_deid__pb2.RefreshCoverageResponse.SerializeToString,
             ),
-            'AddPixelTemplates': grpc.unary_unary_rpc_method_handler(
-                    servicer.AddPixelTemplates,
-                    request_deserializer=nopacs_dot_v1_dot_deid__pb2.AddPixelTemplatesRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_deid__pb2.AddPixelTemplatesResponse.SerializeToString,
+            'CreatePixelTemplates': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreatePixelTemplates,
+                    request_deserializer=nopacs_dot_v1_dot_deid__pb2.CreatePixelTemplatesRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_deid__pb2.CreatePixelTemplatesResponse.SerializeToString,
             ),
-            'RemovePixelTemplate': grpc.unary_unary_rpc_method_handler(
-                    servicer.RemovePixelTemplate,
-                    request_deserializer=nopacs_dot_v1_dot_deid__pb2.RemovePixelTemplateRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_deid__pb2.RemovePixelTemplateResponse.SerializeToString,
+            'UpdatePixelTemplate': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpdatePixelTemplate,
+                    request_deserializer=nopacs_dot_v1_dot_deid__pb2.UpdatePixelTemplateRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_deid__pb2.UpdatePixelTemplateResponse.SerializeToString,
+            ),
+            'DeletePixelTemplate': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeletePixelTemplate,
+                    request_deserializer=nopacs_dot_v1_dot_deid__pb2.DeletePixelTemplateRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_deid__pb2.DeletePixelTemplateResponse.SerializeToString,
             ),
             'ListPixelTemplates': grpc.unary_unary_rpc_method_handler(
                     servicer.ListPixelTemplates,
@@ -619,7 +665,7 @@ class DeidService:
             _registered_method=True)
 
     @staticmethod
-    def AddPixelTemplates(request,
+    def CreatePixelTemplates(request,
             target,
             options=(),
             channel_credentials=None,
@@ -632,9 +678,9 @@ class DeidService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.DeidService/AddPixelTemplates',
-            nopacs_dot_v1_dot_deid__pb2.AddPixelTemplatesRequest.SerializeToString,
-            nopacs_dot_v1_dot_deid__pb2.AddPixelTemplatesResponse.FromString,
+            '/nopacs.v1.DeidService/CreatePixelTemplates',
+            nopacs_dot_v1_dot_deid__pb2.CreatePixelTemplatesRequest.SerializeToString,
+            nopacs_dot_v1_dot_deid__pb2.CreatePixelTemplatesResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -646,7 +692,7 @@ class DeidService:
             _registered_method=True)
 
     @staticmethod
-    def RemovePixelTemplate(request,
+    def UpdatePixelTemplate(request,
             target,
             options=(),
             channel_credentials=None,
@@ -659,9 +705,36 @@ class DeidService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.DeidService/RemovePixelTemplate',
-            nopacs_dot_v1_dot_deid__pb2.RemovePixelTemplateRequest.SerializeToString,
-            nopacs_dot_v1_dot_deid__pb2.RemovePixelTemplateResponse.FromString,
+            '/nopacs.v1.DeidService/UpdatePixelTemplate',
+            nopacs_dot_v1_dot_deid__pb2.UpdatePixelTemplateRequest.SerializeToString,
+            nopacs_dot_v1_dot_deid__pb2.UpdatePixelTemplateResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DeletePixelTemplate(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.DeidService/DeletePixelTemplate',
+            nopacs_dot_v1_dot_deid__pb2.DeletePixelTemplateRequest.SerializeToString,
+            nopacs_dot_v1_dot_deid__pb2.DeletePixelTemplateResponse.FromString,
             options,
             channel_credentials,
             insecure,

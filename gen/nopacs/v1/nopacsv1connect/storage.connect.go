@@ -27,28 +27,30 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// StorageServiceAddStorageProcedure is the procedure name of the StorageService's AddStorage RPC.
-	StorageServiceAddStorageProcedure = "/nopacs.v1.StorageService/AddStorage"
+	// StorageServiceCreateStorageProcedure is the procedure name of the StorageService's CreateStorage
+	// RPC.
+	StorageServiceCreateStorageProcedure = "/nopacs.v1.StorageService/CreateStorage"
 	// StorageServiceGetStorageProcedure is the procedure name of the StorageService's GetStorage RPC.
 	StorageServiceGetStorageProcedure = "/nopacs.v1.StorageService/GetStorage"
 	// StorageServiceListStoragesProcedure is the procedure name of the StorageService's ListStorages
 	// RPC.
 	StorageServiceListStoragesProcedure = "/nopacs.v1.StorageService/ListStorages"
-	// StorageServiceSetStorageProcedure is the procedure name of the StorageService's SetStorage RPC.
-	StorageServiceSetStorageProcedure = "/nopacs.v1.StorageService/SetStorage"
-	// StorageServiceRemoveStorageProcedure is the procedure name of the StorageService's RemoveStorage
+	// StorageServiceUpdateStorageProcedure is the procedure name of the StorageService's UpdateStorage
 	// RPC.
-	StorageServiceRemoveStorageProcedure = "/nopacs.v1.StorageService/RemoveStorage"
+	StorageServiceUpdateStorageProcedure = "/nopacs.v1.StorageService/UpdateStorage"
+	// StorageServiceDeleteStorageProcedure is the procedure name of the StorageService's DeleteStorage
+	// RPC.
+	StorageServiceDeleteStorageProcedure = "/nopacs.v1.StorageService/DeleteStorage"
 	// StorageServiceTestStorageProcedure is the procedure name of the StorageService's TestStorage RPC.
 	StorageServiceTestStorageProcedure = "/nopacs.v1.StorageService/TestStorage"
 )
 
 var (
-	storageServiceAddStorageSpec = sync.OnceValue(func() connect.Spec {
+	storageServiceCreateStorageSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_nopacs_v1_storage_proto.Services().ByName("StorageService").Methods().ByName("AddStorage"),
-			Procedure:  StorageServiceAddStorageProcedure,
+			Schema:     v1.File_nopacs_v1_storage_proto.Services().ByName("StorageService").Methods().ByName("CreateStorage"),
+			Procedure:  StorageServiceCreateStorageProcedure,
 		}
 	})
 	storageServiceGetStorageSpec = sync.OnceValue(func() connect.Spec {
@@ -67,19 +69,19 @@ var (
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
-	storageServiceSetStorageSpec = sync.OnceValue(func() connect.Spec {
+	storageServiceUpdateStorageSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_storage_proto.Services().ByName("StorageService").Methods().ByName("SetStorage"),
-			Procedure:        StorageServiceSetStorageProcedure,
+			Schema:           v1.File_nopacs_v1_storage_proto.Services().ByName("StorageService").Methods().ByName("UpdateStorage"),
+			Procedure:        StorageServiceUpdateStorageProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
-	storageServiceRemoveStorageSpec = sync.OnceValue(func() connect.Spec {
+	storageServiceDeleteStorageSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_storage_proto.Services().ByName("StorageService").Methods().ByName("RemoveStorage"),
-			Procedure:        StorageServiceRemoveStorageProcedure,
+			Schema:           v1.File_nopacs_v1_storage_proto.Services().ByName("StorageService").Methods().ByName("DeleteStorage"),
+			Procedure:        StorageServiceDeleteStorageProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
@@ -95,7 +97,7 @@ var (
 
 // StorageServiceClient is a client for the nopacs.v1.StorageService service.
 type StorageServiceClient interface {
-	// AddStorage adds a storage to a tenant. For a directory storage the
+	// CreateStorage adds a storage to a tenant. For a directory storage the
 	// server makes the directory, which must be absent or empty; for an S3
 	// storage it touches nothing. TestStorage checks that the storage can be
 	// written to, and GetStatus reports its space. A storage added with
@@ -110,23 +112,33 @@ type StorageServiceClient interface {
 	// Audit: one entry in the tenant's log, with the storage's name as its
 	// object and its type in details; never its secret.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant; also a
-	// masked key), invalid,
-	// not found (a tenant that does not exist, for a caller who may list every
-	// tenant), conflict (the tenant has a storage with that name),
-	// precondition (a root or an endpoint the installation does not list; a
-	// directory that is not empty, has a symbolic link in its path, or
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key), invalid, not found (a tenant that does not exist, for a caller who
+	// may list every tenant), conflict (the tenant has a storage with that
+	// name), precondition (a root or an endpoint the installation does not
+	// list; a directory that is not empty, has a symbolic link in its path, or
 	// overlaps another storage of the tenant; a directory whose path on the
 	// server would pass 1023 bytes; a root that lies at, inside or around
-	// another root once their symbolic links are followed; an S3 location
-	// that overlaps another storage of the tenant; an S3 storage that
-	// addresses its bucket in the host name at an endpoint whose entry allows
-	// private addresses; with replica_of, a primary the tenant does not
-	// have, one that is itself a replica, of the archive tier, or that has
-	// two replicas already; the archive tier without replica_of),
-	// unavailable (the tenant's database does not answer, or the tenant is
-	// not ready).
-	AddStorage(context.Context, *v1.AddStorageRequest) (*v1.AddStorageResponse, error)
+	// another root once their symbolic links are followed; an S3 location that
+	// overlaps another storage of the tenant; an S3 storage that addresses its
+	// bucket in the host name at an endpoint whose entry allows private
+	// addresses; with replica_of, a primary the tenant does not have, one that
+	// is itself a replica, of the archive tier, or that has two replicas
+	// already; the archive tier without replica_of), precondition (also
+	// IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+	// request within the last day), unavailable (the tenant's database does not
+	// answer, or the tenant is not ready).
+	//
+	// With validate_only (AIP-163) it makes every check the add makes, the
+	// same errors for the same faults, then runs TestStorage's steps on the
+	// configuration given and answers them in test, saving nothing: no row,
+	// no event, and no directory left behind (one it had to make for the
+	// test is removed again, empty, before it answers). A storage that fails
+	// a step is a result, not an error. It is allowed to whoever the add
+	// itself is allowed to, and refused to a masked key as the add is.
+	// Audit, with validate_only: one entry in the tenant's log, with
+	// validate_only "true" and whether every step passed in details.
+	CreateStorage(context.Context, *v1.CreateStorageRequest) (*v1.CreateStorageResponse, error)
 	// GetStorage answers one storage of a tenant. Its secret is never
 	// answered: the answer says only whether one is set.
 	//
@@ -150,7 +162,7 @@ type StorageServiceClient interface {
 	// tenant), unavailable (the tenant's database does not answer, or the
 	// tenant is not ready).
 	ListStorages(context.Context, *v1.ListStoragesRequest) (*v1.ListStoragesResponse, error)
-	// SetStorage changes some fields of a storage: those its update_mask
+	// UpdateStorage changes some fields of a storage: those its update_mask
 	// names, and no other. A secret the mask does not name is kept as it is,
 	// so a change of the capacity does not need the secret sent again. The
 	// change and its audit entry are written together or not at all.
@@ -172,7 +184,7 @@ type StorageServiceClient interface {
 	// precondition failure too for a replica and for a storage that has
 	// replicas, whether or not it holds archived files yet, since a replica
 	// holds its primary's keys and a switch swaps places. A masked key
-	// (Key.masked) is refused it, as AddStorage.
+	// (Key.masked) is refused it, as CreateStorage.
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the storage's name as its
@@ -183,20 +195,30 @@ type StorageServiceClient interface {
 	// (also an empty mask, a path that names no field, a read-only field or a
 	// type's whole message, a path into the other type's configuration, one
 	// of the two credentials without the other, the endpoint without both
-	// credentials, and every rule AddStorage checks on a field), not found (the tenant has no storage with that
+	// credentials, and every rule CreateStorage checks on a field), not found (the tenant has no storage with that
 	// name; a tenant that does not exist, for a caller who may list every
 	// tenant), precondition (a change of where the files are on a storage
 	// that holds files, is a replica or has replicas; a change of tier to
 	// archive on a storage that is not a replica; and every precondition
-	// AddStorage checks: a directory
+	// CreateStorage checks: a directory
 	// whose path on the server would pass 1023 bytes; a root that lies at,
 	// inside or around another root once their symbolic links are followed;
 	// an S3 storage that addresses its bucket in the host name at an endpoint
 	// whose entry allows private addresses),
-	// unavailable (the tenant's database does not answer, or the tenant is
+	// aborted (STALE_ETAG: etag is not the storage's), unavailable (the
+	// tenant's database does not answer, or the tenant is
 	// not ready).
-	SetStorage(context.Context, *v1.SetStorageRequest) (*v1.SetStorageResponse, error)
-	// RemoveStorage removes a storage's configuration from a tenant. It never
+	//
+	// With validate_only (AIP-163) it makes every check the change makes,
+	// then runs TestStorage's steps on the storage as the change would leave
+	// it (new credentials or a new place included) and answers them in test,
+	// saving nothing; a directory it had to make for the test is removed
+	// again, empty. Allowed and refused as the change itself.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// mask's paths, validate_only "true" and whether every step passed in
+	// details.
+	UpdateStorage(context.Context, *v1.UpdateStorageRequest) (*v1.UpdateStorageResponse, error)
+	// DeleteStorage removes a storage's configuration from a tenant. It never
 	// deletes a file: it is refused while the storage holds any archived file
 	// or while a receiver names it as its storage, so the configuration of a
 	// storage that holds data is never lost. It is refused too while the
@@ -215,7 +237,7 @@ type StorageServiceClient interface {
 	// it is the primary of a replica; the message says which), unavailable
 	// (the tenant's database does not answer, or the
 	// tenant is not ready).
-	RemoveStorage(context.Context, *v1.RemoveStorageRequest) (*v1.RemoveStorageResponse, error)
+	DeleteStorage(context.Context, *v1.DeleteStorageRequest) (*v1.DeleteStorageResponse, error)
 	// TestStorage writes one small object of random bytes to the storage,
 	// reads it back, compares its SHA-256 with what was written, and removes
 	// it, and reports each step. The object's key is under a prefix no
@@ -247,7 +269,7 @@ func NewStorageServiceClient(client *connect.Client) StorageServiceClient {
 
 // StorageServiceHandler is an implementation of the nopacs.v1.StorageService service.
 type StorageServiceHandler interface {
-	// AddStorage adds a storage to a tenant. For a directory storage the
+	// CreateStorage adds a storage to a tenant. For a directory storage the
 	// server makes the directory, which must be absent or empty; for an S3
 	// storage it touches nothing. TestStorage checks that the storage can be
 	// written to, and GetStatus reports its space. A storage added with
@@ -262,23 +284,33 @@ type StorageServiceHandler interface {
 	// Audit: one entry in the tenant's log, with the storage's name as its
 	// object and its type in details; never its secret.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant; also a
-	// masked key), invalid,
-	// not found (a tenant that does not exist, for a caller who may list every
-	// tenant), conflict (the tenant has a storage with that name),
-	// precondition (a root or an endpoint the installation does not list; a
-	// directory that is not empty, has a symbolic link in its path, or
+	// does not exist, for a caller who may not list every tenant; also a masked
+	// key), invalid, not found (a tenant that does not exist, for a caller who
+	// may list every tenant), conflict (the tenant has a storage with that
+	// name), precondition (a root or an endpoint the installation does not
+	// list; a directory that is not empty, has a symbolic link in its path, or
 	// overlaps another storage of the tenant; a directory whose path on the
 	// server would pass 1023 bytes; a root that lies at, inside or around
-	// another root once their symbolic links are followed; an S3 location
-	// that overlaps another storage of the tenant; an S3 storage that
-	// addresses its bucket in the host name at an endpoint whose entry allows
-	// private addresses; with replica_of, a primary the tenant does not
-	// have, one that is itself a replica, of the archive tier, or that has
-	// two replicas already; the archive tier without replica_of),
-	// unavailable (the tenant's database does not answer, or the tenant is
-	// not ready).
-	AddStorage(context.Context, *v1.AddStorageRequest) (*v1.AddStorageResponse, error)
+	// another root once their symbolic links are followed; an S3 location that
+	// overlaps another storage of the tenant; an S3 storage that addresses its
+	// bucket in the host name at an endpoint whose entry allows private
+	// addresses; with replica_of, a primary the tenant does not have, one that
+	// is itself a replica, of the archive tier, or that has two replicas
+	// already; the archive tier without replica_of), precondition (also
+	// IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+	// request within the last day), unavailable (the tenant's database does not
+	// answer, or the tenant is not ready).
+	//
+	// With validate_only (AIP-163) it makes every check the add makes, the
+	// same errors for the same faults, then runs TestStorage's steps on the
+	// configuration given and answers them in test, saving nothing: no row,
+	// no event, and no directory left behind (one it had to make for the
+	// test is removed again, empty, before it answers). A storage that fails
+	// a step is a result, not an error. It is allowed to whoever the add
+	// itself is allowed to, and refused to a masked key as the add is.
+	// Audit, with validate_only: one entry in the tenant's log, with
+	// validate_only "true" and whether every step passed in details.
+	CreateStorage(context.Context, *v1.CreateStorageRequest) (*v1.CreateStorageResponse, error)
 	// GetStorage answers one storage of a tenant. Its secret is never
 	// answered: the answer says only whether one is set.
 	//
@@ -302,7 +334,7 @@ type StorageServiceHandler interface {
 	// tenant), unavailable (the tenant's database does not answer, or the
 	// tenant is not ready).
 	ListStorages(context.Context, *v1.ListStoragesRequest) (*v1.ListStoragesResponse, error)
-	// SetStorage changes some fields of a storage: those its update_mask
+	// UpdateStorage changes some fields of a storage: those its update_mask
 	// names, and no other. A secret the mask does not name is kept as it is,
 	// so a change of the capacity does not need the secret sent again. The
 	// change and its audit entry are written together or not at all.
@@ -324,7 +356,7 @@ type StorageServiceHandler interface {
 	// precondition failure too for a replica and for a storage that has
 	// replicas, whether or not it holds archived files yet, since a replica
 	// holds its primary's keys and a switch swaps places. A masked key
-	// (Key.masked) is refused it, as AddStorage.
+	// (Key.masked) is refused it, as CreateStorage.
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the storage's name as its
@@ -335,20 +367,30 @@ type StorageServiceHandler interface {
 	// (also an empty mask, a path that names no field, a read-only field or a
 	// type's whole message, a path into the other type's configuration, one
 	// of the two credentials without the other, the endpoint without both
-	// credentials, and every rule AddStorage checks on a field), not found (the tenant has no storage with that
+	// credentials, and every rule CreateStorage checks on a field), not found (the tenant has no storage with that
 	// name; a tenant that does not exist, for a caller who may list every
 	// tenant), precondition (a change of where the files are on a storage
 	// that holds files, is a replica or has replicas; a change of tier to
 	// archive on a storage that is not a replica; and every precondition
-	// AddStorage checks: a directory
+	// CreateStorage checks: a directory
 	// whose path on the server would pass 1023 bytes; a root that lies at,
 	// inside or around another root once their symbolic links are followed;
 	// an S3 storage that addresses its bucket in the host name at an endpoint
 	// whose entry allows private addresses),
-	// unavailable (the tenant's database does not answer, or the tenant is
+	// aborted (STALE_ETAG: etag is not the storage's), unavailable (the
+	// tenant's database does not answer, or the tenant is
 	// not ready).
-	SetStorage(context.Context, *v1.SetStorageRequest) (*v1.SetStorageResponse, error)
-	// RemoveStorage removes a storage's configuration from a tenant. It never
+	//
+	// With validate_only (AIP-163) it makes every check the change makes,
+	// then runs TestStorage's steps on the storage as the change would leave
+	// it (new credentials or a new place included) and answers them in test,
+	// saving nothing; a directory it had to make for the test is removed
+	// again, empty. Allowed and refused as the change itself.
+	// Audit, with validate_only: one entry in the tenant's log, with the
+	// mask's paths, validate_only "true" and whether every step passed in
+	// details.
+	UpdateStorage(context.Context, *v1.UpdateStorageRequest) (*v1.UpdateStorageResponse, error)
+	// DeleteStorage removes a storage's configuration from a tenant. It never
 	// deletes a file: it is refused while the storage holds any archived file
 	// or while a receiver names it as its storage, so the configuration of a
 	// storage that holds data is never lost. It is refused too while the
@@ -367,7 +409,7 @@ type StorageServiceHandler interface {
 	// it is the primary of a replica; the message says which), unavailable
 	// (the tenant's database does not answer, or the
 	// tenant is not ready).
-	RemoveStorage(context.Context, *v1.RemoveStorageRequest) (*v1.RemoveStorageResponse, error)
+	DeleteStorage(context.Context, *v1.DeleteStorageRequest) (*v1.DeleteStorageResponse, error)
 	// TestStorage writes one small object of random bytes to the storage,
 	// reads it back, compares its SHA-256 with what was written, and removes
 	// it, and reports each step. The object's key is under a prefix no
@@ -396,11 +438,11 @@ type StorageServiceHandler interface {
 func RegisterStorageServiceHandler(server *connect.Server, svc StorageServiceHandler) {
 	adapter := storageServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: storageServiceAddStorageSpec(), Handler: adapter.addStorage},
+		connect.Method{Spec: storageServiceCreateStorageSpec(), Handler: adapter.createStorage},
 		connect.Method{Spec: storageServiceGetStorageSpec(), Handler: adapter.getStorage},
 		connect.Method{Spec: storageServiceListStoragesSpec(), Handler: adapter.listStorages},
-		connect.Method{Spec: storageServiceSetStorageSpec(), Handler: adapter.setStorage},
-		connect.Method{Spec: storageServiceRemoveStorageSpec(), Handler: adapter.removeStorage},
+		connect.Method{Spec: storageServiceUpdateStorageSpec(), Handler: adapter.updateStorage},
+		connect.Method{Spec: storageServiceDeleteStorageSpec(), Handler: adapter.deleteStorage},
 		connect.Method{Spec: storageServiceTestStorageSpec(), Handler: adapter.testStorage},
 	)
 }
@@ -408,8 +450,8 @@ func RegisterStorageServiceHandler(server *connect.Server, svc StorageServiceHan
 // UnimplementedStorageServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedStorageServiceHandler struct{}
 
-func (UnimplementedStorageServiceHandler) AddStorage(context.Context, *v1.AddStorageRequest) (*v1.AddStorageResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.StorageService.AddStorage is not implemented")
+func (UnimplementedStorageServiceHandler) CreateStorage(context.Context, *v1.CreateStorageRequest) (*v1.CreateStorageResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.StorageService.CreateStorage is not implemented")
 }
 
 func (UnimplementedStorageServiceHandler) GetStorage(context.Context, *v1.GetStorageRequest) (*v1.GetStorageResponse, error) {
@@ -420,12 +462,12 @@ func (UnimplementedStorageServiceHandler) ListStorages(context.Context, *v1.List
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.StorageService.ListStorages is not implemented")
 }
 
-func (UnimplementedStorageServiceHandler) SetStorage(context.Context, *v1.SetStorageRequest) (*v1.SetStorageResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.StorageService.SetStorage is not implemented")
+func (UnimplementedStorageServiceHandler) UpdateStorage(context.Context, *v1.UpdateStorageRequest) (*v1.UpdateStorageResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.StorageService.UpdateStorage is not implemented")
 }
 
-func (UnimplementedStorageServiceHandler) RemoveStorage(context.Context, *v1.RemoveStorageRequest) (*v1.RemoveStorageResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.StorageService.RemoveStorage is not implemented")
+func (UnimplementedStorageServiceHandler) DeleteStorage(context.Context, *v1.DeleteStorageRequest) (*v1.DeleteStorageResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.StorageService.DeleteStorage is not implemented")
 }
 
 func (UnimplementedStorageServiceHandler) TestStorage(context.Context, *v1.TestStorageRequest) (*v1.TestStorageResponse, error) {
@@ -436,9 +478,9 @@ type storageServiceClient struct {
 	client *connect.Client
 }
 
-func (c *storageServiceClient) AddStorage(ctx context.Context, req *v1.AddStorageRequest) (*v1.AddStorageResponse, error) {
-	var res v1.AddStorageResponse
-	if err := c.client.CallUnary(ctx, storageServiceAddStorageSpec(), req, &res); err != nil {
+func (c *storageServiceClient) CreateStorage(ctx context.Context, req *v1.CreateStorageRequest) (*v1.CreateStorageResponse, error) {
+	var res v1.CreateStorageResponse
+	if err := c.client.CallUnary(ctx, storageServiceCreateStorageSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -460,17 +502,17 @@ func (c *storageServiceClient) ListStorages(ctx context.Context, req *v1.ListSto
 	return &res, nil
 }
 
-func (c *storageServiceClient) SetStorage(ctx context.Context, req *v1.SetStorageRequest) (*v1.SetStorageResponse, error) {
-	var res v1.SetStorageResponse
-	if err := c.client.CallUnary(ctx, storageServiceSetStorageSpec(), req, &res); err != nil {
+func (c *storageServiceClient) UpdateStorage(ctx context.Context, req *v1.UpdateStorageRequest) (*v1.UpdateStorageResponse, error) {
+	var res v1.UpdateStorageResponse
+	if err := c.client.CallUnary(ctx, storageServiceUpdateStorageSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *storageServiceClient) RemoveStorage(ctx context.Context, req *v1.RemoveStorageRequest) (*v1.RemoveStorageResponse, error) {
-	var res v1.RemoveStorageResponse
-	if err := c.client.CallUnary(ctx, storageServiceRemoveStorageSpec(), req, &res); err != nil {
+func (c *storageServiceClient) DeleteStorage(ctx context.Context, req *v1.DeleteStorageRequest) (*v1.DeleteStorageResponse, error) {
+	var res v1.DeleteStorageResponse
+	if err := c.client.CallUnary(ctx, storageServiceDeleteStorageSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -486,12 +528,12 @@ func (c *storageServiceClient) TestStorage(ctx context.Context, req *v1.TestStor
 
 type storageServiceHandler struct{ svc StorageServiceHandler }
 
-func (h storageServiceHandler) addStorage(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.AddStorageRequest
+func (h storageServiceHandler) createStorage(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateStorageRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.AddStorage(ctx, &req)
+	res, err := h.svc.CreateStorage(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -522,24 +564,24 @@ func (h storageServiceHandler) listStorages(ctx context.Context, _ connect.Spec,
 	return stream.Send(res)
 }
 
-func (h storageServiceHandler) setStorage(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SetStorageRequest
+func (h storageServiceHandler) updateStorage(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdateStorageRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.SetStorage(ctx, &req)
+	res, err := h.svc.UpdateStorage(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h storageServiceHandler) removeStorage(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RemoveStorageRequest
+func (h storageServiceHandler) deleteStorage(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteStorageRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.RemoveStorage(ctx, &req)
+	res, err := h.svc.DeleteStorage(ctx, &req)
 	if err != nil {
 		return err
 	}

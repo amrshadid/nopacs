@@ -72,10 +72,10 @@ func newSTOWSite(t *testing.T, maxFile int, serveArgs ...string) *stowSite {
 	// only when the installation's admin says so.
 	post(t, hc, "/nopacs.v1.SettingsService/SetSetting",
 		`{"setting":{"name":"receiver.allow-as-received","scope":{"tenant":"`+s.tenant+`"},"value":"true"}}`)
-	post(t, hc, "/nopacs.v1.StorageService/AddStorage", `{"tenant":"`+s.tenant+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
+	post(t, hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+s.tenant+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
 	s.key, s.keyID = s.makeKey()
 	s.unlisted, _ = s.makeKey()
-	post(t, hc, "/nopacs.v1.ReceiverService/AddReceiver", `{"tenant":"`+s.tenant+`","receiver":{"name":"web","enabled":true,"storage":"main",`+
+	post(t, hc, "/nopacs.v1.ReceiverService/CreateReceiver", `{"tenant":"`+s.tenant+`","receiver":{"name":"web","enabled":true,"storage":"main",`+
 		`"quietPeriod":"5s","maxFileBytes":"`+strconv.Itoa(maxFile)+`","stow":{"keyIds":["`+s.keyID+`"]}}}`)
 	waitWithin(t, "the stow receiver to be up", 10*time.Second, func() bool {
 		return bytes.Contains(post(t, hc, "/nopacs.v1.ReceiverService/ListReceivers", `{"tenant":"`+s.tenant+`"}`), []byte(`"RECEIVER_STATE_UP"`))

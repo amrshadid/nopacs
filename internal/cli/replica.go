@@ -164,8 +164,8 @@ attach still stands, and the command says so.
 			}
 			out := proto3Attach(res)
 			if st != nil {
-				set, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.SetStorageResponse, error) {
-					return c.Storages.SetStorage(ctx, &v1.SetStorageRequest{Tenant: args[0], Storage: st, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
+				set, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.UpdateStorageResponse, error) {
+					return c.Storages.UpdateStorage(ctx, &v1.UpdateStorageRequest{Tenant: args[0], Storage: st, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
 				})
 				if err != nil {
 					return fault.New(fault.KindOf(err), fmt.Sprintf("storage %s is now a replica of %s (and its copy job %s is queued), but its tier settings were refused: %s",
@@ -201,7 +201,7 @@ func proto3Attach(r *v1.AttachReplicaResponse) *v1.AttachReplicaResponse {
 }
 
 // replicaTierChange reads the tier flags of "replica attach" into the storage
-// and mask a SetStorage call carries.
+// and mask a UpdateStorage call carries.
 func replicaTierChange(cmd *cobra.Command, name, tier string, days int, recallTier string) (*v1.Storage, []string, error) {
 	st := &v1.Storage{Name: name}
 	var paths []string
@@ -254,7 +254,7 @@ func (a *app) newReplicaDetach() *cobra.Command {
 		Short: "Make a replica an ordinary storage again; it deletes no file",
 		Long: `Make a replica an ordinary storage again: copying to it stops, its copy jobs are
 canceled, and reads no longer turn to it. It deletes nothing: the files stay
-where they are, and since the catalog names none of them, "storage remove" may
+where they are, and since the catalog names none of them, "storage delete" may
 then remove its configuration.
 
 While a committed or purging correction counts the replica among its copies the

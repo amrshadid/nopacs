@@ -18,7 +18,7 @@ import (
 // kind naming it is Invalid. A replace abandoned before its publish, the
 // way a replace is taken back, leaves the row's provenance as it was.
 func testReplaceProvenance(e *cenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	v1, _, err := e.p.CreateProfileVersion(e.ctx, newVersion("research", "one"), at(0), e.audit(), nil)
 	e.ok("CreateProfileVersion 1", err)
 	v2, _, err := e.p.CreateProfileVersion(e.ctx, newVersion("research", "two"), at(0), e.audit(), nil)

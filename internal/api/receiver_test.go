@@ -21,22 +21,22 @@ func receiverWith(edit func(r *v1.Receiver)) *v1.Receiver {
 	return r
 }
 
-// testAddReceiver guards AddReceiver: admin on the tenant only; the port
+// testCreateReceiver guards CreateReceiver: admin on the tenant only; the port
 // among the tenant's allotted ports and the bind address among the
 // installation's, as preconditions; each rule of a receiver's fields; the
 // defaults filled in and answered; the health of a receiver nothing runs;
 // a name taken and a port that clashes; and the entry with its type, port,
 // AE title and storage.
-func testAddReceiver(t *testing.T) {
+func testCreateReceiver(t *testing.T) {
 	f := newPlaceFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
-	add := func(r *v1.Receiver) func(clients) outcome { return addReceiver("lab1", r) }
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	add := func(r *v1.Receiver) func(clients) outcome { return createReceiver("lab1", r) }
 	f.run(t, []tcase{
 		{name: "no key", as: nobody, call: add(dimseReceiver("scanner1", "main", 11112)), code: connect.CodeUnauthenticated},
 		{name: "no grant", as: f.noGrant, call: add(dimseReceiver("scanner1", "main", 11112)), code: connect.CodePermissionDenied},
 		{name: "operator", as: f.lab1Operator, call: add(dimseReceiver("scanner1", "main", 11112)), code: connect.CodePermissionDenied},
 		{name: "admin on the installation", as: f.instAdmin, call: add(dimseReceiver("scanner1", "main", 11112)), code: connect.CodePermissionDenied},
-		{name: "no such tenant, no right to know", as: f.lab1Admin, call: addReceiver("nolab", dimseReceiver("scanner1", "main", 11112)), code: connect.CodePermissionDenied, msg: access.MessageDenied},
+		{name: "no such tenant, no right to know", as: f.lab1Admin, call: createReceiver("nolab", dimseReceiver("scanner1", "main", 11112)), code: connect.CodePermissionDenied, msg: access.MessageDenied},
 		{name: "no receiver", as: f.lab1Admin, call: add(nil), code: connect.CodeInvalidArgument, msg: "receiver: is required"},
 		{name: "no type", as: f.lab1Admin, call: add(&v1.Receiver{Name: "scanner1", Storage: "main"}), code: connect.CodeInvalidArgument, msg: "has a type"},
 		{name: "no storage named", as: f.lab1Admin, call: add(receiverWith(func(r *v1.Receiver) { r.Storage = "" })), code: connect.CodeInvalidArgument, msg: "receiver.storage"},
@@ -65,7 +65,7 @@ func testAddReceiver(t *testing.T) {
 		{name: "added", as: f.lab1Admin, call: add(receiverWith(func(r *v1.Receiver) { r.GetDimse().AeTitle = "  NOPACS " })),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "scanner1", details: map[string]string{"type": "dimse", "port": "11112", "ae_title": "NOPACS", "storage": "main"}},
 			check: func(t *testing.T, o outcome) {
-				r := o.res.(*v1.AddReceiverResponse).GetReceiver()
+				r := o.res.(*v1.CreateReceiverResponse).GetReceiver()
 				if r.GetQuietPeriod().GetSeconds() != 60 || r.GetMaxOpenTime().GetSeconds() != 3600 || r.GetMaxFileBytes() != 1<<32 {
 					t.Errorf("the defaults: %v", r)
 				}
@@ -79,7 +79,7 @@ func testAddReceiver(t *testing.T) {
 			}},
 		{name: "not enabled", as: f.lab1Admin, call: add(receiverWith(func(r *v1.Receiver) { r.Name, r.Enabled, r.GetDimse().Port = "spare", false, 11120 })),
 			check: func(t *testing.T, o outcome) {
-				h := o.res.(*v1.AddReceiverResponse).GetReceiver().GetHealth()
+				h := o.res.(*v1.CreateReceiverResponse).GetReceiver().GetHealth()
 				if h.GetState() != v1.ReceiverState_RECEIVER_STATE_DOWN || h.GetDownReason() != v1.ReceiverDownReason_RECEIVER_DOWN_REASON_DISABLED || h.GetDetail() != "" {
 					t.Errorf("the health of a disabled receiver: %v", h)
 				}
@@ -89,7 +89,7 @@ func testAddReceiver(t *testing.T) {
 		{name: "any caller, in so many words", as: local, call: add(receiverWith(func(r *v1.Receiver) {
 			r.Name, r.GetDimse().Port, r.GetDimse().Callers = "open", 11122, &v1.DimseReceiver_AnyCaller{AnyCaller: true}
 		})), check: func(t *testing.T, o outcome) {
-			if !o.res.(*v1.AddReceiverResponse).GetReceiver().GetDimse().GetAnyCaller() {
+			if !o.res.(*v1.CreateReceiverResponse).GetReceiver().GetDimse().GetAnyCaller() {
 				t.Error(o.res)
 			}
 		}},
@@ -99,7 +99,7 @@ func testAddReceiver(t *testing.T) {
 		{name: "no port, the server chooses", as: f.lab1Admin, call: add(receiverWith(func(r *v1.Receiver) { r.Name, r.GetDimse().Port = "auto", 0 })),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "auto", details: map[string]string{"port": "*"}},
 			check: func(t *testing.T, o outcome) {
-				port := o.res.(*v1.AddReceiverResponse).GetReceiver().GetDimse().GetPort()
+				port := o.res.(*v1.CreateReceiverResponse).GetReceiver().GetDimse().GetPort()
 				if port < 11121 || port > 11129 || port == 11122 {
 					t.Errorf("the port given: %d, want the lowest free of 11121 and 11123 to 11129", port)
 				}
@@ -152,7 +152,7 @@ func testGetReceiver(t *testing.T) {
 func testListReceivers(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.receiving(t)
-	mustCall[*v1.AddReceiverResponse](t, "add", addReceiver("lab1", receiverWith(func(r *v1.Receiver) { r.Name, r.GetDimse().Port = "scanner2", 11120 }))(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add", createReceiver("lab1", receiverWith(func(r *v1.Receiver) { r.Name, r.GetDimse().Port = "scanner2", 11120 }))(f.as(local)))
 	list := func(tn string, size int32, token string) func(clients) outcome {
 		return func(c clients) outcome {
 			return call(c.receivers.ListReceivers, &v1.ListReceiversRequest{Tenant: tn, PageSize: size, PageToken: token})
@@ -178,20 +178,20 @@ func testListReceivers(t *testing.T) {
 	})
 }
 
-// testSetReceiver guards SetReceiver: admin only; the update mask in every
+// testUpdateReceiver guards UpdateReceiver: admin only; the update mask in every
 // form the contract refuses; a duration named with no value; a port moved
 // outside the allotted ones; a change of the quiet period alone, repeated
 // with the same answer; and the entry with the mask's paths.
-func testSetReceiver(t *testing.T) {
+func testUpdateReceiver(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	set := func(r *v1.Receiver, m ...string) func(clients) outcome {
 		return func(c clients) outcome {
-			req := &v1.SetReceiverRequest{Tenant: "lab1", Receiver: r}
+			req := &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: r}
 			if m != nil {
 				req.UpdateMask = mask(m...)
 			}
-			return call(c.receivers.SetReceiver, req)
+			return call(c.receivers.UpdateReceiver, req)
 		}
 	}
 	quiet := &v1.Receiver{Name: "scanner1", QuietPeriod: seconds(300)}
@@ -213,27 +213,28 @@ func testSetReceiver(t *testing.T) {
 		{name: "the quiet period", as: f.lab1Admin, call: set(quiet, "quiet_period"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "scanner1", details: map[string]string{"update_mask": "quiet_period", "quiet_period_before": "*", "quiet_period_after": "5m0s"}},
 			check: func(t *testing.T, o outcome) {
-				first = o.res.(*v1.SetReceiverResponse).GetReceiver()
+				first = o.res.(*v1.UpdateReceiverResponse).GetReceiver()
 				if first.GetQuietPeriod().GetSeconds() != 300 || first.GetDimse().GetPort() != 11112 || first.GetDimse().GetAllowedCallers() == nil {
 					t.Errorf("%v", first)
 				}
 			}},
 		{name: "the quiet period again", as: f.lab1Admin, call: set(quiet, "quiet_period"), check: func(t *testing.T, o outcome) {
-			again := proto.Clone(o.res.(*v1.SetReceiverResponse).GetReceiver()).(*v1.Receiver)
-			again.UpdateTime, again.Health = first.GetUpdateTime(), first.GetHealth()
+			again := proto.Clone(o.res.(*v1.UpdateReceiverResponse).GetReceiver()).(*v1.Receiver)
+			// A change made again is a change: its update time and etag move.
+			again.UpdateTime, again.Etag, again.Health = first.GetUpdateTime(), first.GetEtag(), first.GetHealth()
 			if !proto.Equal(again, first) {
 				t.Errorf("a repeated change answers %v, the first %v", again, first)
 			}
 		}},
 		{name: "every caller admitted", as: f.lab1Admin, call: set(receiverWith(func(r *v1.Receiver) { r.GetDimse().Callers = &v1.DimseReceiver_AnyCaller{AnyCaller: true} }), "dimse.any_caller"),
 			check: func(t *testing.T, o outcome) {
-				if !o.res.(*v1.SetReceiverResponse).GetReceiver().GetDimse().GetAnyCaller() {
+				if !o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetDimse().GetAnyCaller() {
 					t.Error(o.res)
 				}
 			}},
 		{name: "the callers emptied", as: f.lab1Admin, call: set(&v1.Receiver{Name: "scanner1"}, "dimse.allowed_callers"),
 			check: func(t *testing.T, o outcome) {
-				d := o.res.(*v1.SetReceiverResponse).GetReceiver().GetDimse()
+				d := o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetDimse()
 				if d.GetAnyCaller() || len(d.GetAllowedCallers().GetRules()) != 0 {
 					t.Errorf("%v", d)
 				}
@@ -241,15 +242,15 @@ func testSetReceiver(t *testing.T) {
 	})
 }
 
-// testRemoveReceiver guards RemoveReceiver: admin only, the entry with the
+// testDeleteReceiver guards DeleteReceiver: admin only, the entry with the
 // receiver's type, port and AE title, the receiver answered as it was and
 // stopped, and a repeat answered NOT_FOUND.
-func testRemoveReceiver(t *testing.T) {
+func testDeleteReceiver(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	remove := func(name string) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.receivers.RemoveReceiver, &v1.RemoveReceiverRequest{Tenant: "lab1", Name: name})
+			return call(c.receivers.DeleteReceiver, &v1.DeleteReceiverRequest{Tenant: "lab1", Name: name})
 		}
 	}
 	f.run(t, []tcase{
@@ -258,7 +259,7 @@ func testRemoveReceiver(t *testing.T) {
 		{name: "removed", as: f.lab1Admin, call: remove("scanner1"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "scanner1", details: map[string]string{"type": "dimse", "port": "11112", "ae_title": "NOPACS"}},
 			check: func(t *testing.T, o outcome) {
-				r := o.res.(*v1.RemoveReceiverResponse).GetReceiver()
+				r := o.res.(*v1.DeleteReceiverResponse).GetReceiver()
 				if r.GetName() != "scanner1" || !r.GetEnabled() || r.GetHealth().GetState() != v1.ReceiverState_RECEIVER_STATE_DOWN {
 					t.Errorf("%v", r)
 				}

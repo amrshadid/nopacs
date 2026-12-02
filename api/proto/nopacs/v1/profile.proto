@@ -221,7 +221,8 @@ service ProfileService {
   // invalid (no profile, or both kinds; a document with a problem; no file
   // and no record, or more than 32 of them together; a file empty or
   // larger than 3 MiB, or files together larger than 3.5 MiB; a malformed
-  // record id), not found (a profile or version the tenant does not have;
+  // record id; a candidate pixel template CreatePixelTemplates would refuse,
+  // or more than 1000), not found (a profile or version the tenant does not have;
   // a quarantine record it does not have; a receiver named that it does
   // not have; a tenant that does not exist, for a caller who may list
   // every tenant), precondition (a stored version this server cannot run;
@@ -1258,7 +1259,7 @@ message PixelRule {
     // (0008,1090) as received, compared with case folded, its Rows and
     // Columns exactly, and its SOP Class UID (a template for any class
     // matches when none is for the class). The templates are the tenant's,
-    // kept by AddPixelTemplates. An image that matches the rule and has no
+    // kept by CreatePixelTemplates. An image that matches the rule and has no
     // template is held (deid_failed, cause "no_pixel_template") when its
     // pixels may carry burned-in text (the risk this message describes),
     // never archived unfilled; an image not at risk with no template is
@@ -1772,6 +1773,45 @@ message TryProfileRequest {
   // output does. Set, the values are answered and the run's audit entry
   // records it ("show_values"); a masked key (Key.masked) is refused it.
   bool show_values = 6;
+
+  // Pixel templates to try in place of the tenant's: a pixel rule that
+  // fills by template (redact_by_template) looks the file's template up in
+  // these alone, as a reception looks it up in the tenant's, so a template
+  // is seen at work on a sample before it is stored. Checked as
+  // CreatePixelTemplates checks a batch (each named by its position from 1);
+  // at most 1000. Empty uses the tenant's templates. Nothing is stored.
+  repeated TrialPixelTemplate pixel_templates = 7;
+}
+
+// TrialPixelTemplate is a pixel template as a trial uses it: a candidate
+// sent with TryProfileRequest, or the template a file matched
+// (TrialPixels.template). Its fields mean what PixelTemplate's mean.
+message TrialPixelTemplate {
+  // Manufacturer (0008,0070) of the device, as written; compared with case
+  // folded and the padding of a DICOM value removed. Required.
+  string manufacturer = 1;
+
+  // Manufacturer's Model Name (0008,1090), compared as the manufacturer is.
+  // Required.
+  string model = 2;
+
+  // The image's Rows (0028,0010), matched exactly: 1 to 65535.
+  int32 rows = 3;
+
+  // The image's Columns (0028,0011), matched exactly: 1 to 65535.
+  int32 columns = 4;
+
+  // The SOP Class UID the template is for, or empty for any class. A
+  // template of the file's class is used before one for any class.
+  string sop_class = 5;
+
+  // What is filled, in every frame: 1 to 64 rectangles, each inside the
+  // image's size.
+  repeated PixelRectangle rectangles = 6;
+
+  // Station Name (0008,1010) of the one station the template is for, empty
+  // for any station, chosen as PixelTemplate.station says.
+  string station = 7;
 }
 
 // TryProfileResponse is the result of each file, in the order of the
@@ -1937,6 +1977,23 @@ message TrialPixels {
   // removed ("COM", "CPF", "CRG"), each with the frame it was in counted once per
   // name; what they held is never answered.
   repeated string segments_removed = 10;
+
+  // With a rule that fills by template, the template the file's header
+  // matched, from the request's candidates when it sent some and the
+  // tenant's otherwise; absent when no such rule ran or none fits (an image
+  // at risk is then held, cause "no_pixel_template", and its pixels still
+  // say its rows and columns, the size a template is needed for). Its
+  // manufacturer, model and station are the template's, as written, a
+  // device's and never a patient's.
+  TrialPixelTemplate template = 11;
+
+  // The image's Rows (0028,0010) and Columns (0028,0011), as its header
+  // gives them: the size a template is matched by and its rectangles are
+  // placed in. Zero when the header gives none.
+  int32 rows = 12;
+
+  // See rows.
+  int32 columns = 13;
 }
 
 // TrialElement is what happened to one element of a tried file, and why.

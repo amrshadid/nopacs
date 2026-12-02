@@ -21,7 +21,7 @@ var studyKeys = []string{"PatientName", "PatientID", "AccessionNumber", "StudyID
 // name by any of its component groups, a time as a time), the scan without a
 // value is in none, and every attribute is ready.
 func testSearchBackfillStudyKeys(e *penv, building func(testing.TB, tenant.Pipeline, string)) {
-	e.addReceiver("recv-a", "store", 11112)
+	e.createReceiver("recv-a", "store", 11112)
 	full := []map[string]string{
 		{"Modality": "MR", "PatientName": "Smith^Ann=山田^花子", "PatientID": "P-001", "AccessionNumber": "ACC-100", "StudyID": "S1", "StudyTime": "093015.25"},
 		{"Modality": "CT", "PatientName": "Brown^Bob", "PatientID": "P-002", "AccessionNumber": "ACC-200", "StudyID": "S2", "StudyTime": "1430"},

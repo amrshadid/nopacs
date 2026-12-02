@@ -31,7 +31,7 @@ import (
 func TestPurgeRemovesOnlyWhatItOwns(t *testing.T) {
 	r := newRig(t, false)
 	spec := naming.Spec{Subject: "sub-{#PatientID}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{Modality}"}
-	if _, err := r.p.SetReceiver(r.ctx, tenant.Receiver{Name: "dimse", Naming: &spec}, []tenant.ReceiverField{tenant.FieldNaming}, time.Now(),
+	if _, err := r.p.UpdateReceiver(r.ctx, tenant.Receiver{Name: "dimse", Naming: &spec}, []tenant.ReceiverField{tenant.FieldNaming}, time.Now(),
 		r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

@@ -39,13 +39,13 @@ func benchTenant(b *testing.B) (*Tenant, *pgx.Conn) {
 	audit := func(id string) master.AuditEntry {
 		return master.AuditEntry{ID: id, Time: benchTime, Method: "Bench", Outcome: master.OutcomeDone}
 	}
-	if _, err := s.AddStorage(ctx, tenant.Storage{Name: "store", Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "fast"}},
+	if _, err := s.CreateStorage(ctx, tenant.Storage{Name: "store", Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "fast"}},
 		benchTime, audit("a1"), nil); err != nil {
 		b.Fatal(err)
 	}
 	r := tenant.Receiver{Name: "dimse", Type: tenant.ReceiverDIMSE, Storage: "store", DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE"},
 		QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes}
-	if _, err := s.AddReceiver(ctx, r, benchTime, audit("a2"), nil); err != nil {
+	if _, err := s.CreateReceiver(ctx, r, benchTime, audit("a2"), nil); err != nil {
 		b.Fatal(err)
 	}
 	return s, admin(b, address)
@@ -134,11 +134,14 @@ func BenchmarkReceivedBatch(b *testing.B) {
 func fillHeld(b *testing.B, conn *pgx.Conn) {
 	b.Helper()
 	mustExec(b, conn,
-		`INSERT INTO subjects (label, folded, created) VALUES ('sub-01', 'sub-01', now())`,
-		`INSERT INTO sessions (study_uid, subject_id, label, folded, storage, created)
-		 SELECT '2.25.1.' || i, 1, 'ses-' || i, 'ses-' || i, 'store', now() FROM generate_series(1, 1000) i`,
-		`INSERT INTO scans (session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, storage, study_uid)
-		 SELECT i, '2.25.2.' || i, 'scan-' || i, 'scan-' || i, 1000, 524288000, NULL, now(), now(), 'store', '2.25.1.' || i
+		`INSERT INTO subjects (label, folded, created, ref) VALUES ('sub-01', 'sub-01', now(), 'sub_aaaaaaaaaaaaaaaa')`,
+		`INSERT INTO sessions (study_uid, subject_id, label, folded, storage, created, ref, subject_ref)
+		 SELECT '2.25.1.' || i, 1, 'ses-' || i, 'ses-' || i, 'store', now(), 'ses_' || lpad((i)::text, 16, '0'), 'sub_aaaaaaaaaaaaaaaa'
+		 FROM generate_series(1, 1000) i`,
+		`INSERT INTO scans (session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, storage, study_uid,
+		   ref, session_ref, subject_ref)
+		 SELECT i, '2.25.2.' || i, 'scan-' || i, 'scan-' || i, 1000, 524288000, NULL, now(), now(), 'store', '2.25.1.' || i,
+		   'scn_' || lpad((i)::text, 16, '0'), 'ses_' || lpad((i)::text, 16, '0'), 'sub_aaaaaaaaaaaaaaaa'
 		 FROM generate_series(1, 1000) i`,
 		`INSERT INTO instances SELECT '2.25.3.' || (i + 1), i / 1000 + 1, 'held' || (i / 1000), sha256(i::text::bytea), NULL, '', 0, 524288,
 		   524288, now() FROM generate_series(0, 999999) i`,

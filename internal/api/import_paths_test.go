@@ -60,8 +60,8 @@ func TestReaderAnswersCarryNoImportPaths(t *testing.T) {
 	}
 	f.setSetting(installation(), "import.roots", "src="+root)
 	f.setSetting(tenantScope("lab1"), "import.allowed-roots", "src")
-	mustCall[*v1.AddStorageResponse](t, "add main", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
-	mustCall[*v1.AddReceiverResponse](t, "add from-tree", addReceiver("lab1", &v1.Receiver{
+	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add from-tree", createReceiver("lab1", &v1.Receiver{
 		Name: "from-tree", Storage: "main", Enabled: true,
 		Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{
 			Root: "src", Layout: v1.ImportLayout_IMPORT_LAYOUT_PATTERN,

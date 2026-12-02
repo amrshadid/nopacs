@@ -107,3 +107,37 @@ func TestDeidTemplateImport(t *testing.T) {
 		t.Errorf("a refused file sent a request: %d requests, want %d", got, n)
 	}
 }
+
+// TestDeidTemplateSetAndStation guards "deid template update" and --station:
+// a template for one station is added beside the device's template for
+// any station; the list then shows a STATION column; set replaces the
+// station's template's rectangles in one request, leaving the other as it
+// was; set of a template the tenant does not have exits 4; remove names
+// the station's template by --station.
+func TestDeidTemplateSetAndStation(t *testing.T) {
+	r := newRig(t)
+	r.must("tenant", "create", "lab1")
+	device := []string{"--manufacturer", "ACME Imaging", "--model", "Scan One", "--rows", "480", "--columns", "640"}
+	r.must(append(append([]string{"deid", "template", "add", "lab1"}, device...), "--rect", "0,0,640,40")...)
+	r.must(append(append([]string{"deid", "template", "add", "lab1"}, device...), "--station", "ROOM-3", "--rect", "0,0,640,60")...)
+	list := r.run("deid", "template", "list", "lab1")
+	if !strings.Contains(list.stdout, "STATION") || !strings.Contains(list.stdout, "ROOM-3") || !strings.Contains(list.stdout, "0,0,640,60") {
+		t.Fatalf("list: %q", list.stdout)
+	}
+	set := append(append([]string{"deid", "template", "set", "lab1"}, device...), "--station", "room-3", "--rect", "0,0,640,80")
+	if res := r.run(set...); res.code != 0 || !strings.Contains(res.stdout, "now fills 0,0,640,80") {
+		t.Fatalf("set: %+v", res)
+	}
+	list = r.run("deid", "template", "list", "lab1")
+	if !strings.Contains(list.stdout, "0,0,640,80") || strings.Contains(list.stdout, "0,0,640,60") || !strings.Contains(list.stdout, "0,0,640,40") {
+		t.Errorf("after set: %q", list.stdout)
+	}
+	missing := append(append([]string{"deid", "template", "set", "lab1"}, device...), "--station", "ROOM-9", "--rect", "0,0,8,8")
+	if res := r.run(missing...); res.code != 4 {
+		t.Errorf("set of a template not held: %+v", res)
+	}
+	r.must(append(append([]string{"deid", "template", "remove", "lab1"}, device...), "--station", "ROOM-3")...)
+	if list = r.run("deid", "template", "list", "lab1"); strings.Contains(list.stdout, "STATION") || !strings.Contains(list.stdout, "0,0,640,40") {
+		t.Errorf("after removing the station's template: %q", list.stdout)
+	}
+}

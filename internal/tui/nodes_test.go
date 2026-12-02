@@ -14,7 +14,7 @@ import (
 func addPeers(f *fakeserver.Server) {
 	addLab(f)
 	addProfile(f, "lab1", "research")
-	f.AddSender("lab1", &v1.Sender{Name: "pacs1", Enabled: true, Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{
+	f.CreateSender("lab1", &v1.Sender{Name: "pacs1", Enabled: true, Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{
 		Host: "pacs.example.org", Port: 104, CalledAeTitle: "PACS", CallingAeTitle: "NOPACS"}}})
 	f.SetSenderHealth("lab1", "pacs1", &v1.SenderHealth{State: v1.SenderState_SENDER_STATE_UP, LastSuccessTime: timestamp(-3)})
 	f.SetReceiverHealth("lab1", "scanner1", &v1.ReceiverHealth{State: v1.ReceiverState_RECEIVER_STATE_UP, Since: timestamp(-24)})
@@ -78,7 +78,7 @@ func TestAddANodeWalksThroughTheDirection(t *testing.T) {
 	r.key("tab")
 	r.typeText("pacs2")
 	r.key("enter")
-	r.expect("Add sender pacs2", "Its AE title")
+	r.expect("Create sender pacs2", "Its AE title")
 	r.fill("peer.example.org", "11112", "PEER", "NOPACS")
 	r.key("enter")
 	r.expect("DICOM nodes of lab1  [4 rows]", "pacs2")
@@ -130,7 +130,7 @@ func TestNodeKeysFollowTheRoleAndTheMaskOfTheCaller(t *testing.T) {
 	r.key("esc", "down", "e")
 	r.expect("a masked key may not change a sender")
 	r.refuse("Switch off pacs1")
-	if got := r.calls("SetSender"); got != 0 {
+	if got := r.calls("UpdateSender"); got != 0 {
 		t.Errorf("a masked key's switch of a sender made %d calls", got)
 	}
 	r.key("up", "e")
@@ -159,7 +159,7 @@ func TestNodesFollowThePagesOfReceivers(t *testing.T) {
 	r := newRig(t, 120, 40, func(f *fakeserver.Server) {
 		addPeers(f)
 		for i := range 130 {
-			f.AddReceiver("lab1", &v1.Receiver{Name: "extra-" + itoa(int64(1000+i)), Enabled: true, Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 12000 + int32(i), AeTitle: "X"}}})
+			f.CreateReceiver("lab1", &v1.Receiver{Name: "extra-" + itoa(int64(1000+i)), Enabled: true, Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 12000 + int32(i), AeTitle: "X"}}})
 		}
 	})
 	r.key("1", "enter")
@@ -174,5 +174,5 @@ func TestNodesFollowThePagesOfReceivers(t *testing.T) {
 	r.key("a")
 	r.fill("", "ct-3")
 	r.key("enter")
-	r.expect("$ nopacs receiver add lab1 ct-3")
+	r.expect("$ nopacs receiver create lab1 ct-3")
 }

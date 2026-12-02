@@ -536,6 +536,13 @@ type CorrectionPrepare struct {
 	// committed and the edit's subject the one the move filed its sessions
 	// under; an edit's only (ValidateCorrectionPrepare).
 	IdentityMove string
+	// TargetID and ToID are the stable ids a request named its target and
+	// a move's destination by, empty for a request that named them by
+	// labels: the store refuses the correction (ErrTargetChanged) unless
+	// the rows at the labels hold them when it is prepared, so a correction
+	// acts only on the rows the ids named. TargetID is a scan's for an
+	// instance's target.
+	TargetID, ToID string
 	// Now is when.
 	Now time.Time
 }
@@ -686,6 +693,14 @@ type Correction struct {
 	Level string
 	// Target is what it acts on, by the labels it had.
 	Target CorrectionTarget
+	// TargetIDs are the stable ids of its target and the rows above it, to
+	// the target's level (a scan's for an instance), and ToID the stable id
+	// of the subject a move files its sessions under, each read when it was
+	// prepared: its events name the rows by them whatever the labels are
+	// when each is written. Empty for a correction a restore made from its
+	// record, whose events then name no id.
+	TargetIDs CatalogIDs
+	ToID      string
 	// ToLabel is a relabel's new label, or the subject a move files its
 	// sessions under; Quarantine a replace's file.
 	ToLabel, Quarantine string

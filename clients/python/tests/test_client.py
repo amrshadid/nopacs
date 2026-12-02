@@ -181,7 +181,7 @@ def test_tenant_lifecycle_and_paging(client):
     assert len(paged) == len(set(paged))
 
     for name in names:
-        client.tenants.RemoveTenant(tenant_pb2.RemoveTenantRequest(name=name, confirm_name=name))
+        client.tenants.DeleteTenant(tenant_pb2.DeleteTenantRequest(name=name, confirm_name=name))
     with pytest.raises(nopacs.Error) as caught:
         client.tenants.GetTenant(tenant_pb2.GetTenantRequest(name="pytest-b"))
     assert caught.value.code == grpc.StatusCode.NOT_FOUND
@@ -198,7 +198,7 @@ def test_pages_leaves_the_request_unchanged(client):
         assert request.page_token == ""
     finally:
         for name in ("pytest-d", "pytest-e"):
-            client.tenants.RemoveTenant(tenant_pb2.RemoveTenantRequest(name=name, confirm_name=name))
+            client.tenants.DeleteTenant(tenant_pb2.DeleteTenantRequest(name=name, confirm_name=name))
 
 
 def test_settings_round_trip(client):
@@ -244,14 +244,14 @@ def test_storage_and_receiver_of_a_tenant(client, server, tmp_path):
     client.settings.SetSetting(settings_pb2.SetSettingRequest(setting=settings_pb2.Setting(
         name="receiver.ports", scope=scope_pb2.Scope(tenant="pytest-r"), value=str(port))))
     try:
-        client.storages.AddStorage(storage_pb2.AddStorageRequest(
+        client.storages.CreateStorage(storage_pb2.CreateStorageRequest(
             tenant="pytest-r",
             storage=storage_pb2.Storage(name="main", directory=storage_pb2.DirectoryStorage(root="fast", path="main"))))
         listed = [s.name for s in client.pages(
             client.storages.ListStorages, storage_pb2.ListStoragesRequest(tenant="pytest-r"), "storages")]
         assert listed == ["main"]
 
-        client.receivers.AddReceiver(receiver_pb2.AddReceiverRequest(
+        client.receivers.CreateReceiver(receiver_pb2.CreateReceiverRequest(
             tenant="pytest-r",
             receiver=receiver_pb2.Receiver(
                 name="scanner", storage="main", enabled=False,
@@ -263,12 +263,12 @@ def test_storage_and_receiver_of_a_tenant(client, server, tmp_path):
         assert got.dimse.ae_title == "PYTEST"
         assert not got.enabled
 
-        client.receivers.RemoveReceiver(receiver_pb2.RemoveReceiverRequest(tenant="pytest-r", name="scanner"))
+        client.receivers.DeleteReceiver(receiver_pb2.DeleteReceiverRequest(tenant="pytest-r", name="scanner"))
         with pytest.raises(nopacs.Error) as caught:
             client.receivers.GetReceiver(receiver_pb2.GetReceiverRequest(tenant="pytest-r", name="scanner"))
         assert caught.value.code == grpc.StatusCode.NOT_FOUND
     finally:
-        client.tenants.RemoveTenant(tenant_pb2.RemoveTenantRequest(name="pytest-r", confirm_name="pytest-r"))
+        client.tenants.DeleteTenant(tenant_pb2.DeleteTenantRequest(name="pytest-r", confirm_name="pytest-r"))
         client.settings.UnsetSetting(settings_pb2.UnsetSettingRequest(name="storage.directory-roots", scope=scope))
 
 

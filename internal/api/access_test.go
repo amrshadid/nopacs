@@ -349,14 +349,14 @@ func testListGrants(t *testing.T) {
 	})
 }
 
-// testRemoveGrant guards RemoveGrant: admin on the installation, the role
+// testUnsetGrant guards UnsetGrant: admin on the installation, the role
 // removed in the answer and the entry, a repeat that succeeds, an unknown
 // key or tenant.
-func testRemoveGrant(t *testing.T) {
+func testUnsetGrant(t *testing.T) {
 	f := newFixture(t)
 	remove := func(id string, s *v1.Scope) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.access.RemoveGrant, &v1.RemoveGrantRequest{KeyId: id, Scope: s})
+			return call(c.access.UnsetGrant, &v1.UnsetGrantRequest{KeyId: id, Scope: s})
 		}
 	}
 	f.run(t, []tcase{
@@ -365,13 +365,13 @@ func testRemoveGrant(t *testing.T) {
 		{name: "at the role", as: f.instAdmin, call: remove(f.lab1ReaderID, tenantScope("lab1")),
 			audit: &wantAudit{outcome: master.OutcomeDone, object: f.lab1ReaderID, details: map[string]string{"scope": "tenant/lab1", "old_role": "reader", "new_role": "none"}},
 			check: func(t *testing.T, o outcome) {
-				if r := o.res.(*v1.RemoveGrantResponse); r.GetPreviousRole() != v1.Role_ROLE_READER {
+				if r := o.res.(*v1.UnsetGrantResponse); r.GetPreviousRole() != v1.Role_ROLE_READER {
 					t.Errorf("previous role %v", r.GetPreviousRole())
 				}
 			}},
 		{name: "again, nothing to remove", as: f.instAdmin, call: remove(f.lab1ReaderID, tenantScope("lab1")),
 			check: func(t *testing.T, o outcome) {
-				if r := o.res.(*v1.RemoveGrantResponse); r.GetPreviousRole() != v1.Role_ROLE_UNSPECIFIED {
+				if r := o.res.(*v1.UnsetGrantResponse); r.GetPreviousRole() != v1.Role_ROLE_UNSPECIFIED {
 					t.Errorf("previous role %v", r.GetPreviousRole())
 				}
 			}},

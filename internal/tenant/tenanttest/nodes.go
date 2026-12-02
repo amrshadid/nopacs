@@ -27,7 +27,7 @@ func dimseNode(name, receiver string) tenant.Node {
 // replaced by one that does and removed when the authentication becomes
 // none; a node is listed in order and removed.
 func testNodes(e *tenv) {
-	e.addReceiver("scanner", "store", 11112)
+	e.createReceiver("scanner", "store", 11112)
 	unmarked := dimseNode("pacs", "scanner")
 	unmarked.AllowIdentified = false
 	_, err := e.p.AddNode(e.ctx, unmarked, at(1), e.audit(), nil)
@@ -106,8 +106,8 @@ func (e *tenv) addJobReceiver(name string) {
 	e.Helper()
 	r := receiverOf(name, "store", 0)
 	r.Type, r.DIMSE = tenant.ReceiverJob, tenant.DIMSEReceiver{}
-	_, err := e.p.AddReceiver(e.ctx, r, T0, e.audit(), nil)
-	e.ok("AddReceiver job", err)
+	_, err := e.p.CreateReceiver(e.ctx, r, T0, e.audit(), nil)
+	e.ok("CreateReceiver job", err)
 }
 
 // queueRetrieve makes a retrieve job of the node "pacs" of n studies, the
@@ -136,7 +136,7 @@ func (e *tenv) queueRetrieve(n, s int) (string, tenant.Job) {
 // is answered until the job ends and deleted in the transaction that ends
 // it; a retry is refused; and the node is not removed while the job runs.
 func testRetrieveLifecycle(e *tenv) {
-	e.addReceiver("scanner", "store", 11112)
+	e.createReceiver("scanner", "store", 11112)
 	_, err := e.p.AddNode(e.ctx, dimseNode("pacs", "scanner"), at(1), e.audit(), nil)
 	e.ok("AddNode", err)
 	_, err = e.p.QueueRetrieve(e.ctx, tenant.RetrieveQueue{ID: e.id("j"), Node: "nowhere", Receiver: "scanner", Method: tenant.NodeMove,
@@ -146,7 +146,7 @@ func testRetrieveLifecycle(e *tenv) {
 	_, err = e.p.QueueRetrieve(e.ctx, tenant.RetrieveQueue{ID: e.id("j"), Node: "pacs", Receiver: "scanner", Method: tenant.NodeMove,
 		Reason: "r", Selection: []byte("s"), Expected: []int64{1}, StudyKeys: retrieveKeys(3, 3)[2:], Now: at(3)}, e.audit(), nil)
 	e.wantKind("a second retrieve of a study a retrieve not ended asks for", err, fault.Precondition)
-	_, err = e.p.RemoveReceiver(e.ctx, "scanner", e.audit(), nil)
+	_, err = e.p.DeleteReceiver(e.ctx, "scanner", e.audit(), nil)
 	e.wantKind("removing a receiver a node names", err, fault.Precondition)
 	if j.Kind != tenant.JobRetrieve || j.State != tenant.JobQueued || j.Counts.Instances != 6 || j.Counts.Scans != 3 || j.Receiver != "scanner" {
 		e.Fatalf("the retrieve job is %+v", j)
@@ -253,7 +253,7 @@ func retrieveKeys(seed, n int) []string {
 // testRetrieveCancel guards a cancel of a retrieve job: the job ends
 // canceled and its sealed selection is deleted in the same transaction.
 func testRetrieveCancel(e *tenv) {
-	e.addReceiver("scanner", "store", 11112)
+	e.createReceiver("scanner", "store", 11112)
 	_, err := e.p.AddNode(e.ctx, dimseNode("pacs", "scanner"), at(1), e.audit(), nil)
 	e.ok("AddNode", err)
 	id, _ := e.queueRetrieve(1, 2)

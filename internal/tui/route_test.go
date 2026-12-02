@@ -15,8 +15,8 @@ import (
 // the hit counts.
 func routeSetup(f *fakeserver.Server) {
 	addTenants(f, 1)
-	f.AddStorage("t000", &v1.Storage{Name: "main"})
-	f.AddReceiver("t000", &v1.Receiver{Name: "scanner1", Storage: "main", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{AeTitle: "ARCHIVE", Port: 11112}}})
+	f.CreateStorage("t000", &v1.Storage{Name: "main"})
+	f.CreateReceiver("t000", &v1.Receiver{Name: "scanner1", Storage: "main", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{AeTitle: "ARCHIVE", Port: 11112}}})
 	f.SetRouteAnswers(
 		&v1.ExplainRouteResponse{Version: 2,
 			Decision: &v1.RouteDecision{ArchiveRule: "lab-c", Storage: "main", ForwardRules: []string{"to-pacs"}},

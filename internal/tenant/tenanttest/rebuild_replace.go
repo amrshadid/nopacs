@@ -65,7 +65,7 @@ func testRebuildMadeOnce(e *renv) {
 // and once the send job has ended the same shadow is activated.
 func testRebuildActivationRefused(e *renv) {
 	e.rebuildSetup()
-	e.addSender("pacs")
+	e.createSender("pacs")
 	e.createJob("send-1", "pacs", tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1"}, at(1))
 	e.list("pacs", at(2))
 	var shadow []liveScan

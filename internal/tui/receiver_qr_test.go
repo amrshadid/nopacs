@@ -15,8 +15,8 @@ const testDigest = "3f2a9c1e5b7d4a608f1e2d3c4b5a69788796a5b4c3d2e1f0011223344556
 // certificates and a Query/Retrieve block, and a second DICOM sender.
 func qrSetup(f *fakeserver.Server) {
 	addPeers(f)
-	f.AddSender("lab1", &v1.Sender{Name: "pacs2", Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{Host: "h2", Port: 104, CalledAeTitle: "P2", CallingAeTitle: "N"}}})
-	f.AddReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true, Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{
+	f.CreateSender("lab1", &v1.Sender{Name: "pacs2", Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{Host: "h2", Port: 104, CalledAeTitle: "P2", CallingAeTitle: "N"}}})
+	f.CreateReceiver("lab1", &v1.Receiver{Name: "scanner1", Storage: "main", Enabled: true, Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{
 		Port: 11199, AeTitle: "NOPACS", Tls: &v1.ReceiverTls{CertificateFile: "rx.pem", PrivateKeyFile: "rx.key", ClientCaFile: "ca.pem"},
 		QueryRetrieve: &v1.QueryRetrieve{Find: true, Move: true, StudyRoot: true, Destinations: []string{"pacs1"}, RequireTls: true,
 			Callers: []*v1.CallerRule{{CallingAeTitle: "VIEWER", AddressRange: "10.20.0.0/24"}, {CertificateSha256: testDigest}}},
@@ -72,14 +72,14 @@ func TestEditReceiverQueryRetrieveBlock(t *testing.T) {
 		f.CheckQueryRetrieve()
 	})
 	r.key("1", "enter", "N", "enter", "Q")
-	r.expect("Change Query/Retrieve of scanner1", lblQRAnswers, "2 chosen: C-FIND, C-MOVE", "$ nopacs receiver set lab1 scanner1 --qr-find")
+	r.expect("Change Query/Retrieve of scanner1", lblQRAnswers, "2 chosen: C-FIND, C-MOVE", "$ nopacs receiver update lab1 scanner1 --qr-find")
 	r.mark(lblQRAnswers, "C-GET")
 	r.mark(lblQRDest, "pacs2")
 	r.replace(lblQRCallers, "VIEWER@10.20.0.0/24,PACS+sha256:"+testDigest)
 	r.submit()
 	r.expect("receiver scanner1 changed: dimse.query_retrieve")
-	var req v1.SetReceiverRequest
-	lastRequest(t, r, "SetReceiver", &req)
+	var req v1.UpdateReceiverRequest
+	lastRequest(t, r, "UpdateReceiver", &req)
 	if got := strings.Join(req.GetUpdateMask().GetPaths(), ","); got != "dimse.query_retrieve" {
 		t.Errorf("the mask is %q, want the block alone", got)
 	}
@@ -96,17 +96,17 @@ func TestEditReceiverQueryRetrieveBlock(t *testing.T) {
 	r.focus(lblEnabled)
 	r.key("left")
 	r.submit()
-	lastRequest(t, r, "SetReceiver", &req)
+	lastRequest(t, r, "UpdateReceiver", &req)
 	if got := strings.Join(req.GetUpdateMask().GetPaths(), ","); got != "enabled" {
 		t.Errorf("a change of another field named %q, want the block left out", got)
 	}
 
-	n := r.calls("SetReceiver")
+	n := r.calls("UpdateReceiver")
 	r.key("Q")
 	r.replace(lblQRCallers, "VIEWER")
 	r.submit()
 	r.expectWhole("VIEWER: a query_retrieve caller names an address range")
-	if r.calls("SetReceiver") != n {
+	if r.calls("UpdateReceiver") != n {
 		t.Error("a caller of an AE title alone was sent")
 	}
 	r.replace(lblQRCallers, "")
@@ -114,7 +114,7 @@ func TestEditReceiverQueryRetrieveBlock(t *testing.T) {
 		r.mark(lblQRAnswers, w)
 	}
 	r.submit()
-	lastRequest(t, r, "SetReceiver", &req)
+	lastRequest(t, r, "UpdateReceiver", &req)
 	if req.GetReceiver().GetDimse().GetQueryRetrieve() != nil || strings.Join(req.GetUpdateMask().GetPaths(), ",") != "dimse.query_retrieve" {
 		t.Errorf("no service marked did not remove the block: %v %v", req.GetUpdateMask().GetPaths(), req.GetReceiver().GetDimse())
 	}

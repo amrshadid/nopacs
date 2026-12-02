@@ -187,35 +187,35 @@ def check_session(s, tenant, qid):
         fail("storage test: %s" % tested)
     ok("storage test (reads, at once): passed, %d steps" % len(tested["answer"]["results"]))
 
-    quiet = {"action": "receiver set", "args": [tenant, "scanner1"], "flags": {"quiet-period": "2m"}}
+    quiet = {"action": "receiver update", "args": [tenant, "scanner1"], "flags": {"quiet-period": "2m"}}
     p, (text, is_err) = s.change("manage_receivers", quiet)
     field = p["fields"][0]
     if field.get("before") != "5s" or is_err or json.loads(text)["answer"]["receiver"]["quietPeriod"] != "120s":
-        fail("receiver set: preview %s; confirm %s" % (p, text))
-    ok("receiver set --quiet-period: preview 5s -> 2m; confirmed: 120s")
+        fail("receiver update: preview %s; confirm %s" % (p, text))
+    ok("receiver update --quiet-period: preview 5s -> 2m; confirmed: 120s")
 
-    fwd = {"action": "receiver set", "args": [tenant, "scanner1"], "flags": {"forward-to": ["pacs1"]}}
+    fwd = {"action": "receiver update", "args": [tenant, "scanner1"], "flags": {"forward-to": ["pacs1"]}}
     p, (text, is_err) = s.change("manage_receivers", fwd)
-    if not is_err or not text.startswith("PERMISSION_DENIED: receiver set: ") or "a masked key may not choose where archived data goes" not in text:
+    if not is_err or not text.startswith("PERMISSION_DENIED: receiver update: ") or "a masked key may not choose where archived data goes" not in text:
         fail("a forward by the masked key: %s" % text)
-    ok("receiver set --forward-to pacs1, confirmed: " + text)
+    ok("receiver update --forward-to pacs1, confirmed: " + text)
 
-    kept = {"action": "receiver set", "args": [tenant, "scanner1"], "flags": {"as-received": True}}
+    kept = {"action": "receiver update", "args": [tenant, "scanner1"], "flags": {"as-received": True}}
     p, (text, is_err) = s.change("manage_receivers", kept)
     if not is_err or "a masked key may not decide whether or how identified data enters the archive" not in text:
         fail("a receiver kept as received by the masked key: %s" % text)
-    ok("receiver set --as-received, confirmed: " + text)
+    ok("receiver update --as-received, confirmed: " + text)
     allow = {"action": "setting set", "args": ["receiver.allow-as-received", "true"], "flags": {"tenant": tenant}}
     p, (text, is_err) = s.change("manage_settings", allow)
     if not is_err or "PERMISSION_DENIED" not in text:
         fail("receiver.allow-as-received by the masked key: %s" % text)
     ok("setting set receiver.allow-as-received, confirmed: " + text)
 
-    rule = {"action": "retention rule add", "args": [tenant, "keep-seven"], "flags": {"keep-at-least": "7y"}}
+    rule = {"action": "retention rule create", "args": [tenant, "keep-seven"], "flags": {"keep-at-least": "7y"}}
     p, (text, is_err) = s.change("manage_retention", rule)
     if is_err or json.loads(text)["answer"]["rule"]["name"] != "keep-seven":
-        fail("retention rule add: %s" % text)
-    ok("retention rule add keep-seven: confirmed")
+        fail("retention rule create: %s" % text)
+    ok("retention rule create keep-seven: confirmed")
 
     research = {"action": "profile create", "args": [tenant, "research"], "document": RESEARCH, "flags": {"note": "basic, weight kept"}}
     p, (text, is_err) = s.change("manage_profiles", research)
@@ -237,9 +237,9 @@ def check_audit(cli, data, tenant, key_id):
     the changes in the tenant's log, the refusal by the access check in the
     installation's. A refusal's entry is written in a batch, so it is waited
     for a few seconds."""
-    want = [("SetSetting", "AUDIT_OUTCOME_DONE"), ("SetReceiver", "AUDIT_OUTCOME_DONE"), ("AddRetentionRule", "AUDIT_OUTCOME_DONE"),
+    want = [("SetSetting", "AUDIT_OUTCOME_DONE"), ("UpdateReceiver", "AUDIT_OUTCOME_DONE"), ("CreateRetentionRule", "AUDIT_OUTCOME_DONE"),
             ("CreateProfileVersion", "AUDIT_OUTCOME_DONE"), ("RejectQuarantinedFile", "AUDIT_OUTCOME_DONE"),
-            ("TestStorage", "AUDIT_OUTCOME_DONE"), ("SetReceiver", "AUDIT_OUTCOME_REFUSED")]
+            ("TestStorage", "AUDIT_OUTCOME_DONE"), ("UpdateReceiver", "AUDIT_OUTCOME_REFUSED")]
     for _ in range(40):
         entries = operator(cli, data, "audit", "list", "--tenant", tenant, "--key-id", key_id, "--exclude-reads", "--limit", "200")["entries"]
         entries += operator(cli, data, "audit", "list", "--key-id", key_id, "--exclude-reads", "--limit", "200")["entries"]

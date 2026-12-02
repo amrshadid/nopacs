@@ -44,6 +44,73 @@ func (m *Master) CreateKey(ctx context.Context, k master.Key, audit master.Audit
 	})
 }
 
+// CreateKeyWithGrants implements master.Store: the key, each grant and the
+// audit entry in one write transaction, so a refusal of any grant writes
+// nothing of the key.
+func (m *Master) CreateKeyWithGrants(ctx context.Context, k master.Key, grants []master.Grant, audit master.AuditEntry, by master.Actor) error {
+	if err := k.Validate(); err != nil {
+		return err
+	}
+	if err := master.ValidateKeyGrants(k, grants); err != nil {
+		return err
+	}
+	if err := audit.Validate(); err != nil {
+		return err
+	}
+	if err := by.Validate(); err != nil {
+		return err
+	}
+	return m.write(ctx, "the key cannot be created", func(tx *sql.Tx, s *statements) error {
+		if err := checkActor(ctx, tx, s, by); err != nil {
+			return err
+		}
+		_, err := tx.StmtContext(ctx, s.insertKey).ExecContext(ctx,
+			k.ID, k.Hash, k.Holder, micros(k.Created), nullMicros(k.Expires), k.Rules.Networks.String(), k.Rules.ClientCert, boolInt(k.Masked))
+		if isUniqueViolation(err) {
+			return fault.Wrap(fault.Conflict, err, "a key with this id exists")
+		}
+		if err != nil {
+			return err
+		}
+		events := make([]tenant.EventRecord, 0, len(grants)+1)
+		e, err := tenant.KeyEvent(audit, k.ID, tenant.KeyCreated, "", k.Expires)
+		if err != nil {
+			return err
+		}
+		events = append(events, e)
+		for _, g := range grants {
+			if _, err := m.grantTargetsExist(ctx, tx, s, k.ID, g.Scope); err != nil {
+				return err
+			}
+			inst, err := installationRole(ctx, tx, s, k.ID)
+			if err != nil {
+				return err
+			}
+			if err := master.CheckGrantChange(by, k.ID, g.Scope, "", g.Role, inst); err != nil {
+				return err
+			}
+			if _, err := tx.StmtContext(ctx, s.upsertGrant).ExecContext(ctx,
+				k.ID, g.Scope.TenantID, sqlkit.NullText(g.Scope.TenantID), string(g.Role)); err != nil {
+				return err
+			}
+			ge, err := tenant.GrantEvent(audit, k.ID, g.Scope, g.TenantName, "", g.Role)
+			if err != nil {
+				return err
+			}
+			events = append(events, ge)
+		}
+		if err := auditWithEvent(ctx, tx, s, audit, events[0]); err != nil {
+			return err
+		}
+		for _, ge := range events[1:] {
+			if _, err := writeEvent(ctx, tx, ge, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // successorGrantEvents writes a grant_changed event for each grant a
 // rotation copied to its successor, in the rotation's transaction, so a
 // platform that caches grants learns the new key's as it learns the key.

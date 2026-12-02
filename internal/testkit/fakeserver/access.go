@@ -66,8 +66,27 @@ func (h accessHandler) CreateKey(_ context.Context, req *v1.CreateKeyRequest) (*
 			return nil, fault.New(fault.Invalid, "never_expire must be true when set")
 		}
 	}
+	// The grants are checked before anything is made, so a refused one
+	// makes no key, as the real server's one transaction does.
+	for _, g := range req.GetGrants() {
+		tenant, installation, err := scopeOf(g.GetScope())
+		if err != nil {
+			return nil, err
+		}
+		if g.GetRole() == v1.Role_ROLE_UNSPECIFIED || (installation && g.GetRole() == v1.Role_ROLE_WRITER) {
+			return nil, fault.New(fault.Invalid, "a grant's role is required, and writer is not given on the installation")
+		}
+		if !installation {
+			if err := s.checkTenant(tenant); err != nil {
+				return nil, err
+			}
+		}
+	}
 	s.nextKey++
 	id := fmt.Sprintf("k%011d", s.nextKey)
+	for _, g := range req.GetGrants() {
+		s.grants[id+"|"+scopeText(g.GetScope())] = g.GetRole()
+	}
 	key := &v1.Key{Id: id, Holder: req.GetHolder(), CreateTime: timestamppb.New(created),
 		Networks: req.GetNetworks(), ClientCertSha256: req.GetClientCertSha256(), Masked: req.GetMasked()}
 	if _, never := req.GetExpiry().(*v1.CreateKeyRequest_NeverExpire); !never {
@@ -238,8 +257,8 @@ func (h accessHandler) ListGrants(_ context.Context, req *v1.ListGrantsRequest) 
 	return &v1.ListGrantsResponse{Grants: grants[from:to], NextPageToken: next}, nil
 }
 
-// RemoveGrant takes back a grant; removing one that is not held succeeds.
-func (h accessHandler) RemoveGrant(_ context.Context, req *v1.RemoveGrantRequest) (*v1.RemoveGrantResponse, error) {
+// UnsetGrant takes back a grant; removing one that is not held succeeds.
+func (h accessHandler) UnsetGrant(_ context.Context, req *v1.UnsetGrantRequest) (*v1.UnsetGrantResponse, error) {
 	s := h.s
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -258,7 +277,7 @@ func (h accessHandler) RemoveGrant(_ context.Context, req *v1.RemoveGrantRequest
 	gk := req.GetKeyId() + "|" + scopeText(req.GetScope())
 	prev := s.grants[gk]
 	delete(s.grants, gk)
-	return &v1.RemoveGrantResponse{PreviousRole: prev}, nil
+	return &v1.UnsetGrantResponse{PreviousRole: prev}, nil
 }
 
 // WhoAmI answers the key the request carried with its grants, or the local

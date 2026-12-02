@@ -6,7 +6,6 @@ import (
 	"io"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
@@ -26,14 +25,14 @@ var storageTypes = []string{"dir", "s3"}
 
 // newStorage builds the storage noun.
 func (a *app) newStorage() *cobra.Command {
-	return group("storage", "Add, list, show, change, remove and test a tenant's storages",
+	return group("storage", "Create, list, show, update, delete and test a tenant's storages",
 		`A storage is a place a tenant's archived files are written to: a directory on
 the server, or a bucket of an S3 object store. Where one may be is the
 installation's to decide (the settings storage.directory-roots and
 storage.s3-endpoints), so a tenant can never reach another tenant's files.
 Every command takes the tenant first. Adding, changing, removing and testing
 need the admin role on the tenant; list and show need the reader role.`,
-		a.newStorageAdd(), a.newStorageList(), a.newStorageShow(), a.newStorageSet(), a.newStorageRemove(), a.newStorageTest(), a.newStorageStatus())
+		a.newStorageCreate(), a.newStorageList(), a.newStorageShow(), a.newStorageUpdate(), a.newStorageDelete(), a.newStorageTest(), a.newStorageStatus())
 }
 
 // storageFlags are the flags that describe a storage, for add and for set.
@@ -56,6 +55,7 @@ type storageFlags struct {
 	recallDays  int
 	recallTier  string
 	encrypted   bool
+	testOnly    bool
 }
 
 // add registers the flags on a command. For add the type is required and the
@@ -92,6 +92,7 @@ func (f *storageFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.StringVar(&f.recallTier, "recall-tier", "", "s3, archive tier: how fast the store brings an object back: standard, bulk or expedited")
 	_ = cmd.RegisterFlagCompletionFunc("recall-tier", cobra.FixedCompletions(recallTierNames, cobra.ShellCompDirectiveNoFileComp))
 	fl.BoolVar(&f.encrypted, "encrypted-at-rest-declared", false, "dir: state that the volume under the directory encrypts what it holds at rest; the status shows it as declared, never as checked")
+	addTestOnly(cmd, &f.testOnly, "run the write, read, compare and remove test on the storage as it would be")
 }
 
 // storageTierNames and recallTierNames are what a person may type for the
@@ -227,13 +228,15 @@ func (f *storageFlags) applyReplication(cmd *cobra.Command, st *v1.Storage) erro
 	return nil
 }
 
-// newStorageAdd builds "storage add".
-func (a *app) newStorageAdd() *cobra.Command {
+// newStorageCreate builds "storage create".
+func (a *app) newStorageCreate() *cobra.Command {
+	var idempotencyKey string
 	var f storageFlags
 	cmd := &cobra.Command{
-		Use:   "add <tenant> <name> --type dir --root ROOT [--path PATH] | --type s3 --endpoint URL --region R --bucket B --access-key-id ID (--credential-env VAR | --credential-file PATH)",
-		Short: "Add a storage to a tenant",
-		Long: `Add a storage to a tenant. A directory storage is a directory below a root the
+		Use:     "create <tenant> <name> --type dir --root ROOT [--path PATH] | --type s3 --endpoint URL --region R --bucket B --access-key-id ID (--credential-env VAR | --credential-file PATH)",
+		Aliases: []string{"add"},
+		Short:   "Create a storage in a tenant",
+		Long: `Create a storage in a tenant. A directory storage is a directory below a root the
 installation names; the server makes it, and it must be absent or empty. An S3
 storage is a bucket (or a prefix in one) at an endpoint the installation lists;
 the bucket must exist.
@@ -247,9 +250,9 @@ answer only says whether one is held.
 A storage's name is 1 to 63 lowercase letters, digits and hyphens, starting with
 a letter. The commands "storage test" and "tenant status" tell whether it can be
 written to and how much room it has.`,
-		Example: `  nopacs storage add lab1 main --type dir --root fast --path main
+		Example: `  nopacs storage create lab1 main --type dir --root fast --path main
   export LAB1_S3_SECRET="$(cat /etc/nopacs/lab1.s3)"
-  nopacs storage add lab1 cold --type s3 --endpoint https://s3.eu-central-1.amazonaws.com \
+  nopacs storage create lab1 cold --type s3 --endpoint https://s3.eu-central-1.amazonaws.com \
       --region eu-central-1 --bucket lab1-archive --prefix nopacs/ \
       --access-key-id AKIAEXAMPLE --credential-env LAB1_S3_SECRET --capacity 2TiB`,
 		Args: exactArgs(2),
@@ -299,16 +302,20 @@ written to and how much room it has.`,
 			defer closeClient()
 			// The request holds the secret; only the response, which never
 			// does, is printed.
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.AddStorageResponse, error) {
-				return c.Storages.AddStorage(ctx, &v1.AddStorageRequest{Tenant: args[0], Storage: st})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateStorageResponse, error) {
+				return c.Storages.CreateStorage(ctx, &v1.CreateStorageRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Storage: st, ValidateOnly: f.testOnly})
 			})
 			if err != nil {
 				return err
+			}
+			if f.testOnly {
+				return a.storageTestOnlyOut(res, res.GetStorage(), res.GetTest(), args[0])
 			}
 			return messageOut(a, res, func(w io.Writer) error { return a.storageDetails(w, res.GetStorage()) })
 		}),
 	}
 	f.add(cmd, false)
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	return cmd
 }
 
@@ -372,7 +379,8 @@ func (a *app) storageDetails(w io.Writer, st *v1.Storage) error {
 		output.Pair{Label: "Switch generation", Value: strconv.FormatInt(st.GetSwitchGeneration(), 10)},
 		output.Pair{Label: "Capacity", Value: capacityText(st.GetCapacityBytes())},
 		output.Pair{Label: "Created", Value: a.when(st.GetCreateTime())},
-		output.Pair{Label: "Updated", Value: a.when(st.GetUpdateTime())})
+		output.Pair{Label: "Updated", Value: a.when(st.GetUpdateTime())},
+		output.Pair{Label: "Etag", Value: output.Dash(st.GetEtag())})
 	return output.Details(w, a.style(), pairs)
 }
 
@@ -459,12 +467,14 @@ key is held, never the key.`,
 	}
 }
 
-// newStorageSet builds "storage set".
-func (a *app) newStorageSet() *cobra.Command {
+// newStorageUpdate builds "storage update".
+func (a *app) newStorageUpdate() *cobra.Command {
+	var ifMatch string
 	var f storageFlags
 	cmd := &cobra.Command{
-		Use:   "set <tenant> <name> [--capacity SIZE] [directory or S3 flags]",
-		Short: "Change some fields of a storage",
+		Use:     "update <tenant> <name> [--capacity SIZE] [directory or S3 flags]",
+		Aliases: []string{"set"},
+		Short:   "Change some fields of a storage",
 		Long: `Change the fields of a storage that the flags name, and no other. A flag that
 is given changes its field even when its value is empty (--prefix "" returns to
 the whole bucket); a field without a flag keeps its value, a secret access key
@@ -478,10 +488,10 @@ credentials given for one store are never sent to another, so it is given with
 --access-key-id and its secret, and the server refuses it otherwise.
 --purge-versions changes only what later purges do with older versions on a
 bucket that keeps them, so it may change at any time.`,
-		Example: `  nopacs storage set lab1 main --capacity 1TiB
-  nopacs storage set lab1 cold --access-key-id AKIANEW --credential-file /etc/nopacs/new.s3
-  nopacs storage set lab1 cold --recall-days 14 --recall-tier bulk
-  nopacs storage set lab1 main --encrypted-at-rest-declared`,
+		Example: `  nopacs storage update lab1 main --capacity 1TiB
+  nopacs storage update lab1 cold --access-key-id AKIANEW --credential-file /etc/nopacs/new.s3
+  nopacs storage update lab1 cold --recall-days 14 --recall-tier bulk
+  nopacs storage update lab1 main --encrypted-at-rest-declared`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			st := &v1.Storage{Name: args[1]}
@@ -573,25 +583,31 @@ bucket that keeps them, so it may change at any time.`,
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.SetStorageResponse, error) {
-				return c.Storages.SetStorage(ctx, &v1.SetStorageRequest{Tenant: args[0], Storage: st, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.UpdateStorageResponse, error) {
+				return c.Storages.UpdateStorage(ctx, &v1.UpdateStorageRequest{Etag: ifMatch, Tenant: args[0], Storage: st, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
+					ValidateOnly: f.testOnly})
 			})
 			if err != nil {
 				return err
+			}
+			if f.testOnly {
+				return a.storageTestOnlyOut(res, res.GetStorage(), res.GetTest(), args[0])
 			}
 			return messageOut(a, res, func(w io.Writer) error { return a.storageDetails(w, res.GetStorage()) })
 		}),
 	}
 	f.add(cmd, true)
+	addIfMatchFlag(cmd, &ifMatch)
 	return cmd
 }
 
-// newStorageRemove builds "storage remove".
-func (a *app) newStorageRemove() *cobra.Command {
+// newStorageDelete builds "storage delete".
+func (a *app) newStorageDelete() *cobra.Command {
 	var cf confirmFlags
 	cmd := &cobra.Command{
-		Use:   "remove <tenant> <name> [--yes | --dry-run]",
-		Short: "Remove a storage's configuration (no file is deleted)",
+		Use:     "delete <tenant> <name> [--yes | --dry-run]",
+		Aliases: []string{"remove"},
+		Short:   "Delete a storage's configuration (no file is deleted)",
 		Long: `Remove a storage's configuration from a tenant. It never deletes a file: it is
 refused while the storage holds any archived file or while a receiver names it
 as its storage, so the configuration of a storage that holds data is never lost.
@@ -600,8 +616,8 @@ A repeated command finds no storage and exits 4.
 On a terminal the command asks for the storage's name to be typed again; --yes
 skips the question, and without a terminal --yes is required (exit 2
 otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
-		Example: `  nopacs storage remove lab1 old --dry-run
-  nopacs storage remove lab1 old --yes`,
+		Example: `  nopacs storage delete lab1 old --dry-run
+  nopacs storage delete lab1 old --yes`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if ok, err := a.gate(cf, "the name of storage", args[1], "removed",
@@ -613,8 +629,8 @@ otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RemoveStorageResponse, error) {
-				return c.Storages.RemoveStorage(ctx, &v1.RemoveStorageRequest{Tenant: args[0], Name: args[1]})
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DeleteStorageResponse, error) {
+				return c.Storages.DeleteStorage(ctx, &v1.DeleteStorageRequest{Tenant: args[0], Name: args[1]})
 			})
 			if err != nil {
 				return err
@@ -656,17 +672,7 @@ one is skipped, except the removal.`,
 			if err != nil {
 				return err
 			}
-			if err := messageOut(a, res, func(w io.Writer) error {
-				rows := make([][]string, 0, len(res.GetResults()))
-				for _, r := range res.GetResults() {
-					took := "-"
-					if r.GetDuration() != nil {
-						took = r.GetDuration().AsDuration().Round(time.Millisecond).String()
-					}
-					rows = append(rows, []string{output.StorageTestStep(r.GetStep()), output.StorageTestOutcome(r.GetOutcome()), took, output.StorageFault(r.GetFault())})
-				}
-				return output.Table(w, a.style(), []string{"STEP", "OUTCOME", "TOOK", "FAULT"}, rows)
-			}); err != nil {
+			if err := messageOut(a, res, func(w io.Writer) error { return a.storageTestTable(w, res) }); err != nil {
 				return err
 			}
 			if !res.GetPassed() {

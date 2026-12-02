@@ -35,13 +35,13 @@ func benchTenant(tb testing.TB) (*Tenant, string) {
 	audit := func(id string) master.AuditEntry {
 		return master.AuditEntry{ID: id, Time: benchTime, Method: "Bench", Outcome: master.OutcomeDone}
 	}
-	if _, err := s.AddStorage(ctx, tenant.Storage{Name: "store", Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "fast"}},
+	if _, err := s.CreateStorage(ctx, tenant.Storage{Name: "store", Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "fast"}},
 		benchTime, audit("a1"), nil); err != nil {
 		tb.Fatal(err)
 	}
 	r := tenant.Receiver{Name: "dimse", Type: tenant.ReceiverDIMSE, Storage: "store", DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE"},
 		QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes}
-	if _, err := s.AddReceiver(ctx, r, benchTime, audit("a2"), nil); err != nil {
+	if _, err := s.CreateReceiver(ctx, r, benchTime, audit("a2"), nil); err != nil {
 		tb.Fatal(err)
 	}
 	return s, path
@@ -103,13 +103,15 @@ func fillHeld(b *testing.B, path string) {
 	}
 	defer func() { _ = db.Close() }()
 	for _, stmt := range []string{
-		`INSERT INTO subjects (id, label, folded, created) VALUES (1, 'sub-01', 'sub-01', 0)`,
+		`INSERT INTO subjects (id, label, folded, created, ref) VALUES (1, 'sub-01', 'sub-01', 0, 'sub_aaaaaaaaaaaaaaaa')`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
-		 INSERT INTO sessions (id, study_uid, subject_id, label, folded, storage, created)
-		 SELECT i, '2.25.1.' || i, 1, 'ses-' || i, 'ses-' || i, 'store', 0 FROM n`,
+		 INSERT INTO sessions (id, study_uid, subject_id, label, folded, storage, created, ref, subject_ref)
+		 SELECT i, '2.25.1.' || i, 1, 'ses-' || i, 'ses-' || i, 'store', 0, printf('ses_%016d', i), 'sub_aaaaaaaaaaaaaaaa' FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
-		 INSERT INTO scans (id, session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, storage, study_uid)
-		 SELECT i, i, '2.25.2.' || i, 'scan-' || i, 'scan-' || i, 1000, 524288000, NULL, 0, 0, 'store', '2.25.1.' || i FROM n`,
+		 INSERT INTO scans (id, session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, storage, study_uid,
+		   ref, session_ref, subject_ref)
+		 SELECT i, i, '2.25.2.' || i, 'scan-' || i, 'scan-' || i, 1000, 524288000, NULL, 0, 0, 'store', '2.25.1.' || i,
+		   printf('scn_%016d', i), printf('ses_%016d', i), 'sub_aaaaaaaaaaaaaaaa' FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 999999)
 		 INSERT INTO instances SELECT i / 1000 + 1, '2.25.3.' || (i + 1), 'held' || (i / 1000), randomblob(32), NULL, '', 0, 524288, 524288, 0, NULL, 0
 		 FROM n`,

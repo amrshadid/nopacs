@@ -585,7 +585,7 @@ An operator sees it in `nopacs tenant show NAME` and `nopacs tenant list`: the
 state is `fenced` and the reason names the storage and why. What to do:
 
 - after a move you made, nothing: the tenant is the target's now. Remove it here
-  when you are sure (`nopacs tenant remove NAME --yes` unregisters it; its
+  when you are sure (`nopacs tenant delete NAME --yes` unregisters it; its
   database and files stay where they are);
 - if you did not expect it, find out which installation wrote the owner record
   before anything else writes that storage. `nopacs tenant reclaim` refuses a
@@ -616,7 +616,7 @@ state is `fenced` and the reason names the storage and why. What to do:
   from the catalog as it stood at the export. A stream already open (a
   `ReadFiles`, a download, a `Watch` of the tenant) is not cut by the fence.
   Revoke the old installation's keys for the tenant, or remove the tenant there
-  (`nopacs tenant remove NAME --yes`), once the move is done.
+  (`nopacs tenant delete NAME --yes`), once the move is done.
 - **Job units in flight** during a drain stop with their place kept; they are not
   finished. A sender's work that must not be cut should be stopped first.
 - **Incoming bytes are not carried.** After a restore or a move, files a sender

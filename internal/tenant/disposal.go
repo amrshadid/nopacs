@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 )
@@ -28,12 +29,22 @@ type Disposal interface {
 	// confirm token. A rule the tenant does not have is NotFound; a paused
 	// retention a precondition failure (ErrRetentionPaused).
 	PreviewDisposal(ctx context.Context, rule string, limit int, now time.Time) (DisposalPreview, error)
+	// PreviewChosenDisposal answers what a disposal of exactly the sessions
+	// chosen (ValidateChosenSessions), of the rule's due sessions at now,
+	// would delete, oldest due first, and its token, which binds that set
+	// (DisposalPreview.Chosen). A chosen session not due under the rule is
+	// a precondition failure (ErrNotDue), one an active hold covers a
+	// HeldRefusal: a person never disposes of fewer sessions than chosen
+	// without being told. The rest of the rule's due sessions count as not
+	// listed, or held.
+	PreviewChosenDisposal(ctx context.Context, rule string, chosen []label.Path, now time.Time) (DisposalPreview, error)
 	// QueueDispose makes a dispose job of d.ID (kind JobDispose) listing
 	// the sessions to delete, in one transaction with its audit entry, and
 	// answers it and the preview it lists. A person's carries the token of
 	// a preview made within MaxConfirmAge that the preview made again in
 	// this transaction, at the token's time from the holds, rules and
-	// sessions as they stand, still matches: a hold placed or a rule
+	// sessions as they stand (of d.Sessions when the person chose them),
+	// still matches: a hold placed or a rule
 	// changed since refuses it, a session that only became due since does
 	// not; a token used already answers the job it made, and false. The
 	// daily pass's (Scheduled) takes up to d.Max sessions not exempt, and
@@ -89,6 +100,10 @@ type DisposalPreview struct {
 	Max     int
 	Issued  time.Time
 	Confirm string
+	// Chosen says a person chose its sessions (PreviewChosenDisposal): its
+	// token then matches only a disposal of the same sessions, never one of
+	// the rule's oldest due, though both list the same.
+	Chosen bool
 }
 
 // DisposeQueue is a dispose job to make.
@@ -108,6 +123,10 @@ type DisposeQueue struct {
 	Scheduled bool
 	// Max is, for the pass, retention.max-per-pass.
 	Max int
+	// Sessions are, for a person's disposal of sessions chosen, those
+	// sessions by subject and session label, as its preview was asked
+	// (PreviewChosenDisposal); empty for the rule's oldest due.
+	Sessions []label.Path
 	// Now is when.
 	Now time.Time
 }
@@ -126,8 +145,8 @@ func (d DisposeQueue) Validate() error {
 		}
 	}
 	if d.Scheduled {
-		if d.Confirm != "" || d.Reason != "" {
-			return invalid("the daily pass's disposal carries no token and no reason")
+		if d.Confirm != "" || d.Reason != "" || len(d.Sessions) > 0 {
+			return invalid("the daily pass's disposal carries no token, no reason and no sessions chosen")
 		}
 		if d.Max < 1 || d.Max > MaxPerPass {
 			return invalid("a pass disposes of 1 to " + strconv.Itoa(MaxPerPass) + " sessions")
@@ -139,8 +158,41 @@ func (d DisposeQueue) Validate() error {
 		if d.Confirm == "" || len(d.Confirm) > MaxConfirmLength {
 			return invalid("a disposal carries the confirm token of its preview")
 		}
+		if len(d.Sessions) > 0 {
+			if err := ValidateChosenSessions(d.Sessions); err != nil {
+				return err
+			}
+		}
 	}
 	return master.ValidateTime("time", d.Now)
+}
+
+// ValidateChosenSessions returns an Invalid error unless chosen names 1 to
+// MaxDisposeSessions sessions, each by a valid subject and session label
+// and no scan, none twice: labels that differ only in case name one
+// session, as the catalog holds them (label.Fold).
+func ValidateChosenSessions(chosen []label.Path) error {
+	if len(chosen) == 0 || len(chosen) > MaxDisposeSessions {
+		return invalid("a disposal chooses 1 to " + strconv.Itoa(MaxDisposeSessions) + " sessions")
+	}
+	seen := make(map[label.Path]bool, len(chosen))
+	for _, p := range chosen {
+		if p.Scan != "" {
+			return invalid("a disposal chooses whole sessions, never a scan")
+		}
+		if err := label.Check(p.Subject); err != nil {
+			return invalid("a chosen session's subject label: " + err.Error())
+		}
+		if err := label.Check(p.Session); err != nil {
+			return invalid("a chosen session's label: " + err.Error())
+		}
+		k := label.Path{Subject: label.Fold(p.Subject), Session: label.Fold(p.Session)}
+		if seen[k] {
+			return invalid("a disposal chooses each session once")
+		}
+		seen[k] = true
+	}
+	return nil
 }
 
 // DisposeOutcome is what became of one session of a dispose job.
@@ -267,6 +319,11 @@ func DisposeConfirm(p DisposalPreview) string {
 	c := p.Counts
 	w("nopacs-dispose-preview-1", issued, p.Rule, strconv.Itoa(p.Max), n(p.NotListed), n(p.Held), n(c.Sessions), n(c.Scans),
 		n(c.Instances), n(c.Bytes), n(int64(len(p.Sessions))))
+	if p.Chosen {
+		// Written only for sessions chosen, so a token of the rule's oldest
+		// due keeps the digest it always had.
+		w("chosen")
+	}
 	for _, s := range p.Sessions {
 		w(s.StudyUID, s.SubjectLabel, s.SessionLabel, n(s.Due.UnixMicro()), n(s.Instances), n(s.Bytes))
 	}

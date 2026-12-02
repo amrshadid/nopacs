@@ -98,7 +98,7 @@ func (c *core) deleteGrace(ctx context.Context, st tenant.Store) (time.Duration,
 
 // checkDeleteBatch returns the Invalid error of a batch delete request, or
 // its targets; most is the tenant's correction.batch-max.
-func checkDeleteBatch(req *v1.DeleteBatchRequest, most int) ([]tenant.CorrectionTarget, error) {
+func checkDeleteBatch(ctx context.Context, r tenant.CatalogIDReads, req *v1.DeleteBatchRequest, most int) ([]tenant.CorrectionTarget, error) {
 	if err := tenant.ValidateUndoReason(req.GetReason()); err != nil {
 		return nil, fieldOf("reason", err)
 	}
@@ -116,7 +116,10 @@ func checkDeleteBatch(req *v1.DeleteBatchRequest, most int) ([]tenant.Correction
 	}
 	targets := make([]tenant.CorrectionTarget, len(req.GetTargets()))
 	for i, t := range req.GetTargets() {
-		targets[i] = targetOf(t)
+		var err error
+		if targets[i], err = targetByID(ctx, r, t); err != nil {
+			return nil, fieldOf("targets["+strconv.Itoa(i)+"]", err)
+		}
 	}
 	if err := tenant.ValidateBatchTargets(targets, most); err != nil {
 		return nil, fieldOf("targets", err)
@@ -151,7 +154,7 @@ func (s correctionService) DeleteBatch(ctx context.Context, req *v1.DeleteBatchR
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
-	targets, err := checkDeleteBatch(req, most)
+	targets, err := checkDeleteBatch(ctx, p, req, most)
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}

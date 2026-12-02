@@ -13,7 +13,7 @@ import (
 // there and no longer quarantined, received once, and once archived the
 // tenant holds it like any file.
 func testReleaseIntoSameReception(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	f := file(r, 1, 1)
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{f}, at(2), nil)
@@ -48,7 +48,7 @@ func testReleaseIntoSameReception(e *penv) {
 // a quarantine record keeps, and agree; the record stays held, with its
 // bytes, until it is released or rejected.
 func testDiscardKeepsQuarantined(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	kept, gone := file(r, 1, 1), file(r, 1, 2)
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{kept, gone}, at(2), nil)
@@ -99,7 +99,7 @@ func testDiscardKeepsQuarantined(e *penv) {
 // are discarded, since a retry runs them again. The count in the audit
 // entry agrees with the list.
 func testDiscardLeavesLivePlaces(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	failed := e.openReception("a", 1, at(1))
 	shared, own := file(failed, 1, 1), file(failed, 1, 2)
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{shared, own}, at(2), nil)

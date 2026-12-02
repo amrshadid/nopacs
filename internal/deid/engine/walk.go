@@ -18,11 +18,16 @@ import (
 
 // run is one Apply: the plan of every change, made before any is applied.
 type run struct {
-	en       *Engine
-	ctx      context.Context
-	top      *dataset.Dataset
-	record   *Record
-	facts    facts
+	en     *Engine
+	ctx    context.Context
+	top    *dataset.Dataset
+	record *Record
+	facts  facts
+	// station is the file's Station Name (0008,1010) as received, without
+	// its padding, empty for none: a pixel template may be for one station
+	// of a device (TemplateQuery.Station). It is a device's name, not a
+	// patient's, and is never written anywhere but the template's look-up.
+	station  string
 	received map[uint32]string
 	ops      []op
 	count    int

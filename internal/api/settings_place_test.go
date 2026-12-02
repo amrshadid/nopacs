@@ -84,9 +84,9 @@ func TestValuesInUse(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	f.setSetting(installation(), settings.StorageS3Endpoints, "https://s3.example.com")
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("lab1", s3Storage("cold", "https://s3.example.com", "secret"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", s3Storage("cold", "https://s3.example.com", "secret"))(f.as(local)))
 	f.setSetting(installation(), settings.ReceiverBindAddresses, "192.0.2.10,192.0.2.11")
-	mustCall[*v1.AddReceiverResponse](t, "add", addReceiver("lab1", receiverWith(func(r *v1.Receiver) {
+	mustCall[*v1.CreateReceiverResponse](t, "add", createReceiver("lab1", receiverWith(func(r *v1.Receiver) {
 		r.Name, r.GetDimse().Port, r.GetDimse().BindAddress = "bound", 11120, "192.0.2.10"
 	}))(f.as(local)))
 	f.run(t, []tcase{

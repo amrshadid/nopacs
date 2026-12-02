@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/sender.proto.
  */
 export const file_nopacs_v1_sender: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvc2VuZGVyLnByb3RvEglub3BhY3MudjEixQMKBlNlbmRlchIMCgRuYW1lGAEgASgJEicKBWRpbXNlGAIgASgLMhYubm9wYWNzLnYxLkRpbXNlU2VuZGVySAASJQoEc3RvdxgDIAEoCzIVLm5vcGFjcy52MS5TdG93U2VuZGVySAASDwoHZW5hYmxlZBgEIAEoCBIYChBtYXhfYXNzb2NpYXRpb25zGAUgASgFEhwKFG1heF9ieXRlc19wZXJfc2Vjb25kGAYgASgDEjIKD2Nvbm5lY3RfdGltZW91dBgHIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIzChByZXNwb25zZV90aW1lb3V0GAggASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEicKBmhlYWx0aBgJIAEoCzIXLm5vcGFjcy52MS5TZW5kZXJIZWFsdGgSLwoLY3JlYXRlX3RpbWUYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIYChBhbGxvd19pZGVudGlmaWVkGAwgASgIQgYKBHR5cGUifwoLRGltc2VTZW5kZXISDAoEaG9zdBgBIAEoCRIMCgRwb3J0GAIgASgFEhcKD2NhbGxlZF9hZV90aXRsZRgDIAEoCRIYChBjYWxsaW5nX2FlX3RpdGxlGAQgASgJEiEKA3RscxgFIAEoCzIULm5vcGFjcy52MS5TZW5kZXJUbHMiiQIKClN0b3dTZW5kZXISCwoDdXJsGAEgASgJEjUKDmF1dGhlbnRpY2F0aW9uGAIgASgOMh0ubm9wYWNzLnYxLlN0b3dBdXRoZW50aWNhdGlvbhIQCgh1c2VybmFtZRgDIAEoCRITCgtoZWFkZXJfbmFtZRgEIAEoCRIXCgpjcmVkZW50aWFsGAUgASgJQgOAAQESFgoOY3JlZGVudGlhbF9zZXQYBiABKAgSIQoDdGxzGAcgASgLMhQubm9wYWNzLnYxLlNlbmRlclRscxIhChltYXhfaW5zdGFuY2VzX3Blcl9yZXF1ZXN0GAggASgFEhkKEW1heF9yZXF1ZXN0X2J5dGVzGAkgASgDImUKCVNlbmRlclRscxIPCgdjYV9maWxlGAEgASgJEhgKEGNlcnRpZmljYXRlX2ZpbGUYAiABKAkSGAoQcHJpdmF0ZV9rZXlfZmlsZRgDIAEoCRITCgtzZXJ2ZXJfbmFtZRgEIAEoCSLPAgoMU2VuZGVySGVhbHRoEiUKBXN0YXRlGAEgASgOMhYubm9wYWNzLnYxLlNlbmRlclN0YXRlEjAKC2Rvd25fcmVhc29uGAIgASgOMhsubm9wYWNzLnYxLlNlbmRlckRvd25SZWFzb24SJQoFZmF1bHQYAyABKA4yFi5ub3BhY3MudjEuU2VuZGVyRmF1bHQSDgoGZGV0YWlsGAQgASgJEikKBXNpbmNlGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIaChJmYWlsZWRfY29ubmVjdGlvbnMYBiABKAUSMQoNbmV4dF90cnlfdGltZRgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoRbGFzdF9zdWNjZXNzX3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIs4BChBTZW5kZXJUZXN0UmVzdWx0EicKBHN0ZXAYASABKA4yGS5ub3BhY3MudjEuU2VuZGVyVGVzdFN0ZXASLQoHb3V0Y29tZRgCIAEoDjIcLm5vcGFjcy52MS5TZW5kZXJUZXN0T3V0Y29tZRIrCghkdXJhdGlvbhgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIlCgVmYXVsdBgEIAEoDjIWLm5vcGFjcy52MS5TZW5kZXJGYXVsdBIOCgZkZXRhaWwYBSABKAkiRQoQQWRkU2VuZGVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSIQoGc2VuZGVyGAIgASgLMhEubm9wYWNzLnYxLlNlbmRlciI2ChFBZGRTZW5kZXJSZXNwb25zZRIhCgZzZW5kZXIYASABKAsyES5ub3BhY3MudjEuU2VuZGVyIjAKEEdldFNlbmRlclJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiNgoRR2V0U2VuZGVyUmVzcG9uc2USIQoGc2VuZGVyGAEgASgLMhEubm9wYWNzLnYxLlNlbmRlciJLChJMaXN0U2VuZGVyc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIlIKE0xpc3RTZW5kZXJzUmVzcG9uc2USIgoHc2VuZGVycxgBIAMoCzIRLm5vcGFjcy52MS5TZW5kZXISFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJInYKEFNldFNlbmRlclJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiEKBnNlbmRlchgCIAEoCzIRLm5vcGFjcy52MS5TZW5kZXISLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIjYKEVNldFNlbmRlclJlc3BvbnNlEiEKBnNlbmRlchgBIAEoCzIRLm5vcGFjcy52MS5TZW5kZXIiSAoTUmVtb3ZlU2VuZGVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtjYW5jZWxfam9icxgDIAEoCCJQChRSZW1vdmVTZW5kZXJSZXNwb25zZRIhCgZzZW5kZXIYASABKAsyES5ub3BhY3MudjEuU2VuZGVyEhUKDWpvYnNfY2FuY2VsZWQYAiABKAMiMQoRVGVzdFNlbmRlclJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiUgoSVGVzdFNlbmRlclJlc3BvbnNlEg4KBnBhc3NlZBgBIAEoCBIsCgdyZXN1bHRzGAIgAygLMhsubm9wYWNzLnYxLlNlbmRlclRlc3RSZXN1bHQqtgEKElN0b3dBdXRoZW50aWNhdGlvbhIjCh9TVE9XX0FVVEhFTlRJQ0FUSU9OX1VOU1BFQ0lGSUVEEAASHAoYU1RPV19BVVRIRU5USUNBVElPTl9OT05FEAESHQoZU1RPV19BVVRIRU5USUNBVElPTl9CQVNJQxACEh4KGlNUT1dfQVVUSEVOVElDQVRJT05fQkVBUkVSEAMSHgoaU1RPV19BVVRIRU5USUNBVElPTl9IRUFERVIQBCpxCgtTZW5kZXJTdGF0ZRIcChhTRU5ERVJfU1RBVEVfVU5TUEVDSUZJRUQQABIYChRTRU5ERVJfU1RBVEVfVU5LTk9XThABEhMKD1NFTkRFUl9TVEFURV9VUBACEhUKEVNFTkRFUl9TVEFURV9ET1dOEAMq5AEKEFNlbmRlckRvd25SZWFzb24SIgoeU0VOREVSX0RPV05fUkVBU09OX1VOU1BFQ0lGSUVEEAASHwobU0VOREVSX0RPV05fUkVBU09OX0RJU0FCTEVEEAESIwofU0VOREVSX0RPV05fUkVBU09OX1BFRVJfRkFJTElORxACEicKI1NFTkRFUl9ET1dOX1JFQVNPTl9URU5BTlRfTk9UX1JFQURZEAMSHwobU0VOREVSX0RPV05fUkVBU09OX1NUT1BQSU5HEAQSHAoYU0VOREVSX0RPV05fUkVBU09OX09USEVSEAUq5QEKC1NlbmRlckZhdWx0EhwKGFNFTkRFUl9GQVVMVF9VTlNQRUNJRklFRBAAEhwKGFNFTkRFUl9GQVVMVF9VTlJFQUNIQUJMRRABEiQKIFNFTkRFUl9GQVVMVF9BRERSRVNTX05PVF9BTExPV0VEEAISGwoXU0VOREVSX0ZBVUxUX1RMU19GQUlMRUQQAxIZChVTRU5ERVJfRkFVTFRfUkVKRUNURUQQBBIdChlTRU5ERVJfRkFVTFRfTk9UX0FDQ0VQVEVEEAUSHQoZU0VOREVSX0ZBVUxUX1dST05HX0FOU1dFUhAGKuQBCg5TZW5kZXJUZXN0U3RlcBIgChxTRU5ERVJfVEVTVF9TVEVQX1VOU1BFQ0lGSUVEEAASHAoYU0VOREVSX1RFU1RfU1RFUF9SRVNPTFZFEAESHAoYU0VOREVSX1RFU1RfU1RFUF9DT05ORUNUEAISGAoUU0VOREVSX1RFU1RfU1RFUF9UTFMQAxIeChpTRU5ERVJfVEVTVF9TVEVQX0FTU09DSUFURRAEEhwKGFNFTkRFUl9URVNUX1NURVBfUkVRVUVTVBAFEhwKGFNFTkRFUl9URVNUX1NURVBfUkVMRUFTRRAGKpkBChFTZW5kZXJUZXN0T3V0Y29tZRIjCh9TRU5ERVJfVEVTVF9PVVRDT01FX1VOU1BFQ0lGSUVEEAASHgoaU0VOREVSX1RFU1RfT1VUQ09NRV9QQVNTRUQQARIeChpTRU5ERVJfVEVTVF9PVVRDT01FX0ZBSUxFRBACEh8KG1NFTkRFUl9URVNUX09VVENPTUVfU0tJUFBFRBADMuoDCg1TZW5kZXJTZXJ2aWNlEkYKCUFkZFNlbmRlchIbLm5vcGFjcy52MS5BZGRTZW5kZXJSZXF1ZXN0Ghwubm9wYWNzLnYxLkFkZFNlbmRlclJlc3BvbnNlEksKCUdldFNlbmRlchIbLm5vcGFjcy52MS5HZXRTZW5kZXJSZXF1ZXN0Ghwubm9wYWNzLnYxLkdldFNlbmRlclJlc3BvbnNlIgOQAgESUQoLTGlzdFNlbmRlcnMSHS5ub3BhY3MudjEuTGlzdFNlbmRlcnNSZXF1ZXN0Gh4ubm9wYWNzLnYxLkxpc3RTZW5kZXJzUmVzcG9uc2UiA5ACARJLCglTZXRTZW5kZXISGy5ub3BhY3MudjEuU2V0U2VuZGVyUmVxdWVzdBocLm5vcGFjcy52MS5TZXRTZW5kZXJSZXNwb25zZSIDkAICElQKDFJlbW92ZVNlbmRlchIeLm5vcGFjcy52MS5SZW1vdmVTZW5kZXJSZXF1ZXN0Gh8ubm9wYWNzLnYxLlJlbW92ZVNlbmRlclJlc3BvbnNlIgOQAgISTgoKVGVzdFNlbmRlchIcLm5vcGFjcy52MS5UZXN0U2VuZGVyUmVxdWVzdBodLm5vcGFjcy52MS5UZXN0U2VuZGVyUmVzcG9uc2UiA5ACAmIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChZub3BhY3MvdjEvc2VuZGVyLnByb3RvEglub3BhY3MudjEi0wMKBlNlbmRlchIMCgRuYW1lGAEgASgJEicKBWRpbXNlGAIgASgLMhYubm9wYWNzLnYxLkRpbXNlU2VuZGVySAASJQoEc3RvdxgDIAEoCzIVLm5vcGFjcy52MS5TdG93U2VuZGVySAASDwoHZW5hYmxlZBgEIAEoCBIYChBtYXhfYXNzb2NpYXRpb25zGAUgASgFEhwKFG1heF9ieXRlc19wZXJfc2Vjb25kGAYgASgDEjIKD2Nvbm5lY3RfdGltZW91dBgHIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIzChByZXNwb25zZV90aW1lb3V0GAggASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEicKBmhlYWx0aBgJIAEoCzIXLm5vcGFjcy52MS5TZW5kZXJIZWFsdGgSLwoLY3JlYXRlX3RpbWUYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGA0gASgJEhgKEGFsbG93X2lkZW50aWZpZWQYDCABKAhCBgoEdHlwZSJ/CgtEaW1zZVNlbmRlchIMCgRob3N0GAEgASgJEgwKBHBvcnQYAiABKAUSFwoPY2FsbGVkX2FlX3RpdGxlGAMgASgJEhgKEGNhbGxpbmdfYWVfdGl0bGUYBCABKAkSIQoDdGxzGAUgASgLMhQubm9wYWNzLnYxLlNlbmRlclRscyKfAgoKU3Rvd1NlbmRlchILCgN1cmwYASABKAkSNQoOYXV0aGVudGljYXRpb24YAiABKA4yHS5ub3BhY3MudjEuU3Rvd0F1dGhlbnRpY2F0aW9uEhAKCHVzZXJuYW1lGAMgASgJEhMKC2hlYWRlcl9uYW1lGAQgASgJEhcKCmNyZWRlbnRpYWwYBSABKAlCA4ABARIWCg5jcmVkZW50aWFsX3NldBgGIAEoCBIhCgN0bHMYByABKAsyFC5ub3BhY3MudjEuU2VuZGVyVGxzEiEKGW1heF9pbnN0YW5jZXNfcGVyX3JlcXVlc3QYCCABKAUSGQoRbWF4X3JlcXVlc3RfYnl0ZXMYCSABKAMSFAoMdXJsX3dpdGhoZWxkGAogASgIImUKCVNlbmRlclRscxIPCgdjYV9maWxlGAEgASgJEhgKEGNlcnRpZmljYXRlX2ZpbGUYAiABKAkSGAoQcHJpdmF0ZV9rZXlfZmlsZRgDIAEoCRITCgtzZXJ2ZXJfbmFtZRgEIAEoCSLPAgoMU2VuZGVySGVhbHRoEiUKBXN0YXRlGAEgASgOMhYubm9wYWNzLnYxLlNlbmRlclN0YXRlEjAKC2Rvd25fcmVhc29uGAIgASgOMhsubm9wYWNzLnYxLlNlbmRlckRvd25SZWFzb24SJQoFZmF1bHQYAyABKA4yFi5ub3BhY3MudjEuU2VuZGVyRmF1bHQSDgoGZGV0YWlsGAQgASgJEikKBXNpbmNlGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIaChJmYWlsZWRfY29ubmVjdGlvbnMYBiABKAUSMQoNbmV4dF90cnlfdGltZRgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoRbGFzdF9zdWNjZXNzX3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIs4BChBTZW5kZXJUZXN0UmVzdWx0EicKBHN0ZXAYASABKA4yGS5ub3BhY3MudjEuU2VuZGVyVGVzdFN0ZXASLQoHb3V0Y29tZRgCIAEoDjIcLm5vcGFjcy52MS5TZW5kZXJUZXN0T3V0Y29tZRIrCghkdXJhdGlvbhgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIlCgVmYXVsdBgEIAEoDjIWLm5vcGFjcy52MS5TZW5kZXJGYXVsdBIOCgZkZXRhaWwYBSABKAkieAoTQ3JlYXRlU2VuZGVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSIQoGc2VuZGVyGAIgASgLMhEubm9wYWNzLnYxLlNlbmRlchIVCg12YWxpZGF0ZV9vbmx5GAMgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJmChRDcmVhdGVTZW5kZXJSZXNwb25zZRIhCgZzZW5kZXIYASABKAsyES5ub3BhY3MudjEuU2VuZGVyEisKBHRlc3QYAiABKAsyHS5ub3BhY3MudjEuVGVzdFNlbmRlclJlc3BvbnNlIjAKEEdldFNlbmRlclJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiNgoRR2V0U2VuZGVyUmVzcG9uc2USIQoGc2VuZGVyGAEgASgLMhEubm9wYWNzLnYxLlNlbmRlciJLChJMaXN0U2VuZGVyc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIlIKE0xpc3RTZW5kZXJzUmVzcG9uc2USIgoHc2VuZGVycxgBIAMoCzIRLm5vcGFjcy52MS5TZW5kZXISFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIp4BChNVcGRhdGVTZW5kZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIhCgZzZW5kZXIYAiABKAsyES5ub3BhY3MudjEuU2VuZGVyEi8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxIVCg12YWxpZGF0ZV9vbmx5GAQgASgIEgwKBGV0YWcYBSABKAkiZgoUVXBkYXRlU2VuZGVyUmVzcG9uc2USIQoGc2VuZGVyGAEgASgLMhEubm9wYWNzLnYxLlNlbmRlchIrCgR0ZXN0GAIgASgLMh0ubm9wYWNzLnYxLlRlc3RTZW5kZXJSZXNwb25zZSJIChNEZWxldGVTZW5kZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2NhbmNlbF9qb2JzGAMgASgIIlAKFERlbGV0ZVNlbmRlclJlc3BvbnNlEiEKBnNlbmRlchgBIAEoCzIRLm5vcGFjcy52MS5TZW5kZXISFQoNam9ic19jYW5jZWxlZBgCIAEoAyIxChFUZXN0U2VuZGVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJSChJUZXN0U2VuZGVyUmVzcG9uc2USDgoGcGFzc2VkGAEgASgIEiwKB3Jlc3VsdHMYAiADKAsyGy5ub3BhY3MudjEuU2VuZGVyVGVzdFJlc3VsdCq2AQoSU3Rvd0F1dGhlbnRpY2F0aW9uEiMKH1NUT1dfQVVUSEVOVElDQVRJT05fVU5TUEVDSUZJRUQQABIcChhTVE9XX0FVVEhFTlRJQ0FUSU9OX05PTkUQARIdChlTVE9XX0FVVEhFTlRJQ0FUSU9OX0JBU0lDEAISHgoaU1RPV19BVVRIRU5USUNBVElPTl9CRUFSRVIQAxIeChpTVE9XX0FVVEhFTlRJQ0FUSU9OX0hFQURFUhAEKnEKC1NlbmRlclN0YXRlEhwKGFNFTkRFUl9TVEFURV9VTlNQRUNJRklFRBAAEhgKFFNFTkRFUl9TVEFURV9VTktOT1dOEAESEwoPU0VOREVSX1NUQVRFX1VQEAISFQoRU0VOREVSX1NUQVRFX0RPV04QAyrkAQoQU2VuZGVyRG93blJlYXNvbhIiCh5TRU5ERVJfRE9XTl9SRUFTT05fVU5TUEVDSUZJRUQQABIfChtTRU5ERVJfRE9XTl9SRUFTT05fRElTQUJMRUQQARIjCh9TRU5ERVJfRE9XTl9SRUFTT05fUEVFUl9GQUlMSU5HEAISJwojU0VOREVSX0RPV05fUkVBU09OX1RFTkFOVF9OT1RfUkVBRFkQAxIfChtTRU5ERVJfRE9XTl9SRUFTT05fU1RPUFBJTkcQBBIcChhTRU5ERVJfRE9XTl9SRUFTT05fT1RIRVIQBSrlAQoLU2VuZGVyRmF1bHQSHAoYU0VOREVSX0ZBVUxUX1VOU1BFQ0lGSUVEEAASHAoYU0VOREVSX0ZBVUxUX1VOUkVBQ0hBQkxFEAESJAogU0VOREVSX0ZBVUxUX0FERFJFU1NfTk9UX0FMTE9XRUQQAhIbChdTRU5ERVJfRkFVTFRfVExTX0ZBSUxFRBADEhkKFVNFTkRFUl9GQVVMVF9SRUpFQ1RFRBAEEh0KGVNFTkRFUl9GQVVMVF9OT1RfQUNDRVBURUQQBRIdChlTRU5ERVJfRkFVTFRfV1JPTkdfQU5TV0VSEAYq5AEKDlNlbmRlclRlc3RTdGVwEiAKHFNFTkRFUl9URVNUX1NURVBfVU5TUEVDSUZJRUQQABIcChhTRU5ERVJfVEVTVF9TVEVQX1JFU09MVkUQARIcChhTRU5ERVJfVEVTVF9TVEVQX0NPTk5FQ1QQAhIYChRTRU5ERVJfVEVTVF9TVEVQX1RMUxADEh4KGlNFTkRFUl9URVNUX1NURVBfQVNTT0NJQVRFEAQSHAoYU0VOREVSX1RFU1RfU1RFUF9SRVFVRVNUEAUSHAoYU0VOREVSX1RFU1RfU1RFUF9SRUxFQVNFEAYqmQEKEVNlbmRlclRlc3RPdXRjb21lEiMKH1NFTkRFUl9URVNUX09VVENPTUVfVU5TUEVDSUZJRUQQABIeChpTRU5ERVJfVEVTVF9PVVRDT01FX1BBU1NFRBABEh4KGlNFTkRFUl9URVNUX09VVENPTUVfRkFJTEVEEAISHwobU0VOREVSX1RFU1RfT1VUQ09NRV9TS0lQUEVEEAMy/AMKDVNlbmRlclNlcnZpY2USTwoMQ3JlYXRlU2VuZGVyEh4ubm9wYWNzLnYxLkNyZWF0ZVNlbmRlclJlcXVlc3QaHy5ub3BhY3MudjEuQ3JlYXRlU2VuZGVyUmVzcG9uc2USSwoJR2V0U2VuZGVyEhsubm9wYWNzLnYxLkdldFNlbmRlclJlcXVlc3QaHC5ub3BhY3MudjEuR2V0U2VuZGVyUmVzcG9uc2UiA5ACARJRCgtMaXN0U2VuZGVycxIdLm5vcGFjcy52MS5MaXN0U2VuZGVyc1JlcXVlc3QaHi5ub3BhY3MudjEuTGlzdFNlbmRlcnNSZXNwb25zZSIDkAIBElQKDFVwZGF0ZVNlbmRlchIeLm5vcGFjcy52MS5VcGRhdGVTZW5kZXJSZXF1ZXN0Gh8ubm9wYWNzLnYxLlVwZGF0ZVNlbmRlclJlc3BvbnNlIgOQAgISVAoMRGVsZXRlU2VuZGVyEh4ubm9wYWNzLnYxLkRlbGV0ZVNlbmRlclJlcXVlc3QaHy5ub3BhY3MudjEuRGVsZXRlU2VuZGVyUmVzcG9uc2UiA5ACAhJOCgpUZXN0U2VuZGVyEhwubm9wYWNzLnYxLlRlc3RTZW5kZXJSZXF1ZXN0Gh0ubm9wYWNzLnYxLlRlc3RTZW5kZXJSZXNwb25zZSIDkAICYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * Sender is one destination a tenant's archived data may be sent to, and
@@ -78,7 +78,7 @@ export type Sender = Message<"nopacs.v1.Sender"> & {
   /**
    * The most associations (for a stow sender, requests) the sender holds
    * open at once, each sending one scan of a job at a time: 1 to 16. Zero
-   * in AddSender means the default, 2, which is stored as the sender's
+   * in CreateSender means the default, 2, which is stored as the sender's
    * value. The tenant's sender.tenant-max-associations and the
    * installation's sender.max-associations bound all senders together.
    *
@@ -99,7 +99,7 @@ export type Sender = Message<"nopacs.v1.Sender"> & {
    * How long the server waits for a connection, the TLS handshake and, for
    * a DIMSE sender, the answer to its association request (the ARTIM timer,
    * PS3.8 9.1.5), before it counts the attempt as failed: a whole number of
-   * seconds from 1 second to 5 minutes. Absent in AddSender means the
+   * seconds from 1 second to 5 minutes. Absent in CreateSender means the
    * default, 30 seconds, which is stored as the sender's value.
    *
    * @generated from field: google.protobuf.Duration connect_timeout = 7;
@@ -110,7 +110,7 @@ export type Sender = Message<"nopacs.v1.Sender"> & {
    * How long the server waits for the peer's answer to one C-STORE, or to
    * one STOW-RS request once its body is sent, before it counts the
    * attempt as failed: a whole number of seconds from 5 seconds to 1 hour.
-   * Absent in AddSender means the default, 5 minutes, which is stored as
+   * Absent in CreateSender means the default, 5 minutes, which is stored as
    * the sender's value. A peer that takes longer is cut off, and what it
    * had not answered is sent again by the next attempt.
    *
@@ -136,11 +136,21 @@ export type Sender = Message<"nopacs.v1.Sender"> & {
 
   /**
    * When its configuration last changed: its create_time until the first
-   * SetSender. Answered by the server; ignored in a request.
+   * UpdateSender. Answered by the server; ignored in a request.
    *
    * @generated from field: google.protobuf.Timestamp update_time = 11;
    */
   updateTime?: Timestamp | undefined;
+
+  /**
+   * The etag of the sender as stored (AIP-154): it changes with every change
+   * of the sender and stays the same while nothing changes it. Give it to
+   * UpdateSender as etag, and the change is made only on the sender as it
+   * was read. Output only.
+   *
+   * @generated from field: string etag = 13;
+   */
+  etag: string;
 
   /**
    * Whether the sender may also send instances the default rule refuses:
@@ -314,11 +324,11 @@ export type StowSender = Message<"nopacs.v1.StowSender"> & {
    * token of bearer authentication (RFC 6750, sent as "Authorization:
    * Bearer <token>"), or the value of the named header; 1 to 4096 bytes of
    * visible ASCII and spaces, not starting or ending with a space. Required
-   * by AddSender with an authentication other than none, and empty with
+   * by CreateSender with an authentication other than none, and empty with
    * none. It only comes in: the server seals it with the installation key,
    * and no answer, log, event, error or audit entry ever holds it; it is
    * always empty in an answer, and credential_set says whether one is held.
-   * SetSender keeps the held credential unless its mask names
+   * UpdateSender keeps the held credential unless its mask names
    * stow.credential, and then the new one must not be empty, unless the
    * authentication becomes none. The debug_redact mark is read by the
    * server's redactor; the protobuf library itself still prints the field.
@@ -345,7 +355,7 @@ export type StowSender = Message<"nopacs.v1.StowSender"> & {
   tls?: SenderTls | undefined;
 
   /**
-   * The most instances in one request: 1 to 1000. Zero in AddSender means
+   * The most instances in one request: 1 to 1000. Zero in CreateSender means
    * the default, 64, which is stored as the sender's value.
    *
    * @generated from field: int32 max_instances_per_request = 8;
@@ -354,13 +364,24 @@ export type StowSender = Message<"nopacs.v1.StowSender"> & {
 
   /**
    * The most bytes of files in one request, from 1048576 (1 MiB) to 2^36
-   * (64 GiB). Zero in AddSender means the default, 2^28 (256 MiB), which is
+   * (64 GiB). Zero in CreateSender means the default, 2^28 (256 MiB), which is
    * stored as the sender's value. An instance larger than this is sent
    * alone.
    *
    * @generated from field: int64 max_request_bytes = 9;
    */
   maxRequestBytes: bigint;
+
+  /**
+   * Whether url is answered shortened to its origin (scheme, host and
+   * port): true when the caller may not read the whole URL, which may carry
+   * a token in its path, and the URL has more than its origin; false for an
+   * admin on the installation or the tenant whose key is not masked, who is answered it
+   * whole. Answered by the server; ignored in a request.
+   *
+   * @generated from field: bool url_withheld = 10;
+   */
+  urlWithheld: boolean;
 };
 
 /**
@@ -563,11 +584,11 @@ export const SenderTestResultSchema: GenMessage<SenderTestResult> = /*@__PURE__*
   messageDesc(file_nopacs_v1_sender, 5);
 
 /**
- * AddSenderRequest is the sender to add.
+ * CreateSenderRequest is the sender to add.
  *
- * @generated from message nopacs.v1.AddSenderRequest
+ * @generated from message nopacs.v1.CreateSenderRequest
  */
-export type AddSenderRequest = Message<"nopacs.v1.AddSenderRequest"> & {
+export type CreateSenderRequest = Message<"nopacs.v1.CreateSenderRequest"> & {
   /**
    * The tenant to add it to, by name. Required.
    *
@@ -583,35 +604,66 @@ export type AddSenderRequest = Message<"nopacs.v1.AddSenderRequest"> & {
    * @generated from field: nopacs.v1.Sender sender = 2;
    */
   sender?: Sender | undefined;
+
+  /**
+   * Check and test the sender, and save nothing (AIP-163).
+   *
+   * @generated from field: bool validate_only = 3;
+   */
+  validateOnly: boolean;
+
+  /**
+   * A key the caller chooses for the request so it may send it again after a
+   * lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+   * ":" and "-"; empty for none. The same key from the same caller within 24
+   * hours answers the sender the first request made instead of making it
+   * again; a validate_only request claims nothing. The key is kept with the
+   * audit entry, so it is never a value a patient could be known by. The same
+   * key with another request (one whose fields, the key aside, differ) is
+   * refused as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED;
+   * two requests with the key at once are each answered what the first made.
+   *
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
 };
 
 /**
- * Describes the message nopacs.v1.AddSenderRequest.
- * Use `create(AddSenderRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.CreateSenderRequest.
+ * Use `create(CreateSenderRequestSchema)` to create a new message.
  */
-export const AddSenderRequestSchema: GenMessage<AddSenderRequest> = /*@__PURE__*/
+export const CreateSenderRequestSchema: GenMessage<CreateSenderRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_sender, 6);
 
 /**
- * AddSenderResponse is the sender added.
+ * CreateSenderResponse is the sender added.
  *
- * @generated from message nopacs.v1.AddSenderResponse
+ * @generated from message nopacs.v1.CreateSenderResponse
  */
-export type AddSenderResponse = Message<"nopacs.v1.AddSenderResponse"> & {
+export type CreateSenderResponse = Message<"nopacs.v1.CreateSenderResponse"> & {
   /**
    * The sender, as stored, with every default filled in, without its
-   * credential, and its health now.
+   * credential, and its health now; with validate_only, as it would be
+   * stored, without a health, create_time or update_time.
    *
    * @generated from field: nopacs.v1.Sender sender = 1;
    */
   sender?: Sender | undefined;
+
+  /**
+   * With validate_only, the steps of the test run on the sender given;
+   * absent otherwise.
+   *
+   * @generated from field: nopacs.v1.TestSenderResponse test = 2;
+   */
+  test?: TestSenderResponse | undefined;
 };
 
 /**
- * Describes the message nopacs.v1.AddSenderResponse.
- * Use `create(AddSenderResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.CreateSenderResponse.
+ * Use `create(CreateSenderResponseSchema)` to create a new message.
  */
-export const AddSenderResponseSchema: GenMessage<AddSenderResponse> = /*@__PURE__*/
+export const CreateSenderResponseSchema: GenMessage<CreateSenderResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_sender, 7);
 
 /**
@@ -731,11 +783,11 @@ export const ListSendersResponseSchema: GenMessage<ListSendersResponse> = /*@__P
   messageDesc(file_nopacs_v1_sender, 11);
 
 /**
- * SetSenderRequest is the change to a sender.
+ * UpdateSenderRequest is the change to a sender.
  *
- * @generated from message nopacs.v1.SetSenderRequest
+ * @generated from message nopacs.v1.UpdateSenderRequest
  */
-export type SetSenderRequest = Message<"nopacs.v1.SetSenderRequest"> & {
+export type UpdateSenderRequest = Message<"nopacs.v1.UpdateSenderRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -772,42 +824,70 @@ export type SetSenderRequest = Message<"nopacs.v1.SetSenderRequest"> & {
    * @generated from field: google.protobuf.FieldMask update_mask = 3;
    */
   updateMask?: FieldMask | undefined;
+
+  /**
+   * Check the change and test the sender as it would leave it, and save
+   * nothing (AIP-163).
+   *
+   * @generated from field: bool validate_only = 4;
+   */
+  validateOnly: boolean;
+
+  /**
+   * When set, the sender's etag as the caller read it: the change is made
+   * only while the stored sender still has it, and is otherwise refused as
+   * ABORTED with the reason STALE_ETAG, so a caller that reads the sender,
+   * changes a part of it and writes it back loses no change another made
+   * meanwhile. Empty changes whatever is stored.
+   *
+   * @generated from field: string etag = 5;
+   */
+  etag: string;
 };
 
 /**
- * Describes the message nopacs.v1.SetSenderRequest.
- * Use `create(SetSenderRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.UpdateSenderRequest.
+ * Use `create(UpdateSenderRequestSchema)` to create a new message.
  */
-export const SetSenderRequestSchema: GenMessage<SetSenderRequest> = /*@__PURE__*/
+export const UpdateSenderRequestSchema: GenMessage<UpdateSenderRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_sender, 12);
 
 /**
- * SetSenderResponse is the sender as changed.
+ * UpdateSenderResponse is the sender as changed.
  *
- * @generated from message nopacs.v1.SetSenderResponse
+ * @generated from message nopacs.v1.UpdateSenderResponse
  */
-export type SetSenderResponse = Message<"nopacs.v1.SetSenderResponse"> & {
+export type UpdateSenderResponse = Message<"nopacs.v1.UpdateSenderResponse"> & {
   /**
-   * The sender, as stored, without its credential, and its health now.
+   * The sender, as stored, without its credential, and its health now;
+   * with validate_only, as the change would leave it, without a health.
    *
    * @generated from field: nopacs.v1.Sender sender = 1;
    */
   sender?: Sender | undefined;
+
+  /**
+   * With validate_only, the steps of the test run on the sender as the
+   * change would leave it; absent otherwise.
+   *
+   * @generated from field: nopacs.v1.TestSenderResponse test = 2;
+   */
+  test?: TestSenderResponse | undefined;
 };
 
 /**
- * Describes the message nopacs.v1.SetSenderResponse.
- * Use `create(SetSenderResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.UpdateSenderResponse.
+ * Use `create(UpdateSenderResponseSchema)` to create a new message.
  */
-export const SetSenderResponseSchema: GenMessage<SetSenderResponse> = /*@__PURE__*/
+export const UpdateSenderResponseSchema: GenMessage<UpdateSenderResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_sender, 13);
 
 /**
- * RemoveSenderRequest names the sender to remove.
+ * DeleteSenderRequest names the sender to remove.
  *
- * @generated from message nopacs.v1.RemoveSenderRequest
+ * @generated from message nopacs.v1.DeleteSenderRequest
  */
-export type RemoveSenderRequest = Message<"nopacs.v1.RemoveSenderRequest"> & {
+export type DeleteSenderRequest = Message<"nopacs.v1.DeleteSenderRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -834,18 +914,18 @@ export type RemoveSenderRequest = Message<"nopacs.v1.RemoveSenderRequest"> & {
 };
 
 /**
- * Describes the message nopacs.v1.RemoveSenderRequest.
- * Use `create(RemoveSenderRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.DeleteSenderRequest.
+ * Use `create(DeleteSenderRequestSchema)` to create a new message.
  */
-export const RemoveSenderRequestSchema: GenMessage<RemoveSenderRequest> = /*@__PURE__*/
+export const DeleteSenderRequestSchema: GenMessage<DeleteSenderRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_sender, 14);
 
 /**
- * RemoveSenderResponse is the configuration that was removed.
+ * DeleteSenderResponse is the configuration that was removed.
  *
- * @generated from message nopacs.v1.RemoveSenderResponse
+ * @generated from message nopacs.v1.DeleteSenderResponse
  */
-export type RemoveSenderResponse = Message<"nopacs.v1.RemoveSenderResponse"> & {
+export type DeleteSenderResponse = Message<"nopacs.v1.DeleteSenderResponse"> & {
   /**
    * The sender as it was, without its credential.
    *
@@ -863,10 +943,10 @@ export type RemoveSenderResponse = Message<"nopacs.v1.RemoveSenderResponse"> & {
 };
 
 /**
- * Describes the message nopacs.v1.RemoveSenderResponse.
- * Use `create(RemoveSenderResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.DeleteSenderResponse.
+ * Use `create(DeleteSenderResponseSchema)` to create a new message.
  */
-export const RemoveSenderResponseSchema: GenMessage<RemoveSenderResponse> = /*@__PURE__*/
+export const DeleteSenderResponseSchema: GenMessage<DeleteSenderResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_sender, 15);
 
 /**
@@ -1361,7 +1441,7 @@ export const SenderTestOutcomeSchema: GenEnum<SenderTestOutcome> = /*@__PURE__*/
  * allow_identified and reported as an event
  * (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED). A mark cleared while a scan is
  * being sent takes effect at its next instance once the server has read
- * the change (at once after SetSender); a mark set takes effect at the
+ * the change (at once after UpdateSender); a mark set takes effect at the
  * next scan.
  *
  * Every method acts inside one tenant, named by the request's tenant field,
@@ -1372,7 +1452,7 @@ export const SenderTestOutcomeSchema: GenEnum<SenderTestOutcome> = /*@__PURE__*/
  */
 export const SenderService: GenService<{
   /**
-   * AddSender adds a sender to a tenant. Adding connects to nothing:
+   * CreateSender adds a sender to a tenant. Adding connects to nothing:
    * TestSender tries the peer. A masked key (Key.masked) is refused it:
    * where the archive's data is sent is a person's choice.
    *
@@ -1388,22 +1468,33 @@ export const SenderService: GenService<{
    * allow_identified set is also an event
    * (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED).
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
-   * does not exist, for a caller who may not list every tenant; also a
-   * masked key; also allow_identified set by a caller without admin on the
-   * installation), invalid,
-   * not found (a tenant that does not exist, for a caller who may list every
-   * tenant), conflict (the tenant has a sender with that name, or a removed
-   * sender of that name is still named by jobs), precondition (a host or
-   * port sender.destinations does not allow; an http URL while
-   * sender.allow-plain-http is false), unavailable (the tenant's database
-   * does not answer, or the tenant is not ready).
+   * does not exist, for a caller who may not list every tenant; also a masked
+   * key; also allow_identified set by a caller without admin on the
+   * installation), invalid, not found (a tenant that does not exist, for a
+   * caller who may list every tenant), conflict (the tenant has a sender with
+   * that name, or a removed sender of that name is still named by jobs),
+   * precondition (a host or port sender.destinations does not allow; an http
+   * URL while sender.allow-plain-http is false), precondition (also
+   * IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+   * request within the last day), unavailable (the tenant's database does not
+   * answer, or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.SenderService.AddSender
+   * With validate_only (AIP-163) it makes every check the add makes, the
+   * same errors for the same faults (allow_identified's role among them),
+   * then runs TestSender's steps on the configuration given, a DICOM echo
+   * or a stow sender's search of its studies, and answers them in test,
+   * saving nothing: no row, no event, no sealed credential kept. A peer
+   * that fails a step is a result, not an error. Allowed to whoever the add
+   * itself is allowed to, and refused to a masked key as the add is.
+   * Audit, with validate_only: one entry in the tenant's log, with
+   * validate_only "true" and whether every step passed in details.
+   *
+   * @generated from rpc nopacs.v1.SenderService.CreateSender
    */
-  addSender: {
+  createSender: {
     methodKind: "unary";
-    input: typeof AddSenderRequestSchema;
-    output: typeof AddSenderResponseSchema;
+    input: typeof CreateSenderRequestSchema;
+    output: typeof CreateSenderResponseSchema;
   },
   /**
    * GetSender answers one sender of a tenant, with its health now. Its
@@ -1446,7 +1537,7 @@ export const SenderService: GenService<{
     output: typeof ListSendersResponseSchema;
   },
   /**
-   * SetSender changes some fields of a sender: those its update_mask names,
+   * UpdateSender changes some fields of a sender: those its update_mask names,
    * and no other. A credential the mask does not name is kept as it is, so
    * a change of max_associations does not need the credential sent again.
    * The change and its audit entry are written together or not at all. A
@@ -1462,7 +1553,7 @@ export const SenderService: GenService<{
    * stow.authentication names stow.credential too, unless the
    * authentication becomes none, which clears the held credential. A mask
    * that breaks this rule is invalid. A masked key (Key.masked) is refused
-   * it, as AddSender. A mask that names "allow_identified" needs admin on
+   * it, as CreateSender. A mask that names "allow_identified" needs admin on
    * the installation as well, whether it sets or clears the mark; a caller
    * without it is refused before the request is validated, recorded refused
    * in the installation's log. So does a change of where a sender whose
@@ -1488,21 +1579,30 @@ export const SenderService: GenService<{
    * invalid
    * (also an empty mask, a path that names no field, a read-only field or a
    * type's whole message, a path into the other type's configuration, a
-   * URL or authentication without the credential, and every rule AddSender
+   * URL or authentication without the credential, and every rule CreateSender
    * checks on a field), not found (the tenant has no sender with that name;
    * a tenant that does not exist, for a caller who may list every tenant),
-   * precondition (every precondition AddSender checks), unavailable (the
+   * precondition (every precondition CreateSender checks), aborted
+   * (STALE_ETAG: etag is not the sender's), unavailable (the
    * tenant's database does not answer, or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.SenderService.SetSender
+   * With validate_only (AIP-163) it makes every check the change makes,
+   * then runs TestSender's steps on the sender as the change would leave
+   * it, the credential given or the one held, and answers them in test,
+   * saving nothing. Allowed and refused as the change itself.
+   * Audit, with validate_only: one entry in the tenant's log, with the
+   * mask's paths, validate_only "true" and whether every step passed in
+   * details.
+   *
+   * @generated from rpc nopacs.v1.SenderService.UpdateSender
    */
-  setSender: {
+  updateSender: {
     methodKind: "unary";
-    input: typeof SetSenderRequestSchema;
-    output: typeof SetSenderResponseSchema;
+    input: typeof UpdateSenderRequestSchema;
+    output: typeof UpdateSenderResponseSchema;
   },
   /**
-   * RemoveSender removes a sender's configuration and its sealed
+   * DeleteSender removes a sender's configuration and its sealed
    * credential. It is refused while a receiver names it in forward_to, and
    * while a job to it is queued or running unless cancel_jobs is set: then
    * those jobs are canceled in the same transaction, as CancelJob cancels
@@ -1523,12 +1623,12 @@ export const SenderService: GenService<{
    * cancel_jobs is not set; the message says which), unavailable (the
    * tenant's database does not answer, or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.SenderService.RemoveSender
+   * @generated from rpc nopacs.v1.SenderService.DeleteSender
    */
-  removeSender: {
+  deleteSender: {
     methodKind: "unary";
-    input: typeof RemoveSenderRequestSchema;
-    output: typeof RemoveSenderResponseSchema;
+    input: typeof DeleteSenderRequestSchema;
+    output: typeof DeleteSenderResponseSchema;
   },
   /**
    * TestSender tries the sender's peer as a send would reach it, and

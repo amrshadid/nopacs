@@ -512,8 +512,15 @@ func (h *handler) SendCGet(ctx context.Context, req *network.CGetRequest, out ch
 // called AE title the move names, among those the block lists (PS3.4
 // C.4.2.1.3), through the sender's own way of connecting (its calling AE,
 // TLS, timeouts, rate, and sender.destinations). Anything else is refused,
-// which the library answers A801.
+// which the library answers A801. A storage commitment report goes only
+// where sendReport resolved it, to the requestor's sender.
 func (l *Listener) resolveOutbound(ctx context.Context, req network.OutboundRequest) (*network.OutboundTarget, error) {
+	if req.Purpose == network.OutboundCommitment {
+		if t := reportTarget(ctx); t != nil {
+			return t, nil
+		}
+		return nil, errors.New("a storage commitment report is sent only to the requestor's sender")
+	}
 	if req.Purpose != network.OutboundMove || l.qr == nil || l.cfg.Senders == nil {
 		return nil, errors.New("no outbound association is made for this purpose")
 	}

@@ -65,6 +65,12 @@ type ScanCommit struct {
 	// session or scan that exists are its own, found with CatalogLabels
 	// before any naming rule runs; others are refused.
 	SubjectLabel, SessionLabel, ScanLabel string
+	// IDs are the ids of the scan, its session and its subject as the
+	// scan's metadata file written with this commit names them: each row
+	// the commit makes takes its id, and a row it meets must hold it, or
+	// the commit is refused with ErrCatalogIDsMoved and nothing written.
+	// Zero gives each row the commit makes a new id, and checks none.
+	IDs CatalogIDs
 	// Storage names the storage the files are on: the session's own once
 	// it has one.
 	Storage string
@@ -114,6 +120,9 @@ func (c ScanCommit) Validate() error {
 		return fault.Wrap(fault.Invalid, err, "a scan's labels are valid labels: "+err.Error())
 	}
 	if err := ValidateName("storage", c.Storage); err != nil {
+		return err
+	}
+	if err := c.IDs.Validate(); err != nil {
 		return err
 	}
 	if err := c.Values.Validate(); err != nil {

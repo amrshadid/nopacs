@@ -99,11 +99,11 @@ func testInstallationEvents(e *env) {
 	_, err = e.s.SetGrant(e.ctx, g, e.audit(), master.LocalOperator())
 	e.ok("SetGrant, the same role", err)
 	a = e.audit()
-	_, err = e.s.RemoveGrant(e.ctx, k.ID, g.Scope, a, master.LocalOperator())
-	e.ok("RemoveGrant", err)
+	_, err = e.s.UnsetGrant(e.ctx, k.ID, g.Scope, a, master.LocalOperator())
+	e.ok("UnsetGrant", err)
 	ungrant := a.ID
-	_, err = e.s.RemoveGrant(e.ctx, k.ID, g.Scope, e.audit(), master.LocalOperator())
-	e.ok("RemoveGrant, none there", err)
+	_, err = e.s.UnsetGrant(e.ctx, k.ID, g.Scope, e.audit(), master.LocalOperator())
+	e.ok("UnsetGrant, none there", err)
 	a = e.audit()
 	e.ok("SetSetting", e.s.SetSetting(e.ctx, "events.retention", "30d", a, master.LocalOperator()))
 	set := a.ID
@@ -128,7 +128,7 @@ func testInstallationEvents(e *env) {
 	e.ok("SetTenantState", e.s.SetTenantState(e.ctx, tn.ID, master.StateUnreachable, "", a, master.LocalOperator()))
 	state := a.ID
 	a = e.audit()
-	e.ok("RemoveTenant", e.s.RemoveTenant(e.ctx, tn.ID, a, master.LocalOperator()))
+	e.ok("DeleteTenant", e.s.DeleteTenant(e.ctx, tn.ID, a, master.LocalOperator()))
 	remove := a.ID
 
 	// A refused change writes nothing.
@@ -311,7 +311,7 @@ func testInstallationRelay(e *env) {
 	start, err := e.feed().EventCursor(e.ctx)
 	e.ok("EventCursor", err)
 	a := e.audit()
-	a.Method = "/nopacs.v1.StorageService/AddStorage"
+	a.Method = "/nopacs.v1.StorageService/CreateStorage"
 	a.Object = "disk"
 	rec, ok, err := tenant.ConfigEvent(a)
 	e.ok("ConfigEvent", err)
@@ -345,7 +345,7 @@ func testInstallationRelay(e *env) {
 	}
 	_, err = e.feed().RelayEvents(e.ctx, "other", "c2", []tenant.EventAppend{copied})
 	e.wantKind("RelayEvents of another tenant's copy", err, fault.Invalid)
-	e.ok("RemoveTenant", e.s.RemoveTenant(e.ctx, tn.ID, e.audit(), master.LocalOperator()))
+	e.ok("DeleteTenant", e.s.DeleteTenant(e.ctx, tn.ID, e.audit(), master.LocalOperator()))
 	places, err = e.feed().RelayCursors(e.ctx)
 	e.ok("RelayCursors", err)
 	if _, kept := places[tn.Name]; kept {

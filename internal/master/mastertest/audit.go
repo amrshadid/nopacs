@@ -72,7 +72,8 @@ func testAudit(e *env) {
 
 // testRequestRepeats guards the claim of a request id a change's entry
 // carries: the first change is made; a second of the same caller, method
-// and id within the window is a Conflict naming what the first made, and
+// and id within the window is a Conflict naming what the first made and its
+// request's fingerprint, and
 // changes nothing; another caller, method or id is its own; past the window
 // the id is free again; an id that is not valid is Invalid; and the claim
 // reads back (RequestClaims) from the time given, NotFound before it.
@@ -80,14 +81,15 @@ func testRequestRepeats(e *env) {
 	set := func(value, by, method, id string, at time.Time) error {
 		a := e.audit()
 		a.Time, a.LocalUser, a.Method, a.Object = at, by, method, "repeat.object-"+value
+		a.ClaimFingerprint = "fp-" + value
 		a = a.WithDetails(master.DetailClientRequestID, id)
 		return e.s.SetSetting(e.ctx, "repeat.test", value, a, master.LocalOperator())
 	}
 	e.ok("SetSetting, first", set("1", "501", "M", "req-a", T0))
 	err := set("2", "501", "M", "req-a", T0.Add(time.Hour))
 	var rep *master.RequestRepeated
-	if fault.KindOf(err) != fault.Conflict || !errors.As(err, &rep) || rep.Result != "repeat.object-1" {
-		e.Errorf("SetSetting, repeated: %v, want Conflict naming repeat.object-1", err)
+	if fault.KindOf(err) != fault.Conflict || !errors.As(err, &rep) || rep.Result != "repeat.object-1" || rep.Fingerprint != "fp-1" {
+		e.Errorf("SetSetting, repeated: %v (%+v), want Conflict naming repeat.object-1 and its fingerprint", err, rep)
 	}
 	if v, err := e.s.Setting(e.ctx, "repeat.test"); err != nil || v != "1" {
 		e.Errorf("the repeated change was made: %q, %v", v, err)
@@ -96,8 +98,8 @@ func testRequestRepeats(e *env) {
 	if !ok {
 		e.Fatalf("the store reads no request claims")
 	}
-	if r, err := rc.RequestClaim(e.ctx, "local:501", "M", "req-a", T0); err != nil || r != "repeat.object-1" {
-		e.Errorf("RequestClaim = %q, %v; want repeat.object-1", r, err)
+	if r, err := rc.RequestClaim(e.ctx, "local:501", "M", "req-a", T0); err != nil || r != (master.Claim{Result: "repeat.object-1", Fingerprint: "fp-1"}) {
+		e.Errorf("RequestClaim = %+v, %v; want repeat.object-1 and fp-1", r, err)
 	}
 	if _, err := rc.RequestClaim(e.ctx, "local:501", "M", "req-a", T0.Add(time.Second)); fault.KindOf(err) != fault.NotFound {
 		e.Errorf("RequestClaim of a claim older than since: %v, want NotFound", err)

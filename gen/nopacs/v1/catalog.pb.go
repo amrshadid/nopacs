@@ -120,7 +120,13 @@ type Subject struct {
 	ArchiveTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=archive_time,json=archiveTime,proto3" json:"archive_time,omitempty"`
 	// When a file was last archived into it. Equal to archive_time until a
 	// later reception adds to it.
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// Its stable id: "sub_" and 16 characters of a-z and 2-7, given when it
+	// was first cataloged and kept by every relabel, move and edit, so a
+	// platform keeps it as its reference where a label may change. Random,
+	// never a value of the data. A merge keeps the surviving subject's id; the
+	// merged one's then answers not found with the reason MERGED.
+	Id            string `protobuf:"bytes,7,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -197,6 +203,13 @@ func (x *Subject) GetUpdateTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Subject) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
 // Session is one study of a subject, as the catalog holds it.
 type Session struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -237,8 +250,13 @@ type Session struct {
 	// sender's originals and are in no de-identified form. An empty value
 	// with this false means the files held none.
 	ValuesWithheld bool `protobuf:"varint,13,opt,name=values_withheld,json=valuesWithheld,proto3" json:"values_withheld,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Its stable id: "ses_" and 16 characters of a-z and 2-7, kept by every
+	// relabel, move and edit (Subject.id says more).
+	Id string `protobuf:"bytes,14,opt,name=id,proto3" json:"id,omitempty"`
+	// The stable id of its subject; a move to another subject changes it.
+	SubjectId     string `protobuf:"bytes,15,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -362,6 +380,20 @@ func (x *Session) GetValuesWithheld() bool {
 	return false
 }
 
+func (x *Session) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Session) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
 // Scan is one series of a session, as the catalog holds it.
 type Scan struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -410,8 +442,15 @@ type Scan struct {
 	// de-identified form. An empty value with this false means the files
 	// held none.
 	ValuesWithheld bool `protobuf:"varint,15,opt,name=values_withheld,json=valuesWithheld,proto3" json:"values_withheld,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Its stable id: "scn_" and 16 characters of a-z and 2-7, kept by every
+	// relabel, move and edit (Subject.id says more).
+	Id string `protobuf:"bytes,16,opt,name=id,proto3" json:"id,omitempty"`
+	// The stable id of its session.
+	SessionId string `protobuf:"bytes,17,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// The stable id of its subject; a move of its session changes it.
+	SubjectId     string `protobuf:"bytes,18,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Scan) Reset() {
@@ -547,6 +586,27 @@ func (x *Scan) GetValuesWithheld() bool {
 		return x.ValuesWithheld
 	}
 	return false
+}
+
+func (x *Scan) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Scan) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *Scan) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
 }
 
 // ListSubjectsRequest asks for a page of a tenant's subjects. The
@@ -735,8 +795,12 @@ type GetSubjectRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The subject's label. Required.
-	SubjectLabel  string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
+	// The subject's label. Required unless id is given.
+	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
+	// The subject's stable id, instead of its label: one or the other, never
+	// both. A merged subject's id answers not found with the reason MERGED
+	// and the id of the subject it was merged into.
+	Id            string `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -781,6 +845,13 @@ func (x *GetSubjectRequest) GetTenant() string {
 func (x *GetSubjectRequest) GetSubjectLabel() string {
 	if x != nil {
 		return x.SubjectLabel
+	}
+	return ""
+}
+
+func (x *GetSubjectRequest) GetId() string {
+	if x != nil {
+		return x.Id
 	}
 	return ""
 }
@@ -852,6 +923,9 @@ type ListSessionsRequest struct {
 	// Only the sessions of the subject with this label. Empty for every
 	// subject.
 	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
+	// Only the sessions of the subject with this stable id, instead of
+	// subject_label: one or the other, never both. Empty for none.
+	SubjectId string `protobuf:"bytes,13,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
 	// Only the sessions whose folded label starts with the folded form of
 	// this. Empty for every label; when given, a label or the start of one,
 	// under the label rule. Order label with subject_label only.
@@ -932,6 +1006,13 @@ func (x *ListSessionsRequest) GetTenant() string {
 func (x *ListSessionsRequest) GetSubjectLabel() string {
 	if x != nil {
 		return x.SubjectLabel
+	}
+	return ""
+}
+
+func (x *ListSessionsRequest) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
 	}
 	return ""
 }
@@ -1079,10 +1160,13 @@ type GetSessionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The label of the session's subject. Required.
+	// The label of the session's subject. Required unless id is given.
 	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The session's label. Required.
-	SessionLabel  string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// The session's label. Required unless id is given.
+	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// The session's stable id, instead of its labels: one or the other,
+	// never both.
+	Id            string `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1134,6 +1218,13 @@ func (x *GetSessionRequest) GetSubjectLabel() string {
 func (x *GetSessionRequest) GetSessionLabel() string {
 	if x != nil {
 		return x.SessionLabel
+	}
+	return ""
+}
+
+func (x *GetSessionRequest) GetId() string {
+	if x != nil {
+		return x.Id
 	}
 	return ""
 }
@@ -1208,6 +1299,13 @@ type ListScansRequest struct {
 	// Only the scans of the session with this label, in the subject named by
 	// subject_label, which it needs. Empty for every session.
 	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// Only the scans of the subject with this stable id, instead of
+	// subject_label. Empty for none. Never with a label or session_id.
+	SubjectId string `protobuf:"bytes,13,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	// Only the scans of the session with this stable id, instead of
+	// subject_label and session_label. Empty for none. Never with a label or
+	// subject_id.
+	SessionId string `protobuf:"bytes,14,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	// Only the scans whose folded label starts with the folded form of this.
 	// Empty for every label; when given, a label or the start of one, under
 	// the label rule. Order label with a session only.
@@ -1291,6 +1389,20 @@ func (x *ListScansRequest) GetSubjectLabel() string {
 func (x *ListScansRequest) GetSessionLabel() string {
 	if x != nil {
 		return x.SessionLabel
+	}
+	return ""
+}
+
+func (x *ListScansRequest) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *ListScansRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
 	}
 	return ""
 }
@@ -1431,12 +1543,15 @@ type GetScanRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The label of the scan's subject. Required.
+	// The label of the scan's subject. Required unless id is given.
 	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of the scan's session. Required.
+	// The label of the scan's session. Required unless id is given.
 	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The scan's label. Required.
-	ScanLabel     string `protobuf:"bytes,4,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The scan's label. Required unless id is given.
+	ScanLabel string `protobuf:"bytes,4,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The scan's stable id, instead of its labels: one or the other, never
+	// both.
+	Id            string `protobuf:"bytes,5,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1499,6 +1614,13 @@ func (x *GetScanRequest) GetScanLabel() string {
 	return ""
 }
 
+func (x *GetScanRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
 // GetScanResponse is the scan named.
 type GetScanResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1549,7 +1671,7 @@ var File_nopacs_v1_catalog_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\n" +
-	"\x17nopacs/v1/catalog.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x86\x02\n" +
+	"\x17nopacs/v1/catalog.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x96\x02\n" +
 	"\aSubject\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12#\n" +
 	"\rsession_count\x18\x02 \x01(\x03R\fsessionCount\x12%\n" +
@@ -1558,7 +1680,8 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\x12=\n" +
 	"\farchive_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\varchiveTime\x12;\n" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\"\xf1\x03\n" +
+	"updateTime\x12\x0e\n" +
+	"\x02id\x18\a \x01(\tR\x02id\"\xa0\x04\n" +
 	"\aSession\x12#\n" +
 	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12,\n" +
@@ -1579,7 +1702,10 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\farchive_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\varchiveTime\x12;\n" +
 	"\vupdate_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12'\n" +
-	"\x0fvalues_withheld\x18\r \x01(\bR\x0evaluesWithheld\"\xe7\x04\n" +
+	"\x0fvalues_withheld\x18\r \x01(\bR\x0evaluesWithheld\x12\x0e\n" +
+	"\x02id\x18\x0e \x01(\tR\x02id\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\x0f \x01(\tR\tsubjectId\"\xb5\x05\n" +
 	"\x04Scan\x12#\n" +
 	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
 	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x14\n" +
@@ -1598,7 +1724,12 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\farchive_time\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\varchiveTime\x12;\n" +
 	"\vupdate_time\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12'\n" +
-	"\x0fvalues_withheld\x18\x0f \x01(\bR\x0evaluesWithheldB\x10\n" +
+	"\x0fvalues_withheld\x18\x0f \x01(\bR\x0evaluesWithheld\x12\x0e\n" +
+	"\x02id\x18\x10 \x01(\tR\x02id\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x11 \x01(\tR\tsessionId\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\x12 \x01(\tR\tsubjectIdB\x10\n" +
 	"\x0e_series_number\"\xad\x02\n" +
 	"\x13ListSubjectsRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12!\n" +
@@ -1615,15 +1746,18 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12$\n" +
 	"\vtotal_count\x18\x03 \x01(\x03H\x00R\n" +
 	"totalCount\x88\x01\x01B\x0e\n" +
-	"\f_total_count\"P\n" +
+	"\f_total_count\"`\n" +
 	"\x11GetSubjectRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\"B\n" +
+	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12\x0e\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id\"B\n" +
 	"\x12GetSubjectResponse\x12,\n" +
-	"\asubject\x18\x01 \x01(\v2\x12.nopacs.v1.SubjectR\asubject\"\xda\x03\n" +
+	"\asubject\x18\x01 \x01(\v2\x12.nopacs.v1.SubjectR\asubject\"\xf9\x03\n" +
 	"\x13ListSessionsRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12!\n" +
+	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\r \x01(\tR\tsubjectId\x12!\n" +
 	"\flabel_prefix\x18\x03 \x01(\tR\vlabelPrefix\x12(\n" +
 	"\x10study_date_start\x18\x04 \x01(\tR\x0estudyDateStart\x12$\n" +
 	"\x0estudy_date_end\x18\x05 \x01(\tR\fstudyDateEnd\x12\x1a\n" +
@@ -1642,17 +1776,22 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12$\n" +
 	"\vtotal_count\x18\x03 \x01(\x03H\x00R\n" +
 	"totalCount\x88\x01\x01B\x0e\n" +
-	"\f_total_count\"u\n" +
+	"\f_total_count\"\x85\x01\n" +
 	"\x11GetSessionRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\"B\n" +
+	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x0e\n" +
+	"\x02id\x18\x04 \x01(\tR\x02id\"B\n" +
 	"\x12GetSessionResponse\x12,\n" +
-	"\asession\x18\x01 \x01(\v2\x12.nopacs.v1.SessionR\asession\"\xe8\x03\n" +
+	"\asession\x18\x01 \x01(\v2\x12.nopacs.v1.SessionR\asession\"\xa6\x04\n" +
 	"\x10ListScansRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12!\n" +
+	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\r \x01(\tR\tsubjectId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x0e \x01(\tR\tsessionId\x12!\n" +
 	"\flabel_prefix\x18\x04 \x01(\tR\vlabelPrefix\x12\x1a\n" +
 	"\bmodality\x18\x05 \x01(\tR\bmodality\x12:\n" +
 	"\x19series_description_prefix\x18\x06 \x01(\tR\x17seriesDescriptionPrefix\x12\x1a\n" +
@@ -1670,13 +1809,14 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12$\n" +
 	"\vtotal_count\x18\x03 \x01(\x03H\x00R\n" +
 	"totalCount\x88\x01\x01B\x0e\n" +
-	"\f_total_count\"\x91\x01\n" +
+	"\f_total_count\"\xa1\x01\n" +
 	"\x0eGetScanRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
 	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x1d\n" +
 	"\n" +
-	"scan_label\x18\x04 \x01(\tR\tscanLabel\"6\n" +
+	"scan_label\x18\x04 \x01(\tR\tscanLabel\x12\x0e\n" +
+	"\x02id\x18\x05 \x01(\tR\x02id\"6\n" +
 	"\x0fGetScanResponse\x12#\n" +
 	"\x04scan\x18\x01 \x01(\v2\x0f.nopacs.v1.ScanR\x04scan*\xa4\x01\n" +
 	"\fCatalogOrder\x12\x1d\n" +

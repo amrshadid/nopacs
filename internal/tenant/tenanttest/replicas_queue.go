@@ -79,8 +79,8 @@ func testReplicaQueue(e *renv) {
 	}
 	second := dirStorage("copy2", "copy2")
 	second.ReplicaOf = "store"
-	_, err = e.p.AddStorage(e.ctx, second, at(60), e.audit(), nil)
-	e.ok("AddStorage of a second replica", err)
+	_, err = e.p.CreateStorage(e.ctx, second, at(60), e.audit(), nil)
+	e.ok("CreateStorage of a second replica", err)
 	e.wantReplicaCounts("the second replica", "copy2", 2, 0, 0, 0, 0)
 	if in, _ := e.p.InStepReplicas(e.ctx, []string{seriesA}); !slices.Equal(in[seriesA], []string{"copy"}) {
 		e.Errorf("InStepReplicas with a second replica pending = %v", in)
@@ -222,11 +222,11 @@ func testReplicaDamage(e *renv) {
 		e.Errorf("a copy that damage was recorded during ended %s, want damaged", state)
 	}
 	e.wantReplicaCounts("damage during a copy", "copy", 0, 0, 1, 1, 2)
-	e.addStorage("p3")
+	e.createStorage("p3")
 	fresh := dirStorage("r3", "r3")
 	fresh.ReplicaOf = "p3"
-	_, err = e.p.AddStorage(e.ctx, fresh, at(60), e.audit(), nil)
-	e.ok("AddStorage", err)
+	_, err = e.p.CreateStorage(e.ctx, fresh, at(60), e.audit(), nil)
+	e.ok("CreateStorage", err)
 	_, err = e.p.RecordReplicaDamage(e.ctx, tenant.ReplicaDamageRecord{Replica: "r3", SeriesUID: seriesA, Damage: dmg})
 	e.wantPrecondition("RecordReplicaDamage of a scan the replica has no row of", err)
 	bad := dmg
@@ -361,7 +361,7 @@ func testReplicaFollowsRestoreHide(e *renv) {
 // the new catalog's digest stays in step, and the counts are counted again.
 func testReplicaFollowsRebuild(e *renv) {
 	e.rebuildSetup()
-	e.addStorage("copy")
+	e.createStorage("copy")
 	e.attach("copy", "store", 10)
 	e.copyAll(20)
 	e.createRebuild("rb-1", tenant.RebuildReplace)

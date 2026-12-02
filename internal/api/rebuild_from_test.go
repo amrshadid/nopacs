@@ -16,7 +16,7 @@ import (
 // failed precondition.
 func TestCreateRebuildFromStorage(t *testing.T) {
 	f := newPlaceFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add main", addStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	compare := func(from string) func(clients) outcome {
 		return func(c clients) outcome {
 			return call(c.jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1", Kind: &v1.CreateJobRequest_Rebuild{Rebuild: &v1.RebuildJob{

@@ -258,7 +258,7 @@ func testExportTenant(t *testing.T) {
 	}
 	f.run(t, []tcase{
 		{name: "a change into the moved tenant", as: f.lab1Admin, call: func(c clients) outcome {
-			return call(c.storages.AddStorage, &v1.AddStorageRequest{Tenant: "lab1", Storage: dirStorage("more", "archive", "")})
+			return call(c.storages.CreateStorage, &v1.CreateStorageRequest{Tenant: "lab1", Storage: dirStorage("more", "archive", "")})
 		}, code: connect.CodeFailedPrecondition, msg: master.ReasonTenantMoved},
 		{name: "a read of the moved tenant", as: f.lab1Reader, call: func(c clients) outcome {
 			return call(c.storages.ListStorages, &v1.ListStoragesRequest{Tenant: "lab1"})

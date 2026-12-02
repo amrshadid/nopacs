@@ -180,13 +180,17 @@ CREATE INDEX audit_by_request ON audit (request_id) WHERE request_id <> '';
 -- The request ids callers gave changes they may send again: one claim per
 -- caller, method and id, taken in the change's transaction with its entry,
 -- so a retry within a day answers what the first made instead of making it
--- twice; result is the first change's object. Claims older than a day are
--- let go at the next claim, by created.
+-- twice; result is the first change's object, and fingerprint the keyed
+-- digest of the first request without its key (an HMAC under the
+-- installation key, never the request itself), so the key sent again with
+-- another request is told apart. Claims older than a day are let go at the
+-- next claim, by created.
 CREATE TABLE request_repeats (
     caller     text        NOT NULL,
     method     text        NOT NULL,
     request_id text        NOT NULL,
     result     text        NOT NULL,
+    fingerprint text       NOT NULL DEFAULT '',
     created    timestamptz NOT NULL,
     PRIMARY KEY (caller, method, request_id)
 );

@@ -109,10 +109,10 @@ func lapsingChanges(t *testing.T) []lapsing {
 				return call(c.access.SetGrant, &v1.SetGrantRequest{KeyId: id, Scope: installation(), Role: v1.Role_ROLE_READER})
 			}, func() bool { return role(e, id) != "" }
 		}},
-		{"RemoveGrant", false, func(e *env, _ int) (func(clients) outcome, func() bool) {
+		{"UnsetGrant", false, func(e *env, _ int) (func(clients) outcome, func() bool) {
 			_, id := e.key(onInstallation(master.RoleReader))
 			return func(c clients) outcome {
-				return call(c.access.RemoveGrant, &v1.RemoveGrantRequest{KeyId: id, Scope: installation()})
+				return call(c.access.UnsetGrant, &v1.UnsetGrantRequest{KeyId: id, Scope: installation()})
 			}, func() bool { return role(e, id) == "" }
 		}},
 		{"CreateTenant", false, func(e *env, n int) (func(clients) outcome, func() bool) {
@@ -124,11 +124,11 @@ func lapsingChanges(t *testing.T) []lapsing {
 					return err == nil
 				}
 		}},
-		{"RemoveTenant", false, func(e *env, n int) (func(clients) outcome, func() bool) {
+		{"DeleteTenant", false, func(e *env, n int) (func(clients) outcome, func() bool) {
 			name := "gone" + strings.Repeat("x", n)
 			e.tenant(name)
 			return func(c clients) outcome {
-					return call(c.tenants.RemoveTenant, &v1.RemoveTenantRequest{Name: name, ConfirmName: name})
+					return call(c.tenants.DeleteTenant, &v1.DeleteTenantRequest{Name: name, ConfirmName: name})
 				}, func() bool {
 					_, err := e.master.TenantByName(ctx, name)
 					return err != nil
@@ -195,7 +195,7 @@ func TestChangeByKeyThatLapsedAfterCheck(t *testing.T) {
 			c, id := e.key(onInstallation(master.RoleAdmin), e.onTenant("lab", master.RoleAdmin))
 			return c, func() {
 				for _, g := range []master.Grant{onInstallation(""), e.onTenant("lab", "")} {
-					if _, err := e.master.RemoveGrant(ctx, id, g.Scope, e.setupEntry(), master.LocalOperator()); err != nil {
+					if _, err := e.master.UnsetGrant(ctx, id, g.Scope, e.setupEntry(), master.LocalOperator()); err != nil {
 						t.Error(err)
 					}
 				}
@@ -288,20 +288,20 @@ func TestKeyLapsedAfterCheckIsRefusedFirst(t *testing.T) {
 		{"SetGrant with no role", func(c clients) outcome {
 			return call(c.access.SetGrant, &v1.SetGrantRequest{KeyId: existingKey, Scope: installation()})
 		}},
-		{"RemoveGrant on no such tenant", func(c clients) outcome {
-			return call(c.access.RemoveGrant, &v1.RemoveGrantRequest{KeyId: existingKey, Scope: tenantScope("nosuch")})
+		{"UnsetGrant on no such tenant", func(c clients) outcome {
+			return call(c.access.UnsetGrant, &v1.UnsetGrantRequest{KeyId: existingKey, Scope: tenantScope("nosuch")})
 		}},
-		{"RemoveGrant with no scope", func(c clients) outcome {
-			return call(c.access.RemoveGrant, &v1.RemoveGrantRequest{KeyId: existingKey})
+		{"UnsetGrant with no scope", func(c clients) outcome {
+			return call(c.access.UnsetGrant, &v1.UnsetGrantRequest{KeyId: existingKey})
 		}},
-		{"RemoveTenant of a tenant that exists", func(c clients) outcome {
-			return call(c.tenants.RemoveTenant, &v1.RemoveTenantRequest{Name: "lab", ConfirmName: "lab"})
+		{"DeleteTenant of a tenant that exists", func(c clients) outcome {
+			return call(c.tenants.DeleteTenant, &v1.DeleteTenantRequest{Name: "lab", ConfirmName: "lab"})
 		}},
-		{"RemoveTenant of no such tenant", func(c clients) outcome {
-			return call(c.tenants.RemoveTenant, &v1.RemoveTenantRequest{Name: "nosuch", ConfirmName: "nosuch"})
+		{"DeleteTenant of no such tenant", func(c clients) outcome {
+			return call(c.tenants.DeleteTenant, &v1.DeleteTenantRequest{Name: "nosuch", ConfirmName: "nosuch"})
 		}},
-		{"RemoveTenant with another confirmation", func(c clients) outcome {
-			return call(c.tenants.RemoveTenant, &v1.RemoveTenantRequest{Name: "lab", ConfirmName: "lab2"})
+		{"DeleteTenant with another confirmation", func(c clients) outcome {
+			return call(c.tenants.DeleteTenant, &v1.DeleteTenantRequest{Name: "lab", ConfirmName: "lab2"})
 		}},
 		{"CreateTenant of a fresh name", func(c clients) outcome {
 			return call(c.tenants.CreateTenant, &v1.CreateTenantRequest{Name: "fresh", DatabaseType: v1.DatabaseType_DATABASE_TYPE_SQLITE})

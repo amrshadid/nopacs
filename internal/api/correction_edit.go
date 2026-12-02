@@ -67,11 +67,14 @@ func (s correctionService) Edit(ctx context.Context, req *v1.EditRequest) (*v1.E
 		return nil, err
 	}
 	facts := access.Facts{Details: editDetails(req)}
-	_, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
 	if err != nil {
 		return nil, err
 	}
-	target := targetOf(req.GetTarget())
+	target, err := targetByID(ctx, p, req.GetTarget())
+	if err != nil {
+		return nil, c.failWith(d, st, facts, err)
+	}
 	if err := checkEdit(req, target); err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
@@ -95,7 +98,7 @@ func (s correctionService) Edit(ctx context.Context, req *v1.EditRequest) (*v1.E
 		return &v1.EditResponse{Preview: editPreviewMessage(p)}, nil
 	}
 	made, err := e.Edit(ctx, correct.EditRequest{Target: target, Changes: changes, Reason: req.GetReason(), Confirm: req.GetConfirm(),
-		KeyID: callerKeyID(d), Audit: changeEntry(d, facts), Guard: c.roleGuard(d, master.RoleAdmin)})
+		KeyID: callerKeyID(d), TargetID: req.GetTarget().GetId(), Audit: changeEntry(d, facts), Guard: c.roleGuard(d, master.RoleAdmin)})
 	switch {
 	case err != nil && made.State == record.StateAbandoned:
 		// Recorded, then abandoned with its reason: the contract answers

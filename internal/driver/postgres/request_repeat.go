@@ -12,17 +12,17 @@ import (
 )
 
 // RequestClaim implements master.RequestClaims.
-func (b *base) RequestClaim(ctx context.Context, caller, method, id string, since time.Time) (string, error) {
+func (b *base) RequestClaim(ctx context.Context, caller, method, id string, since time.Time) (master.Claim, error) {
 	if err := b.open(); err != nil {
-		return "", err
+		return master.Claim{}, err
 	}
-	var result string
-	err := b.pool.QueryRow(ctx, `SELECT result FROM request_repeats WHERE caller = $1 AND method = $2 AND request_id = $3 AND created >= $4`,
-		caller, method, id, micros(since)).Scan(&result)
+	var c master.Claim
+	err := b.pool.QueryRow(ctx, `SELECT result, fingerprint FROM request_repeats WHERE caller = $1 AND method = $2 AND request_id = $3 AND created >= $4`,
+		caller, method, id, micros(since)).Scan(&c.Result, &c.Fingerprint)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", fault.New(fault.NotFound, "no change claimed this request id")
+		return master.Claim{}, fault.New(fault.NotFound, "no change claimed this request id")
 	}
-	return result, b.fail(ctx, err, "the request ids cannot be read")
+	return c, b.fail(ctx, err, "the request ids cannot be read")
 }
 
 // claimRequest takes the request id the entry of a change carries
@@ -45,17 +45,18 @@ func claimRequest(ctx context.Context, tx pgx.Tx, e master.AuditEntry) error {
 		return err
 	}
 	caller := master.RequestCaller(e)
-	tag, err := tx.Exec(ctx, `INSERT INTO request_repeats (caller, method, request_id, result, created) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (caller, method, request_id) DO NOTHING`, caller, e.Method, id, e.Object, micros(e.Time))
+	tag, err := tx.Exec(ctx, `INSERT INTO request_repeats (caller, method, request_id, result, fingerprint, created) VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (caller, method, request_id) DO NOTHING`, caller, e.Method, id, e.Object, e.ClaimFingerprint, micros(e.Time))
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 1 {
 		return nil
 	}
-	var result string
-	if err := tx.QueryRow(ctx, `SELECT result FROM request_repeats WHERE caller = $1 AND method = $2 AND request_id = $3`, caller, e.Method, id).Scan(&result); err != nil {
+	var first master.RequestRepeated
+	if err := tx.QueryRow(ctx, `SELECT result, fingerprint FROM request_repeats WHERE caller = $1 AND method = $2 AND request_id = $3`,
+		caller, e.Method, id).Scan(&first.Result, &first.Fingerprint); err != nil {
 		return err
 	}
-	return fault.Wrap(fault.Conflict, &master.RequestRepeated{Result: result}, "this request id was used within the last day")
+	return fault.Wrap(fault.Conflict, &first, "this request id was used within the last day")
 }

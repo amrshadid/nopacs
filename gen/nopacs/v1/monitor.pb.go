@@ -3035,7 +3035,13 @@ type ReceptionStepReached struct {
 	SessionLabel string `protobuf:"bytes,7,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
 	// The id of the failed reception it runs again. Empty unless it was made
 	// by RetryReception.
-	RetryOf       string `protobuf:"bytes,8,opt,name=retry_of,json=retryOf,proto3" json:"retry_of,omitempty"`
+	RetryOf string `protobuf:"bytes,8,opt,name=retry_of,json=retryOf,proto3" json:"retry_of,omitempty"`
+	// The stable ids of the subject and the session the reception archives into, beside their
+	// labels: kept by every relabel and move, so a platform follows the data
+	// by them. Empty when the catalog held none when the event was written.
+	SubjectId string `protobuf:"bytes,10,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	// The session's stable id.
+	SessionId     string `protobuf:"bytes,11,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3129,6 +3135,20 @@ func (x *ReceptionStepReached) GetSessionLabel() string {
 func (x *ReceptionStepReached) GetRetryOf() string {
 	if x != nil {
 		return x.RetryOf
+	}
+	return ""
+}
+
+func (x *ReceptionStepReached) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *ReceptionStepReached) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
 	}
 	return ""
 }
@@ -3476,7 +3496,16 @@ type FramesAdded struct {
 	// The pass's total so far of instances given a table.
 	InstancesDone int64 `protobuf:"varint,6,opt,name=instances_done,json=instancesDone,proto3" json:"instances_done,omitempty"`
 	// Set on the event that ends a pass, every scan of the tenant checked.
-	Finished      bool `protobuf:"varint,7,opt,name=finished,proto3" json:"finished,omitempty"`
+	Finished bool `protobuf:"varint,7,opt,name=finished,proto3" json:"finished,omitempty"`
+	// The stable ids of the subject, the session and the scan rewritten, beside
+	// their labels: kept by every relabel and move, so a platform follows the
+	// data by them. Empty when the catalog held none when the event was
+	// written.
+	SubjectId string `protobuf:"bytes,8,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	// The session's stable id.
+	SessionId string `protobuf:"bytes,9,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// The scan's stable id.
+	ScanId        string `protobuf:"bytes,10,opt,name=scan_id,json=scanId,proto3" json:"scan_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3558,6 +3587,27 @@ func (x *FramesAdded) GetFinished() bool {
 		return x.Finished
 	}
 	return false
+}
+
+func (x *FramesAdded) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *FramesAdded) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *FramesAdded) GetScanId() string {
+	if x != nil {
+		return x.ScanId
+	}
+	return ""
 }
 
 // JobStepReached is a job made or reaching a state.
@@ -3825,7 +3875,16 @@ type ScrubFindingChanged struct {
 	// Set when a later scrub read it good again and cleared it.
 	Cleared bool `protobuf:"varint,7,opt,name=cleared,proto3" json:"cleared,omitempty"`
 	// The id of the scrub job.
-	Job           string `protobuf:"bytes,8,opt,name=job,proto3" json:"job,omitempty"`
+	Job string `protobuf:"bytes,8,opt,name=job,proto3" json:"job,omitempty"`
+	// The stable ids of the subject, the session and the scan of the finding, beside
+	// their labels: kept by every relabel and move, so a platform follows the
+	// data by them. Empty when the catalog held none when the event was
+	// written.
+	SubjectId string `protobuf:"bytes,9,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	// The session's stable id.
+	SessionId string `protobuf:"bytes,10,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// The scan's stable id.
+	ScanId        string `protobuf:"bytes,11,opt,name=scan_id,json=scanId,proto3" json:"scan_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3916,6 +3975,27 @@ func (x *ScrubFindingChanged) GetJob() string {
 	return ""
 }
 
+func (x *ScrubFindingChanged) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *ScrubFindingChanged) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *ScrubFindingChanged) GetScanId() string {
+	if x != nil {
+		return x.ScanId
+	}
+	return ""
+}
+
 // CatalogChanged is a correction changing what the catalog shows.
 type CatalogChanged struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3938,7 +4018,16 @@ type CatalogChanged struct {
 	// For a replace, the instance's new revision; 0 otherwise.
 	Revision int32 `protobuf:"varint,9,opt,name=revision,proto3" json:"revision,omitempty"`
 	// Who asked for the correction: a person, or a retention rule.
-	Origin        CorrectionOrigin `protobuf:"varint,10,opt,name=origin,proto3,enum=nopacs.v1.CorrectionOrigin" json:"origin,omitempty"`
+	Origin CorrectionOrigin `protobuf:"varint,10,opt,name=origin,proto3,enum=nopacs.v1.CorrectionOrigin" json:"origin,omitempty"`
+	// The stable ids of the target and the rows above it, to its level,
+	// beside its labels: a relabel or a move keeps them, so a platform
+	// follows the data by them. Empty when the catalog held none when the
+	// event was written.
+	SubjectId string `protobuf:"bytes,11,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	// The session's stable id.
+	SessionId string `protobuf:"bytes,12,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// The scan's stable id.
+	ScanId        string `protobuf:"bytes,13,opt,name=scan_id,json=scanId,proto3" json:"scan_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4041,6 +4130,27 @@ func (x *CatalogChanged) GetOrigin() CorrectionOrigin {
 		return x.Origin
 	}
 	return CorrectionOrigin_CORRECTION_ORIGIN_UNSPECIFIED
+}
+
+func (x *CatalogChanged) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *CatalogChanged) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *CatalogChanged) GetScanId() string {
+	if x != nil {
+		return x.ScanId
+	}
+	return ""
 }
 
 // ReplicaBehind is a replica's lag passing the tenant's replica.lag-alert,
@@ -4428,7 +4538,13 @@ type RetentionDue struct {
 	// The session's label.
 	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
 	// The name of the rule it became due under.
-	Rule          string `protobuf:"bytes,3,opt,name=rule,proto3" json:"rule,omitempty"`
+	Rule string `protobuf:"bytes,3,opt,name=rule,proto3" json:"rule,omitempty"`
+	// The stable ids of the subject and the session due, beside their
+	// labels: kept by every relabel and move, so a platform follows the data
+	// by them. Empty when the catalog held none when the event was written.
+	SubjectId string `protobuf:"bytes,4,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	// The session's stable id.
+	SessionId     string `protobuf:"bytes,5,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4480,6 +4596,20 @@ func (x *RetentionDue) GetSessionLabel() string {
 func (x *RetentionDue) GetRule() string {
 	if x != nil {
 		return x.Rule
+	}
+	return ""
+}
+
+func (x *RetentionDue) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *RetentionDue) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
 	}
 	return ""
 }
@@ -4654,7 +4784,15 @@ type SessionMoved struct {
 	// The scans that moved.
 	Scans int64 `protobuf:"varint,6,opt,name=scans,proto3" json:"scans,omitempty"`
 	// The instances that moved.
-	Instances     int64 `protobuf:"varint,7,opt,name=instances,proto3" json:"instances,omitempty"`
+	Instances int64 `protobuf:"varint,7,opt,name=instances,proto3" json:"instances,omitempty"`
+	// The stable ids of the subject the session left, the subject it was
+	// filed under, and the session, which keeps its own. Empty when the
+	// catalog held none when the event was written.
+	FromSubjectId string `protobuf:"bytes,8,opt,name=from_subject_id,json=fromSubjectId,proto3" json:"from_subject_id,omitempty"`
+	// The stable id of the subject the data went to.
+	ToSubjectId string `protobuf:"bytes,9,opt,name=to_subject_id,json=toSubjectId,proto3" json:"to_subject_id,omitempty"`
+	// The session's stable id.
+	SessionId     string `protobuf:"bytes,10,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4738,6 +4876,27 @@ func (x *SessionMoved) GetInstances() int64 {
 	return 0
 }
 
+func (x *SessionMoved) GetFromSubjectId() string {
+	if x != nil {
+		return x.FromSubjectId
+	}
+	return ""
+}
+
+func (x *SessionMoved) GetToSubjectId() string {
+	if x != nil {
+		return x.ToSubjectId
+	}
+	return ""
+}
+
+func (x *SessionMoved) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
 // SubjectMerged is a subject merged into another, or that merge undone,
 // written in the transaction of the change. It names labels and counts
 // only.
@@ -4757,7 +4916,13 @@ type SubjectMerged struct {
 	// The scans that moved.
 	Scans int64 `protobuf:"varint,6,opt,name=scans,proto3" json:"scans,omitempty"`
 	// The instances that moved.
-	Instances     int64 `protobuf:"varint,7,opt,name=instances,proto3" json:"instances,omitempty"`
+	Instances int64 `protobuf:"varint,7,opt,name=instances,proto3" json:"instances,omitempty"`
+	// The stable id of the subject merged, which then answers MERGED, and of
+	// the subject merged into, which the data keeps. Empty when the catalog
+	// held none when the event was written.
+	FromSubjectId string `protobuf:"bytes,8,opt,name=from_subject_id,json=fromSubjectId,proto3" json:"from_subject_id,omitempty"`
+	// The stable id of the subject the data went to.
+	ToSubjectId   string `protobuf:"bytes,9,opt,name=to_subject_id,json=toSubjectId,proto3" json:"to_subject_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4841,6 +5006,20 @@ func (x *SubjectMerged) GetInstances() int64 {
 	return 0
 }
 
+func (x *SubjectMerged) GetFromSubjectId() string {
+	if x != nil {
+		return x.FromSubjectId
+	}
+	return ""
+}
+
+func (x *SubjectMerged) GetToSubjectId() string {
+	if x != nil {
+		return x.ToSubjectId
+	}
+	return ""
+}
+
 // SessionSettled is a reception reaching an end, written in the transaction
 // of the step that ended it, right after that step's ReceptionStepReached: a
 // platform that waits for a study reads it to learn what the arrival brought
@@ -4875,7 +5054,13 @@ type SessionSettled struct {
 	Summary *IngestSummary `protobuf:"bytes,9,opt,name=summary,proto3" json:"summary,omitempty"`
 	// The failed reception it runs again; empty unless made by
 	// RetryReception.
-	RetryOf       string `protobuf:"bytes,10,opt,name=retry_of,json=retryOf,proto3" json:"retry_of,omitempty"`
+	RetryOf string `protobuf:"bytes,10,opt,name=retry_of,json=retryOf,proto3" json:"retry_of,omitempty"`
+	// The stable ids of the subject and the session named, beside their
+	// labels: kept by every relabel and move, so a platform follows the data
+	// by them. Empty when the catalog held none when the event was written.
+	SubjectId string `protobuf:"bytes,11,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	// The session's stable id.
+	SessionId     string `protobuf:"bytes,12,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4976,6 +5161,20 @@ func (x *SessionSettled) GetSummary() *IngestSummary {
 func (x *SessionSettled) GetRetryOf() string {
 	if x != nil {
 		return x.RetryOf
+	}
+	return ""
+}
+
+func (x *SessionSettled) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *SessionSettled) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
 	}
 	return ""
 }
@@ -7023,8 +7222,14 @@ type MppsChanged struct {
 	// belong to another order. The archive hides nothing; the platform
 	// decides whether to delete or correct them.
 	IncorrectWorklistEntry bool `protobuf:"varint,11,opt,name=incorrect_worklist_entry,json=incorrectWorklistEntry,proto3" json:"incorrect_worklist_entry,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// The stable ids of the subject and the session of its first study, beside their
+	// labels: kept by every relabel and move, so a platform follows the data
+	// by them. Empty when the catalog held none when the event was written.
+	SubjectId string `protobuf:"bytes,12,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	// The session's stable id.
+	SessionId     string `protobuf:"bytes,13,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MppsChanged) Reset() {
@@ -7134,6 +7339,20 @@ func (x *MppsChanged) GetIncorrectWorklistEntry() bool {
 	return false
 }
 
+func (x *MppsChanged) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *MppsChanged) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
 // SessionCompleted is a session whose completed MPPS's every instance is
 // archived (or a duplicate of one held) or quarantined, written once per
 // session and MPPS, when the final N-SET came or when the last image
@@ -7157,7 +7376,13 @@ type SessionCompleted struct {
 	// Those quarantined, by reason, each reason once.
 	Quarantined []*IngestQuarantine `protobuf:"bytes,7,rep,name=quarantined,proto3" json:"quarantined,omitempty"`
 	// How many are neither: 0.
-	Missing       int64 `protobuf:"varint,8,opt,name=missing,proto3" json:"missing,omitempty"`
+	Missing int64 `protobuf:"varint,8,opt,name=missing,proto3" json:"missing,omitempty"`
+	// The stable ids of the subject and the session named, beside their
+	// labels: kept by every relabel and move, so a platform follows the data
+	// by them. Empty when the catalog held none when the event was written.
+	SubjectId string `protobuf:"bytes,9,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	// The session's stable id.
+	SessionId     string `protobuf:"bytes,10,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7246,6 +7471,20 @@ func (x *SessionCompleted) GetMissing() int64 {
 		return x.Missing
 	}
 	return 0
+}
+
+func (x *SessionCompleted) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *SessionCompleted) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
 }
 
 // WatchKeepAlive opens every stream, and is sent again when no event has
@@ -7720,7 +7959,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x06caller\x18\x02 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x127\n" +
 	"\afailure\x18\x03 \x01(\x0e2\x1d.nopacs.v1.AssociationFailureR\afailure\x12\x14\n" +
 	"\x05count\x18\x04 \x01(\x03R\x05count\x12\x14\n" +
-	"\x05hosts\x18\x05 \x01(\x03R\x05hosts\"\xf0\x02\n" +
+	"\x05hosts\x18\x05 \x01(\x03R\x05hosts\"\xae\x03\n" +
 	"\x14ReceptionStepReached\x12\x1c\n" +
 	"\treception\x18\x01 \x01(\tR\treception\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +
@@ -7730,7 +7969,12 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x06counts\x18\x05 \x01(\v2\x1a.nopacs.v1.ReceptionCountsR\x06counts\x12#\n" +
 	"\rsubject_label\x18\x06 \x01(\tR\fsubjectLabel\x12#\n" +
 	"\rsession_label\x18\a \x01(\tR\fsessionLabel\x12\x19\n" +
-	"\bretry_of\x18\b \x01(\tR\aretryOf\"\xf1\x01\n" +
+	"\bretry_of\x18\b \x01(\tR\aretryOf\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\n" +
+	" \x01(\tR\tsubjectId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\v \x01(\tR\tsessionId\"\xf1\x01\n" +
 	"\x0fFileQuarantined\x12\x12\n" +
 	"\x04file\x18\x01 \x01(\tR\x04file\x12\x1c\n" +
 	"\treception\x18\x02 \x01(\tR\treception\x12\x1a\n" +
@@ -7761,7 +8005,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"used_bytes\x18\x03 \x01(\x03R\tusedBytes\x12\"\n" +
 	"\n" +
 	"free_bytes\x18\x04 \x01(\x03H\x00R\tfreeBytes\x88\x01\x01B\r\n" +
-	"\v_free_bytes\"\xf6\x01\n" +
+	"\v_free_bytes\"\xcd\x02\n" +
 	"\vFramesAdded\x12#\n" +
 	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
 	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x1d\n" +
@@ -7771,7 +8015,13 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\n" +
 	"scans_done\x18\x05 \x01(\x03R\tscansDone\x12%\n" +
 	"\x0einstances_done\x18\x06 \x01(\x03R\rinstancesDone\x12\x1a\n" +
-	"\bfinished\x18\a \x01(\bR\bfinished\"\xbc\x02\n" +
+	"\bfinished\x18\a \x01(\bR\bfinished\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\b \x01(\tR\tsubjectId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\t \x01(\tR\tsessionId\x12\x17\n" +
+	"\ascan_id\x18\n" +
+	" \x01(\tR\x06scanId\"\xbc\x02\n" +
 	"\x0eJobStepReached\x12\x10\n" +
 	"\x03job\x18\x01 \x01(\tR\x03job\x12)\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x13.nopacs.v1.JobStateR\x05state\x12:\n" +
@@ -7788,7 +8038,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x06sender\x18\x03 \x01(\tR\x06sender\"^\n" +
 	"\x13SenderHealthChanged\x12\x16\n" +
 	"\x06sender\x18\x01 \x01(\tR\x06sender\x12/\n" +
-	"\x06health\x18\x02 \x01(\v2\x17.nopacs.v1.SenderHealthR\x06health\"\x8f\x02\n" +
+	"\x06health\x18\x02 \x01(\v2\x17.nopacs.v1.SenderHealthR\x06health\"\xe6\x02\n" +
 	"\x13ScrubFindingChanged\x12\x18\n" +
 	"\afinding\x18\x01 \x01(\tR\afinding\x12/\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1b.nopacs.v1.ScrubFindingKindR\x04kind\x12\x18\n" +
@@ -7798,7 +8048,13 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\n" +
 	"scan_label\x18\x06 \x01(\tR\tscanLabel\x12\x18\n" +
 	"\acleared\x18\a \x01(\bR\acleared\x12\x10\n" +
-	"\x03job\x18\b \x01(\tR\x03job\"\x84\x03\n" +
+	"\x03job\x18\b \x01(\tR\x03job\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\t \x01(\tR\tsubjectId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\n" +
+	" \x01(\tR\tsessionId\x12\x17\n" +
+	"\ascan_id\x18\v \x01(\tR\x06scanId\"\xdb\x03\n" +
 	"\x0eCatalogChanged\x12\x1e\n" +
 	"\n" +
 	"correction\x18\x01 \x01(\tR\n" +
@@ -7813,7 +8069,12 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\tinstances\x18\b \x01(\x03R\tinstances\x12\x1a\n" +
 	"\brevision\x18\t \x01(\x05R\brevision\x123\n" +
 	"\x06origin\x18\n" +
-	" \x01(\x0e2\x1b.nopacs.v1.CorrectionOriginR\x06origin\"\xb1\x01\n" +
+	" \x01(\x0e2\x1b.nopacs.v1.CorrectionOriginR\x06origin\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\v \x01(\tR\tsubjectId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\f \x01(\tR\tsessionId\x12\x17\n" +
+	"\ascan_id\x18\r \x01(\tR\x06scanId\"\xb1\x01\n" +
 	"\rReplicaBehind\x12\x18\n" +
 	"\areplica\x18\x01 \x01(\tR\areplica\x12\x18\n" +
 	"\aprimary\x18\x02 \x01(\tR\aprimary\x12+\n" +
@@ -7842,11 +8103,15 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x06paused\x18\x01 \x01(\bR\x06paused\x128\n" +
 	"\n" +
 	"clock_step\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\tclockStep\x12@\n" +
-	"\x0elast_pass_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\flastPassTime\"l\n" +
+	"\x0elast_pass_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\flastPassTime\"\xaa\x01\n" +
 	"\fRetentionDue\x12#\n" +
 	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
 	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x12\n" +
-	"\x04rule\x18\x03 \x01(\tR\x04rule\"\xe9\x01\n" +
+	"\x04rule\x18\x03 \x01(\tR\x04rule\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\x04 \x01(\tR\tsubjectId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x05 \x01(\tR\tsessionId\"\xe9\x01\n" +
 	"\x0fQuarantineAging\x128\n" +
 	"\n" +
 	"oldest_age\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\toldestAge\x12\x1d\n" +
@@ -7860,7 +8125,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\trecovered\x18\x06 \x01(\bR\trecovered\"a\n" +
 	"\x1cSenderAllowIdentifiedChanged\x12\x16\n" +
 	"\x06sender\x18\x01 \x01(\tR\x06sender\x12)\n" +
-	"\x10allow_identified\x18\x02 \x01(\bR\x0fallowIdentified\"\x91\x02\n" +
+	"\x10allow_identified\x18\x02 \x01(\bR\x0fallowIdentified\"\xfc\x02\n" +
 	"\fSessionMoved\x12\x1e\n" +
 	"\n" +
 	"correction\x18\x01 \x01(\tR\n" +
@@ -7870,7 +8135,12 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x10to_subject_label\x18\x04 \x01(\tR\x0etoSubjectLabel\x12#\n" +
 	"\rsession_label\x18\x05 \x01(\tR\fsessionLabel\x12\x14\n" +
 	"\x05scans\x18\x06 \x01(\x03R\x05scans\x12\x1c\n" +
-	"\tinstances\x18\a \x01(\x03R\tinstances\"\x89\x02\n" +
+	"\tinstances\x18\a \x01(\x03R\tinstances\x12&\n" +
+	"\x0ffrom_subject_id\x18\b \x01(\tR\rfromSubjectId\x12\"\n" +
+	"\rto_subject_id\x18\t \x01(\tR\vtoSubjectId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\n" +
+	" \x01(\tR\tsessionId\"\xd5\x02\n" +
 	"\rSubjectMerged\x12\x1e\n" +
 	"\n" +
 	"correction\x18\x01 \x01(\tR\n" +
@@ -7880,7 +8150,9 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x10to_subject_label\x18\x04 \x01(\tR\x0etoSubjectLabel\x12\x1a\n" +
 	"\bsessions\x18\x05 \x01(\x03R\bsessions\x12\x14\n" +
 	"\x05scans\x18\x06 \x01(\x03R\x05scans\x12\x1c\n" +
-	"\tinstances\x18\a \x01(\x03R\tinstances\"\x82\x03\n" +
+	"\tinstances\x18\a \x01(\x03R\tinstances\x12&\n" +
+	"\x0ffrom_subject_id\x18\b \x01(\tR\rfromSubjectId\x12\"\n" +
+	"\rto_subject_id\x18\t \x01(\tR\vtoSubjectId\"\xc0\x03\n" +
 	"\x0eSessionSettled\x12\x1c\n" +
 	"\treception\x18\x01 \x01(\tR\treception\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +
@@ -7892,7 +8164,11 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x06counts\x18\b \x01(\v2\x1a.nopacs.v1.ReceptionCountsR\x06counts\x122\n" +
 	"\asummary\x18\t \x01(\v2\x18.nopacs.v1.IngestSummaryR\asummary\x12\x19\n" +
 	"\bretry_of\x18\n" +
-	" \x01(\tR\aretryOf\"\xcb\x01\n" +
+	" \x01(\tR\aretryOf\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\v \x01(\tR\tsubjectId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\f \x01(\tR\tsessionId\"\xcb\x01\n" +
 	"\fQuotaChanged\x12+\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x15.nopacs.v1.QuotaStateR\x05state\x12\x1d\n" +
 	"\n" +
@@ -8041,7 +8317,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x06caller\x18\x02 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x12:\n" +
 	"\toperation\x18\x03 \x01(\x0e2\x1c.nopacs.v1.WorklistOperationR\toperation\x124\n" +
 	"\arefusal\x18\x04 \x01(\x0e2\x1a.nopacs.v1.WorklistRefusalR\arefusal\x12\x14\n" +
-	"\x05count\x18\x05 \x01(\x03R\x05count\"\xf3\x02\n" +
+	"\x05count\x18\x05 \x01(\x03R\x05count\"\xb1\x03\n" +
 	"\vMppsChanged\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x12\n" +
 	"\x04mpps\x18\x02 \x01(\tR\x04mpps\x12)\n" +
@@ -8055,7 +8331,11 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\vreason_code\x18\n" +
 	" \x01(\tR\n" +
 	"reasonCode\x128\n" +
-	"\x18incorrect_worklist_entry\x18\v \x01(\bR\x16incorrectWorklistEntry\"\x9d\x02\n" +
+	"\x18incorrect_worklist_entry\x18\v \x01(\bR\x16incorrectWorklistEntry\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\f \x01(\tR\tsubjectId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\r \x01(\tR\tsessionId\"\xdb\x02\n" +
 	"\x10SessionCompleted\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x12\n" +
 	"\x04mpps\x18\x02 \x01(\tR\x04mpps\x12#\n" +
@@ -8064,7 +8344,12 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\bexpected\x18\x05 \x01(\x03R\bexpected\x12\x1a\n" +
 	"\barchived\x18\x06 \x01(\x03R\barchived\x12=\n" +
 	"\vquarantined\x18\a \x03(\v2\x1b.nopacs.v1.IngestQuarantineR\vquarantined\x12\x18\n" +
-	"\amissing\x18\b \x01(\x03R\amissing\"\x8b\x04\n" +
+	"\amissing\x18\b \x01(\x03R\amissing\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\t \x01(\tR\tsubjectId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\n" +
+	" \x01(\tR\tsessionId\"\x8b\x04\n" +
 	"\x0eWatchKeepAlive\x12.\n" +
 	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\x12S\n" +

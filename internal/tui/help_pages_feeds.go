@@ -35,7 +35,7 @@ func pagesFeeds() map[topic]helpPage {
 				cmd("nopacs worklist update <tenant> <step> --file STEP.json", "replace a step's attributes whole"),
 				cmd("nopacs worklist cancel <tenant> <step>", "cancel a step"),
 				cmd("nopacs worklist show <tenant> <step>", "one step with its values (operator, never a masked key)"),
-				cmd("nopacs receiver set <tenant> <name> --wl-find --wl-mpps --wl-caller TITLE@CIDR=ST1", "turn the worklist on at a receiver"),
+				cmd("nopacs receiver update <tenant> <name> --wl-find --wl-mpps --wl-caller TITLE@CIDR=ST1", "turn the worklist on at a receiver"),
 			},
 			more: "docs/use/worklist.md",
 		},

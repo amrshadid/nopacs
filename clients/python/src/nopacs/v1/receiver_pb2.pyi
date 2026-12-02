@@ -40,6 +40,20 @@ class ReceiverDownReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     RECEIVER_DOWN_REASON_STOPPING: _ClassVar[ReceiverDownReason]
     RECEIVER_DOWN_REASON_OTHER: _ClassVar[ReceiverDownReason]
     RECEIVER_DOWN_REASON_INCOMING_LIMIT: _ClassVar[ReceiverDownReason]
+
+class ReceiverCheckStep(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    RECEIVER_CHECK_STEP_UNSPECIFIED: _ClassVar[ReceiverCheckStep]
+    RECEIVER_CHECK_STEP_PORT: _ClassVar[ReceiverCheckStep]
+    RECEIVER_CHECK_STEP_TLS: _ClassVar[ReceiverCheckStep]
+    RECEIVER_CHECK_STEP_PROFILE: _ClassVar[ReceiverCheckStep]
+
+class ReceiverCheckOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    RECEIVER_CHECK_OUTCOME_UNSPECIFIED: _ClassVar[ReceiverCheckOutcome]
+    RECEIVER_CHECK_OUTCOME_PASSED: _ClassVar[ReceiverCheckOutcome]
+    RECEIVER_CHECK_OUTCOME_FAILED: _ClassVar[ReceiverCheckOutcome]
+    RECEIVER_CHECK_OUTCOME_SKIPPED: _ClassVar[ReceiverCheckOutcome]
 IMPORT_LAYOUT_UNSPECIFIED: ImportLayout
 IMPORT_LAYOUT_PLAIN: ImportLayout
 IMPORT_LAYOUT_PATTERN: ImportLayout
@@ -59,9 +73,17 @@ RECEIVER_DOWN_REASON_TENANT_NOT_READY: ReceiverDownReason
 RECEIVER_DOWN_REASON_STOPPING: ReceiverDownReason
 RECEIVER_DOWN_REASON_OTHER: ReceiverDownReason
 RECEIVER_DOWN_REASON_INCOMING_LIMIT: ReceiverDownReason
+RECEIVER_CHECK_STEP_UNSPECIFIED: ReceiverCheckStep
+RECEIVER_CHECK_STEP_PORT: ReceiverCheckStep
+RECEIVER_CHECK_STEP_TLS: ReceiverCheckStep
+RECEIVER_CHECK_STEP_PROFILE: ReceiverCheckStep
+RECEIVER_CHECK_OUTCOME_UNSPECIFIED: ReceiverCheckOutcome
+RECEIVER_CHECK_OUTCOME_PASSED: ReceiverCheckOutcome
+RECEIVER_CHECK_OUTCOME_FAILED: ReceiverCheckOutcome
+RECEIVER_CHECK_OUTCOME_SKIPPED: ReceiverCheckOutcome
 
 class Receiver(_message.Message):
-    __slots__ = ("name", "dimse", "stow", "importer", "job", "enabled", "storage", "naming", "namespace", "quiet_period", "max_open_time", "max_file_bytes", "health", "create_time", "update_time", "forward_to", "as_received", "profile", "routing", "rule_set_version")
+    __slots__ = ("name", "dimse", "stow", "importer", "job", "enabled", "storage", "naming", "namespace", "quiet_period", "max_open_time", "max_file_bytes", "health", "create_time", "update_time", "etag", "forward_to", "as_received", "profile", "routing", "rule_set_version")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DIMSE_FIELD_NUMBER: _ClassVar[int]
     STOW_FIELD_NUMBER: _ClassVar[int]
@@ -77,6 +99,7 @@ class Receiver(_message.Message):
     HEALTH_FIELD_NUMBER: _ClassVar[int]
     CREATE_TIME_FIELD_NUMBER: _ClassVar[int]
     UPDATE_TIME_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
     FORWARD_TO_FIELD_NUMBER: _ClassVar[int]
     AS_RECEIVED_FIELD_NUMBER: _ClassVar[int]
     PROFILE_FIELD_NUMBER: _ClassVar[int]
@@ -97,12 +120,13 @@ class Receiver(_message.Message):
     health: ReceiverHealth
     create_time: _timestamp_pb2.Timestamp
     update_time: _timestamp_pb2.Timestamp
+    etag: str
     forward_to: _containers.RepeatedScalarFieldContainer[str]
     as_received: AsReceived
     profile: ProfileVersionRef
     routing: ReceiverRouting
     rule_set_version: int
-    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseReceiver, _Mapping]] = ..., stow: _Optional[_Union[StowReceiver, _Mapping]] = ..., importer: _Optional[_Union[ImportReceiver, _Mapping]] = ..., job: _Optional[_Union[JobReceiver, _Mapping]] = ..., enabled: _Optional[bool] = ..., storage: _Optional[str] = ..., naming: _Optional[_Union[NamingRule, _Mapping]] = ..., namespace: _Optional[str] = ..., quiet_period: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_open_time: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_file_bytes: _Optional[int] = ..., health: _Optional[_Union[ReceiverHealth, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., forward_to: _Optional[_Iterable[str]] = ..., as_received: _Optional[_Union[AsReceived, _Mapping]] = ..., profile: _Optional[_Union[ProfileVersionRef, _Mapping]] = ..., routing: _Optional[_Union[ReceiverRouting, _Mapping]] = ..., rule_set_version: _Optional[int] = ...) -> None: ...
+    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseReceiver, _Mapping]] = ..., stow: _Optional[_Union[StowReceiver, _Mapping]] = ..., importer: _Optional[_Union[ImportReceiver, _Mapping]] = ..., job: _Optional[_Union[JobReceiver, _Mapping]] = ..., enabled: _Optional[bool] = ..., storage: _Optional[str] = ..., naming: _Optional[_Union[NamingRule, _Mapping]] = ..., namespace: _Optional[str] = ..., quiet_period: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_open_time: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_file_bytes: _Optional[int] = ..., health: _Optional[_Union[ReceiverHealth, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., forward_to: _Optional[_Iterable[str]] = ..., as_received: _Optional[_Union[AsReceived, _Mapping]] = ..., profile: _Optional[_Union[ProfileVersionRef, _Mapping]] = ..., routing: _Optional[_Union[ReceiverRouting, _Mapping]] = ..., rule_set_version: _Optional[int] = ...) -> None: ...
 
 class ReceiverRouting(_message.Message):
     __slots__ = ("routes", "quarantine_unmatched")
@@ -314,19 +338,43 @@ class ReceiverHealth(_message.Message):
     since: _timestamp_pb2.Timestamp
     def __init__(self, state: _Optional[_Union[ReceiverState, str]] = ..., down_reason: _Optional[_Union[ReceiverDownReason, str]] = ..., detail: _Optional[str] = ..., since: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
-class AddReceiverRequest(_message.Message):
-    __slots__ = ("tenant", "receiver")
+class CreateReceiverRequest(_message.Message):
+    __slots__ = ("tenant", "receiver", "validate_only", "idempotency_key")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     receiver: Receiver
-    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[_Union[Receiver, _Mapping]] = ...) -> None: ...
+    validate_only: bool
+    idempotency_key: str
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[_Union[Receiver, _Mapping]] = ..., validate_only: _Optional[bool] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
 
-class AddReceiverResponse(_message.Message):
-    __slots__ = ("receiver",)
+class CreateReceiverResponse(_message.Message):
+    __slots__ = ("receiver", "checks")
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    CHECKS_FIELD_NUMBER: _ClassVar[int]
     receiver: Receiver
-    def __init__(self, receiver: _Optional[_Union[Receiver, _Mapping]] = ...) -> None: ...
+    checks: ReceiverChecks
+    def __init__(self, receiver: _Optional[_Union[Receiver, _Mapping]] = ..., checks: _Optional[_Union[ReceiverChecks, _Mapping]] = ...) -> None: ...
+
+class ReceiverCheck(_message.Message):
+    __slots__ = ("step", "outcome", "detail")
+    STEP_FIELD_NUMBER: _ClassVar[int]
+    OUTCOME_FIELD_NUMBER: _ClassVar[int]
+    DETAIL_FIELD_NUMBER: _ClassVar[int]
+    step: ReceiverCheckStep
+    outcome: ReceiverCheckOutcome
+    detail: str
+    def __init__(self, step: _Optional[_Union[ReceiverCheckStep, str]] = ..., outcome: _Optional[_Union[ReceiverCheckOutcome, str]] = ..., detail: _Optional[str] = ...) -> None: ...
+
+class ReceiverChecks(_message.Message):
+    __slots__ = ("passed", "results")
+    PASSED_FIELD_NUMBER: _ClassVar[int]
+    RESULTS_FIELD_NUMBER: _ClassVar[int]
+    passed: bool
+    results: _containers.RepeatedCompositeFieldContainer[ReceiverCheck]
+    def __init__(self, passed: _Optional[bool] = ..., results: _Optional[_Iterable[_Union[ReceiverCheck, _Mapping]]] = ...) -> None: ...
 
 class GetReceiverRequest(_message.Message):
     __slots__ = ("tenant", "name")
@@ -360,29 +408,33 @@ class ListReceiversResponse(_message.Message):
     next_page_token: str
     def __init__(self, receivers: _Optional[_Iterable[_Union[Receiver, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
-class SetReceiverRequest(_message.Message):
-    __slots__ = ("tenant", "receiver", "update_mask", "expected_update_time", "force", "force_reason")
+class UpdateReceiverRequest(_message.Message):
+    __slots__ = ("tenant", "receiver", "update_mask", "force", "force_reason", "validate_only", "etag")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     UPDATE_MASK_FIELD_NUMBER: _ClassVar[int]
-    EXPECTED_UPDATE_TIME_FIELD_NUMBER: _ClassVar[int]
     FORCE_FIELD_NUMBER: _ClassVar[int]
     FORCE_REASON_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     receiver: Receiver
     update_mask: _field_mask_pb2.FieldMask
-    expected_update_time: _timestamp_pb2.Timestamp
     force: bool
     force_reason: str
-    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[_Union[Receiver, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ..., expected_update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., force: _Optional[bool] = ..., force_reason: _Optional[str] = ...) -> None: ...
+    validate_only: bool
+    etag: str
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[_Union[Receiver, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ..., force: _Optional[bool] = ..., force_reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., etag: _Optional[str] = ...) -> None: ...
 
-class SetReceiverResponse(_message.Message):
-    __slots__ = ("receiver",)
+class UpdateReceiverResponse(_message.Message):
+    __slots__ = ("receiver", "checks")
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    CHECKS_FIELD_NUMBER: _ClassVar[int]
     receiver: Receiver
-    def __init__(self, receiver: _Optional[_Union[Receiver, _Mapping]] = ...) -> None: ...
+    checks: ReceiverChecks
+    def __init__(self, receiver: _Optional[_Union[Receiver, _Mapping]] = ..., checks: _Optional[_Union[ReceiverChecks, _Mapping]] = ...) -> None: ...
 
-class RemoveReceiverRequest(_message.Message):
+class DeleteReceiverRequest(_message.Message):
     __slots__ = ("tenant", "name")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
@@ -390,7 +442,7 @@ class RemoveReceiverRequest(_message.Message):
     name: str
     def __init__(self, tenant: _Optional[str] = ..., name: _Optional[str] = ...) -> None: ...
 
-class RemoveReceiverResponse(_message.Message):
+class DeleteReceiverResponse(_message.Message):
     __slots__ = ("receiver",)
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     receiver: Receiver

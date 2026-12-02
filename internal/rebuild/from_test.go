@@ -63,7 +63,7 @@ func TestCompareFromAReplicaReadsItAlone(t *testing.T) {
 	drivers(t, func(t *testing.T, postgres bool) {
 		r := newRig(t, postgres)
 		r.archive(studyFiles...)
-		if _, err := r.p.AddStorage(r.ctx, tenant.Storage{Name: "a-copy", Type: tenant.StorageDirectory,
+		if _, err := r.p.CreateStorage(r.ctx, tenant.Storage{Name: "a-copy", Type: tenant.StorageDirectory,
 			Directory: tenant.DirectoryStorage{Root: "replicas"}, ReplicaOf: "main"}, r.clock.Now(), r.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
@@ -123,11 +123,11 @@ func TestCompareFromAReplicaOfOnePrimary(t *testing.T) {
 		r := newRig(t, postgres)
 		r.archive(studyFiles[:7]...)
 		mainScans := len(r.scanPaths())
-		if _, err := r.p.AddStorage(r.ctx, tenant.Storage{Name: "second", Type: tenant.StorageDirectory,
+		if _, err := r.p.CreateStorage(r.ctx, tenant.Storage{Name: "second", Type: tenant.StorageDirectory,
 			Directory: tenant.DirectoryStorage{Root: "second"}}, r.clock.Now(), r.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.p.SetReceiver(r.ctx, tenant.Receiver{Name: "dimse", Storage: "second"}, []tenant.ReceiverField{tenant.FieldStorage},
+		if _, err := r.p.UpdateReceiver(r.ctx, tenant.Receiver{Name: "dimse", Storage: "second"}, []tenant.ReceiverField{tenant.FieldStorage},
 			r.clock.Now(), r.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
@@ -140,7 +140,7 @@ func TestCompareFromAReplicaOfOnePrimary(t *testing.T) {
 		if all := len(r.scanPaths()); all <= mainScans {
 			t.Fatalf("the second primary holds no scan: %d scans in all, %d on main", all, mainScans)
 		}
-		if _, err := r.p.AddStorage(r.ctx, tenant.Storage{Name: "a-copy", Type: tenant.StorageDirectory,
+		if _, err := r.p.CreateStorage(r.ctx, tenant.Storage{Name: "a-copy", Type: tenant.StorageDirectory,
 			Directory: tenant.DirectoryStorage{Root: "replicas"}, ReplicaOf: "main"}, r.clock.Now(), r.audit(), nil); err != nil {
 			t.Fatal(err)
 		}

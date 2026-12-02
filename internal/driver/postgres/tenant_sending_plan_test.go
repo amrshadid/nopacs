@@ -29,14 +29,16 @@ func TestSendingPlans(t *testing.T) {
 	openTenantAt(t, address, "plans")
 	conn := admin(t, address)
 	mustExec(t, conn,
-		`INSERT INTO subjects (label, folded, created) SELECT 'sub-' || n, 'sub-' || n, now() FROM generate_series(1, 200) n`,
-		`INSERT INTO sessions (study_uid, subject_id, label, folded, storage, created, subject_label, subject_folded)
-		 SELECT '2.25.1.' || n, n % 200 + 1, 'ses-' || n, 'ses-' || n, 'store', now(), 'sub-' || (n % 200 + 1), 'sub-' || (n % 200 + 1)
+		`INSERT INTO subjects (label, folded, created, ref) SELECT 'sub-' || n, 'sub-' || n, now(), 'sub_' || lpad((n)::text, 16, '0') FROM generate_series(1, 200) n`,
+		`INSERT INTO sessions (study_uid, subject_id, label, folded, storage, created, subject_label, subject_folded, ref, subject_ref)
+		 SELECT '2.25.1.' || n, n % 200 + 1, 'ses-' || n, 'ses-' || n, 'store', now(), 'sub-' || (n % 200 + 1), 'sub-' || (n % 200 + 1),
+		   'ses_' || lpad((n)::text, 16, '0'), 'sub_' || lpad((n % 200 + 1)::text, 16, '0')
 		 FROM generate_series(1, 1000) n`,
 		`INSERT INTO scans (session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, subject_label,
-		   subject_folded, session_label, session_folded, storage, study_uid)
+		   subject_folded, session_label, session_folded, storage, study_uid, ref, session_ref, subject_ref)
 		 SELECT n % 1000 + 1, '2.25.2.' || n, 'scan-' || n, 'scan-' || n, 100, 100000, NULL, now(), now(),
-		   'sub-' || (n % 200 + 1), 'sub-' || (n % 200 + 1), 'ses-' || (n % 1000 + 1), 'ses-' || (n % 1000 + 1), 'store', '2.25.1.' || n
+		   'sub-' || (n % 200 + 1), 'sub-' || (n % 200 + 1), 'ses-' || (n % 1000 + 1), 'ses-' || (n % 1000 + 1), 'store', '2.25.1.' || n,
+		   'scn_' || lpad((n)::text, 16, '0'), 'ses_' || lpad((n % 1000 + 1)::text, 16, '0'), 'sub_' || lpad((n % 200 + 1)::text, 16, '0')
 		 FROM generate_series(1, 2000) n`,
 		`INSERT INTO instances SELECT '2.25.3.' || i, i / 100 + 1, 'rc' || (i / 1000 + 1), sha256(i::text::bytea), NULL, '', 0, 1000, 1000, now()
 		 FROM generate_series(0, 199999) i`,

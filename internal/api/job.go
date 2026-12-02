@@ -140,6 +140,12 @@ func (v *jobViews) message(ctx context.Context, j tenant.Job) *v1.Job {
 // to a sender the tenant has; or a deid job of a subject, a session, a scan
 // or the whole tenant. The server makes its id.
 func (s jobService) CreateJob(ctx context.Context, req *v1.CreateJobRequest) (*v1.CreateJobResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateJob)
+}
+
+// serveCreateJob serves CreateJob once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s jobService) serveCreateJob(ctx context.Context, req *v1.CreateJobRequest) (*v1.CreateJobResponse, error) {
 	c := s.c
 	d, err := c.changing(ctx, nopacsv1connect.JobServiceCreateJobProcedure)
 	if err != nil {
@@ -151,10 +157,10 @@ func (s jobService) CreateJob(ctx context.Context, req *v1.CreateJobRequest) (*v
 	}
 	// A request sent again with its id is answered the job the first made,
 	// whatever its kind.
-	if d, err = withRequestID(d, "request_id", req.GetRequestId()); err != nil {
+	if d, err = c.withIdempotencyKey(d, req, req.GetIdempotencyKey()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	if first, err := c.repeatOf(ctx, d, st); err != nil {
+	if first, err := c.repeatOf(ctx, d, st, req); err != nil {
 		return nil, c.failIn(d, st, err)
 	} else if first != "" && req.GetSendBatch() != nil {
 		out, err := s.repeatedBatch(ctx, p, req.GetTenant(), first)
@@ -200,9 +206,13 @@ func (s jobService) CreateJob(ctx context.Context, req *v1.CreateJobRequest) (*v
 	if master.ValidateID("job id", id) != nil {
 		return nil, c.failIn(d, st, fault.New(fault.Internal, "api: the id source made a job id that is not valid"))
 	}
+	target, err := byID(ctx, p, "send.id", send.GetId(), labelsOf(send.GetSubjectLabel(), send.GetSessionLabel(), send.GetScanLabel()), anyLevel...)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	nj := tenant.NewJob{
 		ID: id, Sender: send.GetSender(), Created: c.now(),
-		Target: tenant.JobTarget{SubjectLabel: send.GetSubjectLabel(), SessionLabel: send.GetSessionLabel(), ScanLabel: send.GetScanLabel()},
+		Target: tenant.JobTarget{SubjectLabel: target.Subject, SessionLabel: target.Session, ScanLabel: target.Scan},
 	}
 	if err := nj.Target.Validate(); err != nil {
 		return nil, c.failIn(d, st, fieldOf("send", err))

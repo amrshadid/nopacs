@@ -11,9 +11,9 @@ import (
 // so a row left would be owed for ever and name a storage the hold is no
 // longer on.
 func testHoldRecordsOfAStorageGone(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
-	e.addStorage("copy")
+	e.createStorage("copy")
 	if _, _, _, err := e.p.AttachReplica(e.ctx, "copy", "store", at(1), e.audit(), nil); err != nil {
 		e.Fatalf("AttachReplica: %v", err)
 	}
@@ -35,7 +35,7 @@ func testHoldRecordsOfAStorageGone(e *tenv) {
 
 	// A record found on a storage that holds no instance makes a row there;
 	// the storage may still be removed.
-	e.addStorage("spare")
+	e.createStorage("spare")
 	found := tenant.HoldFound{ID: e.holdID(30), Target: tenant.HoldTarget{Subject: "sub-07"}, Reason: "kept by the record",
 		Placed: at(5), Storage: "spare", Now: at(30)}
 	a, adopted, err := e.p.AdoptHold(e.ctx, found, e.audit())
@@ -43,8 +43,8 @@ func testHoldRecordsOfAStorageGone(e *tenv) {
 	if !adopted || !slices.Equal(a.Storages, []string{"spare"}) {
 		e.Fatalf("a hold adopted from a record on spare is %+v (adopted %v)", a, adopted)
 	}
-	_, err = e.p.RemoveStorage(e.ctx, "spare", e.audit(), nil)
-	e.ok("RemoveStorage", err)
+	_, err = e.p.DeleteStorage(e.ctx, "spare", e.audit(), nil)
+	e.ok("DeleteStorage", err)
 	got, err = e.p.Hold(e.ctx, a.ID)
 	e.ok("Hold", err)
 	if len(got.Storages) != 0 || len(got.StoragesPending) != 0 || got.State != tenant.HoldActive {

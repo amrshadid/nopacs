@@ -80,7 +80,7 @@ func (u unreachable) Get(ctx context.Context, name string) (blob.Store, error) {
 // go on, and the job ends rather than failing for that one storage.
 func TestScrubPassesOverAStorageOutOfReach(t *testing.T) {
 	f := newFixture(t)
-	if _, err := f.p.AddStorage(f.ctx, tenant.Storage{Name: "cold", Type: tenant.StorageDirectory,
+	if _, err := f.p.CreateStorage(f.ctx, tenant.Storage{Name: "cold", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "cold"}}, time.Now(), f.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

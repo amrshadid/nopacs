@@ -23,7 +23,7 @@ import (
 // added or opened while the two are not apart. No message names a path.
 func TestRootThroughLinkIntoAnotherTenant(t *testing.T) {
 	f := newPlaceFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "lab2 add", addStorage("lab2", dirStorage("main", "fast", "data"))(f.as(f.lab2Admin)))
+	mustCall[*v1.CreateStorageResponse](t, "lab2 add", createStorage("lab2", dirStorage("main", "fast", "data"))(f.as(f.lab2Admin)))
 	link := filepath.Join(f.dir, "roots", "slow")
 	if err := os.Symlink(filepath.Join(f.root, "lab2"), link); err != nil {
 		t.Fatal(err)
@@ -45,7 +45,7 @@ func TestRootThroughLinkIntoAnotherTenant(t *testing.T) {
 	}
 	f.tenant("data")
 	dataAdmin, _ := f.key(f.onTenant("data", master.RoleAdmin))
-	o = addStorage("data", dirStorage("s", "slow", ""))(f.as(dataAdmin))
+	o = createStorage("data", dirStorage("s", "slow", ""))(f.as(dataAdmin))
 	if o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.message(), "symbolic links") || strings.Contains(o.message(), f.dir) {
 		t.Errorf("a storage on a root that became a link into another: %v %q", o.code(), o.message())
 	}
@@ -70,7 +70,7 @@ func TestDirectoryPathBound(t *testing.T) {
 	for i := range parts {
 		parts[i] = strings.Repeat("a", 62)
 	}
-	o := addStorage("lab1", dirStorage("long", "fast", strings.Join(parts, "/")))(f.as(f.lab1Admin))
+	o := createStorage("lab1", dirStorage("long", "fast", strings.Join(parts, "/")))(f.as(f.lab1Admin))
 	if o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.message(), "1023") || strings.Contains(o.message(), f.dir) {
 		t.Errorf("a path too long for the server: %v %q", o.code(), o.message())
 	}
@@ -82,7 +82,7 @@ func TestDirectoryPathBound(t *testing.T) {
 		t.Errorf("a refused storage was stored: %v", list.GetStorages())
 	}
 	// A path of the same contract that fits is a storage that opens.
-	mustCall[*v1.AddStorageResponse](t, "add", addStorage("lab1", dirStorage("short", "fast", strings.Join(parts[:2], "/")))(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", dirStorage("short", "fast", strings.Join(parts[:2], "/")))(f.as(f.lab1Admin)))
 	res := mustCall[*v1.TestStorageResponse](t, "test", call(f.as(f.lab1Admin).storages.TestStorage, &v1.TestStorageRequest{Tenant: "lab1", Name: "short"}))
 	if !res.GetPassed() {
 		t.Errorf("a storage that was accepted does not open: %v", res)
@@ -95,27 +95,27 @@ func TestDirectoryPathBound(t *testing.T) {
 // without an extension. Each is refused as invalid on every system.
 func TestDirectoryPathWindowsSegments(t *testing.T) {
 	f := newPlaceFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add mri", addStorage("lab1", dirStorage("a", "fast", "mri"))(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateStorageResponse](t, "add mri", createStorage("lab1", dirStorage("a", "fast", "mri"))(f.as(f.lab1Admin)))
 	for i, p := range []string{"mri.", "mri..", "con", "nul.txt", "com1", "x/AUX"} {
-		o := addStorage("lab1", dirStorage("s"+string(rune('a'+i)), "fast", p))(f.as(f.lab1Admin))
+		o := createStorage("lab1", dirStorage("s"+string(rune('a'+i)), "fast", p))(f.as(f.lab1Admin))
 		if o.code() != connect.CodeInvalidArgument || !strings.Contains(o.message(), "directory storage's path") {
 			t.Errorf("path %q: %v %q", p, o.code(), o.message())
 		}
 	}
 }
 
-// TestSetStorageInsideItself guards SetStorage moving a directory storage:
+// TestUpdateStorageInsideItself guards UpdateStorage moving a directory storage:
 // into its own former directory it may, since that directory is no longer
 // another storage's; into another storage's directory, or around it, it may
 // not.
-func TestSetStorageInsideItself(t *testing.T) {
+func TestUpdateStorageInsideItself(t *testing.T) {
 	f := newPlaceFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add a", addStorage("lab1", dirStorage("a", "fast", "mri"))(f.as(f.lab1Admin)))
-	mustCall[*v1.AddStorageResponse](t, "add b", addStorage("lab1", dirStorage("b", "fast", "ct"))(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateStorageResponse](t, "add a", createStorage("lab1", dirStorage("a", "fast", "mri"))(f.as(f.lab1Admin)))
+	mustCall[*v1.CreateStorageResponse](t, "add b", createStorage("lab1", dirStorage("b", "fast", "ct"))(f.as(f.lab1Admin)))
 	set := func(name, path string) outcome {
-		return call(f.as(f.lab1Admin).storages.SetStorage, &v1.SetStorageRequest{Tenant: "lab1", Storage: dirStorage(name, "fast", path), UpdateMask: mask("directory.path")})
+		return call(f.as(f.lab1Admin).storages.UpdateStorage, &v1.UpdateStorageRequest{Tenant: "lab1", Storage: dirStorage(name, "fast", path), UpdateMask: mask("directory.path")})
 	}
-	res := mustCall[*v1.SetStorageResponse](t, "into itself", set("a", "mri/sub"))
+	res := mustCall[*v1.UpdateStorageResponse](t, "into itself", set("a", "mri/sub"))
 	if got := res.GetStorage().GetDirectory().GetPath(); got != "mri/sub" {
 		t.Errorf("moved to %q", got)
 	}

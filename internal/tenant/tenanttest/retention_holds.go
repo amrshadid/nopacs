@@ -53,7 +53,7 @@ func (e *tenv) wantHeld(what string, err error, hold string) {
 // released, and again as it stands; the list is newest first and keeps
 // the whole tenant's holds with a subject's.
 func testHolds(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
 	target := tenant.HoldTarget{Subject: "sub-01", Session: "ses-1"}
 	_, _, err := e.p.PlaceHold(e.ctx, tenant.HoldPlace{ID: e.holdID(10), Target: target, Reason: "audit 2026-17", Now: at(10)}, e.audit(), nil)
@@ -107,7 +107,7 @@ func testHolds(e *tenv) {
 // what it covers, naming itself, and that its preview names it; a delete
 // of what it does not cover goes on; once released the delete is made.
 func testHoldRefusesDelete(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	e.archiveScans("recv", 1, []int{100, 101}, 0, at(0), "ses-1", nil)
 	e.archiveScans("recv", 2, []int{200}, 100, at(0), "ses-2", nil)
 	h := e.place(tenant.HoldTarget{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + uidOf(2, 101)}, "audit", 10)
@@ -132,7 +132,7 @@ func testHoldRefusesDelete(e *tenv) {
 // object: the purge starts, but its objects are refused, naming the hold,
 // until the hold is released.
 func testHoldStopsPurge(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
 	c := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}, 10)
 	e.commit(c.ID, 20, nil)
@@ -165,7 +165,7 @@ func testHoldStopsPurge(e *tenv) {
 // which removes the objects under the old labels, waits for a hold of its
 // new labels, whether the publish moved it there or it was placed after.
 func testHoldFollowsRelabel(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
 	h := e.place(tenant.HoldTarget{Subject: "sub-01", Session: "ses-1"}, "audit", 10)
 	c, _, err := e.prepareRelabel(tenant.CorrectionTarget{Subject: "sub-01"}, "sub-02", 20)
@@ -209,12 +209,12 @@ func testHoldFollowsRelabel(e *tenv) {
 // to the primary its data is on, and another primary a held subject's new
 // scan lands on; a hold that covers neither is owed nothing more.
 func testHoldRecordsFollowTarget(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
 	e.archiveScansOf("sub-03", "store", "recv", 3, []int{300}, 300, at(1), "ses-3", nil)
 	h := e.place(tenant.HoldTarget{Subject: "sub-01"}, "audit", 10)
 	other := e.place(tenant.HoldTarget{Subject: "sub-03", Session: "ses-3"}, "another audit", 11)
-	e.addStorage("copy")
+	e.createStorage("copy")
 	if _, _, _, err := e.p.AttachReplica(e.ctx, "copy", "store", at(20), e.audit(), nil); err != nil {
 		e.Fatalf("AttachReplica: %v", err)
 	}
@@ -224,7 +224,7 @@ func testHoldRecordsFollowTarget(e *tenv) {
 		e.Fatalf("after a replica of its primary was attached the hold is on %v owing %v, want the replica owed", got.Storages,
 			got.StoragesPending)
 	}
-	e.addReceiver("recv2", "elsewhere", 11113)
+	e.createReceiver("recv2", "elsewhere", 11113)
 	e.archiveScansOf("sub-01", "elsewhere", "recv2", 2, []int{200}, 100, at(30), "ses-2", nil)
 	got, err = e.p.Hold(e.ctx, h.ID)
 	e.ok("Hold", err)
@@ -252,9 +252,9 @@ func testHoldRecordsFollowTarget(e *tenv) {
 // record until marked; an older count marks nothing; a record found with
 // no row is adopted as an active hold, once.
 func testHoldRecords(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
-	e.addStorage("copy")
+	e.createStorage("copy")
 	if _, _, _, err := e.p.AttachReplica(e.ctx, "copy", "store", at(1), e.audit(), nil); err != nil {
 		e.Fatalf("AttachReplica: %v", err)
 	}

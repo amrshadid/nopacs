@@ -423,7 +423,7 @@ func TestRealServerEndToEnd(t *testing.T) {
 	// The removal leaves the tenant's file and says where.
 	removed := s.ok(s.local, "tenant", "remove", "lab1", "--yes")
 	file := filepath.Join(s.dir, "tenants", "lab1.db")
-	s.want("tenant remove", removed, "lab1 unregistered; no data was deleted", "Data left at: "+file)
+	s.want("tenant delete", removed, "lab1 unregistered; no data was deleted", "Data left at: "+file)
 	if _, err := os.Stat(file); err != nil {
 		t.Errorf("the removed tenant's file: %v", err)
 	}

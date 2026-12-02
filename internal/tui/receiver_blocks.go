@@ -60,7 +60,7 @@ func newBlockFlow(c *ctx, tenant string, rc *v1.Receiver, b receiverBlock) tea.C
 
 // blockCommand is the command that sets the same block.
 func blockCommand(tenant string, rc *v1.Receiver, b receiverBlock) string {
-	return "nopacs receiver set " + clean(tenant) + " " + clean(rc.GetName()) + " " + blockWords[b].flags
+	return "nopacs receiver update " + clean(tenant) + " " + clean(rc.GetName()) + " " + blockWords[b].flags
 }
 
 // newBlockForm is the short form of one block, filled from what the
@@ -107,7 +107,7 @@ func newBlockForm(c *ctx, tenant string, rc *v1.Receiver, b receiverBlock, set c
 				return nil, fault.New(fault.Invalid, warn)
 			}
 		}
-		return setReceiver(c, f.id, tenant, next, paths, ""), nil
+		return updateReceiver(c, f.id, tenant, next, paths, ""), nil
 	}
 	return f
 }

@@ -86,14 +86,14 @@ When a reception is identified, a new subject's label comes from the receiver's
 naming rule. The default rule's subject is the keyed hash of the file's subject
 identity: its Patient ID with its Issuer of Patient ID and that issuer's
 qualifiers, since a Patient ID is unique only within its issuer. A file that
-names no issuer takes the receiver's namespace (`nopacs receiver add
+names no issuer takes the receiver's namespace (`nopacs receiver create
 --namespace site-b`). Use one namespace per population of Patient IDs that came
 without an issuer: two receivers whose senders may reuse each other's numbers
 get two namespaces, two receivers fed by one hospital system share one. A file
 with no issuer under the default namespace is named by its Patient ID alone.
 
 The namespace is fixed once the receiver has received anything (a reception or
-a quarantined file names it): `receiver set --namespace` is then refused (exit
+a quarantined file names it): `receiver update --namespace` is then refused (exit
 5), since the same patient's next study would become a new subject and a
 deleted subject's files would no longer be held when sent again. A receiver for
 another population is a new receiver. Before its first file the namespace can be

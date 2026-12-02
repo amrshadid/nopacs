@@ -1,0 +1,82 @@
+# Methods, messages and fields of nopacs.v1 renamed in the one cleanup of the
+# contract's words before its first release: a resource's methods are
+# Create, Get, List, Update and Delete; Set and Unset are kept for setting a
+# value (a setting, a grant); a key a client chooses for a retry is
+# idempotency_key, so request_id means only the id the server gives.
+#
+# Each line is the old full name and the new, separated by a space, or the
+# old full name and "-" for a field removed with its number reserved (a
+# field whose meaning another field took). make proto-breaking reads the
+# base commit's files with each line applied before it compares, so a name
+# listed is not taken for a method, message or field deleted, and any other
+# change that breaks a client is still found. Lines apply in order: a field
+# line names its message by the name it has once the message lines above
+# it are applied. A line whose old name the base does not hold changes
+# nothing.
+#
+# The kind of a line is read from the name: a field's last part begins with
+# a lowercase letter; a method's part before its last ends in "Service";
+# anything else is a message.
+
+# Methods.
+nopacs.v1.StorageService.AddStorage nopacs.v1.StorageService.CreateStorage
+nopacs.v1.StorageService.SetStorage nopacs.v1.StorageService.UpdateStorage
+nopacs.v1.StorageService.RemoveStorage nopacs.v1.StorageService.DeleteStorage
+nopacs.v1.ReceiverService.AddReceiver nopacs.v1.ReceiverService.CreateReceiver
+nopacs.v1.ReceiverService.SetReceiver nopacs.v1.ReceiverService.UpdateReceiver
+nopacs.v1.ReceiverService.RemoveReceiver nopacs.v1.ReceiverService.DeleteReceiver
+nopacs.v1.SenderService.AddSender nopacs.v1.SenderService.CreateSender
+nopacs.v1.SenderService.SetSender nopacs.v1.SenderService.UpdateSender
+nopacs.v1.SenderService.RemoveSender nopacs.v1.SenderService.DeleteSender
+nopacs.v1.RetentionService.AddRetentionRule nopacs.v1.RetentionService.CreateRetentionRule
+nopacs.v1.RetentionService.SetRetentionRule nopacs.v1.RetentionService.UpdateRetentionRule
+nopacs.v1.RetentionService.RemoveRetentionRule nopacs.v1.RetentionService.DeleteRetentionRule
+nopacs.v1.TenantService.RemoveTenant nopacs.v1.TenantService.DeleteTenant
+nopacs.v1.DeidService.AddPixelTemplates nopacs.v1.DeidService.CreatePixelTemplates
+nopacs.v1.DeidService.ReplacePixelTemplate nopacs.v1.DeidService.UpdatePixelTemplate
+nopacs.v1.DeidService.RemovePixelTemplate nopacs.v1.DeidService.DeletePixelTemplate
+nopacs.v1.AccessService.RemoveGrant nopacs.v1.AccessService.UnsetGrant
+
+# Messages.
+nopacs.v1.AddStorageRequest nopacs.v1.CreateStorageRequest
+nopacs.v1.AddStorageResponse nopacs.v1.CreateStorageResponse
+nopacs.v1.SetStorageRequest nopacs.v1.UpdateStorageRequest
+nopacs.v1.SetStorageResponse nopacs.v1.UpdateStorageResponse
+nopacs.v1.RemoveStorageRequest nopacs.v1.DeleteStorageRequest
+nopacs.v1.RemoveStorageResponse nopacs.v1.DeleteStorageResponse
+nopacs.v1.AddReceiverRequest nopacs.v1.CreateReceiverRequest
+nopacs.v1.AddReceiverResponse nopacs.v1.CreateReceiverResponse
+nopacs.v1.SetReceiverRequest nopacs.v1.UpdateReceiverRequest
+nopacs.v1.SetReceiverResponse nopacs.v1.UpdateReceiverResponse
+nopacs.v1.RemoveReceiverRequest nopacs.v1.DeleteReceiverRequest
+nopacs.v1.RemoveReceiverResponse nopacs.v1.DeleteReceiverResponse
+nopacs.v1.AddSenderRequest nopacs.v1.CreateSenderRequest
+nopacs.v1.AddSenderResponse nopacs.v1.CreateSenderResponse
+nopacs.v1.SetSenderRequest nopacs.v1.UpdateSenderRequest
+nopacs.v1.SetSenderResponse nopacs.v1.UpdateSenderResponse
+nopacs.v1.RemoveSenderRequest nopacs.v1.DeleteSenderRequest
+nopacs.v1.RemoveSenderResponse nopacs.v1.DeleteSenderResponse
+nopacs.v1.AddRetentionRuleRequest nopacs.v1.CreateRetentionRuleRequest
+nopacs.v1.AddRetentionRuleResponse nopacs.v1.CreateRetentionRuleResponse
+nopacs.v1.SetRetentionRuleRequest nopacs.v1.UpdateRetentionRuleRequest
+nopacs.v1.SetRetentionRuleResponse nopacs.v1.UpdateRetentionRuleResponse
+nopacs.v1.RemoveRetentionRuleRequest nopacs.v1.DeleteRetentionRuleRequest
+nopacs.v1.RemoveRetentionRuleResponse nopacs.v1.DeleteRetentionRuleResponse
+nopacs.v1.RemoveTenantRequest nopacs.v1.DeleteTenantRequest
+nopacs.v1.RemoveTenantResponse nopacs.v1.DeleteTenantResponse
+nopacs.v1.AddPixelTemplatesRequest nopacs.v1.CreatePixelTemplatesRequest
+nopacs.v1.AddPixelTemplatesResponse nopacs.v1.CreatePixelTemplatesResponse
+nopacs.v1.ReplacePixelTemplateRequest nopacs.v1.UpdatePixelTemplateRequest
+nopacs.v1.ReplacePixelTemplateResponse nopacs.v1.UpdatePixelTemplateResponse
+nopacs.v1.RemovePixelTemplateRequest nopacs.v1.DeletePixelTemplateRequest
+nopacs.v1.RemovePixelTemplateResponse nopacs.v1.DeletePixelTemplateResponse
+nopacs.v1.RemoveGrantRequest nopacs.v1.UnsetGrantRequest
+nopacs.v1.RemoveGrantResponse nopacs.v1.UnsetGrantResponse
+
+# Fields.
+nopacs.v1.CreateJobRequest.request_id nopacs.v1.CreateJobRequest.idempotency_key
+nopacs.v1.CreateKeyRequest.request_id nopacs.v1.CreateKeyRequest.idempotency_key
+nopacs.v1.RetrieveRequest.request_id nopacs.v1.RetrieveRequest.idempotency_key
+nopacs.v1.CreateTransferRequest.request_id nopacs.v1.CreateTransferRequest.idempotency_key
+nopacs.v1.CreateStepRequest.request_id nopacs.v1.CreateStepRequest.idempotency_key
+nopacs.v1.UpdateReceiverRequest.expected_update_time -

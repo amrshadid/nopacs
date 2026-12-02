@@ -31,7 +31,7 @@ func TestAReplaceKeepsTheRetentionOfASessionLeftOut(t *testing.T) {
 		now := time.Now().UTC().Truncate(time.Microsecond)
 		// A rule added after the sessions were archived makes them due no
 		// sooner than the notice's end: their times are clamped.
-		if _, err := r.p.AddRetentionRule(r.ctx, tenant.RetentionRule{Name: "short", DisposeAfter: tenant.RetentionPeriod{Days: 1},
+		if _, err := r.p.CreateRetentionRule(r.ctx, tenant.RetentionRule{Name: "short", DisposeAfter: tenant.RetentionPeriod{Days: 1},
 			Action: tenant.RetentionDelete}, tenant.RetentionChange{Now: now, Notice: tenant.DefaultShortenNotice}, r.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +96,7 @@ func TestRebuildLeavesRetention(t *testing.T) {
 			t.Fatalf("the sessions archived are %+v (%v)", page.Items, err)
 		}
 		now := r.clock.Now().UTC().Truncate(time.Microsecond)
-		if _, err := r.p.AddRetentionRule(r.ctx, tenant.RetentionRule{Name: "trial7", KeepAtLeast: tenant.RetentionPeriod{Years: 10},
+		if _, err := r.p.CreateRetentionRule(r.ctx, tenant.RetentionRule{Name: "trial7", KeepAtLeast: tenant.RetentionPeriod{Years: 10},
 			DisposeAfter: tenant.RetentionPeriod{Years: 15}, Action: tenant.RetentionReview},
 			tenant.RetentionChange{Now: now, Notice: tenant.DefaultShortenNotice}, r.audit(), nil); err != nil {
 			t.Fatal(err)

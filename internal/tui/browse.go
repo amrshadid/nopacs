@@ -127,6 +127,7 @@ func newSubjectList(c *ctx, tenant string) (screen, tea.Cmd) {
 		}
 		s, _ := sel.ref.(*v1.Subject)
 		return paneCard(c, l.paneRoom(c), s.GetLabel(), []pair{
+			{"ID", s.GetId()},
 			{"Holds", num(s.GetSessionCount()) + " session(s), " + num(s.GetInstanceCount()) + " instance(s), " + output.Human(s.GetSizeBytes())},
 			{"Archived", "first " + listTime(s.GetArchiveTime(), c.loc) + ", last " + listTime(s.GetUpdateTime(), c.loc)},
 			{"Next", "enter lists its sessions; d downloads everything it holds"},
@@ -169,6 +170,7 @@ func newSessionList(c *ctx, tenant, subject string) (screen, tea.Cmd) {
 		s, _ := sel.ref.(*v1.Session)
 		w := s.GetValuesWithheld()
 		return paneCard(c, l.paneRoom(c), s.GetLabel(), []pair{
+			{"ID", s.GetId()},
 			{"Study", "date " + output.Value(w, s.GetStudyDate()) + ", modalities " + output.Value(w, strings.Join(s.GetModalities(), ", "))},
 			{"Holds", num(s.GetScanCount()) + " scan(s), " + num(s.GetInstanceCount()) + " instance(s), " + output.Human(s.GetSizeBytes())},
 			{"Kept on", "storage " + output.Dash(s.GetStorage()) + ", received by " + output.Dash(s.GetReceiver())},

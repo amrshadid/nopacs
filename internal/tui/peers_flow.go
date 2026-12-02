@@ -13,7 +13,7 @@ func receiverFix(h *v1.ReceiverHealth) string {
 	}
 	switch h.GetDownReason() {
 	case v1.ReceiverDownReason_RECEIVER_DOWN_REASON_DISABLED:
-		return "it is switched off: enable it with \"nopacs receiver set <tenant> <name> --enabled\""
+		return "it is switched off: enable it with \"nopacs receiver update <tenant> <name> --enabled\""
 	case v1.ReceiverDownReason_RECEIVER_DOWN_REASON_ADDRESS_IN_USE:
 		return "another program holds its port: stop it, or give the receiver another port"
 	case v1.ReceiverDownReason_RECEIVER_DOWN_REASON_PERMISSION_DENIED:
@@ -85,7 +85,7 @@ func senderPane(c *ctx, l listScreen, sel *row) []string {
 	ps := []pair{{"Health", output.SenderHealth(s.GetHealth())}, {"Sends to", output.SenderWhere(s)}}
 	switch {
 	case !s.GetEnabled():
-		ps = append(ps, pair{"Next", "it is switched off: enable it with \"nopacs sender set <tenant> <name> --enabled\""})
+		ps = append(ps, pair{"Next", "it is switched off: enable it with \"nopacs sender update <tenant> <name> --enabled\""})
 	case s.GetHealth().GetState() == v1.SenderState_SENDER_STATE_DOWN:
 		ps = append(ps, pair{"Next", "the peer is not answering: enter, then t, tests each step of the connection and says which one fails"})
 	default:

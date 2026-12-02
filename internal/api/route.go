@@ -5,11 +5,13 @@ import (
 	"errors"
 	"maps"
 	"strconv"
+	"strings"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -27,6 +29,12 @@ const detailActivate = "activate"
 // CreateRuleSet stores a receiver's next rule set version and, when asked,
 // points the receiver at it, under the checks of a receiver's change.
 func (s routeService) CreateRuleSet(ctx context.Context, req *v1.CreateRuleSetRequest) (*v1.CreateRuleSetResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateRuleSet)
+}
+
+// serveCreateRuleSet serves CreateRuleSet once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s routeService) serveCreateRuleSet(ctx context.Context, req *v1.CreateRuleSetRequest) (*v1.CreateRuleSetResponse, error) {
 	c := s.c
 	d, err := c.changing(ctx, nopacsv1connect.RouteServiceCreateRuleSetProcedure)
 	if err != nil {
@@ -38,6 +46,20 @@ func (s routeService) CreateRuleSet(ctx context.Context, req *v1.CreateRuleSetRe
 	}
 	if err := itemName("receiver", req.GetReceiver()); err != nil {
 		return nil, c.failIn(d, st, err)
+	}
+	// A request sent again with its idempotency key is answered the
+	// version the first made, so a retry makes no second version of the
+	// same rules.
+	var first string
+	if d, first, err = c.keyedCreate(ctx, d, st, req, req.GetIdempotencyKey(), false); err != nil {
+		return nil, c.failIn(d, st, err)
+	} else if first != "" {
+		out, err := c.repeatedRuleSet(ctx, p, first)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+		return out, nil
 	}
 	rs, err := ruleSetValues("rule_set", req.GetReceiver(), req.GetRuleSet())
 	if err != nil {
@@ -74,6 +96,26 @@ func (s routeService) CreateRuleSet(ctx context.Context, req *v1.CreateRuleSetRe
 		return &v1.CreateRuleSetResponse{RuleSet: ruleSetMessage(out, out.Version)}, nil
 	}
 	return &v1.CreateRuleSetResponse{RuleSet: ruleSetMessage(out, 0)}, nil
+}
+
+// repeatedRuleSet answers a repeated CreateRuleSet with the version the
+// first made, named by its entry's object, "receiver@version", and the
+// receiver's active version now.
+func (c *core) repeatedRuleSet(ctx context.Context, p tenant.Pipeline, first string) (*v1.CreateRuleSetResponse, error) {
+	receiver, version, ok := strings.Cut(first, "@")
+	n, err := strconv.ParseInt(version, 10, 32)
+	if !ok || err != nil {
+		return nil, fault.New(fault.Internal, "the version an earlier request made cannot be read")
+	}
+	active, err := activeVersion(ctx, p, receiver)
+	if err != nil {
+		return nil, err
+	}
+	rs, err := p.RuleSet(ctx, receiver, int32(n))
+	if err != nil {
+		return nil, err
+	}
+	return &v1.CreateRuleSetResponse{RuleSet: ruleSetMessage(rs, active)}, nil
 }
 
 // layerFail is failWith, the refusal of a destination profile that loosens

@@ -229,10 +229,10 @@ func (m *Master) RolesFor(ctx context.Context, keyID, tenantName string) (master
 	}, nil
 }
 
-// RemoveGrant implements master.Store. One DELETE ... RETURNING removes the
+// UnsetGrant implements master.Store. One DELETE ... RETURNING removes the
 // grant and gives the role it had; only when it removed nothing are the key
 // and tenant looked up, to tell "no grant" (success) from NotFound.
-func (m *Master) RemoveGrant(ctx context.Context, keyID string, scope master.Scope, audit master.AuditEntry, by master.Actor) (master.Role, error) {
+func (m *Master) UnsetGrant(ctx context.Context, keyID string, scope master.Scope, audit master.AuditEntry, by master.Actor) (master.Role, error) {
 	if err := master.ValidateID("key id", keyID); err != nil {
 		return "", err
 	}

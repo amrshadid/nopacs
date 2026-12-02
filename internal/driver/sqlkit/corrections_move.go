@@ -23,13 +23,15 @@ import (
 type moveDest struct {
 	id    int64
 	label string
+	// ref is its stable id, which its sessions and their scans copy.
+	ref string
 }
 
 // destIn reads the subject labeled to, exactly as every lookup by label
 // reads one; NotFound when the tenant holds none.
 func destIn(ctx context.Context, tx SendingTx, to string) (moveDest, error) {
 	d := moveDest{label: to}
-	found, err := tx.QueryRow(ctx, `SELECT id FROM subjects WHERE folded = ? AND label = ?`, []any{label.Fold(to), to}, &d.id)
+	found, err := tx.QueryRow(ctx, `SELECT id, ref FROM subjects WHERE folded = ? AND label = ?`, []any{label.Fold(to), to}, &d.id, &d.ref)
 	if err != nil {
 		return d, err
 	}
@@ -331,6 +333,12 @@ func (k Sending) publishMove(ctx context.Context, tx SendingTx, c tenant.Correct
 	if err != nil {
 		return err
 	}
+	// The destination is the subject the move was prepared for, by its id,
+	// not any subject given its label since: the copies' metadata name that
+	// id as their subject's.
+	if c.ToID != "" && dest.ref != c.ToID {
+		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "the subject at the destination's label is no longer the one the move was made for")
+	}
 	ids, labels, err := movedSessions(ctx, tx, r)
 	if err != nil {
 		return err
@@ -369,7 +377,15 @@ func (k Sending) publishMove(ctx context.Context, tx SendingTx, c tenant.Correct
 	}
 	// The merged subject leaves the catalog; its label stays held for
 	// arrivals until the merge ends (correctionHold), and an undo makes its
-	// row again.
+	// row again, with its id. Its id is kept, with the surviving subject's,
+	// for the tenant's life: a lookup by it answers where the data went.
+	var absorbed string
+	if _, err := tx.QueryRow(ctx, `SELECT ref FROM subjects WHERE id = ?`, []any{r.subjectID}, &absorbed); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO merged_refs (ref, into_ref, correction_id) VALUES (?, ?, ?)`, absorbed, dest.ref, c.ID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM subjects WHERE id = ?`, r.subjectID); err != nil {
 		return err
 	}
@@ -378,15 +394,17 @@ func (k Sending) publishMove(ctx context.Context, tx SendingTx, c tenant.Correct
 }
 
 // fileSessions files the sessions ids under the subject to: their rows and
-// the copies of the subject's label in their scans.
+// the copies of the subject's label and id in their scans. Each session and
+// scan keeps its own id.
 func fileSessions(ctx context.Context, tx SendingTx, ids []int64, to moveDest) error {
 	folded := label.Fold(to.label)
 	for _, id := range ids {
-		if _, err := tx.Exec(ctx, `UPDATE sessions SET subject_id = ?, subject_label = ?, subject_folded = ? WHERE id = ?`, to.id, to.label,
-			folded, id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE sessions SET subject_id = ?, subject_label = ?, subject_folded = ?, subject_ref = ? WHERE id = ?`,
+			to.id, to.label, folded, to.ref, id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE scans SET subject_label = ?, subject_folded = ? WHERE session_id = ?`, to.label, folded, id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE scans SET subject_label = ?, subject_folded = ?, subject_ref = ? WHERE session_id = ?`, to.label,
+			folded, to.ref, id); err != nil {
 			return err
 		}
 	}
@@ -545,9 +563,21 @@ func (k Sending) sourceSubject(ctx context.Context, tx SendingTx, c tenant.Corre
 		return d, tenant.Precondition("the catalog holds the merged subject's label again: the merge can no longer be undone")
 	}
 	// Its times and counts are the sessions' once they are filed under it
-	// (recountSubject).
-	if _, err := tx.Exec(ctx, `INSERT INTO subjects (label, folded, created) VALUES (?, ?, ?)`, from, label.Fold(from),
-		k.D.Time(c.Created)); err != nil {
+	// (recountSubject); its id is the one the merge absorbed, which a lookup
+	// then finds again rather than being told it was merged.
+	var ref string
+	found, err := tx.QueryRow(ctx, `SELECT ref FROM merged_refs WHERE correction_id = ?`, []any{c.ID}, &ref)
+	if err != nil {
+		return d, err
+	}
+	if !found {
+		ref = tenant.NewSubjectID()
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM merged_refs WHERE correction_id = ?`, c.ID); err != nil {
+		return d, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO subjects (label, folded, created, ref) VALUES (?, ?, ?, ?)`, from, label.Fold(from),
+		k.D.Time(c.Created), ref); err != nil {
 		return d, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE catalog_totals SET subjects = subjects + 1`); err != nil {

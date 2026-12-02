@@ -106,7 +106,7 @@ func installationRole(ctx context.Context, tx pgx.Tx, keyID string) (master.Role
 // tenant scope, exist, reports whether the key is revoked, and locks them
 // against the changes that would undo that before the transaction ends. The
 // key is locked FOR NO KEY UPDATE, so grant changes and a revocation on it are
-// ordered; the tenant is locked for key share, so RemoveTenant waits for the
+// ordered; the tenant is locked for key share, so DeleteTenant waits for the
 // grant being made.
 func lockGrantTargets(ctx context.Context, tx pgx.Tx, keyID string, scope master.Scope) (revoked bool, err error) {
 	var at *time.Time
@@ -256,12 +256,12 @@ const rolesForSQL = `SELECT t.id,
 	(SELECT role FROM grants WHERE key_id = $1 AND scope = coalesce(t.id, '*'))
 	FROM (SELECT 1) AS one LEFT JOIN tenants AS t ON t.name = $2`
 
-// RemoveGrant implements master.Store. The key's row is locked as SetGrant
+// UnsetGrant implements master.Store. The key's row is locked as SetGrant
 // does, so the role it reports is the one the grant had when it was removed;
 // one DELETE ... RETURNING then removes the grant and gives that role. A
 // key or a tenant that does not exist is NotFound; a grant that does not
 // exist, on a key and a tenant that do, is success.
-func (m *Master) RemoveGrant(ctx context.Context, keyID string, scope master.Scope, audit master.AuditEntry, by master.Actor) (master.Role, error) {
+func (m *Master) UnsetGrant(ctx context.Context, keyID string, scope master.Scope, audit master.AuditEntry, by master.Actor) (master.Role, error) {
 	if err := master.ValidateID("key id", keyID); err != nil {
 		return "", err
 	}

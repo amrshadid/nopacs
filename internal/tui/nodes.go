@@ -318,9 +318,9 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 				if c.acc.maskedKey() {
 					return say("a masked key may not change a sender: where data is sent is chosen by a person")
 				}
-				return push(newRemoveSender(c, tenant, n.name()), nil)
+				return push(newDeleteSender(c, tenant, n.name()), nil)
 			}
-			return push(newRemoveReceiver(c, tenant, n.name(), 1), nil)
+			return push(newDeleteReceiver(c, tenant, n.name(), 1), nil)
 		}},
 	}
 	l.actions = allowed(c, tenant, l.actions)
@@ -383,16 +383,16 @@ func setNodeEnabled(c *ctx, owner int, tenant string, n nodeRef, on bool) tea.Cm
 			word = "switched on"
 		}
 		if n.receiver != nil {
-			_, err := client.Call(ctx, cl, "receiver set", func(ctx context.Context) (*v1.SetReceiverResponse, error) {
-				return cl.Receivers.SetReceiver(ctx, &v1.SetReceiverRequest{Tenant: tenant, Receiver: &v1.Receiver{Name: n.name(), Enabled: on}, UpdateMask: mask})
+			_, err := client.Call(ctx, cl, "receiver update", func(ctx context.Context) (*v1.UpdateReceiverResponse, error) {
+				return cl.Receivers.UpdateReceiver(ctx, &v1.UpdateReceiverRequest{Tenant: tenant, Receiver: &v1.Receiver{Name: n.name(), Enabled: on}, UpdateMask: mask})
 			})
 			if err != nil {
 				return failMsg{err}
 			}
 			return actionDoneMsg{note: "receiver " + clean(n.name()) + " " + word}
 		}
-		_, err := client.Call(ctx, cl, "sender set", func(ctx context.Context) (*v1.SetSenderResponse, error) {
-			return cl.Senders.SetSender(ctx, &v1.SetSenderRequest{Tenant: tenant, Sender: &v1.Sender{Name: n.name(), Enabled: on}, UpdateMask: mask})
+		_, err := client.Call(ctx, cl, "sender update", func(ctx context.Context) (*v1.UpdateSenderResponse, error) {
+			return cl.Senders.UpdateSender(ctx, &v1.UpdateSenderRequest{Tenant: tenant, Sender: &v1.Sender{Name: n.name(), Enabled: on}, UpdateMask: mask})
 		})
 		if err != nil {
 			return failMsg{err}
@@ -445,7 +445,7 @@ func newAddNode(c *ctx, tenant string) screen {
 		},
 		fields: []formField{{label: "It is", choices: directionsFor(c)}, {label: "Name", hint: "1 to 63 lowercase letters, digits and hyphens, such as scanner-1"}},
 		verb:   "next",
-		cmd:    "nopacs receiver add " + clean(tenant) + " NAME   (senders: nopacs sender add " + clean(tenant) + " NAME)",
+		cmd:    "nopacs receiver create " + clean(tenant) + " NAME   (senders: nopacs sender create " + clean(tenant) + " NAME)",
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		name := f.value(1)
@@ -454,7 +454,7 @@ func newAddNode(c *ctx, tenant string) screen {
 		}
 		switch f.fields[0].sel {
 		case dirSender:
-			next := newAddSender(c, tenant, name)
+			next := newCreateSender(c, tenant, name)
 			return func() tea.Msg { return replaceMsg{s: next} }, nil
 		case dirStowSender:
 			next := newAddStowSender(c, tenant, name)
@@ -464,7 +464,7 @@ func newAddNode(c *ctx, tenant string) screen {
 		}
 		// The form of the receiver opens over the nodes list once its
 		// choices are read; this step is left first.
-		return backThen(1, "", newAddReceiverFlow(c, tenant, name, receiverKind(f.fields[0].sel))), nil
+		return backThen(1, "", newCreateReceiverFlow(c, tenant, name, receiverKind(f.fields[0].sel))), nil
 	}
 	return f
 }
@@ -478,19 +478,19 @@ func parsePort(s string) (int32, error) {
 	return int32(n), nil
 }
 
-// newAddSender asks for what a DICOM sender needs: the peer's host, port and AE
+// newCreateSender asks for what a DICOM sender needs: the peer's host, port and AE
 // title, and the AE title this server calls with.
-func newAddSender(c *ctx, tenant, name string) screen {
+func newCreateSender(c *ctx, tenant, name string) screen {
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Add sender " + clean(name),
+		heading: "Create sender " + clean(name),
 		intro:   []string{"The peer must be reachable from the server and allowed by the installation's list of destinations. The sender starts switched off."},
 		fields: []formField{{label: "Host", hint: "the peer's name or address"}, {label: "Port", hint: "the peer's port, such as 104"},
 			{label: "Its AE title", hint: "the peer's AE title"}, {label: "Our AE title", hint: "the title this server calls with"}},
 		verb:    "add",
 		refusal: true,
 	}
-	f.cmd = "nopacs sender add " + clean(tenant) + " " + clean(name) + " --type dimse --host H --port N --called-aet T --calling-aet T"
+	f.cmd = "nopacs sender create " + clean(tenant) + " " + clean(name) + " --type dimse --host H --port N --called-aet T --calling-aet T"
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		port, err := parsePort(f.value(1))
 		if err != nil {
@@ -511,16 +511,16 @@ func addNode(c *ctx, owner int, tenant string, n nodeRef) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		if n.receiver != nil {
-			_, err := client.Call(ctx, cl, "receiver add", func(ctx context.Context) (*v1.AddReceiverResponse, error) {
-				return cl.Receivers.AddReceiver(ctx, &v1.AddReceiverRequest{Tenant: tenant, Receiver: n.receiver})
+			_, err := client.Call(ctx, cl, "receiver create", func(ctx context.Context) (*v1.CreateReceiverResponse, error) {
+				return cl.Receivers.CreateReceiver(ctx, &v1.CreateReceiverRequest{Tenant: tenant, Receiver: n.receiver})
 			})
 			if err != nil {
 				return failMsg{err}
 			}
 			return actionDoneMsg{note: "receiver " + clean(n.name()) + " added, switched off; press e on it to switch it on", seek: n.name()}
 		}
-		_, err := client.Call(ctx, cl, "sender add", func(ctx context.Context) (*v1.AddSenderResponse, error) {
-			return cl.Senders.AddSender(ctx, &v1.AddSenderRequest{Tenant: tenant, Sender: n.sender})
+		_, err := client.Call(ctx, cl, "sender create", func(ctx context.Context) (*v1.CreateSenderResponse, error) {
+			return cl.Senders.CreateSender(ctx, &v1.CreateSenderRequest{Tenant: tenant, Sender: n.sender})
 		})
 		if err != nil {
 			return failMsg{err}

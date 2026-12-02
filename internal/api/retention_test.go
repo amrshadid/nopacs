@@ -24,10 +24,10 @@ func years(n int32) *v1.RetentionPeriod { return &v1.RetentionPeriod{Years: n} }
 // days is a period of whole days.
 func days(n int32) *v1.RetentionPeriod { return &v1.RetentionPeriod{Days: n} }
 
-// addRule is a call of AddRetentionRule on lab1.
+// addRule is a call of CreateRetentionRule on lab1.
 func addRule(r *v1.RetentionRule) func(clients) outcome {
 	return func(c clients) outcome {
-		return call(c.retention.AddRetentionRule, &v1.AddRetentionRuleRequest{Tenant: "lab1", Rule: r})
+		return call(c.retention.CreateRetentionRule, &v1.CreateRetentionRuleRequest{Tenant: "lab1", Rule: r})
 	}
 }
 
@@ -53,14 +53,14 @@ func reasonOf(t *testing.T, o outcome) codes.Reason {
 	return r
 }
 
-// testAddRetentionRule guards AddRetentionRule: admin on the tenant; a
+// testCreateRetentionRule guards CreateRetentionRule: admin on the tenant; a
 // rule with a name and a period, each period within its bounds, dispose no
 // shorter than keep, a selector of a receiver or a storage; a storage the
 // tenant does not have is a precondition failure; a name taken is a
 // conflict. With a keep rule standing, a person's delete is refused with
 // RETENTION_MINIMUM and keep_until, a tenant's admin may not override it,
 // and the local operator's override deletes.
-func testAddRetentionRule(t *testing.T) {
+func testCreateRetentionRule(t *testing.T) {
 	c := newCorrectionArchive(t)
 	keep := &v1.RetentionRule{Name: "trial7", KeepAtLeast: years(10)}
 	var confirm string
@@ -80,7 +80,7 @@ func testAddRetentionRule(t *testing.T) {
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "trial7", details: map[string]string{"keep_at_least": "10y0d", "dispose_after": "none",
 				"selector": "tenant", "action": "review"}},
 			check: func(t *testing.T, o outcome) {
-				r := o.res.(*v1.AddRetentionRuleResponse).GetRule()
+				r := o.res.(*v1.CreateRetentionRuleResponse).GetRule()
 				if r.GetName() != "trial7" || r.GetKeepAtLeast().GetYears() != 10 || r.GetDisposeAfter() != nil ||
 					r.GetAction() != v1.RetentionAction_RETENTION_ACTION_REVIEW || r.GetCreateTime() == nil {
 					t.Errorf("rule %v", r)
@@ -155,7 +155,7 @@ func TestRetentionOverrideRoles(t *testing.T) {
 			return
 		}
 		removed = true
-		if _, err := c.master.RemoveGrant(ctx, losingID, master.Installation, c.setupEntry(), master.LocalOperator()); err != nil {
+		if _, err := c.master.UnsetGrant(ctx, losingID, master.Installation, c.setupEntry(), master.LocalOperator()); err != nil {
 			t.Errorf("removing the grant: %v", err)
 		}
 	})
@@ -224,7 +224,7 @@ func TestConfirmClockNamesTheTenantsRefused(t *testing.T) {
 			return
 		}
 		removed = true
-		if _, err := f.master.RemoveGrant(ctx, losingID, master.Installation, f.setupEntry(), master.LocalOperator()); err != nil {
+		if _, err := f.master.UnsetGrant(ctx, losingID, master.Installation, f.setupEntry(), master.LocalOperator()); err != nil {
 			t.Errorf("removing the grant: %v", err)
 		}
 	})
@@ -306,22 +306,22 @@ func testListRetentionRules(t *testing.T) {
 	})
 }
 
-// setRule is a call of SetRetentionRule on lab1.
+// setRule is a call of UpdateRetentionRule on lab1.
 func setRule(r *v1.RetentionRule, paths ...string) func(clients) outcome {
 	return func(c clients) outcome {
 		var mask *fieldmaskpb.FieldMask
 		if paths != nil {
 			mask = &fieldmaskpb.FieldMask{Paths: paths}
 		}
-		return call(c.retention.SetRetentionRule, &v1.SetRetentionRuleRequest{Tenant: "lab1", Rule: r, UpdateMask: mask})
+		return call(c.retention.UpdateRetentionRule, &v1.UpdateRetentionRuleRequest{Tenant: "lab1", Rule: r, UpdateMask: mask})
 	}
 }
 
-// testSetRetentionRule guards SetRetentionRule: admin on the tenant; a
+// testUpdateRetentionRule guards UpdateRetentionRule: admin on the tenant; a
 // mask required, never "*", the name or a server field; a rule the tenant
 // does not have is not found; the rule as it would stand is checked; the
 // fields named change and no other.
-func testSetRetentionRule(t *testing.T) {
+func testUpdateRetentionRule(t *testing.T) {
 	f := newFixture(t)
 	mustAddRule(t, f.env, &v1.RetentionRule{Name: "trial7", KeepAtLeast: years(10), DisposeAfter: years(15)})
 	f.run(t, []tcase{
@@ -336,7 +336,7 @@ func testSetRetentionRule(t *testing.T) {
 		{name: "the action", as: f.lab1Admin, call: setRule(&v1.RetentionRule{Name: "trial7", Action: v1.RetentionAction_RETENTION_ACTION_DELETE, KeepAtLeast: years(1)}, "action"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "trial7", details: map[string]string{"update_mask": "action", "action": "delete"}},
 			check: func(t *testing.T, o outcome) {
-				r := o.res.(*v1.SetRetentionRuleResponse).GetRule()
+				r := o.res.(*v1.UpdateRetentionRuleResponse).GetRule()
 				if r.GetAction() != v1.RetentionAction_RETENTION_ACTION_DELETE || r.GetKeepAtLeast().GetYears() != 10 || r.GetDisposeAfter().GetYears() != 15 {
 					t.Errorf("rule %v: only the action may change", r)
 				}
@@ -344,19 +344,19 @@ func testSetRetentionRule(t *testing.T) {
 	})
 }
 
-// testRemoveRetentionRule guards RemoveRetentionRule: admin on the tenant;
+// testDeleteRetentionRule guards DeleteRetentionRule: admin on the tenant;
 // the rule as it was answered; a second call is not found.
-func testRemoveRetentionRule(t *testing.T) {
+func testDeleteRetentionRule(t *testing.T) {
 	f := newFixture(t)
 	mustAddRule(t, f.env, &v1.RetentionRule{Name: "trial7", KeepAtLeast: years(10)})
 	remove := func(c clients) outcome {
-		return call(c.retention.RemoveRetentionRule, &v1.RemoveRetentionRuleRequest{Tenant: "lab1", Name: "trial7"})
+		return call(c.retention.DeleteRetentionRule, &v1.DeleteRetentionRuleRequest{Tenant: "lab1", Name: "trial7"})
 	}
 	f.run(t, []tcase{
 		{name: "reader", as: f.lab1Reader, call: remove, code: connect.CodePermissionDenied},
 		{name: "removed", as: f.lab1Admin, call: remove, audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "trial7"},
 			check: func(t *testing.T, o outcome) {
-				if r := o.res.(*v1.RemoveRetentionRuleResponse).GetRule(); r.GetName() != "trial7" || r.GetKeepAtLeast().GetYears() != 10 {
+				if r := o.res.(*v1.DeleteRetentionRuleResponse).GetRule(); r.GetName() != "trial7" || r.GetKeepAtLeast().GetYears() != 10 {
 					t.Errorf("rule %v", r)
 				}
 			}},

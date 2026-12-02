@@ -122,6 +122,19 @@ type Service struct {
 	mark  string
 	fresh bool
 
+	// following counts the requests decided after their N-ACTION's answer,
+	// to be reported on their associations (follow).
+	following sync.WaitGroup
+	// stop ends the follows when the service stops (Stop).
+	stop struct {
+		ctx    context.Context
+		cancel context.CancelFunc
+	}
+	// taken are the commitments whose report the requestor took on its
+	// association and whose end is not yet written, by id: a pass writes
+	// the end and never reports them again (endTaken).
+	taken map[string]tenant.CommitmentRecord
+
 	seams seams
 }
 
@@ -150,7 +163,9 @@ func New(cfg Config) (*Service, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Service{cfg: cfg, log: log, held: map[string]chan tenant.CommitmentRecord{}}, nil
+	s := &Service{cfg: cfg, log: log, held: map[string]chan tenant.CommitmentRecord{}, taken: map[string]tenant.CommitmentRecord{}}
+	s.stop.ctx, s.stop.cancel = context.WithCancel(context.Background())
+	return s, nil
 }
 
 // Caller is who asked: the Calling AE Title, the address and port the
@@ -206,6 +221,15 @@ type Request struct {
 	// TransactionUID and Instances are the request's (PS3.4 J.3.2).
 	TransactionUID string
 	Instances      []Reference
+	// OnAssociation, when set, claims the means to send the report on the
+	// request's own association after its N-ACTION is answered (PS3.4
+	// J.3.3), and is called only for a request a block's wait may answer
+	// there: the N-ACTION is then acknowledged at once, deferred, and the
+	// report follows on the association once the request is decided, so a
+	// requestor whose DIMSE timeout is shorter than the wait is not left
+	// waiting for its response. Nil answers such a request in Handle's own
+	// result, the N-ACTION's response waiting for the decision.
+	OnAssociation func() ReportFunc
 }
 
 // Refusal is a request refused before it was kept: the library answers the
@@ -349,8 +373,14 @@ func (s *Service) Handle(ctx context.Context, r Request, stopping func() bool) (
 	if block.Wait == 0 {
 		return &Result{Deferred: true, TransactionUID: r.TransactionUID}, nil
 	}
+	if r.OnAssociation != nil {
+		if report := r.OnAssociation(); report != nil {
+			s.follow(ctx, p, r, rec, block.Wait, handed, stopping, report, release)
+			return &Result{Deferred: true, TransactionUID: r.TransactionUID}, nil
+		}
+	}
 	defer release()
-	return s.hold(ctx, p, r, rec, block.Wait, handed, stopping)
+	return s.hold(ctx, p, r, rec, block.Wait, handed, stopping, nil)
 }
 
 // route returns the name of the sender of the block whose called AE title
@@ -419,14 +449,15 @@ func (s *Service) start(ctx context.Context, p tenant.Pipeline, r Request, id, s
 
 // hold waits up to wait for the request to be decided and answers it on its
 // association; past the wait it is deferred to its sender, or, with none,
-// decided now, what is undecided failed.
+// decided now, what is undecided failed. With report the answer is sent
+// through it (reportOnAssociation); without, it is the result returned.
 //
 // The request stays held, so no pass reports it, until it is ended here or
 // handed back deferred: the caller releases it after this returns. Each
 // poll only reads (CommitmentReady); a decision, a write, follows only once
 // it would end the wait.
 func (s *Service) hold(ctx context.Context, p tenant.Pipeline, r Request, rec tenant.CommitmentRecord, wait time.Duration,
-	handed chan tenant.CommitmentRecord, stopping func() bool) (*Result, error) {
+	handed chan tenant.CommitmentRecord, stopping func() bool, report ReportFunc) (*Result, error) {
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	tick := time.NewTicker(s.poll())
@@ -439,7 +470,7 @@ func (s *Service) hold(ctx context.Context, p tenant.Pipeline, r Request, rec te
 			decided = &d
 		case <-tick.C:
 			if stopping != nil && stopping() {
-				return s.letGo(ctx, p, r, rec, handed)
+				return s.letGo(ctx, p, r, rec, handed, report)
 			}
 			if ready, err := p.CommitmentReady(ctx, rec.ID, protected, s.now()); err != nil || !ready {
 				continue
@@ -452,19 +483,20 @@ func (s *Service) hold(ctx context.Context, p tenant.Pipeline, r Request, rec te
 				decided = &list[0]
 			}
 		case <-timer.C:
-			return s.letGo(ctx, p, r, rec, handed)
+			return s.letGo(ctx, p, r, rec, handed, report)
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
 		if decided != nil {
-			return s.answerOnAssociation(ctx, p, r, *decided)
+			return s.answerOnAssociation(ctx, p, r, *decided, report)
 		}
 	}
 }
 
 // letGo ends a request's wait on its association: deferred to its sender
 // when it has one, otherwise decided now and answered.
-func (s *Service) letGo(ctx context.Context, p tenant.Pipeline, r Request, rec tenant.CommitmentRecord, handed chan tenant.CommitmentRecord) (*Result, error) {
+func (s *Service) letGo(ctx context.Context, p tenant.Pipeline, r Request, rec tenant.CommitmentRecord, handed chan tenant.CommitmentRecord,
+	report ReportFunc) (*Result, error) {
 	if rec.Sender != "" {
 		return &Result{Deferred: true, TransactionUID: r.TransactionUID}, nil
 	}
@@ -473,12 +505,17 @@ func (s *Service) letGo(ctx context.Context, p tenant.Pipeline, r Request, rec t
 		return nil, err
 	}
 	if len(list) == 1 {
-		return s.answerOnAssociation(ctx, p, r, list[0])
+		return s.answerOnAssociation(ctx, p, r, list[0], report)
 	}
 	select {
 	case d := <-handed:
-		return s.answerOnAssociation(ctx, p, r, d)
+		return s.answerOnAssociation(ctx, p, r, d, report)
 	default:
+	}
+	if report != nil {
+		// The N-ACTION was answered already: a later pass takes it, as one
+		// whose association has ended.
+		return &Result{Deferred: true, TransactionUID: r.TransactionUID}, nil
 	}
 	// Decided by a pass between the wait's end and here, and not handed:
 	// the pass reports it, as one whose association has ended. The N-ACTION
@@ -495,11 +532,17 @@ func (s *Service) letGo(ctx context.Context, p tenant.Pipeline, r Request, rec t
 // association, so what is recorded and what the requestor is told agree:
 // a request with a sender is handed back deferred, the pass delivering it
 // there; one without is answered as a failed N-ACTION, and the pass ends
-// it undelivered.
-func (s *Service) answerOnAssociation(ctx context.Context, p tenant.Pipeline, r Request, rec tenant.CommitmentRecord) (*Result, error) {
+// it undelivered. With report, the report is sent through it instead
+// (reportOnAssociation).
+func (s *Service) answerOnAssociation(ctx context.Context, p tenant.Pipeline, r Request, rec tenant.CommitmentRecord,
+	report ReportFunc) (*Result, error) {
 	result, err := buildResult(r.TransactionUID, r.Instances, rec.Decisions)
 	if err != nil {
 		return nil, err
+	}
+	if report != nil {
+		s.reportOnAssociation(ctx, p, rec, result, report)
+		return &Result{Deferred: true, TransactionUID: r.TransactionUID}, nil
 	}
 	if _, err := p.EndCommitment(ctx, tenant.CommitmentEnd{ID: rec.ID, State: tenant.CommitmentReported, OnAssociation: true, Now: s.now()},
 		s.endEntry(rec, tenant.CommitmentReported, true, "")); err != nil {

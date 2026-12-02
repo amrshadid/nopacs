@@ -23,7 +23,7 @@ func TestMaskedKeyWidensNoAsReceivedReceiver(t *testing.T) {
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
 	set := func(r *v1.Receiver, paths ...string) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", Receiver: r, UpdateMask: mask(paths...)})
+			return call(c.receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: r, UpdateMask: mask(paths...)})
 		}
 	}
 	anyCaller := func(name string) *v1.Receiver {
@@ -48,7 +48,7 @@ func TestMaskedKeyWidensNoAsReceivedReceiver(t *testing.T) {
 		{name: "its quiet period by the masked key", as: masked, call: set(&v1.Receiver{Name: "plain", QuietPeriod: seconds(90)}, "quiet_period")},
 		{name: "a de-identifying receiver opened to any caller by the masked key", as: masked, call: set(anyCaller("deid"), "dimse.any_caller"),
 			code: connect.CodePermissionDenied, msg: access.MessageMaskedDecision},
-		{name: "a receiver added open to any caller by the masked key", as: masked, call: addReceiver("lab1", openDeid),
+		{name: "a receiver added open to any caller by the masked key", as: masked, call: createReceiver("lab1", openDeid),
 			code: connect.CodePermissionDenied, msg: access.MessageMaskedDecision},
 		{name: "turned on by a person", as: f.lab1Admin, call: set(&v1.Receiver{Name: "plain", Enabled: true}, "enabled")},
 		{name: "opened to any caller by a person", as: f.lab1Admin, call: set(anyCaller("plain"), "dimse.any_caller")},
@@ -71,7 +71,7 @@ func TestMaskedKeyPutsNoValueIntoLabelsNorClearsTLS(t *testing.T) {
 	set := func(name string, r *v1.Receiver, paths ...string) func(clients) outcome {
 		r.Name = name
 		return func(c clients) outcome {
-			return call(c.receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", Receiver: r, UpdateMask: mask(paths...)})
+			return call(c.receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: r, UpdateMask: mask(paths...)})
 		}
 	}
 	plainRule := func() *v1.Receiver {
@@ -95,7 +95,7 @@ func TestMaskedKeyPutsNoValueIntoLabelsNorClearsTLS(t *testing.T) {
 			code: connect.CodePermissionDenied, msg: access.MessageMaskedDecision},
 		{name: "the private key file", as: masked, call: set("deid", dimse(&v1.DimseReceiver{Tls: &v1.ReceiverTls{PrivateKeyFile: "other.key"}}), "dimse.tls.private_key_file"),
 			code: connect.CodePermissionDenied, msg: access.MessageMaskedDecision},
-		{name: "a receiver added with TLS", as: masked, call: addReceiver("lab1", withTLS),
+		{name: "a receiver added with TLS", as: masked, call: createReceiver("lab1", withTLS),
 			code: connect.CodePermissionDenied, msg: access.MessageMaskedDecision},
 		{name: "the as-received receiver's AE title", as: masked, call: set("plain", dimse(&v1.DimseReceiver{AeTitle: "OTHER"}), "dimse.ae_title"),
 			code: connect.CodePermissionDenied, msg: access.MessageMaskedIdentified},

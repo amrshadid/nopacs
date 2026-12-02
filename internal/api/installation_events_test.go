@@ -26,9 +26,9 @@ var toldByMaster = map[string]tenant.EventType{
 	"/nopacs.v1.AccessService/SetKeyRules":   tenant.EventKeyChanged,
 	"/nopacs.v1.AccessService/ReinstateKeys": tenant.EventKeyChanged,
 	"/nopacs.v1.AccessService/SetGrant":      tenant.EventGrantChanged,
-	"/nopacs.v1.AccessService/RemoveGrant":   tenant.EventGrantChanged,
+	"/nopacs.v1.AccessService/UnsetGrant":    tenant.EventGrantChanged,
 	"/nopacs.v1.TenantService/CreateTenant":  tenant.EventTenantChanged,
-	"/nopacs.v1.TenantService/RemoveTenant":  tenant.EventTenantChanged,
+	"/nopacs.v1.TenantService/DeleteTenant":  tenant.EventTenantChanged,
 	// A reclaim and an export change the tenant's state in the master.
 	"/nopacs.v1.TenantService/ReclaimTenant": tenant.EventTenantChanged,
 	"/nopacs.v1.BackupService/ExportTenant":  tenant.EventTenantChanged,

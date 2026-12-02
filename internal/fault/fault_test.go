@@ -36,7 +36,7 @@ func TestKindOf(t *testing.T) {
 }
 
 // TestExitCode guards the exit status of each kind, which scripts depend on:
-// Invalid 2, Unauthenticated and Denied 3, NotFound 4, Precondition 5,
+// Invalid 2, Unauthenticated and Denied 3, NotFound 4, Precondition and Aborted 5,
 // OutOfRange 6, Exhausted 7, every other kind 1 (DataLoss among them: a
 // failure of the archive, which the caller did not cause and cannot mend
 // by sending something else).
@@ -53,6 +53,7 @@ func TestExitCode(t *testing.T) {
 		OutOfRange:      6,
 		Exhausted:       7,
 		DataLoss:        1,
+		Aborted:         5,
 		Kind(-1):        1,
 		Kind(99):        1,
 	}
@@ -78,7 +79,8 @@ func TestKindString(t *testing.T) {
 		OutOfRange:      "out of range",
 		Exhausted:       "exhausted",
 		DataLoss:        "data loss",
-		Kind(11):        "Kind(11)",
+		Aborted:         "aborted",
+		Kind(12):        "Kind(12)",
 	}
 	for kind, name := range want {
 		if got := kind.String(); got != name {

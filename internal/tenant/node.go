@@ -90,6 +90,11 @@ type Node struct {
 	AllowIdentified bool
 	// Created and Updated are when it was added and last changed.
 	Created, Updated time.Time
+	// IfUpdated, in a change given to ApplyNode, when not zero, is the
+	// update time its etag named (ETag): the change is made only while the
+	// stored node still has it. A field of its own, never Updated, so a
+	// caller that changes a node it read is not held to that read unasked.
+	IfUpdated time.Time
 }
 
 // DIMSENode is a DICOM peer asked by C-FIND, C-MOVE and C-GET.
@@ -343,6 +348,9 @@ var nodeFields = []NodeField{FieldNodeReceiver, FieldNodeAssociations, FieldNode
 func ApplyNode(stored, change Node, fields []NodeField) (out Node, cleared bool, err error) {
 	if len(fields) == 0 {
 		return stored, false, invalid("a change of a node names at least one field")
+	}
+	if err := CheckUpdated("node", change.IfUpdated, stored.Updated); err != nil {
+		return stored, false, err
 	}
 	seen := map[NodeField]bool{}
 	out = stored

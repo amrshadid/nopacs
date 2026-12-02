@@ -23,6 +23,10 @@ import (
 type disposePreviewMsg struct {
 	res          *v1.DisposalPreview
 	rule, reason string
+	// chosen are the sessions a person chose to dispose of, sent again with
+	// the confirmation, whose token binds them; empty for the rule's whole
+	// due set.
+	chosen []*v1.ChosenSession
 }
 
 // ruleRow is a retention rule as the cells of a row.
@@ -52,10 +56,10 @@ func rulesPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 func addRule(c *ctx, owner int, tenant string, rule *v1.RetentionRule) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "retention rule add", func(ctx context.Context) (*v1.AddRetentionRuleResponse, error) {
-			return cl.Retention.AddRetentionRule(ctx, &v1.AddRetentionRuleRequest{Tenant: tenant, Rule: rule})
+		res, err := client.Call(ctx, cl, "retention rule create", func(ctx context.Context) (*v1.CreateRetentionRuleResponse, error) {
+			return cl.Retention.CreateRetentionRule(ctx, &v1.CreateRetentionRuleRequest{Tenant: tenant, Rule: rule})
 		})
-		return answer(res, err, func(r *v1.AddRetentionRuleResponse) tea.Msg {
+		return answer(res, err, func(r *v1.CreateRetentionRuleResponse) tea.Msg {
 			return actionDoneMsg{note: "retention rule " + r.GetRule().GetName() + " added"}
 		})
 	})
@@ -65,10 +69,10 @@ func addRule(c *ctx, owner int, tenant string, rule *v1.RetentionRule) tea.Cmd {
 func setRule(c *ctx, owner int, tenant string, rule *v1.RetentionRule, paths []string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "retention rule set", func(ctx context.Context) (*v1.SetRetentionRuleResponse, error) {
-			return cl.Retention.SetRetentionRule(ctx, &v1.SetRetentionRuleRequest{Tenant: tenant, Rule: rule, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
+		res, err := client.Call(ctx, cl, "retention rule update", func(ctx context.Context) (*v1.UpdateRetentionRuleResponse, error) {
+			return cl.Retention.UpdateRetentionRule(ctx, &v1.UpdateRetentionRuleRequest{Tenant: tenant, Rule: rule, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
 		})
-		return answer(res, err, func(r *v1.SetRetentionRuleResponse) tea.Msg {
+		return answer(res, err, func(r *v1.UpdateRetentionRuleResponse) tea.Msg {
 			return actionDoneMsg{note: "retention rule " + r.GetRule().GetName() + " changed"}
 		})
 	})
@@ -78,10 +82,10 @@ func setRule(c *ctx, owner int, tenant string, rule *v1.RetentionRule, paths []s
 func removeRule(c *ctx, owner int, tenant, name string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "retention rule remove", func(ctx context.Context) (*v1.RemoveRetentionRuleResponse, error) {
-			return cl.Retention.RemoveRetentionRule(ctx, &v1.RemoveRetentionRuleRequest{Tenant: tenant, Name: name})
+		res, err := client.Call(ctx, cl, "retention rule delete", func(ctx context.Context) (*v1.DeleteRetentionRuleResponse, error) {
+			return cl.Retention.DeleteRetentionRule(ctx, &v1.DeleteRetentionRuleRequest{Tenant: tenant, Name: name})
 		})
-		return answer(res, err, func(r *v1.RemoveRetentionRuleResponse) tea.Msg {
+		return answer(res, err, func(r *v1.DeleteRetentionRuleResponse) tea.Msg {
 			return actionDoneMsg{note: "retention rule " + r.GetRule().GetName() + " removed"}
 		})
 	})
@@ -118,25 +122,26 @@ func duePage(c *ctx, owner, gen int, token, tenant, rule string) tea.Cmd {
 }
 
 // previewDispose asks what a disposal would delete and for the token it must
-// carry; nothing is deleted.
-func previewDispose(c *ctx, owner int, tenant, rule, reason string) tea.Cmd {
+// carry; nothing is deleted. With chosen, of exactly those sessions.
+func previewDispose(c *ctx, owner int, tenant, rule, reason string, chosen []*v1.ChosenSession) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "retention dispose", func(ctx context.Context) (*v1.DisposeResponse, error) {
-			return cl.Retention.Dispose(ctx, &v1.DisposeRequest{Tenant: tenant, Rule: rule, Reason: reason, ValidateOnly: true})
+			return cl.Retention.Dispose(ctx, &v1.DisposeRequest{Tenant: tenant, Rule: rule, Reason: reason, ValidateOnly: true, Sessions: chosen})
 		})
 		return answer(res, err, func(r *v1.DisposeResponse) tea.Msg {
-			return disposePreviewMsg{res: r.GetPreview(), rule: rule, reason: reason}
+			return disposePreviewMsg{res: r.GetPreview(), rule: rule, reason: reason, chosen: chosen}
 		})
 	})
 }
 
-// dispose queues the job that deletes exactly the sessions a preview listed.
-func dispose(c *ctx, owner int, tenant, rule, reason, token string) tea.Cmd {
+// dispose queues the job that deletes exactly the sessions a preview listed;
+// chosen are the sessions the preview was asked for, if any.
+func dispose(c *ctx, owner int, tenant, rule, reason, token string, chosen []*v1.ChosenSession) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "retention dispose", func(ctx context.Context) (*v1.DisposeResponse, error) {
-			return cl.Retention.Dispose(ctx, &v1.DisposeRequest{Tenant: tenant, Rule: rule, Reason: reason, Confirm: token})
+			return cl.Retention.Dispose(ctx, &v1.DisposeRequest{Tenant: tenant, Rule: rule, Reason: reason, Confirm: token, Sessions: chosen})
 		})
 		return answer(res, err, func(r *v1.DisposeResponse) tea.Msg {
 			return actionDoneMsg{note: "disposal queued as job " + r.GetJob().GetId()}

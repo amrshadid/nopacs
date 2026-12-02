@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -22,21 +23,21 @@ func testStorages(e *penv) {
 	d := dirStorage("fast-a", "studies/a")
 	d.CapacityBytes = 1 << 40
 	addAudit := e.audit()
-	got, err := e.p.AddStorage(e.ctx, d, at(1), addAudit, nil)
-	e.ok("AddStorage directory", err)
+	got, err := e.p.CreateStorage(e.ctx, d, at(1), addAudit, nil)
+	e.ok("CreateStorage directory", err)
 	want := d
 	want.Created, want.Updated = at(1), at(1)
 	if !reflect.DeepEqual(got, want) {
-		e.Errorf("AddStorage answered %+v, want %+v", got, want)
+		e.Errorf("CreateStorage answered %+v, want %+v", got, want)
 	}
 	if !e.auditIDs()[addAudit.ID] {
-		e.Error("AddStorage wrote no audit entry")
+		e.Error("CreateStorage wrote no audit entry")
 	}
 	s3 := s3Storage("bucket-a", "nopacs/lab-a/")
-	got, err = e.p.AddStorage(e.ctx, s3, at(2), e.audit(), nil)
-	e.ok("AddStorage s3", err)
+	got, err = e.p.CreateStorage(e.ctx, s3, at(2), e.audit(), nil)
+	e.ok("CreateStorage s3", err)
 	if got.S3.SealedSecret != nil || !got.S3.SecretSet {
-		e.Errorf("AddStorage answered the secret (%q) or not that one is set (%v)", got.S3.SealedSecret, got.S3.SecretSet)
+		e.Errorf("CreateStorage answered the secret (%q) or not that one is set (%v)", got.S3.SealedSecret, got.S3.SecretSet)
 	}
 	read, err := e.p.Storage(e.ctx, "bucket-a")
 	e.ok("Storage", err)
@@ -50,10 +51,10 @@ func testStorages(e *penv) {
 	}
 
 	failed := e.audit()
-	_, err = e.p.AddStorage(e.ctx, dirStorage("fast-a", "elsewhere"), at(3), failed, nil)
-	e.wantKind("AddStorage, name taken", err, fault.Conflict)
+	_, err = e.p.CreateStorage(e.ctx, dirStorage("fast-a", "elsewhere"), at(3), failed, nil)
+	e.wantKind("CreateStorage, name taken", err, fault.Conflict)
 	if e.auditIDs()[failed.ID] {
-		e.Error("a refused AddStorage wrote its audit entry")
+		e.Error("a refused CreateStorage wrote its audit entry")
 	}
 	for _, c := range []struct {
 		what string
@@ -66,17 +67,17 @@ func testStorages(e *penv) {
 		{"a prefix inside another's", s3Storage("bucket-b", "nopacs/lab-a/inner/")},
 		{"the whole bucket", s3Storage("bucket-c", "")},
 	} {
-		_, err := e.p.AddStorage(e.ctx, c.s, at(3), e.audit(), nil)
-		e.wantPrecondition("AddStorage "+c.what, err)
+		_, err := e.p.CreateStorage(e.ctx, c.s, at(3), e.audit(), nil)
+		e.wantPrecondition("CreateStorage "+c.what, err)
 	}
 	for _, s := range []tenant.Storage{dirStorage("fast-f", "studies/ab"), s3Storage("bucket-d", "nopacs/lab-b/")} {
-		_, err := e.p.AddStorage(e.ctx, s, at(3), e.audit(), nil)
-		e.ok("AddStorage beside another, not inside it", err)
+		_, err := e.p.CreateStorage(e.ctx, s, at(3), e.audit(), nil)
+		e.ok("CreateStorage beside another, not inside it", err)
 	}
 	other := s3Storage("bucket-e", "")
 	other.S3.Bucket = "other-bucket"
-	_, err = e.p.AddStorage(e.ctx, other, at(3), e.audit(), nil)
-	e.ok("AddStorage, the whole of another bucket", err)
+	_, err = e.p.CreateStorage(e.ctx, other, at(3), e.audit(), nil)
+	e.ok("CreateStorage, the whole of another bucket", err)
 
 	for _, bad := range []tenant.Storage{
 		dirStorage("Fast", "x"), dirStorage("con", "x"), dirStorage("ok", "../up"), dirStorage("ok", ".hidden"),
@@ -86,33 +87,33 @@ func testStorages(e *penv) {
 		func() tenant.Storage { s := dirStorage("both", "x"); s.S3.Bucket = "b"; return s }(),
 		func() tenant.Storage { s := dirStorage("neg", "x"); s.CapacityBytes = -1; return s }(),
 	} {
-		_, err := e.p.AddStorage(e.ctx, bad, at(3), e.audit(), nil)
-		e.wantKind(fmt.Sprintf("AddStorage %+v", bad), err, fault.Invalid)
+		_, err := e.p.CreateStorage(e.ctx, bad, at(3), e.audit(), nil)
+		e.wantKind(fmt.Sprintf("CreateStorage %+v", bad), err, fault.Invalid)
 	}
 
-	removed, err := e.p.RemoveStorage(e.ctx, "fast-a", e.audit(), nil)
-	e.ok("RemoveStorage", err)
+	removed, err := e.p.DeleteStorage(e.ctx, "fast-a", e.audit(), nil)
+	e.ok("DeleteStorage", err)
 	if removed.Name != "fast-a" || removed.Directory.Path != "studies/a" {
-		e.Errorf("RemoveStorage answered %+v, want the storage as it was", removed)
+		e.Errorf("DeleteStorage answered %+v, want the storage as it was", removed)
 	}
 	_, err = e.p.Storage(e.ctx, "fast-a")
-	e.wantKind("Storage after RemoveStorage", err, fault.NotFound)
-	_, err = e.p.RemoveStorage(e.ctx, "fast-a", e.audit(), nil)
-	e.wantKind("RemoveStorage again", err, fault.NotFound)
+	e.wantKind("Storage after DeleteStorage", err, fault.NotFound)
+	_, err = e.p.DeleteStorage(e.ctx, "fast-a", e.audit(), nil)
+	e.wantKind("DeleteStorage again", err, fault.NotFound)
 }
 
-// testStorageSetPartial guards SetStorage as the contract's update mask: only
+// testStorageSetPartial guards UpdateStorage as the contract's update mask: only
 // the fields named change, the secret is kept unless named, the access key
 // id and the secret change together, a named secret is not empty, the type
 // cannot change, and an unknown or empty mask is Invalid.
 func testStorageSetPartial(e *penv) {
-	_, err := e.p.AddStorage(e.ctx, s3Storage("bucket", "p/"), at(1), e.audit(), nil)
-	e.ok("AddStorage", err)
+	_, err := e.p.CreateStorage(e.ctx, s3Storage("bucket", "p/"), at(1), e.audit(), nil)
+	e.ok("CreateStorage", err)
 	change := tenant.Storage{Name: "bucket", CapacityBytes: 5000, S3: tenant.S3Storage{Region: "eu-central-1"}}
-	got, err := e.p.SetStorage(e.ctx, change, []tenant.StorageField{tenant.FieldCapacityBytes}, at(2), e.audit(), nil)
-	e.ok("SetStorage capacity", err)
+	got, err := e.p.UpdateStorage(e.ctx, change, []tenant.StorageField{tenant.FieldCapacityBytes}, at(2), e.audit(), nil)
+	e.ok("UpdateStorage capacity", err)
 	if got.CapacityBytes != 5000 || got.S3.Region != "us-east-1" || !got.S3.SecretSet || !got.Updated.Equal(at(2)) || !got.Created.Equal(at(1)) {
-		e.Errorf("SetStorage of the capacity answered %+v", got)
+		e.Errorf("UpdateStorage of the capacity answered %+v", got)
 	}
 	for _, c := range []struct {
 		what   string
@@ -127,26 +128,58 @@ func testStorageSetPartial(e *penv) {
 		{"an empty secret", tenant.Storage{Name: "bucket", S3: tenant.S3Storage{AccessKeyID: "NEWKEY"}}, []tenant.StorageField{tenant.FieldS3AccessKeyID, tenant.FieldS3SecretKey}},
 		{"a region made invalid", tenant.Storage{Name: "bucket"}, []tenant.StorageField{tenant.FieldS3Region}},
 	} {
-		_, err := e.p.SetStorage(e.ctx, c.change, c.fields, at(3), e.audit(), nil)
-		e.wantKind("SetStorage, "+c.what, err, fault.Invalid)
+		_, err := e.p.UpdateStorage(e.ctx, c.change, c.fields, at(3), e.audit(), nil)
+		e.wantKind("UpdateStorage, "+c.what, err, fault.Invalid)
 	}
-	got, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "bucket", S3: tenant.S3Storage{AccessKeyID: "NEWKEY", SealedSecret: []byte("new")}},
+	got, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "bucket", S3: tenant.S3Storage{AccessKeyID: "NEWKEY", SealedSecret: []byte("new")}},
 		[]tenant.StorageField{tenant.FieldS3AccessKeyID, tenant.FieldS3SecretKey}, at(4), e.audit(), nil)
-	e.ok("SetStorage credentials", err)
+	e.ok("UpdateStorage credentials", err)
 	if got.S3.AccessKeyID != "NEWKEY" || !got.S3.SecretSet || got.CapacityBytes != 5000 {
-		e.Errorf("SetStorage of the credentials answered %+v", got)
+		e.Errorf("UpdateStorage of the credentials answered %+v", got)
 	}
-	_, err = e.p.SetStorage(e.ctx, change, []tenant.StorageField{tenant.FieldCapacityBytes}, at(5), e.audit(), nil)
-	e.ok("SetStorage", err)
-	_, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "missing"}, []tenant.StorageField{tenant.FieldCapacityBytes}, at(5), e.audit(), nil)
-	e.wantKind("SetStorage of a storage not there", err, fault.NotFound)
+	_, err = e.p.UpdateStorage(e.ctx, change, []tenant.StorageField{tenant.FieldCapacityBytes}, at(5), e.audit(), nil)
+	e.ok("UpdateStorage", err)
+	// An etag's update time is held to the storage this transaction reads:
+	// one another change made stale is refused and changes nothing, the
+	// stored one goes through, and Updated in a change is not a condition.
+	stale := change
+	stale.CapacityBytes, stale.IfUpdated = 7000, at(4)
+	_, err = e.p.UpdateStorage(e.ctx, stale, []tenant.StorageField{tenant.FieldCapacityBytes}, at(6), e.audit(), nil)
+	e.wantKind("UpdateStorage with a stale etag", err, fault.Aborted)
+	stale.IfUpdated = at(5)
+	got, err = e.p.UpdateStorage(e.ctx, stale, []tenant.StorageField{tenant.FieldCapacityBytes}, at(6), e.audit(), nil)
+	e.ok("UpdateStorage with the stored etag", err)
+	if got.CapacityBytes != 7000 {
+		e.Errorf("UpdateStorage with the stored etag answered %+v", got)
+	}
+	read := got
+	read.IfUpdated, read.Updated = time.Time{}, at(1)
+	_, err = e.p.UpdateStorage(e.ctx, read, []tenant.StorageField{tenant.FieldCapacityBytes}, at(7), e.audit(), nil)
+	e.ok("UpdateStorage of a storage read before, Updated old", err)
+	// A change made in the same microsecond as the last one (a coarse
+	// clock, or one stepped back) still moves the update time on, so an
+	// etag read before it is stale and the change is never overwritten
+	// unseen.
+	other := read
+	other.CapacityBytes = 9100
+	moved, err := e.p.UpdateStorage(e.ctx, other, []tenant.StorageField{tenant.FieldCapacityBytes}, at(7), e.audit(), nil)
+	e.ok("UpdateStorage in the microsecond of the last change", err)
+	if !moved.Updated.After(at(7)) {
+		e.Errorf("a change in the microsecond of the last one kept the update time %v", moved.Updated)
+	}
+	lost := read
+	lost.CapacityBytes, lost.IfUpdated = 9200, at(7)
+	_, err = e.p.UpdateStorage(e.ctx, lost, []tenant.StorageField{tenant.FieldCapacityBytes}, at(8), e.audit(), nil)
+	e.wantKind("UpdateStorage with the etag read before a change in the same microsecond", err, fault.Aborted)
+	_, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "missing"}, []tenant.StorageField{tenant.FieldCapacityBytes}, at(5), e.audit(), nil)
+	e.wantKind("UpdateStorage of a storage not there", err, fault.NotFound)
 	testStorageKeepVersions(e)
 }
 
 // testStorageKeepVersions guards what a purge does with older versions on
 // a versioned bucket (the contract's purge_versions): a storage added
 // without saying deletes them (KeepVersions false, the default); one added
-// to keep them reads back so, in a read and a listing; SetStorage changes it
+// to keep them reads back so, in a read and a listing; UpdateStorage changes it
 // both ways and nothing else, and leaves it alone when its mask does not
 // name it; a directory storage has no such field.
 func testStorageKeepVersions(e *penv) {
@@ -160,39 +193,39 @@ func testStorageKeepVersions(e *penv) {
 	}
 	kept := s3Storage("kept", "q/")
 	kept.S3.KeepVersions = true
-	got, err := e.p.AddStorage(e.ctx, kept, at(6), e.audit(), nil)
-	e.ok("AddStorage keeping older versions", err)
+	got, err := e.p.CreateStorage(e.ctx, kept, at(6), e.audit(), nil)
+	e.ok("CreateStorage keeping older versions", err)
 	if !got.S3.KeepVersions || !read("kept").KeepVersions {
-		e.Errorf("AddStorage keeping older versions answered %v, read back %v", got.S3.KeepVersions, read("kept").KeepVersions)
+		e.Errorf("CreateStorage keeping older versions answered %v, read back %v", got.S3.KeepVersions, read("kept").KeepVersions)
 	}
 	for _, s := range allPages(e, 10, func(p master.Page) ([]tenant.Storage, string, error) { return e.p.ListStorages(e.ctx, p) }) {
 		if s.Name == "kept" && !s.S3.KeepVersions {
 			e.Error("ListStorages lost that kept keeps older versions")
 		}
 	}
-	_, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "kept", CapacityBytes: 7}, []tenant.StorageField{tenant.FieldCapacityBytes}, at(7), e.audit(), nil)
-	e.ok("SetStorage capacity of kept", err)
+	_, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "kept", CapacityBytes: 7}, []tenant.StorageField{tenant.FieldCapacityBytes}, at(7), e.audit(), nil)
+	e.ok("UpdateStorage capacity of kept", err)
 	if !read("kept").KeepVersions {
-		e.Error("a SetStorage whose mask does not name purge_versions changed it")
+		e.Error("a UpdateStorage whose mask does not name purge_versions changed it")
 	}
-	got, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "kept"}, []tenant.StorageField{tenant.FieldS3PurgeVersions}, at(8), e.audit(), nil)
-	e.ok("SetStorage purge_versions on", err)
+	got, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "kept"}, []tenant.StorageField{tenant.FieldS3PurgeVersions}, at(8), e.audit(), nil)
+	e.ok("UpdateStorage purge_versions on", err)
 	if got.S3.KeepVersions || read("kept").KeepVersions || got.CapacityBytes != 7 || got.S3.Prefix != "q/" || !got.S3.SecretSet {
-		e.Errorf("SetStorage purge_versions on answered %+v", got)
+		e.Errorf("UpdateStorage purge_versions on answered %+v", got)
 	}
-	got, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "kept", S3: tenant.S3Storage{KeepVersions: true}}, []tenant.StorageField{tenant.FieldS3PurgeVersions}, at(9), e.audit(), nil)
-	e.ok("SetStorage purge_versions off", err)
+	got, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "kept", S3: tenant.S3Storage{KeepVersions: true}}, []tenant.StorageField{tenant.FieldS3PurgeVersions}, at(9), e.audit(), nil)
+	e.ok("UpdateStorage purge_versions off", err)
 	if !got.S3.KeepVersions || !read("kept").KeepVersions || !got.Updated.Equal(at(9)) {
-		e.Errorf("SetStorage purge_versions off answered %+v", got)
+		e.Errorf("UpdateStorage purge_versions off answered %+v", got)
 	}
 	dir := dirStorage("plain-dir", "keep/none")
-	_, err = e.p.AddStorage(e.ctx, dir, at(10), e.audit(), nil)
-	e.ok("AddStorage directory", err)
-	_, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "plain-dir", S3: tenant.S3Storage{KeepVersions: true}}, []tenant.StorageField{tenant.FieldS3PurgeVersions}, at(11), e.audit(), nil)
-	e.wantKind("SetStorage purge_versions of a directory storage", err, fault.Invalid)
+	_, err = e.p.CreateStorage(e.ctx, dir, at(10), e.audit(), nil)
+	e.ok("CreateStorage directory", err)
+	_, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "plain-dir", S3: tenant.S3Storage{KeepVersions: true}}, []tenant.StorageField{tenant.FieldS3PurgeVersions}, at(11), e.audit(), nil)
+	e.wantKind("UpdateStorage purge_versions of a directory storage", err, fault.Invalid)
 	dir.Name, dir.Directory.Path, dir.S3.KeepVersions = "dir-keeping", "keep/some", true
-	_, err = e.p.AddStorage(e.ctx, dir, at(12), e.audit(), nil)
-	e.wantKind("AddStorage of a directory storage that keeps versions", err, fault.Invalid)
+	_, err = e.p.CreateStorage(e.ctx, dir, at(12), e.audit(), nil)
+	e.wantKind("CreateStorage of a directory storage that keeps versions", err, fault.Invalid)
 }
 
 // testStorageInUse guards the rules that keep a storage's data where the
@@ -206,25 +239,25 @@ func testStorageKeepVersions(e *penv) {
 // ordered anyway, so this case passes either way here; a Postgres run
 // exercises the lock.
 func testStorageInUse(e *penv) {
-	e.addReceiver("dimse-a", "store-a", 11112)
-	_, err := e.p.RemoveStorage(e.ctx, "store-a", e.audit(), nil)
-	e.wantPrecondition("RemoveStorage of a storage a receiver names", err)
+	e.createReceiver("dimse-a", "store-a", 11112)
+	_, err := e.p.DeleteStorage(e.ctx, "store-a", e.audit(), nil)
+	e.wantPrecondition("DeleteStorage of a storage a receiver names", err)
 	if err != nil && !strings.Contains(fault.Message(err), "dimse-a") {
 		e.Errorf("the refusal %q does not say which receiver", fault.Message(err))
 	}
-	e.addStorage("store-b")
-	e.addStorage("store-c")
+	e.createStorage("store-b")
+	e.createStorage("store-c")
 	moved := tenant.Storage{Name: "store-b", Directory: tenant.DirectoryStorage{Path: "moved"}}
 	r := e.stepTo(e.openReception("dimse-a", 1, at(10)), "identified", "store-b")
-	_, err = e.p.RemoveStorage(e.ctx, "store-b", e.audit(), nil)
-	e.wantPrecondition("RemoveStorage of a storage a reception in progress archives to", err)
-	_, err = e.p.SetStorage(e.ctx, moved, []tenant.StorageField{tenant.FieldDirectoryPath}, at(20), e.audit(), nil)
-	e.wantPrecondition("SetStorage of the path of a storage a reception in progress archives to", err)
+	_, err = e.p.DeleteStorage(e.ctx, "store-b", e.audit(), nil)
+	e.wantPrecondition("DeleteStorage of a storage a reception in progress archives to", err)
+	_, err = e.p.UpdateStorage(e.ctx, moved, []tenant.StorageField{tenant.FieldDirectoryPath}, at(20), e.audit(), nil)
+	e.wantPrecondition("UpdateStorage of the path of a storage a reception in progress archives to", err)
 	e.failReception(r)
-	_, err = e.p.SetStorage(e.ctx, moved, []tenant.StorageField{tenant.FieldDirectoryPath}, at(20), e.audit(), nil)
-	e.ok("SetStorage of the path of a storage whose reception ended with nothing archived", err)
-	_, err = e.p.RemoveStorage(e.ctx, "store-b", e.audit(), nil)
-	e.ok("RemoveStorage of a storage whose reception ended with nothing archived", err)
+	_, err = e.p.UpdateStorage(e.ctx, moved, []tenant.StorageField{tenant.FieldDirectoryPath}, at(20), e.audit(), nil)
+	e.ok("UpdateStorage of the path of a storage whose reception ended with nothing archived", err)
+	_, err = e.p.DeleteStorage(e.ctx, "store-b", e.audit(), nil)
+	e.ok("DeleteStorage of a storage whose reception ended with nothing archived", err)
 
 	r = e.openReception("dimse-a", 2, at(30))
 	f := file(r, 2, 1)
@@ -233,21 +266,21 @@ func testStorageInUse(e *penv) {
 	r = e.stepTo(r, "identified", "store-c")
 	e.commit(r, f)
 	e.stepTo(r, "done", "store-c")
-	_, err = e.p.RemoveStorage(e.ctx, "store-c", e.audit(), nil)
-	e.wantPrecondition("RemoveStorage of a storage that holds an instance", err)
-	_, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "store-c", Directory: tenant.DirectoryStorage{Path: "moved-c"}},
+	_, err = e.p.DeleteStorage(e.ctx, "store-c", e.audit(), nil)
+	e.wantPrecondition("DeleteStorage of a storage that holds an instance", err)
+	_, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "store-c", Directory: tenant.DirectoryStorage{Path: "moved-c"}},
 		[]tenant.StorageField{tenant.FieldDirectoryPath}, at(40), e.audit(), nil)
-	e.wantPrecondition("SetStorage of the path of a storage that holds an instance", err)
-	_, err = e.p.SetStorage(e.ctx, tenant.Storage{Name: "store-c", CapacityBytes: 7},
+	e.wantPrecondition("UpdateStorage of the path of a storage that holds an instance", err)
+	_, err = e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "store-c", CapacityBytes: 7},
 		[]tenant.StorageField{tenant.FieldCapacityBytes}, at(40), e.audit(), nil)
-	e.ok("SetStorage of the capacity of a storage that holds an instance", err)
+	e.ok("UpdateStorage of the capacity of a storage that holds an instance", err)
 }
 
 // testIdentifyStorage guards that a reception is identified only to a
 // storage the tenant has, checked in the step's transaction, so the rules
 // of a storage in use cannot be passed by naming one that is not there.
 func testIdentifyStorage(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.stepTo(e.openReception("a", 1, at(1)), "complete", "store")
 	_, err := e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: "identify", At: at(100),
 		SubjectLabel: "sub-01", SessionLabel: "ses-01", Storage: "nosuch"}, nil)
@@ -263,11 +296,11 @@ func testIdentifyStorage(e *penv) {
 // that do not: two IPv4 addresses, an IPv4 and a specific IPv6 address. An
 // IPv4-mapped IPv6 address is refused, so each address has one spelling.
 func testBindAddressClash(e *penv) {
-	e.addStorage("store")
+	e.createStorage("store")
 	add := func(name, addr string, port int) error {
 		r := receiverOf(name, "store", port)
 		r.DIMSE.BindAddress = addr
-		_, err := e.p.AddReceiver(e.ctx, r, T0, e.audit(), nil)
+		_, err := e.p.CreateReceiver(e.ctx, r, T0, e.audit(), nil)
 		return err
 	}
 	for i, c := range []struct{ first, second string }{
@@ -275,17 +308,17 @@ func testBindAddressClash(e *penv) {
 		{"::", "::1"}, {"::", "192.0.2.1"}, {"", "::1"}, {"192.0.2.1", ""}, {"2001:db8::1", "2001:db8::1"},
 	} {
 		port := 12000 + i
-		e.ok("AddReceiver "+c.first, add(fmt.Sprintf("first%d", i), c.first, port))
-		e.wantPrecondition(fmt.Sprintf("AddReceiver %q beside %q on one port", c.second, c.first), add(fmt.Sprintf("second%d", i), c.second, port))
+		e.ok("CreateReceiver "+c.first, add(fmt.Sprintf("first%d", i), c.first, port))
+		e.wantPrecondition(fmt.Sprintf("CreateReceiver %q beside %q on one port", c.second, c.first), add(fmt.Sprintf("second%d", i), c.second, port))
 	}
 	for i, c := range []struct{ first, second string }{
 		{"127.0.0.1", "192.0.2.1"}, {"0.0.0.0", "::1"}, {"192.0.2.1", "2001:db8::1"},
 	} {
 		port := 13000 + i
-		e.ok("AddReceiver "+c.first, add(fmt.Sprintf("apart%d", i), c.first, port))
-		e.ok(fmt.Sprintf("AddReceiver %q beside %q on one port", c.second, c.first), add(fmt.Sprintf("beside%d", i), c.second, port))
+		e.ok("CreateReceiver "+c.first, add(fmt.Sprintf("apart%d", i), c.first, port))
+		e.ok(fmt.Sprintf("CreateReceiver %q beside %q on one port", c.second, c.first), add(fmt.Sprintf("beside%d", i), c.second, port))
 	}
-	e.wantKind("AddReceiver on an IPv4-mapped IPv6 address", add("mapped", "::ffff:192.0.2.9", 14000), fault.Invalid)
+	e.wantKind("CreateReceiver on an IPv4-mapped IPv6 address", add("mapped", "::ffff:192.0.2.9", 14000), fault.Invalid)
 }
 
 // testEndpointSpelling guards that an S3 endpoint is kept in one spelling
@@ -297,16 +330,16 @@ func testEndpointSpelling(e *penv) {
 	add := func(name, endpoint string) (tenant.Storage, error) {
 		s := s3Storage(name, "")
 		s.S3.Endpoint = endpoint
-		return e.p.AddStorage(e.ctx, s, T0, e.audit(), nil)
+		return e.p.CreateStorage(e.ctx, s, T0, e.audit(), nil)
 	}
 	got, err := add("s1", "HTTPS://S3.Example.org:443/")
-	e.ok("AddStorage", err)
+	e.ok("CreateStorage", err)
 	if got.S3.Endpoint != "https://s3.example.org" {
 		e.Errorf("an endpoint is kept as %q, want https://s3.example.org", got.S3.Endpoint)
 	}
 	for i, ep := range []string{"https://s3.example.org", "https://s3.example.org/", "https://S3.EXAMPLE.ORG", "https://s3.example.org:443"} {
 		_, err := add(fmt.Sprintf("s%d", i+2), ep)
-		e.wantPrecondition(fmt.Sprintf("AddStorage on %q beside https://s3.example.org on one bucket", ep), err)
+		e.wantPrecondition(fmt.Sprintf("CreateStorage on %q beside https://s3.example.org on one bucket", ep), err)
 	}
 	if got, err := add("other-port", "https://s3.example.org:8443"); err != nil || got.S3.Endpoint != "https://s3.example.org:8443" {
 		e.Errorf("an endpoint on another port = %q, %v", got.S3.Endpoint, err)
@@ -314,7 +347,7 @@ func testEndpointSpelling(e *penv) {
 	for _, ep := range []string{"https://s3.example.org/bucket", "https://s3.example.org?x=1", "https://user@s3.example.org",
 		"ftp://s3.example.org", "https://s3.example.org#f", "s3.example.org", "https://s3.example.org:99999"} {
 		_, err := add("bad", ep)
-		e.wantKind("AddStorage on "+ep, err, fault.Invalid)
+		e.wantKind("CreateStorage on "+ep, err, fault.Invalid)
 	}
 }
 
@@ -324,7 +357,7 @@ func testEndpointSpelling(e *penv) {
 // names (any caller and a callers list exclude each other), and a removed
 // receiver is gone.
 func testReceivers(e *penv) {
-	e.addStorage("store")
+	e.createStorage("store")
 	r := receiverOf("full", "store", 11112)
 	r.Enabled = true
 	r.DIMSE.BindAddress = "192.0.2.1"
@@ -334,12 +367,12 @@ func testReceivers(e *penv) {
 	r.DIMSE.TransferSyntaxes = []string{"1.2.840.10008.1.2.1"}
 	r.Naming = &naming.Spec{Subject: "sub-{#PatientID}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{SeriesNumber}"}
 	r.Namespace = "site-b"
-	got, err := e.p.AddReceiver(e.ctx, r, at(1), e.audit(), nil)
-	e.ok("AddReceiver", err)
+	got, err := e.p.CreateReceiver(e.ctx, r, at(1), e.audit(), nil)
+	e.ok("CreateReceiver", err)
 	want := r
 	want.Created, want.Updated = at(1), at(1)
 	if !reflect.DeepEqual(got, want) {
-		e.Errorf("AddReceiver answered\n%+v\nwant\n%+v", got, want)
+		e.Errorf("CreateReceiver answered\n%+v\nwant\n%+v", got, want)
 	}
 	read, err := e.p.Receiver(e.ctx, "full")
 	e.ok("Receiver", err)
@@ -347,20 +380,20 @@ func testReceivers(e *penv) {
 		e.Errorf("Receiver read back\n%+v\nwant\n%+v", read, want)
 	}
 
-	_, err = e.p.AddReceiver(e.ctx, receiverOf("full", "store", 11113), at(2), e.audit(), nil)
-	e.wantKind("AddReceiver, name taken", err, fault.Conflict)
-	_, err = e.p.AddReceiver(e.ctx, receiverOf("nostore", "missing", 11113), at(2), e.audit(), nil)
-	e.wantPrecondition("AddReceiver on a storage the tenant does not have", err)
+	_, err = e.p.CreateReceiver(e.ctx, receiverOf("full", "store", 11113), at(2), e.audit(), nil)
+	e.wantKind("CreateReceiver, name taken", err, fault.Conflict)
+	_, err = e.p.CreateReceiver(e.ctx, receiverOf("nostore", "missing", 11113), at(2), e.audit(), nil)
+	e.wantPrecondition("CreateReceiver on a storage the tenant does not have", err)
 	same := receiverOf("same-addr", "store", 11112)
 	same.DIMSE.BindAddress = "192.0.2.1"
-	_, err = e.p.AddReceiver(e.ctx, same, at(2), e.audit(), nil)
-	e.wantPrecondition("AddReceiver on a port and address taken", err)
-	_, err = e.p.AddReceiver(e.ctx, receiverOf("every-addr", "store", 11112), at(2), e.audit(), nil)
-	e.wantPrecondition("AddReceiver on a port taken, on every address", err)
+	_, err = e.p.CreateReceiver(e.ctx, same, at(2), e.audit(), nil)
+	e.wantPrecondition("CreateReceiver on a port and address taken", err)
+	_, err = e.p.CreateReceiver(e.ctx, receiverOf("every-addr", "store", 11112), at(2), e.audit(), nil)
+	e.wantPrecondition("CreateReceiver on a port taken, on every address", err)
 	apart := receiverOf("other-addr", "store", 11112)
 	apart.DIMSE.BindAddress = "192.0.2.2"
-	_, err = e.p.AddReceiver(e.ctx, apart, at(2), e.audit(), nil)
-	e.ok("AddReceiver on the same port and another address", err)
+	_, err = e.p.CreateReceiver(e.ctx, apart, at(2), e.audit(), nil)
+	e.ok("CreateReceiver on the same port and another address", err)
 
 	for _, bad := range []func(*tenant.Receiver){
 		func(x *tenant.Receiver) { x.QuietPeriod = 4e9 },
@@ -386,20 +419,20 @@ func testReceivers(e *penv) {
 	} {
 		x := receiverOf("bad", "store", 11120)
 		bad(&x)
-		_, err := e.p.AddReceiver(e.ctx, x, at(2), e.audit(), nil)
-		e.wantKind(fmt.Sprintf("AddReceiver %+v", x), err, fault.Invalid)
+		_, err := e.p.CreateReceiver(e.ctx, x, at(2), e.audit(), nil)
+		e.wantKind(fmt.Sprintf("CreateReceiver %+v", x), err, fault.Invalid)
 	}
 
 	change := tenant.Receiver{Name: "full", DIMSE: tenant.DIMSEReceiver{AnyCaller: true, Port: 11114}}
-	got, err = e.p.SetReceiver(e.ctx, change, []tenant.ReceiverField{tenant.FieldDIMSEAnyCaller, tenant.FieldDIMSEPort, tenant.FieldNaming, tenant.FieldDIMSETLS}, at(3), e.audit(), nil)
-	e.ok("SetReceiver", err)
+	got, err = e.p.UpdateReceiver(e.ctx, change, []tenant.ReceiverField{tenant.FieldDIMSEAnyCaller, tenant.FieldDIMSEPort, tenant.FieldNaming, tenant.FieldDIMSETLS}, at(3), e.audit(), nil)
+	e.ok("UpdateReceiver", err)
 	if !got.DIMSE.AnyCaller || got.DIMSE.Callers != nil || got.DIMSE.Port != 11114 || got.Naming != nil || got.DIMSE.TLS != nil ||
 		got.DIMSE.AETitle != "ARCHIVE" || !slices.Equal(got.DIMSE.SOPClasses, r.DIMSE.SOPClasses) || !got.Updated.Equal(at(3)) ||
 		got.Namespace != "site-b" {
-		e.Errorf("SetReceiver answered %+v", got)
+		e.Errorf("UpdateReceiver answered %+v", got)
 	}
-	got, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "full"}, []tenant.ReceiverField{tenant.FieldNamespace}, at(3), e.audit(), nil)
-	e.ok("SetReceiver back to the default namespace", err)
+	got, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "full"}, []tenant.ReceiverField{tenant.FieldNamespace}, at(3), e.audit(), nil)
+	e.ok("UpdateReceiver back to the default namespace", err)
 	if read, _ := e.p.Receiver(e.ctx, "full"); got.Namespace != "" || read.Namespace != "" {
 		e.Errorf("the namespace after returning to the default: answered %q, read %q", got.Namespace, read.Namespace)
 	}
@@ -408,60 +441,60 @@ func testReceivers(e *penv) {
 	if _, _, err := e.p.OpenReception(e.ctx, "full", uidOf(1, 77), e.id("rc"), at(3)); err != nil {
 		e.Fatalf("OpenReception: %v", err)
 	}
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "full", Namespace: "site-c"}, []tenant.ReceiverField{tenant.FieldNamespace}, at(3), e.audit(), nil)
-	e.wantPrecondition("SetReceiver of the namespace of a receiver that has received data", err)
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "full", Namespace: "site-c"}, []tenant.ReceiverField{tenant.FieldNamespace}, at(3), e.audit(), nil)
+	e.wantPrecondition("UpdateReceiver of the namespace of a receiver that has received data", err)
 	if read, _ := e.p.Receiver(e.ctx, "full"); read.Namespace != "" {
 		e.Errorf("a refused namespace change was stored: %q", read.Namespace)
 	}
-	got, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "full", DIMSE: tenant.DIMSEReceiver{Callers: []tenant.CallerRule{{CallingAETitle: "ONLY"}}}},
+	got, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "full", DIMSE: tenant.DIMSEReceiver{Callers: []tenant.CallerRule{{CallingAETitle: "ONLY"}}}},
 		[]tenant.ReceiverField{tenant.FieldDIMSECallers}, at(4), e.audit(), nil)
-	e.ok("SetReceiver callers", err)
+	e.ok("UpdateReceiver callers", err)
 	if got.DIMSE.AnyCaller || len(got.DIMSE.Callers) != 1 {
 		e.Errorf("naming the callers did not clear any caller: %+v", got.DIMSE)
 	}
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "full", DIMSE: tenant.DIMSEReceiver{TLS: &tenant.ReceiverTLS{CertificateFile: "c.pem"}}},
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "full", DIMSE: tenant.DIMSEReceiver{TLS: &tenant.ReceiverTLS{CertificateFile: "c.pem"}}},
 		[]tenant.ReceiverField{tenant.FieldDIMSETLSCert}, at(4), e.audit(), nil)
-	e.wantKind("SetReceiver of a certificate with no key", err, fault.Invalid)
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "full", DIMSE: tenant.DIMSEReceiver{Port: 11112}},
+	e.wantKind("UpdateReceiver of a certificate with no key", err, fault.Invalid)
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "full", DIMSE: tenant.DIMSEReceiver{Port: 11112}},
 		[]tenant.ReceiverField{tenant.FieldDIMSEPort}, at(4), e.audit(), nil)
-	e.ok("SetReceiver back to a port free on its address", err)
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "full"}, []tenant.ReceiverField{tenant.FieldDIMSEBindAddress}, at(4), e.audit(), nil)
-	e.wantPrecondition("SetReceiver to every address on a port another receiver holds", err)
-	_, err = e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "full"}, []tenant.ReceiverField{"dimse"}, at(4), e.audit(), nil)
-	e.wantKind("SetReceiver naming a type's whole message", err, fault.Invalid)
+	e.ok("UpdateReceiver back to a port free on its address", err)
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "full"}, []tenant.ReceiverField{tenant.FieldDIMSEBindAddress}, at(4), e.audit(), nil)
+	e.wantPrecondition("UpdateReceiver to every address on a port another receiver holds", err)
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "full"}, []tenant.ReceiverField{"dimse"}, at(4), e.audit(), nil)
+	e.wantKind("UpdateReceiver naming a type's whole message", err, fault.Invalid)
 
-	removed, err := e.p.RemoveReceiver(e.ctx, "full", e.audit(), nil)
-	e.ok("RemoveReceiver", err)
+	removed, err := e.p.DeleteReceiver(e.ctx, "full", e.audit(), nil)
+	e.ok("DeleteReceiver", err)
 	if removed.Name != "full" {
-		e.Errorf("RemoveReceiver answered %+v", removed)
+		e.Errorf("DeleteReceiver answered %+v", removed)
 	}
 	_, err = e.p.Receiver(e.ctx, "full")
-	e.wantKind("Receiver after RemoveReceiver", err, fault.NotFound)
-	_, err = e.p.RemoveReceiver(e.ctx, "full", e.audit(), nil)
-	e.wantKind("RemoveReceiver again", err, fault.NotFound)
+	e.wantKind("Receiver after DeleteReceiver", err, fault.NotFound)
+	_, err = e.p.DeleteReceiver(e.ctx, "full", e.audit(), nil)
+	e.wantKind("DeleteReceiver again", err, fault.NotFound)
 }
 
 // testReceiverNameHeld guards the contract's rule that a removed receiver's
 // name is not given to a new one while a reception or a quarantined file
 // names it, so a name in a record always means one receiver.
 func testReceiverNameHeld(e *penv) {
-	e.addReceiver("by-reception", "store", 11112)
+	e.createReceiver("by-reception", "store", 11112)
 	e.openReception("by-reception", 1, at(1))
-	e.addReceiver("by-quarantine", "store", 11113)
+	e.createReceiver("by-quarantine", "store", 11113)
 	_, err := e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{{ID: e.id("q"), Reason: tenant.QuarantineNotDICOM,
 		Receiver: "by-quarantine", Quarantined: at(1)}}, nil)
 	e.ok("HoldFiles", err)
-	e.addReceiver("unused", "store", 11114)
+	e.createReceiver("unused", "store", 11114)
 	for _, n := range []string{"by-reception", "by-quarantine", "unused"} {
-		_, err := e.p.RemoveReceiver(e.ctx, n, e.audit(), nil)
-		e.ok("RemoveReceiver", err)
+		_, err := e.p.DeleteReceiver(e.ctx, n, e.audit(), nil)
+		e.ok("DeleteReceiver", err)
 	}
 	for _, n := range []string{"by-reception", "by-quarantine"} {
-		_, err := e.p.AddReceiver(e.ctx, receiverOf(n, "store", 11115), at(2), e.audit(), nil)
-		e.wantKind("AddReceiver with the name of a removed receiver records name", err, fault.Conflict)
+		_, err := e.p.CreateReceiver(e.ctx, receiverOf(n, "store", 11115), at(2), e.audit(), nil)
+		e.wantKind("CreateReceiver with the name of a removed receiver records name", err, fault.Conflict)
 	}
-	_, err = e.p.AddReceiver(e.ctx, receiverOf("unused", "store", 11115), at(2), e.audit(), nil)
-	e.ok("AddReceiver with the name of a removed receiver nothing names", err)
+	_, err = e.p.CreateReceiver(e.ctx, receiverOf("unused", "store", 11115), at(2), e.audit(), nil)
+	e.ok("CreateReceiver with the name of a removed receiver nothing names", err)
 }
 
 // testChangeGuards guards the Guard and the audit entry of every change a
@@ -472,9 +505,9 @@ func testReceiverNameHeld(e *penv) {
 // what is asserted is the effect, once, not the number of calls.
 func testChangeGuards(e *penv) {
 	refusal := fault.New(fault.Denied, "a test's refusal")
-	e.addStorage("kept")
-	e.addReceiver("kept-r", "kept", 11112)
-	e.addReceiver("decisions", "decide", 11113)
+	e.createStorage("kept")
+	e.createReceiver("kept-r", "kept", 11112)
+	e.createReceiver("decisions", "decide", 11113)
 	retried := e.failReception(e.openReception("decisions", 1, at(1)))
 	discarded := e.failReception(e.openReception("decisions", 2, at(1)))
 	released, rejected := e.heldFile("decisions", 10, 1), e.heldFile("decisions", 20, 2)
@@ -488,28 +521,28 @@ func testChangeGuards(e *penv) {
 	storageThere := func(n string) bool { _, err := e.p.Storage(e.ctx, n); return err == nil }
 	receiverThere := func(n string) bool { _, err := e.p.Receiver(e.ctx, n); return err == nil }
 	ops := []op{
-		{"AddStorage", func(g tenant.Guard, a master.AuditEntry) error {
-			_, err := e.p.AddStorage(e.ctx, dirStorage("new", "new"), T0, a, g)
+		{"CreateStorage", func(g tenant.Guard, a master.AuditEntry) error {
+			_, err := e.p.CreateStorage(e.ctx, dirStorage("new", "new"), T0, a, g)
 			return err
 		}, func() bool { return storageThere("new") }},
-		{"SetStorage", func(g tenant.Guard, a master.AuditEntry) error {
-			_, err := e.p.SetStorage(e.ctx, tenant.Storage{Name: "kept", CapacityBytes: 9}, []tenant.StorageField{tenant.FieldCapacityBytes}, T0, a, g)
+		{"UpdateStorage", func(g tenant.Guard, a master.AuditEntry) error {
+			_, err := e.p.UpdateStorage(e.ctx, tenant.Storage{Name: "kept", CapacityBytes: 9}, []tenant.StorageField{tenant.FieldCapacityBytes}, T0, a, g)
 			return err
 		}, func() bool { s, _ := e.p.Storage(e.ctx, "kept"); return s.CapacityBytes == 9 }},
-		{"AddReceiver", func(g tenant.Guard, a master.AuditEntry) error {
-			_, err := e.p.AddReceiver(e.ctx, receiverOf("new-r", "new", 11119), T0, a, g)
+		{"CreateReceiver", func(g tenant.Guard, a master.AuditEntry) error {
+			_, err := e.p.CreateReceiver(e.ctx, receiverOf("new-r", "new", 11119), T0, a, g)
 			return err
 		}, func() bool { return receiverThere("new-r") }},
-		{"SetReceiver", func(g tenant.Guard, a master.AuditEntry) error {
-			_, err := e.p.SetReceiver(e.ctx, tenant.Receiver{Name: "kept-r", Enabled: true}, []tenant.ReceiverField{tenant.FieldEnabled}, T0, a, g)
+		{"UpdateReceiver", func(g tenant.Guard, a master.AuditEntry) error {
+			_, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "kept-r", Enabled: true}, []tenant.ReceiverField{tenant.FieldEnabled}, T0, a, g)
 			return err
 		}, func() bool { r, _ := e.p.Receiver(e.ctx, "kept-r"); return r.Enabled }},
-		{"RemoveReceiver", func(g tenant.Guard, a master.AuditEntry) error {
-			_, err := e.p.RemoveReceiver(e.ctx, "kept-r", a, g)
+		{"DeleteReceiver", func(g tenant.Guard, a master.AuditEntry) error {
+			_, err := e.p.DeleteReceiver(e.ctx, "kept-r", a, g)
 			return err
 		}, func() bool { return !receiverThere("kept-r") }},
-		{"RemoveStorage", func(g tenant.Guard, a master.AuditEntry) error {
-			_, err := e.p.RemoveStorage(e.ctx, "kept", a, g)
+		{"DeleteStorage", func(g tenant.Guard, a master.AuditEntry) error {
+			_, err := e.p.DeleteStorage(e.ctx, "kept", a, g)
 			return err
 		}, func() bool { return !storageThere("kept") }},
 		{"RetryReception", func(g tenant.Guard, a master.AuditEntry) error {
@@ -561,7 +594,7 @@ func testConfigPagingWithDeletes(e *penv) {
 	var names []string
 	for i := range 20 {
 		n := fmt.Sprintf("s%02d", i)
-		e.addStorage(n)
+		e.createStorage(n)
 		names = append(names, n)
 	}
 	seen := map[string]int{}
@@ -581,12 +614,12 @@ func testConfigPagingWithDeletes(e *penv) {
 		page.Cursor = next
 		for _, n := range []string{order[0], names[len(names)-1-round]} {
 			if !removed[n] && (seen[n] > 0 || n > order[len(order)-1]) {
-				_, err := e.p.RemoveStorage(e.ctx, n, e.audit(), nil)
-				e.ok("RemoveStorage", err)
+				_, err := e.p.DeleteStorage(e.ctx, n, e.audit(), nil)
+				e.ok("DeleteStorage", err)
 				removed[n] = true
 			}
 		}
-		e.addStorage(fmt.Sprintf("t%02d", round))
+		e.createStorage(fmt.Sprintf("t%02d", round))
 	}
 	for _, n := range names {
 		if !removed[n] && seen[n] != 1 {

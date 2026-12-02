@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/storage.proto.
  */
 export const file_nopacs_v1_storage: GenFile = /*@__PURE__*/
-  fileDesc("Chdub3BhY3MvdjEvc3RvcmFnZS5wcm90bxIJbm9wYWNzLnYxIsQCCgdTdG9yYWdlEgwKBG5hbWUYASABKAkSMAoJZGlyZWN0b3J5GAIgASgLMhsubm9wYWNzLnYxLkRpcmVjdG9yeVN0b3JhZ2VIABIiCgJzMxgDIAEoCzIULm5vcGFjcy52MS5TM1N0b3JhZ2VIABIWCg5jYXBhY2l0eV9ieXRlcxgEIAEoAxIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnJlcGxpY2Ffb2YYByABKAkSJAoEdGllchgIIAEoDjIWLm5vcGFjcy52MS5TdG9yYWdlVGllchIZChFzd2l0Y2hfZ2VuZXJhdGlvbhgJIAEoA0IGCgR0eXBlItkDCg1SZXBsaWNhU3RhdHVzEg8KB3JlcGxpY2EYASABKAkSDwoHcHJpbWFyeRgCIAEoCRIkCgR0aWVyGAMgASgOMhYubm9wYWNzLnYxLlN0b3JhZ2VUaWVyEhUKDXNjYW5zX2luX3N0ZXAYBCABKAMSFQoNc2NhbnNfcGVuZGluZxgFIAEoAxIVCg1zY2Fuc19jb3B5aW5nGAYgASgDEhUKDXNjYW5zX2RhbWFnZWQYByABKAMSFwoPb2JqZWN0c19kYW1hZ2VkGAggASgDEiYKA2xhZxgJIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhI3ChNvbGRlc3RfcGVuZGluZ190aW1lGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1zaGFyZXNfYnVja2V0GAsgASgIEisKCmxhc3RfZmF1bHQYDCABKA4yFy5ub3BhY3MudjEuU3RvcmFnZUZhdWx0EjMKD2xhc3RfZmF1bHRfdGltZRgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMYmFja2ZpbGxfam9iGA4gASgJEhsKE3JlY2FsbHNfaW5fcHJvZ3Jlc3MYDyABKAMiUgoQRGlyZWN0b3J5U3RvcmFnZRIMCgRyb290GAEgASgJEgwKBHBhdGgYAiABKAkSIgoaZW5jcnlwdGVkX2F0X3Jlc3RfZGVjbGFyZWQYAyABKAgiqgIKCVMzU3RvcmFnZRIQCghlbmRwb2ludBgBIAEoCRIOCgZyZWdpb24YAiABKAkSDgoGYnVja2V0GAMgASgJEg4KBnByZWZpeBgEIAEoCRISCgpwYXRoX3N0eWxlGAUgASgIEhUKDWFjY2Vzc19rZXlfaWQYBiABKAkSHgoRc2VjcmV0X2FjY2Vzc19rZXkYByABKAlCA4ABARIdChVzZWNyZXRfYWNjZXNzX2tleV9zZXQYCCABKAgSGwoOcHVyZ2VfdmVyc2lvbnMYCSABKAhIAIgBARITCgtyZWNhbGxfZGF5cxgKIAEoBRIsCgtyZWNhbGxfdGllchgLIAEoDjIXLm5vcGFjcy52MS5TM1JlY2FsbFRpZXJCEQoPX3B1cmdlX3ZlcnNpb25zIsIBChFTdG9yYWdlVGVzdFJlc3VsdBIoCgRzdGVwGAEgASgOMhoubm9wYWNzLnYxLlN0b3JhZ2VUZXN0U3RlcBIuCgdvdXRjb21lGAIgASgOMh0ubm9wYWNzLnYxLlN0b3JhZ2VUZXN0T3V0Y29tZRIrCghkdXJhdGlvbhgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhImCgVmYXVsdBgEIAEoDjIXLm5vcGFjcy52MS5TdG9yYWdlRmF1bHQiSAoRQWRkU3RvcmFnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiMKB3N0b3JhZ2UYAiABKAsyEi5ub3BhY3MudjEuU3RvcmFnZSI5ChJBZGRTdG9yYWdlUmVzcG9uc2USIwoHc3RvcmFnZRgBIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlIjEKEUdldFN0b3JhZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIjkKEkdldFN0b3JhZ2VSZXNwb25zZRIjCgdzdG9yYWdlGAEgASgLMhIubm9wYWNzLnYxLlN0b3JhZ2UiTAoTTGlzdFN0b3JhZ2VzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiVQoUTGlzdFN0b3JhZ2VzUmVzcG9uc2USJAoIc3RvcmFnZXMYASADKAsyEi5ub3BhY3MudjEuU3RvcmFnZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkieQoRU2V0U3RvcmFnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiMKB3N0b3JhZ2UYAiABKAsyEi5ub3BhY3MudjEuU3RvcmFnZRIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2siOQoSU2V0U3RvcmFnZVJlc3BvbnNlEiMKB3N0b3JhZ2UYASABKAsyEi5ub3BhY3MudjEuU3RvcmFnZSI0ChRSZW1vdmVTdG9yYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI8ChVSZW1vdmVTdG9yYWdlUmVzcG9uc2USIwoHc3RvcmFnZRgBIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlIjIKElRlc3RTdG9yYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJUChNUZXN0U3RvcmFnZVJlc3BvbnNlEg4KBnBhc3NlZBgBIAEoCBItCgdyZXN1bHRzGAIgAygLMhwubm9wYWNzLnYxLlN0b3JhZ2VUZXN0UmVzdWx0Kl4KC1N0b3JhZ2VUaWVyEhwKGFNUT1JBR0VfVElFUl9VTlNQRUNJRklFRBAAEhcKE1NUT1JBR0VfVElFUl9PTkxJTkUQARIYChRTVE9SQUdFX1RJRVJfQVJDSElWRRACKoIBCgxTM1JlY2FsbFRpZXISHgoaUzNfUkVDQUxMX1RJRVJfVU5TUEVDSUZJRUQQABIbChdTM19SRUNBTExfVElFUl9TVEFOREFSRBABEhcKE1MzX1JFQ0FMTF9USUVSX0JVTEsQAhIcChhTM19SRUNBTExfVElFUl9FWFBFRElURUQQAyrbAQoQRW5jcnlwdGlvbkF0UmVzdBIiCh5FTkNSWVBUSU9OX0FUX1JFU1RfVU5TUEVDSUZJRUQQABIeChpFTkNSWVBUSU9OX0FUX1JFU1RfVU5LTk9XThABEhsKF0VOQ1JZUFRJT05fQVRfUkVTVF9OT05FEAISIAocRU5DUllQVElPTl9BVF9SRVNUX0VOQ1JZUFRFRBADEh8KG0VOQ1JZUFRJT05fQVRfUkVTVF9ERUNMQVJFRBAEEiMKH0VOQ1JZUFRJT05fQVRfUkVTVF9OT1RfREVDTEFSRUQQBSqqAQoPU3RvcmFnZVRlc3RTdGVwEiEKHVNUT1JBR0VfVEVTVF9TVEVQX1VOU1BFQ0lGSUVEEAASGwoXU1RPUkFHRV9URVNUX1NURVBfV1JJVEUQARIaChZTVE9SQUdFX1RFU1RfU1RFUF9SRUFEEAISHQoZU1RPUkFHRV9URVNUX1NURVBfQ09NUEFSRRADEhwKGFNUT1JBR0VfVEVTVF9TVEVQX1JFTU9WRRAEKp4BChJTdG9yYWdlVGVzdE91dGNvbWUSJAogU1RPUkFHRV9URVNUX09VVENPTUVfVU5TUEVDSUZJRUQQABIfChtTVE9SQUdFX1RFU1RfT1VUQ09NRV9QQVNTRUQQARIfChtTVE9SQUdFX1RFU1RfT1VUQ09NRV9GQUlMRUQQAhIgChxTVE9SQUdFX1RFU1RfT1VUQ09NRV9TS0lQUEVEEAMq6QEKDFN0b3JhZ2VGYXVsdBIdChlTVE9SQUdFX0ZBVUxUX1VOU1BFQ0lGSUVEEAASHQoZU1RPUkFHRV9GQVVMVF9VTlJFQUNIQUJMRRABEhwKGFNUT1JBR0VfRkFVTFRfVExTX0ZBSUxFRBACEhkKFVNUT1JBR0VfRkFVTFRfUkVGVVNFRBADEhsKF1NUT1JBR0VfRkFVTFRfTk9UX0ZPVU5EEAQSHgoaU1RPUkFHRV9GQVVMVF9XUk9OR19BTlNXRVIQBRIlCiFTVE9SQUdFX0ZBVUxUX0FERFJFU1NfTk9UX0FMTE9XRUQQBjL9AwoOU3RvcmFnZVNlcnZpY2USSQoKQWRkU3RvcmFnZRIcLm5vcGFjcy52MS5BZGRTdG9yYWdlUmVxdWVzdBodLm5vcGFjcy52MS5BZGRTdG9yYWdlUmVzcG9uc2USTgoKR2V0U3RvcmFnZRIcLm5vcGFjcy52MS5HZXRTdG9yYWdlUmVxdWVzdBodLm5vcGFjcy52MS5HZXRTdG9yYWdlUmVzcG9uc2UiA5ACARJUCgxMaXN0U3RvcmFnZXMSHi5ub3BhY3MudjEuTGlzdFN0b3JhZ2VzUmVxdWVzdBofLm5vcGFjcy52MS5MaXN0U3RvcmFnZXNSZXNwb25zZSIDkAIBEk4KClNldFN0b3JhZ2USHC5ub3BhY3MudjEuU2V0U3RvcmFnZVJlcXVlc3QaHS5ub3BhY3MudjEuU2V0U3RvcmFnZVJlc3BvbnNlIgOQAgISVwoNUmVtb3ZlU3RvcmFnZRIfLm5vcGFjcy52MS5SZW1vdmVTdG9yYWdlUmVxdWVzdBogLm5vcGFjcy52MS5SZW1vdmVTdG9yYWdlUmVzcG9uc2UiA5ACAhJRCgtUZXN0U3RvcmFnZRIdLm5vcGFjcy52MS5UZXN0U3RvcmFnZVJlcXVlc3QaHi5ub3BhY3MudjEuVGVzdFN0b3JhZ2VSZXNwb25zZSIDkAICYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("Chdub3BhY3MvdjEvc3RvcmFnZS5wcm90bxIJbm9wYWNzLnYxItICCgdTdG9yYWdlEgwKBG5hbWUYASABKAkSMAoJZGlyZWN0b3J5GAIgASgLMhsubm9wYWNzLnYxLkRpcmVjdG9yeVN0b3JhZ2VIABIiCgJzMxgDIAEoCzIULm5vcGFjcy52MS5TM1N0b3JhZ2VIABIWCg5jYXBhY2l0eV9ieXRlcxgEIAEoAxIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGV0YWcYCiABKAkSEgoKcmVwbGljYV9vZhgHIAEoCRIkCgR0aWVyGAggASgOMhYubm9wYWNzLnYxLlN0b3JhZ2VUaWVyEhkKEXN3aXRjaF9nZW5lcmF0aW9uGAkgASgDQgYKBHR5cGUi2QMKDVJlcGxpY2FTdGF0dXMSDwoHcmVwbGljYRgBIAEoCRIPCgdwcmltYXJ5GAIgASgJEiQKBHRpZXIYAyABKA4yFi5ub3BhY3MudjEuU3RvcmFnZVRpZXISFQoNc2NhbnNfaW5fc3RlcBgEIAEoAxIVCg1zY2Fuc19wZW5kaW5nGAUgASgDEhUKDXNjYW5zX2NvcHlpbmcYBiABKAMSFQoNc2NhbnNfZGFtYWdlZBgHIAEoAxIXCg9vYmplY3RzX2RhbWFnZWQYCCABKAMSJgoDbGFnGAkgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjcKE29sZGVzdF9wZW5kaW5nX3RpbWUYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDXNoYXJlc19idWNrZXQYCyABKAgSKwoKbGFzdF9mYXVsdBgMIAEoDjIXLm5vcGFjcy52MS5TdG9yYWdlRmF1bHQSMwoPbGFzdF9mYXVsdF90aW1lGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxiYWNrZmlsbF9qb2IYDiABKAkSGwoTcmVjYWxsc19pbl9wcm9ncmVzcxgPIAEoAyJSChBEaXJlY3RvcnlTdG9yYWdlEgwKBHJvb3QYASABKAkSDAoEcGF0aBgCIAEoCRIiChplbmNyeXB0ZWRfYXRfcmVzdF9kZWNsYXJlZBgDIAEoCCKqAgoJUzNTdG9yYWdlEhAKCGVuZHBvaW50GAEgASgJEg4KBnJlZ2lvbhgCIAEoCRIOCgZidWNrZXQYAyABKAkSDgoGcHJlZml4GAQgASgJEhIKCnBhdGhfc3R5bGUYBSABKAgSFQoNYWNjZXNzX2tleV9pZBgGIAEoCRIeChFzZWNyZXRfYWNjZXNzX2tleRgHIAEoCUIDgAEBEh0KFXNlY3JldF9hY2Nlc3Nfa2V5X3NldBgIIAEoCBIbCg5wdXJnZV92ZXJzaW9ucxgJIAEoCEgAiAEBEhMKC3JlY2FsbF9kYXlzGAogASgFEiwKC3JlY2FsbF90aWVyGAsgASgOMhcubm9wYWNzLnYxLlMzUmVjYWxsVGllckIRCg9fcHVyZ2VfdmVyc2lvbnMiwgEKEVN0b3JhZ2VUZXN0UmVzdWx0EigKBHN0ZXAYASABKA4yGi5ub3BhY3MudjEuU3RvcmFnZVRlc3RTdGVwEi4KB291dGNvbWUYAiABKA4yHS5ub3BhY3MudjEuU3RvcmFnZVRlc3RPdXRjb21lEisKCGR1cmF0aW9uGAMgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEiYKBWZhdWx0GAQgASgOMhcubm9wYWNzLnYxLlN0b3JhZ2VGYXVsdCJ7ChRDcmVhdGVTdG9yYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSIwoHc3RvcmFnZRgCIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlEhUKDXZhbGlkYXRlX29ubHkYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJImoKFUNyZWF0ZVN0b3JhZ2VSZXNwb25zZRIjCgdzdG9yYWdlGAEgASgLMhIubm9wYWNzLnYxLlN0b3JhZ2USLAoEdGVzdBgCIAEoCzIeLm5vcGFjcy52MS5UZXN0U3RvcmFnZVJlc3BvbnNlIjEKEUdldFN0b3JhZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIjkKEkdldFN0b3JhZ2VSZXNwb25zZRIjCgdzdG9yYWdlGAEgASgLMhIubm9wYWNzLnYxLlN0b3JhZ2UiTAoTTGlzdFN0b3JhZ2VzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiVQoUTGlzdFN0b3JhZ2VzUmVzcG9uc2USJAoIc3RvcmFnZXMYASADKAsyEi5ub3BhY3MudjEuU3RvcmFnZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkioQEKFFVwZGF0ZVN0b3JhZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIjCgdzdG9yYWdlGAIgASgLMhIubm9wYWNzLnYxLlN0b3JhZ2USLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEhUKDXZhbGlkYXRlX29ubHkYBCABKAgSDAoEZXRhZxgFIAEoCSJqChVVcGRhdGVTdG9yYWdlUmVzcG9uc2USIwoHc3RvcmFnZRgBIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlEiwKBHRlc3QYAiABKAsyHi5ub3BhY3MudjEuVGVzdFN0b3JhZ2VSZXNwb25zZSI0ChREZWxldGVTdG9yYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI8ChVEZWxldGVTdG9yYWdlUmVzcG9uc2USIwoHc3RvcmFnZRgBIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlIjIKElRlc3RTdG9yYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJUChNUZXN0U3RvcmFnZVJlc3BvbnNlEg4KBnBhc3NlZBgBIAEoCBItCgdyZXN1bHRzGAIgAygLMhwubm9wYWNzLnYxLlN0b3JhZ2VUZXN0UmVzdWx0Kl4KC1N0b3JhZ2VUaWVyEhwKGFNUT1JBR0VfVElFUl9VTlNQRUNJRklFRBAAEhcKE1NUT1JBR0VfVElFUl9PTkxJTkUQARIYChRTVE9SQUdFX1RJRVJfQVJDSElWRRACKoIBCgxTM1JlY2FsbFRpZXISHgoaUzNfUkVDQUxMX1RJRVJfVU5TUEVDSUZJRUQQABIbChdTM19SRUNBTExfVElFUl9TVEFOREFSRBABEhcKE1MzX1JFQ0FMTF9USUVSX0JVTEsQAhIcChhTM19SRUNBTExfVElFUl9FWFBFRElURUQQAyrbAQoQRW5jcnlwdGlvbkF0UmVzdBIiCh5FTkNSWVBUSU9OX0FUX1JFU1RfVU5TUEVDSUZJRUQQABIeChpFTkNSWVBUSU9OX0FUX1JFU1RfVU5LTk9XThABEhsKF0VOQ1JZUFRJT05fQVRfUkVTVF9OT05FEAISIAocRU5DUllQVElPTl9BVF9SRVNUX0VOQ1JZUFRFRBADEh8KG0VOQ1JZUFRJT05fQVRfUkVTVF9ERUNMQVJFRBAEEiMKH0VOQ1JZUFRJT05fQVRfUkVTVF9OT1RfREVDTEFSRUQQBSqqAQoPU3RvcmFnZVRlc3RTdGVwEiEKHVNUT1JBR0VfVEVTVF9TVEVQX1VOU1BFQ0lGSUVEEAASGwoXU1RPUkFHRV9URVNUX1NURVBfV1JJVEUQARIaChZTVE9SQUdFX1RFU1RfU1RFUF9SRUFEEAISHQoZU1RPUkFHRV9URVNUX1NURVBfQ09NUEFSRRADEhwKGFNUT1JBR0VfVEVTVF9TVEVQX1JFTU9WRRAEKp4BChJTdG9yYWdlVGVzdE91dGNvbWUSJAogU1RPUkFHRV9URVNUX09VVENPTUVfVU5TUEVDSUZJRUQQABIfChtTVE9SQUdFX1RFU1RfT1VUQ09NRV9QQVNTRUQQARIfChtTVE9SQUdFX1RFU1RfT1VUQ09NRV9GQUlMRUQQAhIgChxTVE9SQUdFX1RFU1RfT1VUQ09NRV9TS0lQUEVEEAMq6QEKDFN0b3JhZ2VGYXVsdBIdChlTVE9SQUdFX0ZBVUxUX1VOU1BFQ0lGSUVEEAASHQoZU1RPUkFHRV9GQVVMVF9VTlJFQUNIQUJMRRABEhwKGFNUT1JBR0VfRkFVTFRfVExTX0ZBSUxFRBACEhkKFVNUT1JBR0VfRkFVTFRfUkVGVVNFRBADEhsKF1NUT1JBR0VfRkFVTFRfTk9UX0ZPVU5EEAQSHgoaU1RPUkFHRV9GQVVMVF9XUk9OR19BTlNXRVIQBRIlCiFTVE9SQUdFX0ZBVUxUX0FERFJFU1NfTk9UX0FMTE9XRUQQBjKPBAoOU3RvcmFnZVNlcnZpY2USUgoNQ3JlYXRlU3RvcmFnZRIfLm5vcGFjcy52MS5DcmVhdGVTdG9yYWdlUmVxdWVzdBogLm5vcGFjcy52MS5DcmVhdGVTdG9yYWdlUmVzcG9uc2USTgoKR2V0U3RvcmFnZRIcLm5vcGFjcy52MS5HZXRTdG9yYWdlUmVxdWVzdBodLm5vcGFjcy52MS5HZXRTdG9yYWdlUmVzcG9uc2UiA5ACARJUCgxMaXN0U3RvcmFnZXMSHi5ub3BhY3MudjEuTGlzdFN0b3JhZ2VzUmVxdWVzdBofLm5vcGFjcy52MS5MaXN0U3RvcmFnZXNSZXNwb25zZSIDkAIBElcKDVVwZGF0ZVN0b3JhZ2USHy5ub3BhY3MudjEuVXBkYXRlU3RvcmFnZVJlcXVlc3QaIC5ub3BhY3MudjEuVXBkYXRlU3RvcmFnZVJlc3BvbnNlIgOQAgISVwoNRGVsZXRlU3RvcmFnZRIfLm5vcGFjcy52MS5EZWxldGVTdG9yYWdlUmVxdWVzdBogLm5vcGFjcy52MS5EZWxldGVTdG9yYWdlUmVzcG9uc2UiA5ACAhJRCgtUZXN0U3RvcmFnZRIdLm5vcGFjcy52MS5UZXN0U3RvcmFnZVJlcXVlc3QaHi5ub3BhY3MudjEuVGVzdFN0b3JhZ2VSZXNwb25zZSIDkAICYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * Storage is a place a tenant's archived files are written to. In this
@@ -94,17 +94,27 @@ export type Storage = Message<"nopacs.v1.Storage"> & {
 
   /**
    * When the storage's configuration last changed: its create_time until
-   * the first SetStorage. Answered by the server; ignored in a request.
+   * the first UpdateStorage. Answered by the server; ignored in a request.
    *
    * @generated from field: google.protobuf.Timestamp update_time = 6;
    */
   updateTime?: Timestamp | undefined;
 
   /**
+   * The etag of the storage as stored (AIP-154): it changes with every
+   * change of the storage and stays the same while nothing changes it. Give
+   * it to UpdateStorage as etag, and the change is made only on the storage
+   * as it was read. Output only.
+   *
+   * @generated from field: string etag = 10;
+   */
+  etag: string;
+
+  /**
    * The name of the primary this storage is a replica of; empty for a
-   * storage that is not a replica. Set by AddStorage or
+   * storage that is not a replica. Set by CreateStorage or
    * ReplicaService.AttachReplica, cleared by ReplicaService.DetachReplica,
-   * and never changed by SetStorage. The primary is a storage of the same
+   * and never changed by UpdateStorage. The primary is a storage of the same
    * tenant that is not itself a replica and has fewer than two replicas. A
    * replica is never named by a receiver or a route, so nothing is ever
    * archived to it first.
@@ -118,8 +128,8 @@ export type Storage = Message<"nopacs.v1.Storage"> & {
    * must first recall. STORAGE_TIER_UNSPECIFIED in a request is read as
    * online, and answered STORAGE_TIER_ONLINE; a value this version does not
    * know is invalid. A directory storage is always online: archive is
-   * invalid for it. The archive tier is only for a replica: AddStorage
-   * takes it only with replica_of, and SetStorage only on a storage that is
+   * invalid for it. The archive tier is only for a replica: CreateStorage
+   * takes it only with replica_of, and UpdateStorage only on a storage that is
    * a replica; elsewhere it is a precondition failure. A replica detached
    * later keeps its tier, and since no receiver, route or release may name
    * an archive-tier storage, nothing is archived to it.
@@ -436,7 +446,7 @@ export type S3Storage = Message<"nopacs.v1.S3Storage"> & {
    * The access key id of the credentials the server uses, as the store
    * issued it; at most 128 bytes of printable ASCII. Required. It names the
    * credentials and is not a secret: it is answered, so a person can tell
-   * which credentials a storage uses when they are rotated. SetStorage
+   * which credentials a storage uses when they are rotated. UpdateStorage
    * changes it only together with secret_access_key.
    *
    * @generated from field: string access_key_id = 6;
@@ -445,10 +455,10 @@ export type S3Storage = Message<"nopacs.v1.S3Storage"> & {
 
   /**
    * SECRET. The secret access key that goes with access_key_id; at most 128
-   * bytes of printable ASCII. Required by AddStorage. It only comes in: the
+   * bytes of printable ASCII. Required by CreateStorage. It only comes in: the
    * server seals it with the installation key, and no answer, log or audit
    * entry ever holds it; it is always empty in an answer, and
-   * secret_access_key_set says whether one is held. SetStorage keeps the
+   * secret_access_key_set says whether one is held. UpdateStorage keeps the
    * held secret unless its mask names s3.secret_access_key, and then the
    * new one must not be empty and the mask must name s3.access_key_id too.
    * The debug_redact mark is read by the server's redactor; the protobuf
@@ -551,11 +561,11 @@ export const StorageTestResultSchema: GenMessage<StorageTestResult> = /*@__PURE_
   messageDesc(file_nopacs_v1_storage, 4);
 
 /**
- * AddStorageRequest is the storage to add.
+ * CreateStorageRequest is the storage to add.
  *
- * @generated from message nopacs.v1.AddStorageRequest
+ * @generated from message nopacs.v1.CreateStorageRequest
  */
-export type AddStorageRequest = Message<"nopacs.v1.AddStorageRequest"> & {
+export type CreateStorageRequest = Message<"nopacs.v1.CreateStorageRequest"> & {
   /**
    * The tenant to add it to, by name. Required.
    *
@@ -571,34 +581,65 @@ export type AddStorageRequest = Message<"nopacs.v1.AddStorageRequest"> & {
    * @generated from field: nopacs.v1.Storage storage = 2;
    */
   storage?: Storage | undefined;
+
+  /**
+   * Check and test the storage, and save nothing (AIP-163).
+   *
+   * @generated from field: bool validate_only = 3;
+   */
+  validateOnly: boolean;
+
+  /**
+   * A key the caller chooses for the request so it may send it again after a
+   * lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+   * ":" and "-"; empty for none. The same key from the same caller within 24
+   * hours answers the storage the first request made instead of making it
+   * again; a validate_only request claims nothing. The key is kept with the
+   * audit entry, so it is never a value a patient could be known by. The same
+   * key with another request (one whose fields, the key aside, differ) is
+   * refused as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED;
+   * two requests with the key at once are each answered what the first made.
+   *
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
 };
 
 /**
- * Describes the message nopacs.v1.AddStorageRequest.
- * Use `create(AddStorageRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.CreateStorageRequest.
+ * Use `create(CreateStorageRequestSchema)` to create a new message.
  */
-export const AddStorageRequestSchema: GenMessage<AddStorageRequest> = /*@__PURE__*/
+export const CreateStorageRequestSchema: GenMessage<CreateStorageRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_storage, 5);
 
 /**
- * AddStorageResponse is the storage added.
+ * CreateStorageResponse is the storage added.
  *
- * @generated from message nopacs.v1.AddStorageResponse
+ * @generated from message nopacs.v1.CreateStorageResponse
  */
-export type AddStorageResponse = Message<"nopacs.v1.AddStorageResponse"> & {
+export type CreateStorageResponse = Message<"nopacs.v1.CreateStorageResponse"> & {
   /**
-   * The storage, as stored, without its secret.
+   * The storage, as stored, without its secret; with validate_only, as it
+   * would be stored, without create_time and update_time.
    *
    * @generated from field: nopacs.v1.Storage storage = 1;
    */
   storage?: Storage | undefined;
+
+  /**
+   * With validate_only, the steps of the test run on the storage given;
+   * absent otherwise.
+   *
+   * @generated from field: nopacs.v1.TestStorageResponse test = 2;
+   */
+  test?: TestStorageResponse | undefined;
 };
 
 /**
- * Describes the message nopacs.v1.AddStorageResponse.
- * Use `create(AddStorageResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.CreateStorageResponse.
+ * Use `create(CreateStorageResponseSchema)` to create a new message.
  */
-export const AddStorageResponseSchema: GenMessage<AddStorageResponse> = /*@__PURE__*/
+export const CreateStorageResponseSchema: GenMessage<CreateStorageResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_storage, 6);
 
 /**
@@ -717,11 +758,11 @@ export const ListStoragesResponseSchema: GenMessage<ListStoragesResponse> = /*@_
   messageDesc(file_nopacs_v1_storage, 10);
 
 /**
- * SetStorageRequest is the change to a storage.
+ * UpdateStorageRequest is the change to a storage.
  *
- * @generated from message nopacs.v1.SetStorageRequest
+ * @generated from message nopacs.v1.UpdateStorageRequest
  */
-export type SetStorageRequest = Message<"nopacs.v1.SetStorageRequest"> & {
+export type UpdateStorageRequest = Message<"nopacs.v1.UpdateStorageRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -756,42 +797,70 @@ export type SetStorageRequest = Message<"nopacs.v1.SetStorageRequest"> & {
    * @generated from field: google.protobuf.FieldMask update_mask = 3;
    */
   updateMask?: FieldMask | undefined;
+
+  /**
+   * Check the change and test the storage as it would leave it, and save
+   * nothing (AIP-163).
+   *
+   * @generated from field: bool validate_only = 4;
+   */
+  validateOnly: boolean;
+
+  /**
+   * When set, the storage's etag as the caller read it: the change is made
+   * only while the stored storage still has it, and is otherwise refused as
+   * ABORTED with the reason STALE_ETAG, so a caller that reads the storage,
+   * changes a part of it and writes it back loses no change another made
+   * meanwhile. Empty changes whatever is stored.
+   *
+   * @generated from field: string etag = 5;
+   */
+  etag: string;
 };
 
 /**
- * Describes the message nopacs.v1.SetStorageRequest.
- * Use `create(SetStorageRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.UpdateStorageRequest.
+ * Use `create(UpdateStorageRequestSchema)` to create a new message.
  */
-export const SetStorageRequestSchema: GenMessage<SetStorageRequest> = /*@__PURE__*/
+export const UpdateStorageRequestSchema: GenMessage<UpdateStorageRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_storage, 11);
 
 /**
- * SetStorageResponse is the storage as changed.
+ * UpdateStorageResponse is the storage as changed.
  *
- * @generated from message nopacs.v1.SetStorageResponse
+ * @generated from message nopacs.v1.UpdateStorageResponse
  */
-export type SetStorageResponse = Message<"nopacs.v1.SetStorageResponse"> & {
+export type UpdateStorageResponse = Message<"nopacs.v1.UpdateStorageResponse"> & {
   /**
-   * The storage, as stored, without its secret.
+   * The storage, as stored, without its secret; with validate_only, as the
+   * change would leave it.
    *
    * @generated from field: nopacs.v1.Storage storage = 1;
    */
   storage?: Storage | undefined;
+
+  /**
+   * With validate_only, the steps of the test run on the storage as the
+   * change would leave it; absent otherwise.
+   *
+   * @generated from field: nopacs.v1.TestStorageResponse test = 2;
+   */
+  test?: TestStorageResponse | undefined;
 };
 
 /**
- * Describes the message nopacs.v1.SetStorageResponse.
- * Use `create(SetStorageResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.UpdateStorageResponse.
+ * Use `create(UpdateStorageResponseSchema)` to create a new message.
  */
-export const SetStorageResponseSchema: GenMessage<SetStorageResponse> = /*@__PURE__*/
+export const UpdateStorageResponseSchema: GenMessage<UpdateStorageResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_storage, 12);
 
 /**
- * RemoveStorageRequest names the storage to remove.
+ * DeleteStorageRequest names the storage to remove.
  *
- * @generated from message nopacs.v1.RemoveStorageRequest
+ * @generated from message nopacs.v1.DeleteStorageRequest
  */
-export type RemoveStorageRequest = Message<"nopacs.v1.RemoveStorageRequest"> & {
+export type DeleteStorageRequest = Message<"nopacs.v1.DeleteStorageRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -808,18 +877,18 @@ export type RemoveStorageRequest = Message<"nopacs.v1.RemoveStorageRequest"> & {
 };
 
 /**
- * Describes the message nopacs.v1.RemoveStorageRequest.
- * Use `create(RemoveStorageRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.DeleteStorageRequest.
+ * Use `create(DeleteStorageRequestSchema)` to create a new message.
  */
-export const RemoveStorageRequestSchema: GenMessage<RemoveStorageRequest> = /*@__PURE__*/
+export const DeleteStorageRequestSchema: GenMessage<DeleteStorageRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_storage, 13);
 
 /**
- * RemoveStorageResponse is the configuration that was removed.
+ * DeleteStorageResponse is the configuration that was removed.
  *
- * @generated from message nopacs.v1.RemoveStorageResponse
+ * @generated from message nopacs.v1.DeleteStorageResponse
  */
-export type RemoveStorageResponse = Message<"nopacs.v1.RemoveStorageResponse"> & {
+export type DeleteStorageResponse = Message<"nopacs.v1.DeleteStorageResponse"> & {
   /**
    * The storage as it was, without its secret.
    *
@@ -829,10 +898,10 @@ export type RemoveStorageResponse = Message<"nopacs.v1.RemoveStorageResponse"> &
 };
 
 /**
- * Describes the message nopacs.v1.RemoveStorageResponse.
- * Use `create(RemoveStorageResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.DeleteStorageResponse.
+ * Use `create(DeleteStorageResponseSchema)` to create a new message.
  */
-export const RemoveStorageResponseSchema: GenMessage<RemoveStorageResponse> = /*@__PURE__*/
+export const DeleteStorageResponseSchema: GenMessage<DeleteStorageResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_storage, 14);
 
 /**
@@ -1275,7 +1344,7 @@ export const StorageFaultSchema: GenEnum<StorageFault> = /*@__PURE__*/
  */
 export const StorageService: GenService<{
   /**
-   * AddStorage adds a storage to a tenant. For a directory storage the
+   * CreateStorage adds a storage to a tenant. For a directory storage the
    * server makes the directory, which must be absent or empty; for an S3
    * storage it touches nothing. TestStorage checks that the storage can be
    * written to, and GetStatus reports its space. A storage added with
@@ -1290,29 +1359,39 @@ export const StorageService: GenService<{
    * Audit: one entry in the tenant's log, with the storage's name as its
    * object and its type in details; never its secret.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
-   * does not exist, for a caller who may not list every tenant; also a
-   * masked key), invalid,
-   * not found (a tenant that does not exist, for a caller who may list every
-   * tenant), conflict (the tenant has a storage with that name),
-   * precondition (a root or an endpoint the installation does not list; a
-   * directory that is not empty, has a symbolic link in its path, or
+   * does not exist, for a caller who may not list every tenant; also a masked
+   * key), invalid, not found (a tenant that does not exist, for a caller who
+   * may list every tenant), conflict (the tenant has a storage with that
+   * name), precondition (a root or an endpoint the installation does not
+   * list; a directory that is not empty, has a symbolic link in its path, or
    * overlaps another storage of the tenant; a directory whose path on the
    * server would pass 1023 bytes; a root that lies at, inside or around
-   * another root once their symbolic links are followed; an S3 location
-   * that overlaps another storage of the tenant; an S3 storage that
-   * addresses its bucket in the host name at an endpoint whose entry allows
-   * private addresses; with replica_of, a primary the tenant does not
-   * have, one that is itself a replica, of the archive tier, or that has
-   * two replicas already; the archive tier without replica_of),
-   * unavailable (the tenant's database does not answer, or the tenant is
-   * not ready).
+   * another root once their symbolic links are followed; an S3 location that
+   * overlaps another storage of the tenant; an S3 storage that addresses its
+   * bucket in the host name at an endpoint whose entry allows private
+   * addresses; with replica_of, a primary the tenant does not have, one that
+   * is itself a replica, of the archive tier, or that has two replicas
+   * already; the archive tier without replica_of), precondition (also
+   * IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+   * request within the last day), unavailable (the tenant's database does not
+   * answer, or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.StorageService.AddStorage
+   * With validate_only (AIP-163) it makes every check the add makes, the
+   * same errors for the same faults, then runs TestStorage's steps on the
+   * configuration given and answers them in test, saving nothing: no row,
+   * no event, and no directory left behind (one it had to make for the
+   * test is removed again, empty, before it answers). A storage that fails
+   * a step is a result, not an error. It is allowed to whoever the add
+   * itself is allowed to, and refused to a masked key as the add is.
+   * Audit, with validate_only: one entry in the tenant's log, with
+   * validate_only "true" and whether every step passed in details.
+   *
+   * @generated from rpc nopacs.v1.StorageService.CreateStorage
    */
-  addStorage: {
+  createStorage: {
     methodKind: "unary";
-    input: typeof AddStorageRequestSchema;
-    output: typeof AddStorageResponseSchema;
+    input: typeof CreateStorageRequestSchema;
+    output: typeof CreateStorageResponseSchema;
   },
   /**
    * GetStorage answers one storage of a tenant. Its secret is never
@@ -1354,7 +1433,7 @@ export const StorageService: GenService<{
     output: typeof ListStoragesResponseSchema;
   },
   /**
-   * SetStorage changes some fields of a storage: those its update_mask
+   * UpdateStorage changes some fields of a storage: those its update_mask
    * names, and no other. A secret the mask does not name is kept as it is,
    * so a change of the capacity does not need the secret sent again. The
    * change and its audit entry are written together or not at all.
@@ -1376,7 +1455,7 @@ export const StorageService: GenService<{
    * precondition failure too for a replica and for a storage that has
    * replicas, whether or not it holds archived files yet, since a replica
    * holds its primary's keys and a switch swaps places. A masked key
-   * (Key.masked) is refused it, as AddStorage.
+   * (Key.masked) is refused it, as CreateStorage.
    *
    * Role: admin on the tenant.
    * Audit: one entry in the tenant's log, with the storage's name as its
@@ -1387,28 +1466,38 @@ export const StorageService: GenService<{
    * (also an empty mask, a path that names no field, a read-only field or a
    * type's whole message, a path into the other type's configuration, one
    * of the two credentials without the other, the endpoint without both
-   * credentials, and every rule AddStorage checks on a field), not found (the tenant has no storage with that
+   * credentials, and every rule CreateStorage checks on a field), not found (the tenant has no storage with that
    * name; a tenant that does not exist, for a caller who may list every
    * tenant), precondition (a change of where the files are on a storage
    * that holds files, is a replica or has replicas; a change of tier to
    * archive on a storage that is not a replica; and every precondition
-   * AddStorage checks: a directory
+   * CreateStorage checks: a directory
    * whose path on the server would pass 1023 bytes; a root that lies at,
    * inside or around another root once their symbolic links are followed;
    * an S3 storage that addresses its bucket in the host name at an endpoint
    * whose entry allows private addresses),
-   * unavailable (the tenant's database does not answer, or the tenant is
+   * aborted (STALE_ETAG: etag is not the storage's), unavailable (the
+   * tenant's database does not answer, or the tenant is
    * not ready).
    *
-   * @generated from rpc nopacs.v1.StorageService.SetStorage
+   * With validate_only (AIP-163) it makes every check the change makes,
+   * then runs TestStorage's steps on the storage as the change would leave
+   * it (new credentials or a new place included) and answers them in test,
+   * saving nothing; a directory it had to make for the test is removed
+   * again, empty. Allowed and refused as the change itself.
+   * Audit, with validate_only: one entry in the tenant's log, with the
+   * mask's paths, validate_only "true" and whether every step passed in
+   * details.
+   *
+   * @generated from rpc nopacs.v1.StorageService.UpdateStorage
    */
-  setStorage: {
+  updateStorage: {
     methodKind: "unary";
-    input: typeof SetStorageRequestSchema;
-    output: typeof SetStorageResponseSchema;
+    input: typeof UpdateStorageRequestSchema;
+    output: typeof UpdateStorageResponseSchema;
   },
   /**
-   * RemoveStorage removes a storage's configuration from a tenant. It never
+   * DeleteStorage removes a storage's configuration from a tenant. It never
    * deletes a file: it is refused while the storage holds any archived file
    * or while a receiver names it as its storage, so the configuration of a
    * storage that holds data is never lost. It is refused too while the
@@ -1428,12 +1517,12 @@ export const StorageService: GenService<{
    * (the tenant's database does not answer, or the
    * tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.StorageService.RemoveStorage
+   * @generated from rpc nopacs.v1.StorageService.DeleteStorage
    */
-  removeStorage: {
+  deleteStorage: {
     methodKind: "unary";
-    input: typeof RemoveStorageRequestSchema;
-    output: typeof RemoveStorageResponseSchema;
+    input: typeof DeleteStorageRequestSchema;
+    output: typeof DeleteStorageResponseSchema;
   },
   /**
    * TestStorage writes one small object of random bytes to the storage,

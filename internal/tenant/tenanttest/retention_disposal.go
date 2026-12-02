@@ -16,7 +16,7 @@ import (
 // returns the time all three are due.
 func (e *tenv) disposalSetup() time.Time {
 	e.Helper()
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	for i := 1; i <= 3; i++ {
 		e.archiveScans("recv", i, []int{i * 100}, i*100, at(i), "ses-"+string(rune('0'+i)), nil)
 	}
@@ -99,7 +99,7 @@ func testDisposalPreview(e *tenv) {
 // preview and the queue does not refuse it (the job lists what the person
 // saw), while a hold placed in between does.
 func testDisposalTokenKeepsItsTime(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	for i := 1; i <= 3; i++ {
 		e.archiveScans("recv", i, []int{i * 100}, i*100, at(i*10), "ses-"+string(rune('0'+i)), nil)
 	}
@@ -191,8 +191,8 @@ func testDisposalDeletes(e *tenv) {
 	}
 	r := rule("d", 0, 2)
 	r.Action = tenant.RetentionDelete
-	if _, err := e.p.SetRetentionRule(e.ctx, r, changeAt(now.Add(6*time.Minute)), e.audit(), nil); err != nil {
-		e.Fatalf("SetRetentionRule: %v", err)
+	if _, err := e.p.UpdateRetentionRule(e.ctx, r, changeAt(now.Add(6*time.Minute)), e.audit(), nil); err != nil {
+		e.Fatalf("UpdateRetentionRule: %v", err)
 	}
 	if got := e.sessionTimes(1); got.ExemptRule != "" {
 		e.Fatalf("after the rule changed the session is %+v, want no exemption", got)

@@ -62,7 +62,7 @@ func deidentifying(a *archive, cfg *receive.Config) {
 		Name: "research", Source: v.Source(), Expanded: v.ExpandedText(), Checksum: v.Checksum()}, t0, a.audit("p"), nil); err != nil {
 		a.t.Fatal(err)
 	}
-	if _, err := a.store.SetReceiver(a.ctx, tenant.Receiver{Name: a.row.Name, Profile: tenant.ProfileRef{Name: "research", Version: 1}},
+	if _, err := a.store.UpdateReceiver(a.ctx, tenant.Receiver{Name: a.row.Name, Profile: tenant.ProfileRef{Name: "research", Version: 1}},
 		[]tenant.ReceiverField{tenant.FieldDeidentification}, t0, a.audit("d"), nil); err != nil {
 		a.t.Fatal(err)
 	}

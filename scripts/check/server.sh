@@ -165,34 +165,34 @@ if [ "$real" = 1 ]; then
 	echo "$r" | grep -q '"11200,11210-11219"' || fail "grpcurl receiver.ports: $r"; ok "grpcurl tls receiver.ports set on grpc1 by the installation's admin"
 	r=$(gwa -d '{"setting":{"name":"receiver.allow-as-received","scope":{"tenant":"grpc1"},"value":"true"}}' "127.0.0.1:$port" nopacs.v1.SettingsService/SetSetting)
 	echo "$r" | grep -q '"true"' || fail "grpcurl receiver.allow-as-received: $r"; ok "grpcurl tls receiver.allow-as-received set on grpc1 by the installation's admin"
-	r=$(gwa -d '{"tenant":"grpc1","storage":{"name":"main","directory":{"root":"fast","path":"mri"}}}' "127.0.0.1:$port" nopacs.v1.StorageService/AddStorage | flat)
-	[ "$r" = "$want_denied" ] || fail "grpcurl AddStorage by the installation's admin: $r"; ok "grpcurl tls AddStorage by the installation's admin, no role inside the tenant: $r"
-	r=$(gwl -d '{"tenant":"grpc1","storage":{"name":"main","directory":{"root":"fast","path":"mri"}}}' "unix://$sock" nopacs.v1.StorageService/AddStorage)
-	echo "$r" | grep -q '"root": "fast"' || fail "grpcurl AddStorage: $r"
-	[ -d "$work/roots/fast/grpc1/mri" ] || fail "grpcurl AddStorage made no directory"; ok "grpcurl socket AddStorage main: the directory made"
+	r=$(gwa -d '{"tenant":"grpc1","storage":{"name":"main","directory":{"root":"fast","path":"mri"}}}' "127.0.0.1:$port" nopacs.v1.StorageService/CreateStorage | flat)
+	[ "$r" = "$want_denied" ] || fail "grpcurl CreateStorage by the installation's admin: $r"; ok "grpcurl tls CreateStorage by the installation's admin, no role inside the tenant: $r"
+	r=$(gwl -d '{"tenant":"grpc1","storage":{"name":"main","directory":{"root":"fast","path":"mri"}}}' "unix://$sock" nopacs.v1.StorageService/CreateStorage)
+	echo "$r" | grep -q '"root": "fast"' || fail "grpcurl CreateStorage: $r"
+	[ -d "$work/roots/fast/grpc1/mri" ] || fail "grpcurl CreateStorage made no directory"; ok "grpcurl socket CreateStorage main: the directory made"
 	r=$(gwl -d '{"tenant":"grpc1","name":"main"}' "unix://$sock" nopacs.v1.StorageService/TestStorage)
 	echo "$r" | grep -q '"passed": true' && [ "$(echo "$r" | grep -c STORAGE_TEST_OUTCOME_PASSED)" = 4 ] || fail "grpcurl TestStorage: $r"; ok "grpcurl socket TestStorage: passed, four steps"
-	r=$(gwl -d '{"tenant":"grpc1","receiver":{"name":"scanner1","enabled":true,"storage":"main","dimse":{"port":11200,"aeTitle":"NOPACS","allowedCallers":{"rules":[{"callingAeTitle":"PRISMA1","addressRange":"10.20.0.0/24"}]}}}}' "unix://$sock" nopacs.v1.ReceiverService/AddReceiver)
-	echo "$r" | grep -q '"quietPeriod": "60s"' && echo "$r" | grep -q '"maxFileBytes": "4294967296"' || fail "grpcurl AddReceiver: $r"; ok "grpcurl socket AddReceiver scanner1: defaults filled in"
+	r=$(gwl -d '{"tenant":"grpc1","receiver":{"name":"scanner1","enabled":true,"storage":"main","dimse":{"port":11200,"aeTitle":"NOPACS","allowedCallers":{"rules":[{"callingAeTitle":"PRISMA1","addressRange":"10.20.0.0/24"}]}}}}' "unix://$sock" nopacs.v1.ReceiverService/CreateReceiver)
+	echo "$r" | grep -q '"quietPeriod": "60s"' && echo "$r" | grep -q '"maxFileBytes": "4294967296"' || fail "grpcurl CreateReceiver: $r"; ok "grpcurl socket CreateReceiver scanner1: defaults filled in"
 	# grpcurl 1.9.4 reads a field mask only as an object of paths, not in the
 	# string form of protobuf's JSON mapping; curl sends the walk-through's
 	# own body, with the string form, which the server reads.
-	r=$(gwl -d '{"tenant":"grpc1","receiver":{"name":"scanner1","quietPeriod":"120s"},"updateMask":{"paths":["quiet_period"]}}' "unix://$sock" nopacs.v1.ReceiverService/SetReceiver)
-	echo "$r" | grep -q '"quietPeriod": "120s"' || fail "grpcurl SetReceiver: $r"; ok "grpcurl socket SetReceiver quietPeriod: 120s"
-	out=$(viasock /nopacs.v1.ReceiverService/SetReceiver '{"tenant":"grpc1","receiver":{"name":"scanner1","quietPeriod":"300s"},"updateMask":"quietPeriod"}')
-	[ "${out%% *}" = 200 ] && echo "${out#* }" | grep -q '"quietPeriod":"300s"' || fail "curl SetReceiver: $out"; ok "curl socket SetReceiver with the walk-through's body: quietPeriod 300s"
-	r=$(gwl -d '{"tenant":"grpc1","receiver":{"name":"scanner1"},"updateMask":{"paths":["dimse"]}}' "unix://$sock" nopacs.v1.ReceiverService/SetReceiver | flat)
-	echo "$r" | grep -q '^Code: InvalidArgument' || fail "grpcurl SetReceiver dimse: $r"; ok "grpcurl socket SetReceiver with the mask dimse: $r"
-	r=$(gwl -d '{"tenant":"grpc1","receiver":{"name":"scanner2","storage":"main","dimse":{"port":104,"aeTitle":"NOPACS"}}}' "unix://$sock" nopacs.v1.ReceiverService/AddReceiver | flat)
-	echo "$r" | grep -q '^Code: FailedPrecondition' || fail "grpcurl AddReceiver port 104: $r"; ok "grpcurl socket AddReceiver on a port not allotted: $r"
+	r=$(gwl -d '{"tenant":"grpc1","receiver":{"name":"scanner1","quietPeriod":"120s"},"updateMask":{"paths":["quiet_period"]}}' "unix://$sock" nopacs.v1.ReceiverService/UpdateReceiver)
+	echo "$r" | grep -q '"quietPeriod": "120s"' || fail "grpcurl UpdateReceiver: $r"; ok "grpcurl socket UpdateReceiver quietPeriod: 120s"
+	out=$(viasock /nopacs.v1.ReceiverService/UpdateReceiver '{"tenant":"grpc1","receiver":{"name":"scanner1","quietPeriod":"300s"},"updateMask":"quietPeriod"}')
+	[ "${out%% *}" = 200 ] && echo "${out#* }" | grep -q '"quietPeriod":"300s"' || fail "curl UpdateReceiver: $out"; ok "curl socket UpdateReceiver with the walk-through's body: quietPeriod 300s"
+	r=$(gwl -d '{"tenant":"grpc1","receiver":{"name":"scanner1"},"updateMask":{"paths":["dimse"]}}' "unix://$sock" nopacs.v1.ReceiverService/UpdateReceiver | flat)
+	echo "$r" | grep -q '^Code: InvalidArgument' || fail "grpcurl UpdateReceiver dimse: $r"; ok "grpcurl socket UpdateReceiver with the mask dimse: $r"
+	r=$(gwl -d '{"tenant":"grpc1","receiver":{"name":"scanner2","storage":"main","dimse":{"port":104,"aeTitle":"NOPACS"}}}' "unix://$sock" nopacs.v1.ReceiverService/CreateReceiver | flat)
+	echo "$r" | grep -q '^Code: FailedPrecondition' || fail "grpcurl CreateReceiver port 104: $r"; ok "grpcurl socket CreateReceiver on a port not allotted: $r"
 	r=$(gwl -d '{"tenant":"grpc1","state":"QUARANTINE_STATE_HELD"}' "unix://$sock" nopacs.v1.QuarantineService/ListQuarantinedFiles | flat)
 	[ "$r" = "{}" ] || fail "grpcurl ListQuarantinedFiles: $r"; ok "grpcurl socket ListQuarantinedFiles held: none"
 	r=$(gwl -d '{"tenant":"grpc1","id":"q-19d2","reason":""}' "unix://$sock" nopacs.v1.QuarantineService/RejectQuarantinedFile | flat)
 	echo "$r" | grep -q '^Code: InvalidArgument' || fail "grpcurl Reject with no reason: $r"; ok "grpcurl socket RejectQuarantinedFile with no reason: $r"
 	r=$(gwl -d '{"tenant":"grpc1","id":"q-19d2","mode":"RELEASE_MODE_AS_IS"}' "unix://$sock" nopacs.v1.QuarantineService/ReleaseQuarantinedFile | flat)
 	echo "$r" | grep -q '^Code: NotFound' || fail "grpcurl Release of no file: $r"; ok "grpcurl socket ReleaseQuarantinedFile of no file: $r"
-	r=$(gwl -d '{"tenant":"grpc1","name":"main"}' "unix://$sock" nopacs.v1.StorageService/RemoveStorage | flat)
-	echo "$r" | grep -q '^Code: FailedPrecondition' || fail "grpcurl RemoveStorage named by a receiver: $r"; ok "grpcurl socket RemoveStorage while a receiver names it: $r"
+	r=$(gwl -d '{"tenant":"grpc1","name":"main"}' "unix://$sock" nopacs.v1.StorageService/DeleteStorage | flat)
+	echo "$r" | grep -q '^Code: FailedPrecondition' || fail "grpcurl DeleteStorage named by a receiver: $r"; ok "grpcurl socket DeleteStorage while a receiver names it: $r"
 fi
 
 echo "== python grpcio"

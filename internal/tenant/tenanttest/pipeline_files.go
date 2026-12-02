@@ -17,7 +17,7 @@ import (
 // (each once) and calling AE titles (each once, at most 16, truncation
 // said) kept in the same transaction, and the list paged by cursor.
 func testReceivedFiles(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	f1, f2, f3 := file(r, 1, 1), file(r, 1, 2), file(r, 1, 3)
 	f2.Association, f2.Caller.CallingAETitle = "assoc2", "SCANNER2"
@@ -68,7 +68,7 @@ func testReceivedFiles(e *penv) {
 // association or title twice; a batch that overlaps one written counts only
 // its new files; and a batch is all or none.
 func testReceivedBatchRepeated(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	batch := []tenant.ReceivedFile{file(r, 1, 1), file(r, 1, 2), file(r, 1, 3)}
 	_, err := e.p.AddReceivedFiles(e.ctx, batch, at(2), nil)
@@ -107,7 +107,7 @@ func testReceivedBatchRepeated(e *penv) {
 // ErrReceptionClosed, a precondition, so the receiver opens the next
 // arrival; and a file of another study is Invalid.
 func testReceivedFilesClosed(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	other := file(r, 1, 2)
 	other.StudyUID = uidOf(1, 99)
@@ -125,7 +125,7 @@ func testReceivedFilesClosed(e *penv) {
 // closed reception (ErrReceptionClosed) opens the next arrival, while a
 // reception not there is the server's fault.
 func testReceivedBatchOrder(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	open := e.openReception("a", 1, at(1))
 	closed := e.stepTo(e.openReception("a", 2, at(1)), reception.Complete, "store")
 	missing := file(open, 1, 9)
@@ -177,7 +177,7 @@ func (e *penv) differentFile(receiver, receptionID string, n int) tenant.Quarant
 // quarantined counts move in the same transaction; a file too large counts
 // as held with no bytes; a batch is all or none.
 func testQuarantineHold(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	kept := e.heldFile("a", 300, 1)
 	large := tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineTooLarge, Details: map[string]string{"limit": "4294967296"},
@@ -226,7 +226,7 @@ func testQuarantineHold(e *penv) {
 // file other than a UID can never be kept in one; and the other rules of a
 // record.
 func testQuarantineDetails(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	for _, c := range []struct {
 		what   string
 		change func(*tenant.QuarantinedFile)
@@ -268,8 +268,8 @@ func testQuarantineDetails(e *penv) {
 // file whose instance is held can only be rejected; there is no mode but
 // as is; the contract's other refusals.
 func testQuarantineRelease(e *penv) {
-	e.addReceiver("a", "store", 11112)
-	e.addReceiver("b", "store", 11113)
+	e.createReceiver("a", "store", 11112)
+	e.createReceiver("b", "store", 11113)
 	r := e.openReception("a", 1, at(1))
 	diff, notDICOM, large := e.differentFile("a", r.ID, 7), e.heldFile("a", 50, 2), tenant.QuarantinedFile{ID: e.id("q"),
 		Reason: tenant.QuarantineTooLarge, Receiver: "a", Size: 9000, Quarantined: at(3)}
@@ -318,8 +318,8 @@ func testQuarantineRelease(e *penv) {
 	gone := e.heldFile("b", 5, 4)
 	_, err = e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{gone}, nil)
 	e.ok("HoldFiles", err)
-	_, err = e.p.RemoveReceiver(e.ctx, "b", e.audit(), nil)
-	e.ok("RemoveReceiver", err)
+	_, err = e.p.DeleteReceiver(e.ctx, "b", e.audit(), nil)
+	e.ok("DeleteReceiver", err)
 	_, err = e.p.ReleaseQuarantined(e.ctx, gone.ID, tenant.ReleaseAsIs, "", "released-6", at(200), e.audit(), nil)
 	e.wantPrecondition("ReleaseQuarantined of a removed receiver's file, naming none", err)
 	_, err = e.p.ReleaseQuarantined(e.ctx, "missing", tenant.ReleaseAsIs, "", "released-6", at(200), e.audit(), nil)
@@ -333,7 +333,7 @@ func testQuarantineRelease(e *penv) {
 // reason; a released file is a precondition and a rejected one cannot be
 // released; the reason, size and checksum go in the audit entry.
 func testQuarantineReject(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	q, released := e.heldFile("a", 70, 1), e.heldFile("a", 80, 2)
 	_, err := e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{q, released}, nil)
 	e.ok("HoldFiles", err)
@@ -368,7 +368,7 @@ func testQuarantineReject(e *penv) {
 // records held and the sum of the bytes kept for them, read from the
 // records themselves.
 func testQuarantineTotals(e *penv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	check := func(when string) {
 		e.Helper()
 		var files, bytes int64
@@ -420,8 +420,8 @@ func testQuarantineTotals(e *penv) {
 // testQuarantineList guards the quarantine list: newest first by time then
 // id, each filter, and a cursor bound to its filter.
 func testQuarantineList(e *penv) {
-	e.addReceiver("a", "store", 11112)
-	e.addReceiver("b", "store", 11113)
+	e.createReceiver("a", "store", 11112)
+	e.createReceiver("b", "store", 11113)
 	r := e.openReception("a", 1, at(0))
 	var all []tenant.QuarantinedFile
 	for i := range 15 {

@@ -21,8 +21,8 @@ func TestTenantStatusFollowsItsEvents(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, func(f *fakeserver.Server) {
 			addTenants(f, 1)
-			f.AddStorage("t000", &v1.Storage{Name: "main"})
-			f.AddReceiver("t000", &v1.Receiver{Name: "scanner1", Storage: "main", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{AeTitle: "ARCHIVE", Port: 11112}}})
+			f.CreateStorage("t000", &v1.Storage{Name: "main"})
+			f.CreateReceiver("t000", &v1.Receiver{Name: "scanner1", Storage: "main", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{AeTitle: "ARCHIVE", Port: 11112}}})
 			f.SetStatusCounts("t000", &v1.TenantCounts{Subjects: 1, Sessions: 2, Scans: 3, Instances: 40})
 		})
 		r.key("enter", "enter")
@@ -53,8 +53,8 @@ func TestTenantStatusFollowsItsEvents(t *testing.T) {
 func TestTenantListsAndAFileReleasedOrRejected(t *testing.T) {
 	r := newRig(t, 120, 30, func(f *fakeserver.Server) {
 		addTenants(f, 1)
-		f.AddStorage("t000", &v1.Storage{Name: "main"})
-		f.AddReceiver("t000", &v1.Receiver{Name: "scanner1", Storage: "main", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{AeTitle: "ARCHIVE", Port: 11112}}})
+		f.CreateStorage("t000", &v1.Storage{Name: "main"})
+		f.CreateReceiver("t000", &v1.Receiver{Name: "scanner1", Storage: "main", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{AeTitle: "ARCHIVE", Port: 11112}}})
 		f.AddReception("t000", &v1.Reception{Id: "rc1", Receiver: "scanner1", Step: v1.ReceptionStep_RECEPTION_STEP_DONE, Counts: &v1.ReceptionCounts{FilesReceived: 7, FilesArchived: 7}})
 		f.AddQuarantined("t000", &v1.QuarantinedFile{Id: "q1", Receiver: "scanner1", Reason: v1.QuarantineReason_QUARANTINE_REASON_NOT_DICOM,
 			State: v1.QuarantineState_QUARANTINE_STATE_HELD, SizeBytes: 100, ContentKept: true}, "")

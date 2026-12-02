@@ -113,7 +113,7 @@ func openTenant(t *testing.T, seed uint64) db {
 		}
 	}
 	audit := master.AuditEntry{ID: "a-replica", Time: time.Now(), LocalUser: "tester", Method: "Test", TenantName: "lab", Outcome: master.OutcomeDone}
-	if _, err := d.AddStorage(ctx, tenant.Storage{Name: replica, Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "replicas",
+	if _, err := d.CreateStorage(ctx, tenant.Storage{Name: replica, Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "replicas",
 		Path: replica}}, time.Now(), audit, nil); err != nil {
 		t.Fatal(err)
 	}

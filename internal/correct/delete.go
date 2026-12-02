@@ -20,6 +20,10 @@ type DeleteRequest struct {
 	// Target is what to delete; Reason why; Confirm the preview's token.
 	Target          tenant.CorrectionTarget
 	Reason, Confirm string
+	// TargetID is the stable id the request named the target by, empty for
+	// labels: the store refuses the correction unless the row at the labels
+	// holds it (tenant.CorrectionPrepare.TargetID).
+	TargetID string
 	// KeyID is the key that asked, empty for the local operator.
 	KeyID string
 	// Retention, for a delete a disposal of a retention rule makes, is the
@@ -129,7 +133,7 @@ func (e *Engine) Delete(ctx context.Context, r DeleteRequest) (tenant.Correction
 	}
 	c, made, err := e.cfg.Store.PrepareCorrection(ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindDelete, Target: r.Target,
 		Reason: r.Reason, Confirm: confirm, KeyID: r.KeyID, Retention: r.Retention, Batch: r.Batch, OverrideRetention: r.OverrideRetention,
-		OverrideReason: r.OverrideReason, Now: now}, r.Audit, r.Guard)
+		OverrideReason: r.OverrideReason, TargetID: r.TargetID, Now: now}, r.Audit, r.Guard)
 	if err == nil && e.cfg.ConfirmKey != nil {
 		e.remember(r.Confirm, confirm, r.Target)
 	}

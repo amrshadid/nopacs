@@ -187,17 +187,17 @@ func TestRouteSessionElsewhereHeld(t *testing.T) {
 			}
 		}})
 	t.Cleanup(free)
-	if _, err := e.store.AddStorage(e.ctx, tenant.Storage{Name: "lab-b", Type: tenant.StorageDirectory,
+	if _, err := e.store.CreateStorage(e.ctx, tenant.Storage{Name: "lab-b", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "archive-lab-b"}}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	// The first receiver is quiet for longer, so the second's reception,
 	// which opens later, is identified first.
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse", QuietPeriod: 30 * time.Second},
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse", QuietPeriod: 30 * time.Second},
 		[]tenant.ReceiverField{tenant.FieldQuietPeriod}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.AddReceiver(e.ctx, tenant.Receiver{Name: "second", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
+	if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{Name: "second", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
 		DIMSE: tenant.DIMSEReceiver{Port: 11113, AETitle: "SECOND", AnyCaller: true}}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
@@ -262,7 +262,7 @@ func TestRouteReleaseChoosesOnlyStorage(t *testing.T) {
 		t.Fatalf("the study no route held for: %s with %+v", held.State, held.Counts)
 	}
 	e.setRouting(strictOnLabA(""))
-	if _, err := e.store.AddStorage(e.ctx, tenant.Storage{Name: "lab-c", Type: tenant.StorageDirectory,
+	if _, err := e.store.CreateStorage(e.ctx, tenant.Storage{Name: "lab-c", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "archive-lab-c"}}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -319,13 +319,13 @@ func TestRouteValueTooLongIsUnusable(t *testing.T) {
 // reception it joins keeps the storage, so it is archived there.
 func TestRouteReleaseLandsAgainWithStorage(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{}})
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.Advance(2 * time.Second)
 	e.send(studyFiles[0])
 	e.waitFor("the file to be recorded", time.Second, func() bool { return e.p.stats.Recorded.Load() == 1 })
-	if _, err := e.store.SetReceiver(e.ctx, tenant.Receiver{Name: "dimse", Profile: testProfile},
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse", Profile: testProfile},
 		[]tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +334,7 @@ func TestRouteReleaseLandsAgainWithStorage(t *testing.T) {
 	if len(qs) != 1 || qs[0].Details["cause"] != "recorded_as_received" {
 		t.Fatalf("held %+v", qs)
 	}
-	if _, err := e.store.AddStorage(e.ctx, tenant.Storage{Name: "lab-c", Type: tenant.StorageDirectory,
+	if _, err := e.store.CreateStorage(e.ctx, tenant.Storage{Name: "lab-c", Type: tenant.StorageDirectory,
 		Directory: tenant.DirectoryStorage{Root: "archive-lab-c"}}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}

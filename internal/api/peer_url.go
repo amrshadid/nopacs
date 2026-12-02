@@ -38,12 +38,17 @@ func mayReadPeerURL(d access.Decision) bool {
 
 // peerURLFor returns raw as the caller of d is answered it: whole to whoever
 // may read it (mayReadPeerURL), its origin (scheme, host and port) to
-// everyone else.
-func peerURLFor(d access.Decision, raw string) string {
+// everyone else. withheld is true exactly when a path or a query was left
+// out (tenant.URLRest, which counts a bare "/" as none), so a client says
+// the URL was shortened rather than show an origin as if it were where data
+// goes: a request sent to the origin alone would reach another path of the
+// peer. A dropped trailing "/" alone hides nothing and is not marked.
+func peerURLFor(d access.Decision, raw string) (answered string, withheld bool) {
 	if mayReadPeerURL(d) {
-		return raw
+		return raw, false
 	}
-	return tenant.URLOrigin(raw)
+	_, hidden := tenant.URLRest(raw)
+	return tenant.URLOrigin(raw), hidden
 }
 
 // auditURL returns raw as an audit entry records it: its origin, then, when

@@ -233,6 +233,9 @@ type WorklistStepChange struct {
 	// is scheduled and its study has not arrived, since only then does its
 	// start decide its removal.
 	Step WorklistStep
+	// IfUpdated, when not zero, is the update time the change's etag named
+	// (ETag): the change is made only while the stored step still has it.
+	IfUpdated time.Time
 	// Now is when it changes.
 	Now time.Time
 }

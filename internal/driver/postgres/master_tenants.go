@@ -178,8 +178,8 @@ func (m *Master) SetTenantState(ctx context.Context, id string, state master.Ten
 	})
 }
 
-// RemoveTenant implements master.Store.
-func (m *Master) RemoveTenant(ctx context.Context, id string, audit master.AuditEntry, by master.Actor) error {
+// DeleteTenant implements master.Store.
+func (m *Master) DeleteTenant(ctx context.Context, id string, audit master.AuditEntry, by master.Actor) error {
 	if err := master.ValidateID("tenant id", id); err != nil {
 		return err
 	}

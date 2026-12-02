@@ -90,7 +90,7 @@ func (r *replicaRig) addColdReplica(name string) *archiveStore {
 	s := tenant.Storage{Name: name, Type: tenant.StorageS3, Tier: tenant.TierArchive, ReplicaOf: "main", S3: tenant.S3Storage{
 		Endpoint: "https://s3.example.org", Region: "us-east-1", Bucket: "lab-cold", Prefix: name + "/", PathStyle: true,
 		AccessKeyID: "AKIDEXAMPLE", SealedSecret: []byte("sealed-secret-bytes")}}
-	if _, err := r.p.AddStorage(r.ctx, s, at, r.audit(), nil); err != nil {
+	if _, err := r.p.CreateStorage(r.ctx, s, at, r.audit(), nil); err != nil {
 		r.t.Fatal(err)
 	}
 	if _, _, err := r.p.BackfillReplica(r.ctx, tenant.ReplicaBackfill{Replica: name, JobID: r.id("job"), Now: at}, r.audit(), nil); err != nil {

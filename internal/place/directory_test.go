@@ -47,6 +47,53 @@ func TestResolveBound(t *testing.T) {
 	}
 }
 
+// TestUnmakeUndoesOnlyWhatATestLeft guards Directory.Unmake, which a test
+// of a storage not saved runs: the segments Make made are removed with the
+// empty directories named as the test's own, so the place is as absent as
+// before; a segment that existed before is kept; and a directory given a
+// file since is kept with everything above it.
+func TestUnmakeUndoesOnlyWhatATestLeft(t *testing.T) {
+	base := realTemp(t)
+	roots := settings.DirectoryRoots{{Name: "fast", Path: base}}
+	if err := os.MkdirAll(filepath.Join(base, "lab"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	made := func(path string) Directory {
+		t.Helper()
+		d, err := CheckDirectory(roots, "lab", tenant.Storage{Name: "s", Type: tenant.StorageDirectory, Directory: tenant.DirectoryStorage{Root: "fast", Path: path}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Make(); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(d.Path(), "own", "deeper"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	d := made("a/b")
+	if err := d.Unmake("own/deeper", "own"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(base, "lab", "a")); !os.IsNotExist(err) {
+		t.Errorf("a segment made for the test is still there: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(base, "lab")); err != nil {
+		t.Errorf("the tenant's directory, there before, was removed: %v", err)
+	}
+	d = made("c/d")
+	if err := os.WriteFile(filepath.Join(d.Path(), "file"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Unmake("own/deeper", "own"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(d.Path(), "file")); err != nil {
+		t.Errorf("a directory given a file was removed: %v", err)
+	}
+}
+
 // TestResolveRefusesNestedRootOnUse guards the check made when a root is
 // used: a root that came to lie inside another through a link made after
 // the setting was written is refused, and so is the other root.

@@ -439,7 +439,7 @@ describe("tenants", () => {
     // The helper writes page tokens into copies, so a request can be reused.
     expect(request).toEqual({ pageSize: 1 });
 
-    for (const name of names) await admin.tenants.removeTenant({ name, confirmName: name });
+    for (const name of names) await admin.tenants.deleteTenant({ name, confirmName: name });
     const err = await failure(() => admin.tenants.getTenant({ name: "ts-b" }));
     expect(err.code).toBe(Code.NotFound);
   });
@@ -495,7 +495,7 @@ describe("a tenant's storage and receiver", () => {
       setting: { name: "receiver.ports", scope: { kind: { case: "tenant", value: "ts-r" } }, value: String(port) },
     });
     try {
-      await admin.storages.addStorage({
+      await admin.storages.createStorage({
         tenant: "ts-r",
         storage: { name: "main", type: { case: "directory", value: { root: "fast", path: "main" } } },
       });
@@ -503,7 +503,7 @@ describe("a tenant's storage and receiver", () => {
       for await (const s of pages(admin.storages.listStorages, { tenant: "ts-r" }, "storages")) storages.push(s.name);
       expect(storages).toEqual(["main"]);
 
-      await admin.receivers.addReceiver({
+      await admin.receivers.createReceiver({
         tenant: "ts-r",
         receiver: {
           name: "scanner",
@@ -531,11 +531,11 @@ describe("a tenant's storage and receiver", () => {
         expect(got.type.value.aeTitle).toBe("TSTEST");
       }
 
-      await admin.receivers.removeReceiver({ tenant: "ts-r", name: "scanner" });
+      await admin.receivers.deleteReceiver({ tenant: "ts-r", name: "scanner" });
       const err = await failure(() => admin.receivers.getReceiver({ tenant: "ts-r", name: "scanner" }));
       expect(err.code).toBe(Code.NotFound);
     } finally {
-      await admin.tenants.removeTenant({ name: "ts-r", confirmName: "ts-r" });
+      await admin.tenants.deleteTenant({ name: "ts-r", confirmName: "ts-r" });
       await admin.settings.unsetSetting({ name: "storage.directory-roots", scope: installation });
     }
   });

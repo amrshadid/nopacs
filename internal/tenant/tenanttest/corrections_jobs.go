@@ -42,8 +42,8 @@ func (e *cenv) deletedStream(w tenant.Work, after string, limit int) []tenant.Sc
 // job's create time and then deleted is not the job's and is not listed;
 // a page outside 1 to 1000 is refused.
 func testJobMeetsDeletes(e *cenv) {
-	e.addReceiver("recv", "store", 11112)
-	e.addSender("peer")
+	e.createReceiver("recv", "store", 11112)
+	e.createSender("peer")
 	a := e.archive("recv", 1, 2, 3, 0, at(0), "ses-1")
 	e.finish(a)
 	partly, whole := "scan-"+uidOf(2, 100), "scan-"+uidOf(2, 101)

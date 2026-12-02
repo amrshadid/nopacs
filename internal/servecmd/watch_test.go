@@ -29,7 +29,7 @@ func queuedJobSite(t *testing.T) (*stowSite, string) {
 	}
 	post(t, s.hc, "/nopacs.v1.SettingsService/SetSetting",
 		`{"setting":{"name":"sender.destinations","scope":{"installation":{}},"value":"127.0.0.1"}}`)
-	post(t, s.hc, "/nopacs.v1.SenderService/AddSender", `{"tenant":"`+s.tenant+`","sender":{"name":"peer","enabled":false,`+
+	post(t, s.hc, "/nopacs.v1.SenderService/CreateSender", `{"tenant":"`+s.tenant+`","sender":{"name":"peer","enabled":false,`+
 		`"dimse":{"host":"127.0.0.1","port":`+strconv.Itoa(freePort(t))+`,"calledAeTitle":"PEER","callingAeTitle":"NOPACS"}}}`)
 	var subjects struct {
 		Subjects []struct {

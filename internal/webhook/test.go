@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -44,6 +45,34 @@ func (s *Supervisor) Test(ctx context.Context, tenantName, name string) (TestRes
 	if err != nil {
 		return TestResult{}, err
 	}
+	return s.test(ctx, st, tenantName, w, nil)
+}
+
+// TestCandidate is Test for a webhook not saved (an add or a change asked
+// with validate_only): w as it would be stored, its credential sealed in
+// w.SealedCredential. With fresh, the delivery is signed with a secret
+// made for it alone and dropped, since a webhook not yet made holds none;
+// otherwise with the secrets the tenant's webhook of w's name holds now,
+// as a change keeps them. Nothing is stored or recorded.
+func (s *Supervisor) TestCandidate(ctx context.Context, tenantName string, w tenant.Webhook, fresh bool) (TestResult, error) {
+	st, err := s.store(tenantName)
+	if err != nil {
+		return TestResult{}, err
+	}
+	var sign []secret.WebhookSecret
+	if fresh {
+		sec, err := secret.MakeWebhookSecret()
+		if err != nil {
+			return TestResult{}, err
+		}
+		sign = []secret.WebhookSecret{sec}
+	}
+	return s.test(ctx, st, tenantName, w, sign)
+}
+
+// test makes the test delivery to w, of st, signed with sign, or with the
+// secrets st holds for w when sign is empty.
+func (s *Supervisor) test(ctx context.Context, st Store, tenantName string, w tenant.Webhook, sign []secret.WebhookSecret) (TestResult, error) {
 	var b [16]byte
 	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24 and later).
 	id := "evt_" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b[:]))[:26]
@@ -63,7 +92,9 @@ func (s *Supervisor) Test(ctx context.Context, tenantName, name string) (TestRes
 		res = result{phrase: phraseBadURL}
 	} else {
 		c := s.client(ep.Host, ep.Port)
-		res = s.attempt(ctx, st, tenantName, w, c, id, testRequest(w, body))
+		out := testRequest(w, body)
+		out.signWith = sign
+		res = s.attempt(ctx, st, tenantName, w, c, id, out)
 		c.CloseIdleConnections()
 	}
 	return TestResult{ID: id, Code: res.code, Phrase: res.phrase, Delivered: res.delivered(), Duration: s.cfg.seams.now().Sub(start)}, nil

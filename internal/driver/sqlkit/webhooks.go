@@ -244,7 +244,7 @@ func (k Webhooks) SetWebhook(ctx context.Context, c tenant.WebhookChange, audit 
 		types := tenant.WebhookEventTypesText(next.EventTypes)
 		if _, err := tx.Exec(ctx, `UPDATE webhooks SET url = ?, event_types = ?, format = ?, mode = ?, credential = ?, allow_identified = ?, updated = ?
 			WHERE name = ?`, next.URL, types, string(next.Format), string(next.Mode), credentialArg(next.SealedCredential),
-			k.D.Bool(next.AllowIdentified), k.D.Time(c.Now), c.Name); err != nil {
+			k.D.Bool(next.AllowIdentified), k.D.Time(tenant.NextUpdated(stored.Updated, c.Now)), c.Name); err != nil {
 			return err
 		}
 		if next.URL != stored.URL {
@@ -366,7 +366,7 @@ func (k Webhooks) RotateWebhookSecret(ctx context.Context, r tenant.WebhookRotat
 			r.Name, r.Version, r.Sealed); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE webhooks SET updated = ? WHERE name = ?`, k.D.Time(r.Now), r.Name); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE webhooks SET updated = ? WHERE name = ?`, k.D.Time(tenant.NextUpdated(stored.Updated, r.Now)), r.Name); err != nil {
 			return err
 		}
 		if out, err = webhookInTx(ctx, tx, r.Name, ""); err != nil {
@@ -427,7 +427,7 @@ func (k Webhooks) PauseWebhook(ctx context.Context, name string, now time.Time, 
 			return false, audit, nil
 		}
 		_, err := tx.Exec(ctx, `UPDATE webhooks SET state = 'paused', paused_reason = 'requested', next_attempt = NULL, updated = ? WHERE name = ?`,
-			k.D.Time(now), name)
+			k.D.Time(tenant.NextUpdated(w.Updated, now)), name)
 		return true, audit, err
 	})
 }
@@ -459,7 +459,7 @@ func (k Webhooks) ResumeWebhook(ctx context.Context, name, fromNow string, now t
 				"and read the catalog for what happened meanwhile")
 		}
 		_, err := tx.Exec(ctx, `UPDATE webhooks SET state = 'active', paused_reason = '', attempt = 0, next_attempt = NULL,
-			consecutive_failures = 0, updated = ? WHERE name = ?`, k.D.Time(now), name)
+			consecutive_failures = 0, updated = ? WHERE name = ?`, k.D.Time(tenant.NextUpdated(w.Updated, now)), name)
 		return w.State != tenant.WebhookActive, a, err
 	})
 }
@@ -482,7 +482,7 @@ func (k Webhooks) SkipWebhookEvent(ctx context.Context, name, from, to string, s
 			return false, a, tenant.Precondition("the webhook's place in the feed moved since it was read; read it again")
 		}
 		_, err := tx.Exec(ctx, `UPDATE webhooks SET cursor = ?, attempt = 0, next_attempt = NULL, consecutive_failures = 0, updated = ?
-			WHERE name = ?`, to, k.D.Time(now), name)
+			WHERE name = ?`, to, k.D.Time(tenant.NextUpdated(w.Updated, now)), name)
 		return false, a, err
 	})
 }

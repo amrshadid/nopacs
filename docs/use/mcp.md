@@ -102,6 +102,11 @@ see?" should make it call `list_tenants`.
 | `agent_guide` | The [agent guide](command-line.md) of the command line, to suggest a command a person can run |
 | `manage_...`, `verify_audit`, `command_help` | The command line's configuration commands, each change previewed and confirmed ([below](#changing-things-through-the-assistant)) |
 
+Every subject, session and scan a tool answers carries its [stable id](../concepts/archive.md#stable-ids)
+beside its labels. `list_sessions` takes `subject_id`, `list_scans` takes `subject_id` or
+`session_id`, and `scan_metadata` and `session_completion` take `id`, each instead of the
+labels, so an assistant can keep a reference that survives a relabel.
+
 Resources (what a host may attach to a conversation): `nopacs://guide/agent`,
 `nopacs://guide/conditions` (how to write a condition) and
 `nopacs://tenants/<tenant>/search-attributes`.
@@ -150,13 +155,13 @@ its `action` is the command's own name:
 | `manage_settings` | `setting get`, `list` (with `--definitions`: what each setting means, its default and bounds), `set`, `unset` |
 | `manage_tenants` | `tenant create` (a key that is admin on the installation) |
 | `manage_keys` | `key extend`, `revoke`, `set` (network rules, a certificate's SHA-256), of other masked keys; a masked key may revoke itself |
-| `manage_grants` | `grant set`, `remove`, of other masked keys, within what the key may hand out and never admin |
-| `manage_storages` | `storage test`, `remove`; `replica detach`, `verify`; `repair`; `switch`; `recall` |
-| `manage_receivers` | `receiver add`, `set`, `remove` |
-| `manage_peers` | `sender test`, `remove`; `node echo` |
+| `manage_grants` | `grant set`, `unset`, of other masked keys, within what the key may hand out and never admin |
+| `manage_storages` | `storage test`, `delete`; `replica detach`, `verify`; `repair`; `switch`; `recall` |
+| `manage_receivers` | `receiver create`, `update`, `delete` |
+| `manage_peers` | `sender test`, `delete`; `node echo` |
 | `manage_profiles` | `profile create`, `validate`, `describe`, `diff` |
 | `manage_routes` | `route create`, `dry-run`, `explain` |
-| `manage_retention` | `retention rule add`, `set`, `remove`; `retention clock`; `retention dispose`; `hold place`, `release` |
+| `manage_retention` | `retention rule create`, `update`, `delete`; `retention clock`; `retention dispose`; `hold place`, `release` |
 | `manage_quarantine` | `quarantine release`, `reject` (one file); `reception retry`, `discard` |
 | `manage_corrections` | `correction delete` (one target), `relabel`, `replace`, `undo`, `purge` |
 | `manage_jobs` | `job cancel`, `pause`, `resume`, `retry`, `scrub`, `rebuild`, `import`; `deid check`, `dry-run`; `search backfill` |
@@ -178,7 +183,9 @@ none of the computer's environment variables.
 
 A command that only reads (`setting list`, `storage test`, `profile validate`,
 `route dry-run`, `audit verify`, ...) runs at once, as does a call with
-`--dry-run`, `--preview` or `--validate`. Any other call is made twice:
+`--dry-run`, `--preview`, `--validate` or `--test-only` (an add or a change the
+server checks and tests, saving nothing, such as `receiver create ... --test-only`).
+Any other call is made twice:
 
 1. The first call changes nothing. It answers a **preview**: the exact command
    line the second call runs (its flags first, then `--` and its arguments,
@@ -234,7 +241,7 @@ refuses it:
   (`quarantine release --all`), resuming a batch delete;
 - **whatever lets identified data into the archive**: a receiver that keeps
   files as received (`--as-received`) or has no profile, a change forced past
-  a profile's trial (`receiver set --force`, `route create --activate
+  a profile's trial (`receiver update --force`, `route create --activate
   --force`), a held file released through a profile the request names
   (`quarantine release --profile`), and the setting
   `receiver.allow-as-received`; a masked key may point a receiver only at a

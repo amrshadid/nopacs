@@ -28,7 +28,7 @@ func forcedEntries(f *placeFixture) []master.AuditEntry {
 func doorsFixture(t *testing.T) *placeFixture {
 	t.Helper()
 	f := newPlaceFixture(t)
-	mustCall[*v1.AddStorageResponse](t, "add main", addStorage("lab1", dirStorage("main", "fast", "main"))(f.as(local)))
+	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "main"))(f.as(local)))
 	storeVersion(t, f.env, "alpha", basicDocument())
 	for _, name := range []string{"beta", "gamma"} {
 		d := basicDocument()
@@ -40,8 +40,8 @@ func doorsFixture(t *testing.T) *placeFixture {
 	}
 	r := dimseReceiver("deid", "main", 11120)
 	r.Deidentification = &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: "alpha", Version: 1}}
-	mustCall[*v1.AddReceiverResponse](t, "add deid", addReceiver("lab1", r)(f.as(local)))
-	mustCall[*v1.AddReceiverResponse](t, "add plain", addReceiver("lab1", dimseReceiver("plain", "main", 11121))(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add deid", createReceiver("lab1", r)(f.as(local)))
+	mustCall[*v1.CreateReceiverResponse](t, "add plain", createReceiver("lab1", dimseReceiver("plain", "main", 11121))(f.as(local)))
 	return f
 }
 
@@ -63,7 +63,7 @@ func recordTrial(t *testing.T, f *placeFixture, receiver, name string, files, he
 func TestChangeControlGivesAReceiverItsFirstProfileOnlyAfterATrial(t *testing.T) {
 	f := doorsFixture(t)
 	point := func(force bool, reason string) outcome {
-		return call(f.as(f.lab1Admin).receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", UpdateMask: mask("deidentification"),
+		return call(f.as(f.lab1Admin).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", UpdateMask: mask("deidentification"),
 			Receiver: &v1.Receiver{Name: "plain", Deidentification: &v1.Receiver_Profile{Profile: profileRef("beta")}}, Force: force, ForceReason: reason})
 	}
 	if o := point(false, ""); o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.err.Error(), "was not tried") {
@@ -83,13 +83,13 @@ func TestChangeControlGivesAReceiverItsFirstProfileOnlyAfterATrial(t *testing.T)
 func TestChangeControlAsksForFilesRead(t *testing.T) {
 	f := doorsFixture(t)
 	recordTrial(t, f, "deid", "beta", 0, 0)
-	o := call(f.as(f.lab1Admin).receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", UpdateMask: mask("deidentification"),
+	o := call(f.as(f.lab1Admin).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", UpdateMask: mask("deidentification"),
 		Receiver: &v1.Receiver{Name: "deid", Deidentification: &v1.Receiver_Profile{Profile: profileRef("beta")}}})
 	if o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.err.Error(), "read no file") {
 		t.Fatalf("a trial that read no file: %v", o.err)
 	}
 	recordTrial(t, f, "deid", "beta", 4, 0)
-	if o := call(f.as(f.lab1Admin).receivers.SetReceiver, &v1.SetReceiverRequest{Tenant: "lab1", UpdateMask: mask("deidentification"),
+	if o := call(f.as(f.lab1Admin).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", UpdateMask: mask("deidentification"),
 		Receiver: &v1.Receiver{Name: "deid", Deidentification: &v1.Receiver_Profile{Profile: profileRef("beta")}}}); o.err != nil {
 		t.Errorf("a trial that read files and held none: %v", o.err)
 	}

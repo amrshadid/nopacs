@@ -44,7 +44,7 @@ func (e *eenv) settledEvents(start string) []*tenant.SessionSettled {
 // arrival of the study says it is not the first; an arrival whose files were
 // all quarantined still writes one; and no payload holds a UID.
 func testSessionSettled(e *eenv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	start := e.now()
 	r := e.archiveStudy(studySpec{receiver: "a", subject: "sub-01", session: "ses-01", study: 1, at: 100, scans: []scanSpec{
 		{label: "scan-a", modality: "MR", instances: 3},
@@ -95,7 +95,7 @@ func testSessionSettled(e *eenv) {
 	}
 
 	// An arrival whose every file was quarantined.
-	e.addReceiver("b", "store", 11113)
+	e.createReceiver("b", "store", 11113)
 	all := e.openReception("b", 2, at(300))
 	bad := e.heldFile("b", 50, 301)
 	bad.ReceptionID = all.ID
@@ -128,7 +128,7 @@ func testSessionSettled(e *eenv) {
 // it brought, equal to what its settled event said; and a session the
 // tenant does not have is not found.
 func testSessionIngest(e *eenv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	start := e.now()
 	r := e.archiveStudy(studySpec{receiver: "a", subject: "sub-01", session: "ses-01", study: 1, at: 100, scans: []scanSpec{
 		{label: "scan-a", modality: "MR", instances: 3},
@@ -174,7 +174,7 @@ func sameSummary(a, b tenant.IngestSummary) bool {
 // second claim over the same unit writes no other, and a retry's event names
 // the reception it runs again.
 func testSessionSettledOnGiveUpAndRetry(e *eenv) {
-	e.addReceiver("a", "store", 11112)
+	e.createReceiver("a", "store", 11112)
 	start := e.now()
 	give := func(id string, study int) tenant.Reception {
 		r, _ := e.identified("a", study, study)

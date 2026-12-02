@@ -40,12 +40,15 @@ const (
 	// DeidServiceRefreshCoverageProcedure is the procedure name of the DeidService's RefreshCoverage
 	// RPC.
 	DeidServiceRefreshCoverageProcedure = "/nopacs.v1.DeidService/RefreshCoverage"
-	// DeidServiceAddPixelTemplatesProcedure is the procedure name of the DeidService's
-	// AddPixelTemplates RPC.
-	DeidServiceAddPixelTemplatesProcedure = "/nopacs.v1.DeidService/AddPixelTemplates"
-	// DeidServiceRemovePixelTemplateProcedure is the procedure name of the DeidService's
-	// RemovePixelTemplate RPC.
-	DeidServiceRemovePixelTemplateProcedure = "/nopacs.v1.DeidService/RemovePixelTemplate"
+	// DeidServiceCreatePixelTemplatesProcedure is the procedure name of the DeidService's
+	// CreatePixelTemplates RPC.
+	DeidServiceCreatePixelTemplatesProcedure = "/nopacs.v1.DeidService/CreatePixelTemplates"
+	// DeidServiceUpdatePixelTemplateProcedure is the procedure name of the DeidService's
+	// UpdatePixelTemplate RPC.
+	DeidServiceUpdatePixelTemplateProcedure = "/nopacs.v1.DeidService/UpdatePixelTemplate"
+	// DeidServiceDeletePixelTemplateProcedure is the procedure name of the DeidService's
+	// DeletePixelTemplate RPC.
+	DeidServiceDeletePixelTemplateProcedure = "/nopacs.v1.DeidService/DeletePixelTemplate"
 	// DeidServiceListPixelTemplatesProcedure is the procedure name of the DeidService's
 	// ListPixelTemplates RPC.
 	DeidServiceListPixelTemplatesProcedure = "/nopacs.v1.DeidService/ListPixelTemplates"
@@ -90,19 +93,27 @@ var (
 			Procedure:  DeidServiceRefreshCoverageProcedure,
 		}
 	})
-	deidServiceAddPixelTemplatesSpec = sync.OnceValue(func() connect.Spec {
+	deidServiceCreatePixelTemplatesSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_deid_proto.Services().ByName("DeidService").Methods().ByName("AddPixelTemplates"),
-			Procedure:        DeidServiceAddPixelTemplatesProcedure,
+			Schema:           v1.File_nopacs_v1_deid_proto.Services().ByName("DeidService").Methods().ByName("CreatePixelTemplates"),
+			Procedure:        DeidServiceCreatePixelTemplatesProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
-	deidServiceRemovePixelTemplateSpec = sync.OnceValue(func() connect.Spec {
+	deidServiceUpdatePixelTemplateSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_deid_proto.Services().ByName("DeidService").Methods().ByName("RemovePixelTemplate"),
-			Procedure:        DeidServiceRemovePixelTemplateProcedure,
+			Schema:           v1.File_nopacs_v1_deid_proto.Services().ByName("DeidService").Methods().ByName("UpdatePixelTemplate"),
+			Procedure:        DeidServiceUpdatePixelTemplateProcedure,
+			IdempotencyLevel: connect.IdempotencyIdempotent,
+		}
+	})
+	deidServiceDeletePixelTemplateSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_deid_proto.Services().ByName("DeidService").Methods().ByName("DeletePixelTemplate"),
+			Procedure:        DeidServiceDeletePixelTemplateProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
@@ -287,7 +298,7 @@ type DeidServiceClient interface {
 	// unavailable (the tenant's database does not answer, or the tenant is
 	// not ready).
 	RefreshCoverage(context.Context, *v1.RefreshCoverageRequest) (*v1.RefreshCoverageResponse, error)
-	// AddPixelTemplates stores pixel templates in the tenant: for a device
+	// CreatePixelTemplates stores pixel templates in the tenant: for a device
 	// (manufacturer and model, compared with case folded) and an image size
 	// (rows and columns, exactly) and, optionally, a SOP class, the rectangles
 	// of the image that burned-in text is drawn in. A pixel rule of a profile
@@ -301,12 +312,13 @@ type DeidServiceClient interface {
 	// All or nothing: every template is stored in one transaction, or none.
 	// Refused, storing nothing: a template whose manufacturer or model is
 	// empty after its padding, is longer than 256 bytes or not UTF-8 without
-	// control characters; rows or columns not 1 to 65535; a SOP class that is
-	// not a UID; no rectangle or more than 64; a rectangle with a negative
-	// position, a side not 1 to 65535, or reaching past the image's size,
-	// measured from the edge it names; two templates of one device, size and
-	// SOP class in the request, or one the tenant already holds (precondition:
-	// remove it first), each named by its position from 1. A tenant holds at
+	// control characters (a station likewise, when given); rows or columns
+	// not 1 to 65535; a SOP class that is not a UID; no rectangle or more than
+	// 64; a rectangle with a negative position, a side not 1 to 65535, or
+	// reaching past the image's size, measured from the edge it names; two
+	// templates of one device, size, SOP class and station in the request,
+	// or one the tenant already holds (precondition: UpdatePixelTemplate
+	// changes it), each named by its position from 1. A tenant holds at
 	// most 10000 templates, and a request carries 1 to 1000.
 	//
 	// A masked key (Key.masked) is refused, whatever its role: a template is
@@ -315,20 +327,43 @@ type DeidServiceClient interface {
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the number of templates in
-	// its details, written with the templates; an entry of a request refused
+	// its details and, for a request with an idempotency key, as its object,
+	// written with the templates; an entry of a request refused
 	// after its tenant was found is written before the answer.
 	// Errors: unauthenticated, permission denied (no grant, a masked key; also
 	// a tenant that does not exist, for a caller who may not list every
 	// tenant), invalid, not found (a tenant that does not exist, for a caller
 	// who may list every tenant), precondition (a template held already; the
-	// bound of 10000 passed), unavailable (the tenant's database does not
-	// answer, the tenant is not ready, or the audit entry cannot be written).
-	AddPixelTemplates(context.Context, *v1.AddPixelTemplatesRequest) (*v1.AddPixelTemplatesResponse, error)
-	// RemovePixelTemplate removes the template of one device, size and SOP
+	// bound of 10000 passed), precondition (also IDEMPOTENCY_KEY_REUSED: the
+	// idempotency_key was given with another request within the last day),
+	// unavailable (the tenant's database does not answer, the tenant is not
+	// ready, or the audit entry cannot be written).
+	CreatePixelTemplates(context.Context, *v1.CreatePixelTemplatesRequest) (*v1.CreatePixelTemplatesResponse, error)
+	// UpdatePixelTemplate replaces a template the tenant holds with the one
+	// given, of the same device, size, SOP class and station (its key), in
+	// one step: an image of the device is matched by the template before the
+	// change or after it, never by none, so no image at risk is held while
+	// the change is made, as it would be between a removal and an add. The
+	// template is checked as CreatePixelTemplates checks one; its manufacturer,
+	// model and station are kept as written in the request.
+	//
+	// A masked key is refused, as for CreatePixelTemplates.
+	//
+	// Role: admin on the tenant.
+	// Audit: one entry in the tenant's log, with the template's key as its
+	// object, written with the change.
+	// Errors: unauthenticated, permission denied (no grant, a masked key;
+	// also a tenant that does not exist, for a caller who may not list every
+	// tenant), invalid (a template CreatePixelTemplates would refuse), not found
+	// (the tenant has no template of that key; also a tenant that does not
+	// exist, for a caller who may list every tenant), aborted (STALE_ETAG:
+	// etag is not the template's), unavailable.
+	UpdatePixelTemplate(context.Context, *v1.UpdatePixelTemplateRequest) (*v1.UpdatePixelTemplateResponse, error)
+	// DeletePixelTemplate removes the template of one device, size and SOP
 	// class. Images that matched it are held (cause "no_pixel_template") when
 	// they are at risk of burned-in text, from the next file on.
 	//
-	// A masked key is refused, as for AddPixelTemplates.
+	// A masked key is refused, as for CreatePixelTemplates.
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the template's key as its
@@ -338,10 +373,17 @@ type DeidServiceClient interface {
 	// columns not 1 to 65535, a SOP class that is not a UID), not found (the
 	// tenant has no such template; also a tenant that does not exist, for a
 	// caller who may list every tenant), unavailable.
-	RemovePixelTemplate(context.Context, *v1.RemovePixelTemplateRequest) (*v1.RemovePixelTemplateResponse, error)
+	DeletePixelTemplate(context.Context, *v1.DeletePixelTemplateRequest) (*v1.DeletePixelTemplateResponse, error)
 	// ListPixelTemplates answers a page of the tenant's pixel templates, in
-	// order of manufacturer, model, rows, columns and SOP class, each as it was
-	// written.
+	// order of manufacturer, model, rows, columns, SOP class and station, each as it was
+	// written; and, on every page, where templates are in force: each profile
+	// version a receiver of the tenant de-identifies with, or a route of the
+	// rule set it runs names, that has a pixel rule filling by template
+	// (redact_by_template), with the receivers whose files it decides; and
+	// the tenant's base profile (deid.base-profile) when it has such a rule,
+	// with every receiver that de-identifies, since a reception stacks the
+	// base's pixel rules under the receiver's. A version no receiver runs is
+	// not listed: no file meets its templates.
 	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log.
@@ -529,7 +571,7 @@ type DeidServiceHandler interface {
 	// unavailable (the tenant's database does not answer, or the tenant is
 	// not ready).
 	RefreshCoverage(context.Context, *v1.RefreshCoverageRequest) (*v1.RefreshCoverageResponse, error)
-	// AddPixelTemplates stores pixel templates in the tenant: for a device
+	// CreatePixelTemplates stores pixel templates in the tenant: for a device
 	// (manufacturer and model, compared with case folded) and an image size
 	// (rows and columns, exactly) and, optionally, a SOP class, the rectangles
 	// of the image that burned-in text is drawn in. A pixel rule of a profile
@@ -543,12 +585,13 @@ type DeidServiceHandler interface {
 	// All or nothing: every template is stored in one transaction, or none.
 	// Refused, storing nothing: a template whose manufacturer or model is
 	// empty after its padding, is longer than 256 bytes or not UTF-8 without
-	// control characters; rows or columns not 1 to 65535; a SOP class that is
-	// not a UID; no rectangle or more than 64; a rectangle with a negative
-	// position, a side not 1 to 65535, or reaching past the image's size,
-	// measured from the edge it names; two templates of one device, size and
-	// SOP class in the request, or one the tenant already holds (precondition:
-	// remove it first), each named by its position from 1. A tenant holds at
+	// control characters (a station likewise, when given); rows or columns
+	// not 1 to 65535; a SOP class that is not a UID; no rectangle or more than
+	// 64; a rectangle with a negative position, a side not 1 to 65535, or
+	// reaching past the image's size, measured from the edge it names; two
+	// templates of one device, size, SOP class and station in the request,
+	// or one the tenant already holds (precondition: UpdatePixelTemplate
+	// changes it), each named by its position from 1. A tenant holds at
 	// most 10000 templates, and a request carries 1 to 1000.
 	//
 	// A masked key (Key.masked) is refused, whatever its role: a template is
@@ -557,20 +600,43 @@ type DeidServiceHandler interface {
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the number of templates in
-	// its details, written with the templates; an entry of a request refused
+	// its details and, for a request with an idempotency key, as its object,
+	// written with the templates; an entry of a request refused
 	// after its tenant was found is written before the answer.
 	// Errors: unauthenticated, permission denied (no grant, a masked key; also
 	// a tenant that does not exist, for a caller who may not list every
 	// tenant), invalid, not found (a tenant that does not exist, for a caller
 	// who may list every tenant), precondition (a template held already; the
-	// bound of 10000 passed), unavailable (the tenant's database does not
-	// answer, the tenant is not ready, or the audit entry cannot be written).
-	AddPixelTemplates(context.Context, *v1.AddPixelTemplatesRequest) (*v1.AddPixelTemplatesResponse, error)
-	// RemovePixelTemplate removes the template of one device, size and SOP
+	// bound of 10000 passed), precondition (also IDEMPOTENCY_KEY_REUSED: the
+	// idempotency_key was given with another request within the last day),
+	// unavailable (the tenant's database does not answer, the tenant is not
+	// ready, or the audit entry cannot be written).
+	CreatePixelTemplates(context.Context, *v1.CreatePixelTemplatesRequest) (*v1.CreatePixelTemplatesResponse, error)
+	// UpdatePixelTemplate replaces a template the tenant holds with the one
+	// given, of the same device, size, SOP class and station (its key), in
+	// one step: an image of the device is matched by the template before the
+	// change or after it, never by none, so no image at risk is held while
+	// the change is made, as it would be between a removal and an add. The
+	// template is checked as CreatePixelTemplates checks one; its manufacturer,
+	// model and station are kept as written in the request.
+	//
+	// A masked key is refused, as for CreatePixelTemplates.
+	//
+	// Role: admin on the tenant.
+	// Audit: one entry in the tenant's log, with the template's key as its
+	// object, written with the change.
+	// Errors: unauthenticated, permission denied (no grant, a masked key;
+	// also a tenant that does not exist, for a caller who may not list every
+	// tenant), invalid (a template CreatePixelTemplates would refuse), not found
+	// (the tenant has no template of that key; also a tenant that does not
+	// exist, for a caller who may list every tenant), aborted (STALE_ETAG:
+	// etag is not the template's), unavailable.
+	UpdatePixelTemplate(context.Context, *v1.UpdatePixelTemplateRequest) (*v1.UpdatePixelTemplateResponse, error)
+	// DeletePixelTemplate removes the template of one device, size and SOP
 	// class. Images that matched it are held (cause "no_pixel_template") when
 	// they are at risk of burned-in text, from the next file on.
 	//
-	// A masked key is refused, as for AddPixelTemplates.
+	// A masked key is refused, as for CreatePixelTemplates.
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the template's key as its
@@ -580,10 +646,17 @@ type DeidServiceHandler interface {
 	// columns not 1 to 65535, a SOP class that is not a UID), not found (the
 	// tenant has no such template; also a tenant that does not exist, for a
 	// caller who may list every tenant), unavailable.
-	RemovePixelTemplate(context.Context, *v1.RemovePixelTemplateRequest) (*v1.RemovePixelTemplateResponse, error)
+	DeletePixelTemplate(context.Context, *v1.DeletePixelTemplateRequest) (*v1.DeletePixelTemplateResponse, error)
 	// ListPixelTemplates answers a page of the tenant's pixel templates, in
-	// order of manufacturer, model, rows, columns and SOP class, each as it was
-	// written.
+	// order of manufacturer, model, rows, columns, SOP class and station, each as it was
+	// written; and, on every page, where templates are in force: each profile
+	// version a receiver of the tenant de-identifies with, or a route of the
+	// rule set it runs names, that has a pixel rule filling by template
+	// (redact_by_template), with the receivers whose files it decides; and
+	// the tenant's base profile (deid.base-profile) when it has such a rule,
+	// with every receiver that de-identifies, since a reception stacks the
+	// base's pixel rules under the receiver's. A version no receiver runs is
+	// not listed: no file meets its templates.
 	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log.
@@ -603,8 +676,9 @@ func RegisterDeidServiceHandler(server *connect.Server, svc DeidServiceHandler) 
 		connect.Method{Spec: deidServiceListLookupTablesSpec(), Handler: adapter.listLookupTables},
 		connect.Method{Spec: deidServiceGetCoverageSpec(), Handler: adapter.getCoverage},
 		connect.Method{Spec: deidServiceRefreshCoverageSpec(), Handler: adapter.refreshCoverage},
-		connect.Method{Spec: deidServiceAddPixelTemplatesSpec(), Handler: adapter.addPixelTemplates},
-		connect.Method{Spec: deidServiceRemovePixelTemplateSpec(), Handler: adapter.removePixelTemplate},
+		connect.Method{Spec: deidServiceCreatePixelTemplatesSpec(), Handler: adapter.createPixelTemplates},
+		connect.Method{Spec: deidServiceUpdatePixelTemplateSpec(), Handler: adapter.updatePixelTemplate},
+		connect.Method{Spec: deidServiceDeletePixelTemplateSpec(), Handler: adapter.deletePixelTemplate},
 		connect.Method{Spec: deidServiceListPixelTemplatesSpec(), Handler: adapter.listPixelTemplates},
 	)
 }
@@ -632,12 +706,16 @@ func (UnimplementedDeidServiceHandler) RefreshCoverage(context.Context, *v1.Refr
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.DeidService.RefreshCoverage is not implemented")
 }
 
-func (UnimplementedDeidServiceHandler) AddPixelTemplates(context.Context, *v1.AddPixelTemplatesRequest) (*v1.AddPixelTemplatesResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.DeidService.AddPixelTemplates is not implemented")
+func (UnimplementedDeidServiceHandler) CreatePixelTemplates(context.Context, *v1.CreatePixelTemplatesRequest) (*v1.CreatePixelTemplatesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.DeidService.CreatePixelTemplates is not implemented")
 }
 
-func (UnimplementedDeidServiceHandler) RemovePixelTemplate(context.Context, *v1.RemovePixelTemplateRequest) (*v1.RemovePixelTemplateResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.DeidService.RemovePixelTemplate is not implemented")
+func (UnimplementedDeidServiceHandler) UpdatePixelTemplate(context.Context, *v1.UpdatePixelTemplateRequest) (*v1.UpdatePixelTemplateResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.DeidService.UpdatePixelTemplate is not implemented")
+}
+
+func (UnimplementedDeidServiceHandler) DeletePixelTemplate(context.Context, *v1.DeletePixelTemplateRequest) (*v1.DeletePixelTemplateResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.DeidService.DeletePixelTemplate is not implemented")
 }
 
 func (UnimplementedDeidServiceHandler) ListPixelTemplates(context.Context, *v1.ListPixelTemplatesRequest) (*v1.ListPixelTemplatesResponse, error) {
@@ -688,17 +766,25 @@ func (c *deidServiceClient) RefreshCoverage(ctx context.Context, req *v1.Refresh
 	return &res, nil
 }
 
-func (c *deidServiceClient) AddPixelTemplates(ctx context.Context, req *v1.AddPixelTemplatesRequest) (*v1.AddPixelTemplatesResponse, error) {
-	var res v1.AddPixelTemplatesResponse
-	if err := c.client.CallUnary(ctx, deidServiceAddPixelTemplatesSpec(), req, &res); err != nil {
+func (c *deidServiceClient) CreatePixelTemplates(ctx context.Context, req *v1.CreatePixelTemplatesRequest) (*v1.CreatePixelTemplatesResponse, error) {
+	var res v1.CreatePixelTemplatesResponse
+	if err := c.client.CallUnary(ctx, deidServiceCreatePixelTemplatesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *deidServiceClient) RemovePixelTemplate(ctx context.Context, req *v1.RemovePixelTemplateRequest) (*v1.RemovePixelTemplateResponse, error) {
-	var res v1.RemovePixelTemplateResponse
-	if err := c.client.CallUnary(ctx, deidServiceRemovePixelTemplateSpec(), req, &res); err != nil {
+func (c *deidServiceClient) UpdatePixelTemplate(ctx context.Context, req *v1.UpdatePixelTemplateRequest) (*v1.UpdatePixelTemplateResponse, error) {
+	var res v1.UpdatePixelTemplateResponse
+	if err := c.client.CallUnary(ctx, deidServiceUpdatePixelTemplateSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *deidServiceClient) DeletePixelTemplate(ctx context.Context, req *v1.DeletePixelTemplateRequest) (*v1.DeletePixelTemplateResponse, error) {
+	var res v1.DeletePixelTemplateResponse
+	if err := c.client.CallUnary(ctx, deidServiceDeletePixelTemplateSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -774,24 +860,36 @@ func (h deidServiceHandler) refreshCoverage(ctx context.Context, _ connect.Spec,
 	return stream.Send(res)
 }
 
-func (h deidServiceHandler) addPixelTemplates(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.AddPixelTemplatesRequest
+func (h deidServiceHandler) createPixelTemplates(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreatePixelTemplatesRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.AddPixelTemplates(ctx, &req)
+	res, err := h.svc.CreatePixelTemplates(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h deidServiceHandler) removePixelTemplate(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RemovePixelTemplateRequest
+func (h deidServiceHandler) updatePixelTemplate(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdatePixelTemplateRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.RemovePixelTemplate(ctx, &req)
+	res, err := h.svc.UpdatePixelTemplate(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h deidServiceHandler) deletePixelTemplate(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeletePixelTemplateRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DeletePixelTemplate(ctx, &req)
 	if err != nil {
 		return err
 	}

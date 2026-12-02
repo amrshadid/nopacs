@@ -59,15 +59,15 @@ func testTenants(e *env) {
 	k := e.mustKey()
 	e.mustGrant(k.ID, master.TenantScope(t.ID), master.RoleReader)
 	e.mustGrant(k.ID, master.Installation, master.RoleReader)
-	e.ok("RemoveTenant", e.s.RemoveTenant(e.ctx, t.ID, e.audit(), master.LocalOperator()))
+	e.ok("DeleteTenant", e.s.DeleteTenant(e.ctx, t.ID, e.audit(), master.LocalOperator()))
 	_, err = e.s.Tenant(e.ctx, t.ID)
-	e.wantKind("Tenant after RemoveTenant", err, fault.NotFound)
+	e.wantKind("Tenant after DeleteTenant", err, fault.NotFound)
 	grants, _, err := e.s.GrantsByKey(e.ctx, k.ID, master.Page{Limit: 10})
 	e.ok("GrantsByKey", err)
 	if len(grants) != 1 || !grants[0].Scope.IsInstallation() {
 		e.Errorf("grants after the tenant's removal = %+v, want the installation grant only", grants)
 	}
-	e.wantKind("RemoveTenant, unknown", e.s.RemoveTenant(e.ctx, t.ID, e.audit(), master.LocalOperator()), fault.NotFound)
+	e.wantKind("DeleteTenant, unknown", e.s.DeleteTenant(e.ctx, t.ID, e.audit(), master.LocalOperator()), fault.NotFound)
 	// The name is free again once the tenant is gone.
 	e.mustTenant("lab")
 }

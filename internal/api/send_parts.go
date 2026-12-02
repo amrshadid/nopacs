@@ -120,6 +120,11 @@ type SenderTester interface {
 	// order. A sender that fails a step is a result, not an error; an error
 	// is a failure of the server's own.
 	TestSender(ctx context.Context, tenantName string, s tenant.Sender) ([]SenderTestResult, error)
+	// TestCandidate runs the same steps for a sender not saved (an add or
+	// a change asked with validate_only): s as it would be stored, its
+	// sealed credential in s.STOW.SealedCredential, never read from the
+	// tenant's store.
+	TestCandidate(ctx context.Context, tenantName string, s tenant.Sender) ([]SenderTestResult, error)
 }
 
 // noSenderTests is the SenderTester of a server that cannot connect to a
@@ -130,4 +135,9 @@ type noSenderTests struct{}
 // TestSender answers that sender tests are not available.
 func (noSenderTests) TestSender(context.Context, string, tenant.Sender) ([]SenderTestResult, error) {
 	return nil, fault.New(fault.Unavailable, "this server cannot test a sender yet: its sending is not running")
+}
+
+// TestCandidate answers that sender tests are not available.
+func (n noSenderTests) TestCandidate(ctx context.Context, tenantName string, s tenant.Sender) ([]SenderTestResult, error) {
+	return n.TestSender(ctx, tenantName, s)
 }

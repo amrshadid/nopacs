@@ -84,7 +84,7 @@ func checkPanels(t *testing.T, lines []string, w int, titles ...string) {
 // caller rules, a profile, limits and a health.
 func receiverFixture(f *fakeserver.Server) {
 	addPeers(f)
-	f.AddReceiver("lab1", &v1.Receiver{Name: "ward2", Storage: "main", Enabled: true, CreateTime: timestamp(-50), UpdateTime: timestamp(-5),
+	f.CreateReceiver("lab1", &v1.Receiver{Name: "ward2", Storage: "main", Enabled: true, CreateTime: timestamp(-50), UpdateTime: timestamp(-5),
 		QuietPeriod: durationpb.New(30 * time.Second), MaxOpenTime: durationpb.New(2 * time.Hour), MaxFileBytes: 1 << 30,
 		Deidentification: &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: "research", Version: 2}},
 		Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11200, AeTitle: "WARD2",

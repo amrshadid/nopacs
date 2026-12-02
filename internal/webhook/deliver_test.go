@@ -332,3 +332,53 @@ func TestTestDelivery(t *testing.T) {
 		t.Error("a test of a webhook not there succeeded")
 	}
 }
+
+// TestTestCandidateDelivery guards the test delivery to a webhook that is
+// not saved (an add or a change asked with validate_only): sent to the URL
+// given, signed (with a secret made for it alone when fresh, with the
+// stored webhook's own otherwise), answered with the endpoint's status,
+// 500 answered as not delivered rather than an error, and storing nothing.
+func TestTestCandidateDelivery(t *testing.T) {
+	f := newFixture(t)
+	sec := f.addWebhook("platform")
+	s := f.start(f.config())
+	f.ep.answer = func(_ int, d delivery) (int, http.Header) {
+		if strings.HasSuffix(d.uri, "/broken") {
+			return http.StatusInternalServerError, nil
+		}
+		return http.StatusNoContent, nil
+	}
+	res, err := s.TestCandidate(f.ctx, "lab", tenant.Webhook{Name: "new", URL: f.ep.srv.URL + "/hooks/new"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.ep.deliveries()
+	if !res.Delivered || res.Code != http.StatusNoContent || len(got) != 1 || got[0].uri != "/hooks/new" || got[0].signature == "" ||
+		!strings.Contains(string(got[0].body), `"nopacs.webhook_test"`) {
+		t.Fatalf("test %+v, deliveries %+v", res, got)
+	}
+	if _, err := f.st.Webhook(f.ctx, "new"); err == nil {
+		t.Error("the candidate was stored")
+	}
+	res, err = s.TestCandidate(f.ctx, "lab", tenant.Webhook{Name: "new", URL: f.ep.srv.URL + "/broken"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Delivered || res.Code != http.StatusInternalServerError {
+		t.Errorf("a 500 answered %+v", res)
+	}
+	// A change of the stored webhook's URL, signed with its own secret.
+	res, err = s.TestCandidate(f.ctx, "lab", tenant.Webhook{Name: "platform", URL: f.ep.srv.URL + "/hooks/moved"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = f.ep.deliveries()
+	last := got[len(got)-1]
+	ts, _ := strconv.ParseInt(last.timestamp, 10, 64)
+	if !res.Delivered || last.uri != "/hooks/moved" || last.signature != secret.SignWebhook([]secret.WebhookSecret{sec}, res.ID, ts, last.body) {
+		t.Errorf("the change's test: %+v, %+v", res, last)
+	}
+	if w := f.webhook("platform"); w.URL == f.ep.srv.URL+"/hooks/moved" || !w.LastAttempt.IsZero() {
+		t.Errorf("a test changed the webhook: %+v", w)
+	}
+}

@@ -38,7 +38,7 @@ func (e *tenv) dueEvents(after string) []*tenant.RetentionDue {
 // a session under the same rule; a session a delete hides is passed with
 // no event and never noted later; a limit out of its bounds is Invalid.
 func testRetentionDueNote(e *tenv) {
-	e.addReceiver("recv", "store", 11112)
+	e.createReceiver("recv", "store", 11112)
 	t0 := at(0)
 	e.checkClock(t0, time.Hour, 0)
 	e.addRule(rule("daily", 0, 1), change(0))

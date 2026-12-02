@@ -283,6 +283,7 @@ func APIServices(d Deps) (Built, error) {
 		Holds:    work.HoldWriter,
 		Webhooks: webhookDeliveries{hooks},
 		Nodes:    nodeClients{s: senders, keys: d.Keys, log: d.Log},
+		TLSDir:   func(tenantName string) string { return server.TLSDir(d.DataDir, tenantName) },
 		// A switch request runs through the tenant's switcher, made when
 		// its reception pipeline starts; none yet is answered as the
 		// server not ready for it, never as a nil switcher.

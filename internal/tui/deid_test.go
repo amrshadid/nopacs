@@ -85,13 +85,13 @@ func TestPixelTemplatesAreListedAddedFromAFileAndRemovedAfterAsking(t *testing.T
 		}
 		r.key("a")
 		r.expect("Add pixel templates to t000", "up to 1000 templates")
-		adds := r.calls("AddPixelTemplates")
+		adds := r.calls("CreatePixelTemplates")
 		r.key("enter")
 		r.expect("give the path of a file of templates")
 		r.typeText(filepath.Join(t.TempDir(), "absent.csv"))
 		r.key("enter")
 		r.expect("cannot read")
-		if r.calls("AddPixelTemplates") != adds {
+		if r.calls("CreatePixelTemplates") != adds {
 			t.Fatalf("templates were sent from a file that is not there")
 		}
 		r.key("ctrl+u")
@@ -112,17 +112,17 @@ func TestPixelTemplatesAreListedAddedFromAFileAndRemovedAfterAsking(t *testing.T
 
 		// Remove: the model typed first.
 		r.key("d")
-		r.expect("Remove the template of ACME Imaging Scan One", "no_pixel_template")
-		removes := r.calls("RemovePixelTemplate")
+		r.expect("Delete the template of ACME Imaging Scan One", "no_pixel_template")
+		removes := r.calls("DeletePixelTemplate")
 		r.typeText("Scan")
 		r.key("enter")
 		r.expect("not done: type Scan One exactly")
-		if r.calls("RemovePixelTemplate") != removes {
+		if r.calls("DeletePixelTemplate") != removes {
 			t.Fatalf("a removal was sent with the model half typed")
 		}
 		r.typeText(" One")
 		r.key("enter")
-		if r.calls("RemovePixelTemplate") != removes+1 {
+		if r.calls("DeletePixelTemplate") != removes+1 {
 			t.Fatalf("the removal was not sent")
 		}
 		r.expect("the pixel template of ACME Imaging Scan One removed from tenant t000", "no pixel template yet")

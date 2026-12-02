@@ -79,7 +79,7 @@ const importReceiver = "imp"
 // setupImport adds the receiver the jobs name, on storage "store".
 func (e *ienv) setupImport() {
 	e.Helper()
-	e.addReceiver(importReceiver, "store", 11112)
+	e.createReceiver(importReceiver, "store", 11112)
 }
 
 // newImport makes an import job of the path, at T0, keeping 100 files.

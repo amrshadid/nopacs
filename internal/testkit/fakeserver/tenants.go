@@ -95,9 +95,9 @@ func (h tenantHandler) ListTenants(_ context.Context, req *v1.ListTenantsRequest
 	return res, nil
 }
 
-// RemoveTenant unregisters a tenant and says where its data was left. The name
+// DeleteTenant unregisters a tenant and says where its data was left. The name
 // is sent twice and the two must agree.
-func (h tenantHandler) RemoveTenant(_ context.Context, req *v1.RemoveTenantRequest) (*v1.RemoveTenantResponse, error) {
+func (h tenantHandler) DeleteTenant(_ context.Context, req *v1.DeleteTenantRequest) (*v1.DeleteTenantResponse, error) {
 	h.s.mu.Lock()
 	defer h.s.mu.Unlock()
 	if req.GetName() == "" || req.GetName() != req.GetConfirmName() {
@@ -112,5 +112,5 @@ func (h tenantHandler) RemoveTenant(_ context.Context, req *v1.RemoveTenantReque
 	if t.GetDatabaseType() == v1.DatabaseType_DATABASE_TYPE_POSTGRES {
 		loc = "db.example.org:5432/" + t.GetName()
 	}
-	return &v1.RemoveTenantResponse{DatabaseType: t.GetDatabaseType(), DataLocation: loc}, nil
+	return &v1.DeleteTenantResponse{DatabaseType: t.GetDatabaseType(), DataLocation: loc}, nil
 }
