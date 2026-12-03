@@ -1985,6 +1985,9 @@ CREATE INDEX hidden_patients_by_label  ON hidden_patients (folded);
 CREATE INDEX hidden_studies_by_uid  ON hidden_studies (study_uid);
 CREATE INDEX hidden_studies_by_label  ON hidden_studies (patient_folded, folded);
 CREATE INDEX hidden_series_by_uid      ON hidden_series (series_uid);
+-- A series a delete hid whole is read by its id alone (a job's unit started
+-- after the delete), which the key's leading correction does not serve.
+CREATE INDEX hidden_series_by_id       ON hidden_series (id);
 CREATE INDEX hidden_series_by_label    ON hidden_series (patient_folded, study_folded, folded);
 
 -- A replica's counts, kept in the transaction of every change of its rows

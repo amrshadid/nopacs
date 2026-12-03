@@ -104,7 +104,7 @@ func TestReceiverScreenIsPanels(t *testing.T) {
 		r.key("1", "enter", "r", "down", "enter")
 		r.expect("Receiver ward2", "─ Listening ", "─ Health ")
 		r.expectWhole("─ Who may send ", "─ Into ", "─ Limits ", "· AE MR1 from any address", "· any AE title from 10.0.0.0/24",
-			"· AE CT2 from 10.0.1.5/32", "● down (address in use)", "another program holds its", "Routing", "u routes", "v versions")
+			"· AE CT2 from 10.0.1.5/32", "● down (address in use)", "another program holds its", "Routing", "r routes", "v versions")
 		r.expectRow("Address", "every address of the")
 		r.expectRow("Quiet period", "30 seconds")
 		r.expectRow("Max open time", "2 hours")
@@ -130,7 +130,7 @@ func TestSenderScreenIsPanels(t *testing.T) {
 		})
 		r.key("1", "enter", "n", "enter")
 		r.expect("Sender pacs1", "─ Destination ", "─ Health ")
-		r.expectWhole("─ Limits ", "─ Sends ", "● down (peer failing)", "Check", "t test")
+		r.expectWhole("─ Limits ", "─ Sends ", "● down (peer failing)", "Test", "t test")
 		r.expectRow("Called AE", "PACS")
 		r.expectRow("Failed tries", "4 in a row")
 		r.expectRow("Next try", "2026-11-17 16:00")
@@ -206,7 +206,7 @@ func TestStorageAndReceptionScreensArePanels(t *testing.T) {
 		r.expect("Storage main", "─ Where ", "─ Space ")
 		r.expectWhole("███░░░░░░░ 30%", "30.0 GiB of 100.0 GiB")
 		checkPanels(t, strings.Split(r.whole(), "\n"), w, "Where", "Space")
-		r.key("esc", "esc", "e", "enter")
+		r.key("esc", "esc", "R", "enter")
 		r.expect("Reception rc-1", "─ Files ", "─ Steps ")
 		r.expectWhole("─ Timing ", "─ Source ", "████████░░ 75%", "6 of 8 files archived", "● done")
 		r.expectRow("Calling AE", "MR1")
@@ -254,9 +254,9 @@ func TestEveryDetailScreenDrawsPanels(t *testing.T) {
 				InstanceCount: 2, SizeBytes: 2048, Storage: "main", ArchiveTime: timestamp(-2)})
 		}, []string{"Series", "Size", "Kept", "Dates", "Identifiers"}},
 		{"template", func(c *ctx) []panelSpec {
-			return templatePanels(c, &v1.PixelTemplate{Manufacturer: "ACME", Model: "US1", Rows: 480, Columns: 640,
-				Rectangles: []*v1.PixelRectangle{{X: 0, Y: 0, Width: 640, Height: 40}}})
-		}, []string{"Device", "Image", "Blanks"}},
+			return templatePanels(c, templateView{t: &v1.PixelTemplate{Manufacturer: "ACME", Model: "US1", Rows: 480, Columns: 640,
+				Rectangles: []*v1.PixelRectangle{{X: 0, Y: 0, Width: 640, Height: 40}}}})
+		}, []string{"Device", "Image", "Blanks", "Outline"}},
 		{"transfer", func(c *ctx) []panelSpec {
 			return transferPanels(c, &v1.Transfer{PatientLabel: "pat-1", TargetTenant: "t1", Receiver: "xfer", Step: v1.TransferStep_TRANSFER_STEP_COPYING,
 				Items: &v1.TransferItemCounts{Confirmed: 3, Copied: 1, Listed: 4},

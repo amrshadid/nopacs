@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/node.proto.
  */
 export const file_nopacs_v1_node: GenFile = /*@__PURE__*/
-  fileDesc("ChRub3BhY3MvdjEvbm9kZS5wcm90bxIJbm9wYWNzLnYxIo8DCgROb2RlEgwKBG5hbWUYASABKAkSJQoFZGltc2UYAiABKAsyFC5ub3BhY3MudjEuRGltc2VOb2RlSAASKwoIZGljb213ZWIYAyABKAsyFy5ub3BhY3MudjEuRGljb213ZWJOb2RlSAASEAoIcmVjZWl2ZXIYBCABKAkSGAoQbWF4X2Fzc29jaWF0aW9ucxgFIAEoBRIyCg9jb25uZWN0X3RpbWVvdXQYBiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SMwoQcmVzcG9uc2VfdGltZW91dBgHIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIvCgtjcmVhdGVfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGV0YWcYCyABKAkSGAoQYWxsb3dfaWRlbnRpZmllZBgKIAEoCEIGCgR0eXBlIukBCglEaW1zZU5vZGUSDAoEaG9zdBgBIAEoCRIMCgRwb3J0GAIgASgFEhcKD2NhbGxlZF9hZV90aXRsZRgDIAEoCRIYChBjYWxsaW5nX2FlX3RpdGxlGAQgASgJEiEKA3RscxgFIAEoCzIULm5vcGFjcy52MS5TZW5kZXJUbHMSIwoFbW9kZWwYBiABKA4yFC5ub3BhY3MudjEuTm9kZU1vZGVsEi0KBm1ldGhvZBgHIAEoDjIdLm5vcGFjcy52MS5Ob2RlUmV0cmlldmVNZXRob2QSFgoOc3RvcmVfYWVfdGl0bGUYCCABKAki4wEKDERpY29td2ViTm9kZRILCgN1cmwYASABKAkSNQoOYXV0aGVudGljYXRpb24YAiABKA4yHS5ub3BhY3MudjEuU3Rvd0F1dGhlbnRpY2F0aW9uEhAKCHVzZXJuYW1lGAMgASgJEhMKC2hlYWRlcl9uYW1lGAQgASgJEhcKCmNyZWRlbnRpYWwYBSABKAlCA4ABARIWCg5jcmVkZW50aWFsX3NldBgGIAEoCBIhCgN0bHMYByABKAsyFC5ub3BhY3MudjEuU2VuZGVyVGxzEhQKDHVybF93aXRoaGVsZBgIIAEoCCJyChFDcmVhdGVOb2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSHQoEbm9kZRgCIAEoCzIPLm5vcGFjcy52MS5Ob2RlEhUKDXZhbGlkYXRlX29ubHkYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJImgKEkNyZWF0ZU5vZGVSZXNwb25zZRIdCgRub2RlGAEgASgLMg8ubm9wYWNzLnYxLk5vZGUSEAoId2FybmluZ3MYAiADKAkSIQoEdGVzdBgDIAEoCzITLm5vcGFjcy52MS5Ob2RlVGVzdCKgAQoOTm9kZVRlc3RSZXN1bHQSJQoEc3RlcBgBIAEoDjIXLm5vcGFjcy52MS5Ob2RlVGVzdFN0ZXASKwoHb3V0Y29tZRgCIAEoDjIaLm5vcGFjcy52MS5Ob2RlVGVzdE91dGNvbWUSDgoGcGhyYXNlGAMgASgJEioKB2VsYXBzZWQYBCABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24iRgoITm9kZVRlc3QSDgoGcGFzc2VkGAEgASgIEioKB3Jlc3VsdHMYAiADKAsyGS5ub3BhY3MudjEuTm9kZVRlc3RSZXN1bHQiLgoOR2V0Tm9kZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiMAoPR2V0Tm9kZVJlc3BvbnNlEh0KBG5vZGUYASABKAsyDy5ub3BhY3MudjEuTm9kZSJJChBMaXN0Tm9kZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJMChFMaXN0Tm9kZXNSZXNwb25zZRIeCgVub2RlcxgBIAMoCzIPLm5vcGFjcy52MS5Ob2RlEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSKYAQoRVXBkYXRlTm9kZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEh0KBG5vZGUYAiABKAsyDy5ub3BhY3MudjEuTm9kZRIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSFQoNdmFsaWRhdGVfb25seRgEIAEoCBIMCgRldGFnGAUgASgJImgKElVwZGF0ZU5vZGVSZXNwb25zZRIdCgRub2RlGAEgASgLMg8ubm9wYWNzLnYxLk5vZGUSEAoId2FybmluZ3MYAiADKAkSIQoEdGVzdBgDIAEoCzITLm5vcGFjcy52MS5Ob2RlVGVzdCIxChFEZWxldGVOb2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSIzChJEZWxldGVOb2RlUmVzcG9uc2USHQoEbm9kZRgBIAEoCzIPLm5vcGFjcy52MS5Ob2RlIi8KD0VjaG9Ob2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJgChBFY2hvTm9kZVJlc3BvbnNlEhAKCGFuc3dlcmVkGAEgASgIEg4KBnBocmFzZRgCIAEoCRIqCgdlbGFwc2VkGAMgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uIokBCgxRdWVyeVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5vZGUYAiABKAkSFgoJY29uZGl0aW9uGAMgASgJQgOAAQESJAoFbGV2ZWwYBCABKA4yFS5ub3BhY3MudjEuUXVlcnlMZXZlbBIOCgZmaWVsZHMYBSADKAkSDQoFbGltaXQYBiABKAUiQgoOUXVlcnlBdHRyaWJ1dGUSCwoDdGFnGAEgASgJEg8KB2tleXdvcmQYAiABKAkSEgoFdmFsdWUYAyABKAlCA4ABASI7CgpRdWVyeU1hdGNoEi0KCmF0dHJpYnV0ZXMYASADKAsyGS5ub3BhY3MudjEuUXVlcnlBdHRyaWJ1dGUigwEKDVF1ZXJ5UmVzcG9uc2USJgoHbWF0Y2hlcxgBIAMoCzIVLm5vcGFjcy52MS5RdWVyeU1hdGNoEgwKBGxhc3QYAiABKAgSDQoFdG90YWwYAyABKAMSEQoJdHJ1bmNhdGVkGAQgASgIEhoKEmtleXNfbm90X3N1cHBvcnRlZBgFIAEoCCKsAQoPUmV0cmlldmVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRub2RlGAIgASgJEiAKE3N0dWR5X2luc3RhbmNlX3VpZHMYAyADKAlCA4ABARIWCgljb25kaXRpb24YBCABKAlCA4ABARIYChB2ZXJpZnlfaW5zdGFuY2VzGAUgASgIEg4KBnJlYXNvbhgGIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYByABKAkiQAoQUmV0cmlldmVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iEg8KB3N0dWRpZXMYAiABKAMqXwoJTm9kZU1vZGVsEhoKFk5PREVfTU9ERUxfVU5TUEVDSUZJRUQQABIZChVOT0RFX01PREVMX1NUVURZX1JPT1QQARIbChdOT0RFX01PREVMX1BBVElFTlRfUk9PVBACKmAKDE5vZGVUZXN0U3RlcBIeChpOT0RFX1RFU1RfU1RFUF9VTlNQRUNJRklFRBAAEhcKE05PREVfVEVTVF9TVEVQX0VDSE8QARIXChNOT0RFX1RFU1RfU1RFUF9GSU5EEAIqjwEKD05vZGVUZXN0T3V0Y29tZRIhCh1OT0RFX1RFU1RfT1VUQ09NRV9VTlNQRUNJRklFRBAAEhwKGE5PREVfVEVTVF9PVVRDT01FX1BBU1NFRBABEhwKGE5PREVfVEVTVF9PVVRDT01FX0ZBSUxFRBACEh0KGU5PREVfVEVTVF9PVVRDT01FX1NLSVBQRUQQAypvCgpRdWVyeUxldmVsEhsKF1FVRVJZX0xFVkVMX1VOU1BFQ0lGSUVEEAASFQoRUVVFUllfTEVWRUxfU1RVRFkQARIWChJRVUVSWV9MRVZFTF9TRVJJRVMQAhIVChFRVUVSWV9MRVZFTF9JTUFHRRADMt4ECgtOb2RlU2VydmljZRJJCgpDcmVhdGVOb2RlEhwubm9wYWNzLnYxLkNyZWF0ZU5vZGVSZXF1ZXN0Gh0ubm9wYWNzLnYxLkNyZWF0ZU5vZGVSZXNwb25zZRJFCgdHZXROb2RlEhkubm9wYWNzLnYxLkdldE5vZGVSZXF1ZXN0Ghoubm9wYWNzLnYxLkdldE5vZGVSZXNwb25zZSIDkAIBEksKCUxpc3ROb2RlcxIbLm5vcGFjcy52MS5MaXN0Tm9kZXNSZXF1ZXN0Ghwubm9wYWNzLnYxLkxpc3ROb2Rlc1Jlc3BvbnNlIgOQAgESTgoKVXBkYXRlTm9kZRIcLm5vcGFjcy52MS5VcGRhdGVOb2RlUmVxdWVzdBodLm5vcGFjcy52MS5VcGRhdGVOb2RlUmVzcG9uc2UiA5ACAhJOCgpEZWxldGVOb2RlEhwubm9wYWNzLnYxLkRlbGV0ZU5vZGVSZXF1ZXN0Gh0ubm9wYWNzLnYxLkRlbGV0ZU5vZGVSZXNwb25zZSIDkAICEkgKCEVjaG9Ob2RlEhoubm9wYWNzLnYxLkVjaG9Ob2RlUmVxdWVzdBobLm5vcGFjcy52MS5FY2hvTm9kZVJlc3BvbnNlIgOQAgISQQoFUXVlcnkSFy5ub3BhY3MudjEuUXVlcnlSZXF1ZXN0Ghgubm9wYWNzLnYxLlF1ZXJ5UmVzcG9uc2UiA5ACATABEkMKCFJldHJpZXZlEhoubm9wYWNzLnYxLlJldHJpZXZlUmVxdWVzdBobLm5vcGFjcy52MS5SZXRyaWV2ZVJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_job, file_nopacs_v1_sender]);
+  fileDesc("ChRub3BhY3MvdjEvbm9kZS5wcm90bxIJbm9wYWNzLnYxIo8DCgROb2RlEgwKBG5hbWUYASABKAkSJQoFZGltc2UYAiABKAsyFC5ub3BhY3MudjEuRGltc2VOb2RlSAASKwoIZGljb213ZWIYAyABKAsyFy5ub3BhY3MudjEuRGljb213ZWJOb2RlSAASEAoIcmVjZWl2ZXIYBCABKAkSGAoQbWF4X2Fzc29jaWF0aW9ucxgFIAEoBRIyCg9jb25uZWN0X3RpbWVvdXQYBiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SMwoQcmVzcG9uc2VfdGltZW91dBgHIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIvCgtjcmVhdGVfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGV0YWcYCyABKAkSGAoQYWxsb3dfaWRlbnRpZmllZBgKIAEoCEIGCgR0eXBlIukBCglEaW1zZU5vZGUSDAoEaG9zdBgBIAEoCRIMCgRwb3J0GAIgASgFEhcKD2NhbGxlZF9hZV90aXRsZRgDIAEoCRIYChBjYWxsaW5nX2FlX3RpdGxlGAQgASgJEiEKA3RscxgFIAEoCzIULm5vcGFjcy52MS5TZW5kZXJUbHMSIwoFbW9kZWwYBiABKA4yFC5ub3BhY3MudjEuTm9kZU1vZGVsEi0KBm1ldGhvZBgHIAEoDjIdLm5vcGFjcy52MS5Ob2RlUmV0cmlldmVNZXRob2QSFgoOc3RvcmVfYWVfdGl0bGUYCCABKAki4wEKDERpY29td2ViTm9kZRILCgN1cmwYASABKAkSNQoOYXV0aGVudGljYXRpb24YAiABKA4yHS5ub3BhY3MudjEuU3Rvd0F1dGhlbnRpY2F0aW9uEhAKCHVzZXJuYW1lGAMgASgJEhMKC2hlYWRlcl9uYW1lGAQgASgJEhcKCmNyZWRlbnRpYWwYBSABKAlCA4ABARIWCg5jcmVkZW50aWFsX3NldBgGIAEoCBIhCgN0bHMYByABKAsyFC5ub3BhY3MudjEuU2VuZGVyVGxzEhQKDHVybF93aXRoaGVsZBgIIAEoCCJyChFDcmVhdGVOb2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSHQoEbm9kZRgCIAEoCzIPLm5vcGFjcy52MS5Ob2RlEhUKDXZhbGlkYXRlX29ubHkYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJImgKEkNyZWF0ZU5vZGVSZXNwb25zZRIdCgRub2RlGAEgASgLMg8ubm9wYWNzLnYxLk5vZGUSEAoId2FybmluZ3MYAiADKAkSIQoEdGVzdBgDIAEoCzITLm5vcGFjcy52MS5Ob2RlVGVzdCKgAQoOTm9kZVRlc3RSZXN1bHQSJQoEc3RlcBgBIAEoDjIXLm5vcGFjcy52MS5Ob2RlVGVzdFN0ZXASKwoHb3V0Y29tZRgCIAEoDjIaLm5vcGFjcy52MS5Ob2RlVGVzdE91dGNvbWUSDgoGcGhyYXNlGAMgASgJEioKB2VsYXBzZWQYBCABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24iWwoITm9kZVRlc3QSDgoGcGFzc2VkGAEgASgIEioKB3Jlc3VsdHMYAiADKAsyGS5ub3BhY3MudjEuTm9kZVRlc3RSZXN1bHQSEwoLdW5yZWFjaGFibGUYAyABKAgiLgoOR2V0Tm9kZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiMAoPR2V0Tm9kZVJlc3BvbnNlEh0KBG5vZGUYASABKAsyDy5ub3BhY3MudjEuTm9kZSJJChBMaXN0Tm9kZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJMChFMaXN0Tm9kZXNSZXNwb25zZRIeCgVub2RlcxgBIAMoCzIPLm5vcGFjcy52MS5Ob2RlEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSKYAQoRVXBkYXRlTm9kZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEh0KBG5vZGUYAiABKAsyDy5ub3BhY3MudjEuTm9kZRIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSFQoNdmFsaWRhdGVfb25seRgEIAEoCBIMCgRldGFnGAUgASgJImgKElVwZGF0ZU5vZGVSZXNwb25zZRIdCgRub2RlGAEgASgLMg8ubm9wYWNzLnYxLk5vZGUSEAoId2FybmluZ3MYAiADKAkSIQoEdGVzdBgDIAEoCzITLm5vcGFjcy52MS5Ob2RlVGVzdCIxChFEZWxldGVOb2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSIzChJEZWxldGVOb2RlUmVzcG9uc2USHQoEbm9kZRgBIAEoCzIPLm5vcGFjcy52MS5Ob2RlIi8KD0VjaG9Ob2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJ1ChBFY2hvTm9kZVJlc3BvbnNlEhAKCGFuc3dlcmVkGAEgASgIEg4KBnBocmFzZRgCIAEoCRIqCgdlbGFwc2VkGAMgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhMKC3VucmVhY2hhYmxlGAQgASgIIokBCgxRdWVyeVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5vZGUYAiABKAkSFgoJY29uZGl0aW9uGAMgASgJQgOAAQESJAoFbGV2ZWwYBCABKA4yFS5ub3BhY3MudjEuUXVlcnlMZXZlbBIOCgZmaWVsZHMYBSADKAkSDQoFbGltaXQYBiABKAUiQgoOUXVlcnlBdHRyaWJ1dGUSCwoDdGFnGAEgASgJEg8KB2tleXdvcmQYAiABKAkSEgoFdmFsdWUYAyABKAlCA4ABASI7CgpRdWVyeU1hdGNoEi0KCmF0dHJpYnV0ZXMYASADKAsyGS5ub3BhY3MudjEuUXVlcnlBdHRyaWJ1dGUigwEKDVF1ZXJ5UmVzcG9uc2USJgoHbWF0Y2hlcxgBIAMoCzIVLm5vcGFjcy52MS5RdWVyeU1hdGNoEgwKBGxhc3QYAiABKAgSDQoFdG90YWwYAyABKAMSEQoJdHJ1bmNhdGVkGAQgASgIEhoKEmtleXNfbm90X3N1cHBvcnRlZBgFIAEoCCKsAQoPUmV0cmlldmVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRub2RlGAIgASgJEiAKE3N0dWR5X2luc3RhbmNlX3VpZHMYAyADKAlCA4ABARIWCgljb25kaXRpb24YBCABKAlCA4ABARIYChB2ZXJpZnlfaW5zdGFuY2VzGAUgASgIEg4KBnJlYXNvbhgGIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYByABKAkiQAoQUmV0cmlldmVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iEg8KB3N0dWRpZXMYAiABKAMqXwoJTm9kZU1vZGVsEhoKFk5PREVfTU9ERUxfVU5TUEVDSUZJRUQQABIZChVOT0RFX01PREVMX1NUVURZX1JPT1QQARIbChdOT0RFX01PREVMX1BBVElFTlRfUk9PVBACKmAKDE5vZGVUZXN0U3RlcBIeChpOT0RFX1RFU1RfU1RFUF9VTlNQRUNJRklFRBAAEhcKE05PREVfVEVTVF9TVEVQX0VDSE8QARIXChNOT0RFX1RFU1RfU1RFUF9GSU5EEAIqjwEKD05vZGVUZXN0T3V0Y29tZRIhCh1OT0RFX1RFU1RfT1VUQ09NRV9VTlNQRUNJRklFRBAAEhwKGE5PREVfVEVTVF9PVVRDT01FX1BBU1NFRBABEhwKGE5PREVfVEVTVF9PVVRDT01FX0ZBSUxFRBACEh0KGU5PREVfVEVTVF9PVVRDT01FX1NLSVBQRUQQAypvCgpRdWVyeUxldmVsEhsKF1FVRVJZX0xFVkVMX1VOU1BFQ0lGSUVEEAASFQoRUVVFUllfTEVWRUxfU1RVRFkQARIWChJRVUVSWV9MRVZFTF9TRVJJRVMQAhIVChFRVUVSWV9MRVZFTF9JTUFHRRADMt4ECgtOb2RlU2VydmljZRJJCgpDcmVhdGVOb2RlEhwubm9wYWNzLnYxLkNyZWF0ZU5vZGVSZXF1ZXN0Gh0ubm9wYWNzLnYxLkNyZWF0ZU5vZGVSZXNwb25zZRJFCgdHZXROb2RlEhkubm9wYWNzLnYxLkdldE5vZGVSZXF1ZXN0Ghoubm9wYWNzLnYxLkdldE5vZGVSZXNwb25zZSIDkAIBEksKCUxpc3ROb2RlcxIbLm5vcGFjcy52MS5MaXN0Tm9kZXNSZXF1ZXN0Ghwubm9wYWNzLnYxLkxpc3ROb2Rlc1Jlc3BvbnNlIgOQAgESTgoKVXBkYXRlTm9kZRIcLm5vcGFjcy52MS5VcGRhdGVOb2RlUmVxdWVzdBodLm5vcGFjcy52MS5VcGRhdGVOb2RlUmVzcG9uc2UiA5ACAhJOCgpEZWxldGVOb2RlEhwubm9wYWNzLnYxLkRlbGV0ZU5vZGVSZXF1ZXN0Gh0ubm9wYWNzLnYxLkRlbGV0ZU5vZGVSZXNwb25zZSIDkAICEkgKCEVjaG9Ob2RlEhoubm9wYWNzLnYxLkVjaG9Ob2RlUmVxdWVzdBobLm5vcGFjcy52MS5FY2hvTm9kZVJlc3BvbnNlIgOQAgISQQoFUXVlcnkSFy5ub3BhY3MudjEuUXVlcnlSZXF1ZXN0Ghgubm9wYWNzLnYxLlF1ZXJ5UmVzcG9uc2UiA5ACATABEkMKCFJldHJpZXZlEhoubm9wYWNzLnYxLlJldHJpZXZlUmVxdWVzdBobLm5vcGFjcy52MS5SZXRyaWV2ZVJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_job, file_nopacs_v1_sender]);
 
 /**
  * Node is one archive a tenant queries and pulls studies in from. It never
@@ -453,6 +453,15 @@ export type NodeTest = Message<"nopacs.v1.NodeTest"> & {
    * @generated from field: repeated nopacs.v1.NodeTestResult results = 2;
    */
   results: NodeTestResult[];
+
+  /**
+   * Whether the step that failed never reached the node: it refused the
+   * connection or did not answer in time (as EchoNodeResponse.unreachable).
+   * False when every step passed.
+   *
+   * @generated from field: bool unreachable = 3;
+   */
+  unreachable: boolean;
 };
 
 /**
@@ -762,9 +771,9 @@ export type EchoNodeResponse = Message<"nopacs.v1.EchoNodeResponse"> & {
   answered: boolean;
 
   /**
-   * The server's fixed words for what failed, such as "the host resolves to
-   * no address sender.destinations allows" or "the peer did not answer
-   * C-ECHO with success"; empty when it answered. Never the node's own
+   * The server's fixed words for what failed, such as "the peer did not
+   * answer C-ECHO with success" or "the endpoint refused the connection";
+   * empty when it answered. Never the node's own
    * words.
    *
    * @generated from field: string phrase = 2;
@@ -777,6 +786,16 @@ export type EchoNodeResponse = Message<"nopacs.v1.EchoNodeResponse"> & {
    * @generated from field: google.protobuf.Duration elapsed = 3;
    */
   elapsed?: Duration | undefined;
+
+  /**
+   * Whether the node could not be reached: it refused the connection or did
+   * not answer in time, so a try again later may succeed, and the phrase
+   * says which. False when it answered, and for a node that answered
+   * something that is not success.
+   *
+   * @generated from field: bool unreachable = 4;
+   */
+  unreachable: boolean;
 };
 
 /**
@@ -1280,7 +1299,9 @@ export const NodeService: GenService<{
    * With validate_only (AIP-163) it makes every check the add makes, the
    * same errors for the same faults, then tries the node as given and
    * answers each step in test, saving nothing: no row and no sealed
-   * credential kept. The steps are EchoNode's try, then, for a DIMSE node,
+   * credential kept. An address sender.destinations does not allow is not an
+   * error here: the first step fails, with unreachable false, and the steps
+   * after it are skipped. The steps are EchoNode's try, then, for a DIMSE node,
    * a C-FIND in its information model (PS3.4 C.4.1) that matches nothing:
    * on Study Root at the STUDY level for a Study Instance UID made for the
    * test alone, on Patient Root at the PATIENT level for a Patient ID made
@@ -1363,8 +1384,10 @@ export const NodeService: GenService<{
    *
    * With validate_only (AIP-163) it makes every check the change makes,
    * then tries the node as the change would leave it, as CreateNode's
-   * validate_only does, and answers each step in test, saving nothing.
-   * Allowed and refused as the change itself.
+   * validate_only does, and answers each step in test, saving nothing; an
+   * address sender.destinations does not allow is a failed step there, with
+   * unreachable false, not an error. Allowed and refused as the change
+   * itself.
    * Audit, with validate_only: one entry in the tenant's log, with the
    * node's name as its object, and the mask's paths, validate_only "true"
    * and whether every step passed in details.
@@ -1401,16 +1424,19 @@ export const NodeService: GenService<{
    * EchoNode tries the node: a DIMSE node is sent a C-ECHO (PS3.4 A.4) on
    * an association of its own; a DICOMweb node is asked a QIDO-RS search
    * for one study (PS3.18 10.6), whose matches are read and dropped. A node
-   * that does not answer is a result, not an error.
+   * that does not answer is a result, not an error; a node at an address
+   * sender.destinations does not allow is not tried, and is a precondition
+   * error.
    *
    * Role: operator on the tenant.
    * Audit: one entry in the tenant's log, with the node's name as its
    * object and whether it answered in details.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid,
-   * not found (the tenant has no node with that name), unavailable (the
-   * tenant's database does not answer, the tenant is not ready, or the
-   * server reaches no nodes yet).
+   * not found (the tenant has no node with that name), failed precondition
+   * (sender.destinations does not allow the node's address, so nothing was
+   * sent), unavailable (the tenant's database does not answer, the tenant
+   * is not ready, or the server reaches no nodes yet).
    *
    * @generated from rpc nopacs.v1.NodeService.EchoNode
    */

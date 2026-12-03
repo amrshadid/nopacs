@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -34,6 +35,13 @@ once, when it is made or rotated, and cannot be shown again.`,
 // keyDetails writes one key as labeled lines: its rules and its successor
 // only when it has them.
 func (a *app) keyDetails(w io.Writer, k *v1.Key) error {
+	return a.keyDetailsFull(w, k, false, nil)
+}
+
+// keyDetailsFull is keyDetails; with full, for a key shown by itself, the
+// networks are always said (a key with no network rule says so; the masked
+// mark is said when set) and grants, when not nil, lists the roles the key holds.
+func (a *app) keyDetailsFull(w io.Writer, k *v1.Key, full bool, grants []*v1.Grant) error {
 	pairs := []output.Pair{
 		{Label: "ID", Value: k.GetId()},
 		{Label: "Holder", Value: k.GetHolder()},
@@ -45,6 +53,8 @@ func (a *app) keyDetails(w io.Writer, k *v1.Key) error {
 	}
 	if n := k.GetNetworks(); len(n) > 0 {
 		pairs = append(pairs, output.Pair{Label: "Networks", Value: strings.Join(n, ", ")})
+	} else if full {
+		pairs = append(pairs, output.Pair{Label: "Networks", Value: "any (no network rule)"})
 	}
 	if c := k.GetClientCertSha256(); c != "" {
 		pairs = append(pairs, output.Pair{Label: "Client cert", Value: "sha256 " + c})
@@ -58,6 +68,13 @@ func (a *app) keyDetails(w io.Writer, k *v1.Key) error {
 	if k.GetMasked() {
 		pairs = append(pairs, output.Pair{Label: "Masked", Value: "yes: never answered an original value"})
 	}
+	if grants != nil {
+		roles := make([]string, 0, len(grants))
+		for _, g := range grants {
+			roles = append(roles, roleText(g.GetRole())+" on "+scopeText(g.GetScope()))
+		}
+		pairs = append(pairs, output.Pair{Label: "Grants", Value: output.Dash(strings.Join(roles, "; "))})
+	}
 	return output.Details(w, a.style(), pairs)
 }
 
@@ -70,16 +87,26 @@ func (a *app) lastUse(k *v1.Key) string {
 	return v
 }
 
-// newKeyCreate builds "key create".
 // newKeyGrants reads the grants of "key create": each --role with the
-// --tenant at the same place ("" for the installation), or, with no
-// --tenant, each on the selected context's tenant.
-func (a *app) newKeyGrants(cmd *cobra.Command, roles, tenants []string) ([]*v1.Grant, error) {
+// --tenant at the same place, or, with no --tenant, each on the selected
+// context's tenant; and each --installation-role on the installation itself.
+func (a *app) newKeyGrants(cmd *cobra.Command, roles, tenants, installationRoles []string) ([]*v1.Grant, error) {
+	var out []*v1.Grant
+	for _, r := range installationRoles {
+		role, err := parseRole(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, &v1.Grant{Scope: &v1.Scope{Kind: &v1.Scope_Installation{Installation: &v1.Installation{}}}, Role: role})
+	}
+	if slices.Contains(tenants, "") {
+		return nil, fault.New(fault.Invalid, "--tenant needs a tenant's name; to grant a role on the installation itself give --installation-role")
+	}
 	if len(roles) == 0 {
 		if len(tenants) > 0 {
 			return nil, fault.New(fault.Invalid, "--tenant names where a --role is given: give --role too")
 		}
-		return nil, nil
+		return out, nil
 	}
 	if len(tenants) == 0 {
 		ctxTenant, err := a.defaultTenant(cmd, "")
@@ -87,7 +114,7 @@ func (a *app) newKeyGrants(cmd *cobra.Command, roles, tenants []string) ([]*v1.G
 			return nil, err
 		}
 		if ctxTenant == "" {
-			return nil, fault.New(fault.Invalid, "--role needs --tenant (\"\" for the installation): no context with a tenant is selected")
+			return nil, fault.New(fault.Invalid, "--role needs --tenant: no context with a tenant is selected")
 		}
 		for range roles {
 			tenants = append(tenants, ctxTenant)
@@ -96,28 +123,23 @@ func (a *app) newKeyGrants(cmd *cobra.Command, roles, tenants []string) ([]*v1.G
 	if len(tenants) != len(roles) {
 		return nil, fault.New(fault.Invalid, fmt.Sprintf("%d --role and %d --tenant: give one --tenant per --role, or none for the context's tenant", len(roles), len(tenants)))
 	}
-	out := make([]*v1.Grant, len(roles))
 	for i, r := range roles {
 		role, err := parseRole(r)
 		if err != nil {
 			return nil, err
 		}
-		scope := &v1.Scope{Kind: &v1.Scope_Installation{Installation: &v1.Installation{}}}
-		if tenants[i] != "" {
-			scope = &v1.Scope{Kind: &v1.Scope_Tenant{Tenant: tenants[i]}}
-		}
-		out[i] = &v1.Grant{Scope: scope, Role: role}
+		out = append(out, &v1.Grant{Scope: &v1.Scope{Kind: &v1.Scope_Tenant{Tenant: tenants[i]}}, Role: role})
 	}
 	return out, nil
 }
 
 func (a *app) newKeyCreate() *cobra.Command {
 	var holder, expires, idempotencyKey string
-	var roles, tenants []string
+	var roles, tenants, installationRoles []string
 	var noExpiry, masked bool
 	var rules ruleFlags
 	cmd := &cobra.Command{
-		Use:   "create --holder TEXT [--role ROLE [--tenant NAME]]... [--masked] [--expires 90d | --no-expiry] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [--idempotency-key KEY]",
+		Use:   "create --holder TEXT [--role ROLE [--tenant NAME]]... [--installation-role ROLE]... [--masked] [--expires 90d | --no-expiry] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [--idempotency-key KEY]",
 		Short: "Make a key and show it once",
 		Long: `Make a key for a person or a system and show it once.
 
@@ -152,11 +174,11 @@ made, without its secret, to revoke.
 --role gives the key a role as it is made, in the same step: the key and its
 grants are written together, so a key is never left without the roles it was
 made for, and a grant the server refuses makes no key at all. Repeat --role
-for more grants; each goes with the --tenant of the same place in the list
-(--tenant "" is the installation). Without --tenant every role is on the
-selected context's tenant.`,
+for more grants; each goes with the --tenant of the same place in the list.
+Without --tenant every role is on the selected context's tenant. A role on the
+installation itself is --installation-role.`,
 		Example: `  nopacs key create --holder "nightly export" --role reader --tenant lab1
-  nopacs key create --holder ops --role operator --tenant "" --role admin --tenant lab1
+  nopacs key create --holder ops --installation-role operator --role admin --tenant lab1
   nopacs key create --holder "nightly export"
   nopacs key create --holder "review agent" --masked --expires 7d
   nopacs key create --holder ci --expires 30d
@@ -169,7 +191,7 @@ selected context's tenant.`,
 			if err != nil {
 				return err
 			}
-			if req.Grants, err = a.newKeyGrants(cmd, roles, tenants); err != nil {
+			if req.Grants, err = a.newKeyGrants(cmd, roles, tenants, installationRoles); err != nil {
 				return err
 			}
 			req.Networks, req.ClientCertSha256 = nets, cert
@@ -219,7 +241,8 @@ selected context's tenant.`,
 	}
 	cmd.Flags().StringVar(&holder, "holder", "", "who holds the key: a person or a system, at most 256 bytes (required)")
 	cmd.Flags().StringArrayVar(&roles, "role", nil, "a role the key is made with: reader, writer, operator or admin; repeat for more grants")
-	cmd.Flags().StringArrayVar(&tenants, "tenant", nil, "the tenant of the --role at the same place, \"\" for the installation (default: the selected context's tenant for every role)")
+	cmd.Flags().StringArrayVar(&tenants, "tenant", nil, "the tenant of the --role at the same place (default: the selected context's tenant for every role)")
+	cmd.Flags().StringArrayVar(&installationRoles, "installation-role", nil, "a role the key is made with on the installation itself, such as admin; repeat for more")
 	cmd.Flags().StringVar(&expires, "expires", "", "how long the key works: a number and s, m, h, d or w, such as 90d (default: the installation's setting key.default-lifetime, 90 days unless set)")
 	cmd.Flags().BoolVar(&noExpiry, "no-expiry", false, "make a key that never expires (admin on the installation only)")
 	cmd.Flags().BoolVar(&masked, "masked", false, "make a masked key, for an AI agent or another outside service: never answered an original value; cannot be removed later")
@@ -298,8 +321,10 @@ func (a *app) newKeyShow() *cobra.Command {
 		Use:   "show <id>",
 		Short: "Show one key",
 		Long: `Show one key by its id: its holder, whether it works, when it was made, when it
-expires, when it was last used and when it was revoked. The id is public; it is
-the part of a key between "nopacs_" and the second underscore.`,
+expires, when it was last used and when it was revoked, the networks it may be
+used from, whether it is masked, and the roles it holds with the scope of each.
+The id is public; it is the part of a key between "nopacs_" and the second
+underscore.`,
 		Example: `  nopacs key show k8Zp2QvXn5Rt`,
 		Args:    exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -317,7 +342,15 @@ the part of a key between "nopacs_" and the second underscore.`,
 			if err != nil {
 				return err
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.keyDetails(w, res.GetKey()) })
+			// What the key may do is a list of its own; a key that cannot
+			// read it is shown without, never refused for that.
+			var grants []*v1.Grant
+			if g, gerr := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListGrantsResponse, error) {
+				return c.Access.ListGrants(ctx, &v1.ListGrantsRequest{Filter: &v1.ListGrantsRequest_KeyId{KeyId: args[0]}, PageSize: 1000})
+			}); gerr == nil {
+				grants = append([]*v1.Grant{}, g.GetGrants()...)
+			}
+			return messageOut(a, res, func(w io.Writer) error { return a.keyDetailsFull(w, res.GetKey(), true, grants) })
 		}),
 	}
 }

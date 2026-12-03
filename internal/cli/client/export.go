@@ -34,6 +34,24 @@ func (c *Client) OpenExport(ctx context.Context, tenant string, params url.Value
 	return res, nil
 }
 
+// statusKind is the kind of a refusal a route answers with a status and no
+// code of the API's (a proxy's page, a route that is not there): a status
+// that says the request cannot succeed as it is must not read as an outage a
+// script retries.
+func statusKind(status int) fault.Kind {
+	switch status {
+	case http.StatusBadRequest:
+		return fault.Invalid
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return fault.Denied
+	case http.StatusNotFound:
+		return fault.NotFound
+	case http.StatusConflict:
+		return fault.Conflict
+	}
+	return fault.Unavailable
+}
+
 // ExportFailure turns the refusal a plain route answers (a JSON body with
 // the API's code and message) into a *CallError, with the kind the code
 // maps to and the request id from the response.
@@ -43,7 +61,7 @@ func ExportFailure(res *http.Response) error {
 		Code    string `json:"code"`
 		Message string `json:"message"`
 	}
-	kind, msg := fault.Unavailable, "the server answered "+res.Status
+	kind, msg := statusKind(res.StatusCode), "the server answered "+res.Status
 	if json.Unmarshal(body, &doc) == nil && doc.Code != "" {
 		var code connect.Code
 		if code.UnmarshalText([]byte(doc.Code)) == nil {

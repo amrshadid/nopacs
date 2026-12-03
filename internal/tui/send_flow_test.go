@@ -22,8 +22,10 @@ func TestSendASessionOpensItsJob(t *testing.T) {
 		r.key("1", "enter", "c", "enter")
 		r.expect("Studies of pat-u7ltdkd4")
 		r.key("S")
-		r.expect("Send pat-u7ltdkd4/stu-k9w0p4ra", "[pacs1]", "pacs2", "$ nopacs job create lab1 --sender S pat-u7ltdkd4/stu-k9w0p4ra --wait")
-		r.key("right", "enter")
+		r.expect("Send pat-u7ltdkd4/stu-k9w0p4ra", "Sender", "$ nopacs job create lab1 --sender S pat-u7ltdkd4/stu-k9w0p4ra --wait")
+		r.choose("Sender", "pacs2")
+		r.expect("--sender pacs2")
+		r.submit()
 		r.expect("Job ", "sends pat-u7ltdkd4/stu-k9w0p4ra to pacs2")
 		if _, ok := r.m.top().(jobScreen); !ok {
 			t.Fatalf("the job's screen is not on top: %T", r.m.top())
@@ -43,7 +45,7 @@ func TestSendASessionOpensItsJob(t *testing.T) {
 // opens after.
 func TestSendTakesTheMarkedRowsToo(t *testing.T) {
 	r := newRig(t, 120, 40, addPeers)
-	r.key("1", "enter", "c", "enter", "x", "down", "x")
+	r.key("1", "enter", "c", "enter", "space", "down", "space")
 	r.key("enter")
 	r.expect("Series of pat-u7ltdkd4")
 	r.key("S")
@@ -65,7 +67,7 @@ func TestSendStoppedPartWayIsNotArmedAgain(t *testing.T) {
 		addPeers(f)
 		f.FailAfter(nopacsv1connect.JobServiceCreateJobProcedure, 1, connect.CodeFailedPrecondition, "the sender is full")
 	})
-	r.key("1", "enter", "c", "enter", "x", "down", "x")
+	r.key("1", "enter", "c", "enter", "space", "down", "space")
 	r.key("enter")
 	r.expect("Series of pat-u7ltdkd4")
 	marked := r.m.c.marked.marked("lab1")
@@ -97,11 +99,12 @@ func TestHoldStoppedPartWayUnmarksTheDoneRows(t *testing.T) {
 	})
 	r.key("enter", "enter", "c")
 	r.expect("Patients of t000", "pat-b")
-	r.key("x", "down", "x", "up")
+	r.key("space", "down", "space", "up")
 	r.key("H")
 	r.put("Reason", "audit")
 	r.pick(lblMarkedToo, "yes: 1 marked row more, one hold each")
 	r.submit()
+	r.key("s")
 	r.expect("Stopped part way: holds on t000", "hold_1", "the tenant holds too many")
 	if got := r.m.c.marked.marked("t000"); len(got) != 1 || got[0] != "pat-b" {
 		t.Errorf("the marks left are %v, want only the row refused", got)
@@ -129,4 +132,26 @@ func TestSendIsNotOfferedWhereItIsRefused(t *testing.T) {
 	r = open([]keyGrant{{tenant: "lab1", role: v1.Role_ROLE_OPERATOR}}, addPeers)
 	r.key("S")
 	r.expect("Send pat-")
+}
+
+// TestSendShowsWhatItSendsBeforeItSends guards the summary above the sender:
+// the form says how many series, instances and bytes the study holds, counted
+// from the catalog, before the sender is picked; the picker lists a sender
+// that takes identified data as such; and nothing is asked of the server's
+// jobs until the form is submitted, so a preview is all that is shown.
+func TestSendShowsWhatItSendsBeforeItSends(t *testing.T) {
+	r := newRig(t, 120, 40, func(f *fakeserver.Server) {
+		addPeers(f)
+		f.CreateSender("lab1", &v1.Sender{Name: "pacs2", AllowIdentified: true, Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{Host: "h", Port: 104, CalledAeTitle: "P2", CallingAeTitle: "N"}}})
+	})
+	r.key("1", "enter", "c", "enter")
+	r.expect("Studies of pat-u7ltdkd4")
+	r.key("S")
+	r.expect("Send pat-u7ltdkd4/stu-k9w0p4ra", "What will be sent", "3,000 instances", "counted by this program from the catalog")
+	if got := r.calls("CreateJob"); got != 0 {
+		t.Fatalf("a job was made before the form was submitted, when only its preview (the summary) is shown: %d", got)
+	}
+	r.focus("Sender")
+	r.key("enter")
+	r.expect("pacs1", "pacs2", "allows identified")
 }

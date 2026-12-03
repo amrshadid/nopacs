@@ -77,9 +77,9 @@ type areasMsg struct {
 // in areas: each with the value that applies and whose it is, a line of what
 // it means and, on the line under the cursor, its own, the installation's and
 // the built-in value. Enter changes the one under the cursor with a form
-// fitted to its form, u goes back one level (a tenant's value to the
-// installation's, the installation's to the built-in default), and a shows
-// the plain list.
+// fitted to its form, d removes its own value (a tenant's goes back to the
+// installation's, the installation's to the built-in default), u puts the
+// last change back, and l shows the plain list.
 type settingsAreasScreen struct {
 	base
 	// tenant is the tenant whose settings are shown; "" for the installation.
@@ -96,6 +96,9 @@ type settingsAreasScreen struct {
 	// masked says the caller is a masked key, which is never offered a
 	// setting the server marks refused to one.
 	masked bool
+	// undo is what the scope held before the last change made here, which u
+	// puts back; nil when there is nothing to put back.
+	undo *settingWas
 }
 
 // scope is the screen's scope as the contract writes it.
@@ -200,6 +203,12 @@ func (s settingsAreasScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	case reloadMsg:
 		s.gen++
 		return s, allSettingAreas(c, s.id, s.gen, s.scope())
+	case settingChangedMsg:
+		s.undo = &msg.was
+		if msg.cleared || msg.was.secret {
+			s.undo = nil
+		}
+		return s, nil
 	case tea.KeyPressMsg:
 		return s.key(c, msg)
 	}
@@ -228,14 +237,19 @@ func (s settingsAreasScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		return s.update(c, reloadMsg{})
 	case "enter":
 		if n > 0 && s.mayChangeCursor() {
-			return s, push(newSetOneSetting(c, s.scope(), s.entries[s.cursor]), nil)
+			return s, push(newSetOneSetting(c, s.id, s.scope(), s.entries[s.cursor]), nil)
 		}
-	case "u":
+	case "d":
 		if n > 0 && s.entries[s.cursor].own(s.tenant) && s.mayChangeCursor() {
-			s2, cmd := newUnsetSetting(c, s.entries[s.cursor].name(), s.scope())
+			s2, cmd := newUnsetSetting(c, s.id, ownValue(s.entries[s.cursor].def, s.scope()))
 			return s, push(s2, cmd)
 		}
-	case "a":
+	case "u":
+		if s.undo != nil {
+			return s, pushSettingUndo(c, s.id, *s.undo)
+		}
+		return s, say("nothing to undo: no setting was changed on this screen yet, or its earlier value was a secret, which is never kept")
+	case "l":
 		s2, cmd := newSettingList(c, s.scope())
 		return s, push(s2, cmd)
 	}
@@ -247,30 +261,10 @@ func (s settingsAreasScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 // setting's choices for a choice, and otherwise a line of text with the form
 // and the range said beside it; the value that applies now is shown, and the
 // server checks the value and refuses a wrong one.
-func newSetOneSetting(c *ctx, scope *v1.Scope, e settingEntry) screen {
+func newSetOneSetting(c *ctx, areasID int, scope *v1.Scope, e settingEntry) screen {
 	d := e.def
 	now, from := output.SettingApplies(d)
-	fld := formField{label: "New value"}
-	switch d.GetForm() {
-	case v1.SettingForm_SETTING_FORM_BOOL:
-		fld.choices = []string{"true", "false"}
-	case v1.SettingForm_SETTING_FORM_CHOICE:
-		fld.choices = d.GetChoices()
-	}
-	switch {
-	case len(fld.choices) > 0:
-		fld.sel = max(slices.Index(fld.choices, now), 0)
-	case d.GetForm() == v1.SettingForm_SETTING_FORM_LINES:
-		// One entry a line: the line breaks are the value's, so the field
-		// keeps them.
-		fld = linesField("New value", output.SettingForm(d)+"; ctrl+j starts a new line", now, 6)
-	default:
-		fld.hint = output.SettingForm(d)
-		if r := output.SettingRange(d); r != "" {
-			fld.hint += ", " + r
-		}
-		fld.in = field{}.set(now)
-	}
+	fld := settingValueField("New value", d, now)
 	intro := []string{clean(d.GetMeaning()) + ".", "Now: " + clean(shownValue(now)) + " (" + from + "). Built-in default: " + clean(shownValue(d.GetDefaultValue())) + "."}
 	if d.GetForm() == v1.SettingForm_SETTING_FORM_LINES {
 		intro = append(intro, "One entry a line: ctrl+j starts a new line, and a pasted value keeps its own.")
@@ -279,14 +273,14 @@ func newSetOneSetting(c *ctx, scope *v1.Scope, e settingEntry) screen {
 	if t := scope.GetTenant(); t != "" {
 		cmd += " --tenant " + clean(t)
 	}
-	f := formScreen{base: base{c.newID()}, heading: "Change " + clean(d.GetName()), intro: intro, fields: []formField{fld}, verb: "set", cmd: cmd}
+	f := formScreen{base: base{c.newID()}, heading: "Change " + clean(d.GetName()), intro: intro, fields: []formField{fld}, verb: "go on to the summary", cmd: cmd, topic: topicSettings}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		// The value that applies now, sent again, would turn an inherited
 		// value into the scope's own and stop it following the level above.
 		if f.value(0) == strings.TrimSpace(now) {
 			return nil, fault.New(fault.Invalid, "nothing changed: "+clean(shownValue(now))+" is what applies now ("+from+"); change the value, or esc")
 		}
-		return setSetting(c, f.id, d.GetName(), scope, f.value(0)), nil
+		return overForm(f.id, pushSettingSummary(c, areasID, scope, d, f.value(0))), nil
 	}
 	return f
 }
@@ -429,12 +423,15 @@ func (s settingsAreasScreen) keys() []keyHelp {
 	if s.mayChangeCursor() {
 		ks = append(ks, keyHelp{"enter", "change"})
 		if s.entries[s.cursor].own(s.tenant) {
-			back := "back to the installation's value"
+			back := "remove its value: back to the installation's value"
 			if s.tenant == "" {
-				back = "back to the built-in default"
+				back = "remove its value: back to the built-in default"
 			}
-			ks = append(ks, keyHelp{"u", back})
+			ks = append(ks, keyHelp{"d", back})
 		}
 	}
-	return append(ks, keyHelp{"a", "plain list"}, keyHelp{"esc", "back"})
+	if s.undo != nil {
+		ks = append(ks, keyHelp{"u", "undo: set " + clean(s.undo.name) + " back to what it held"})
+	}
+	return append(ks, keyHelp{"l", "plain list"}, keyHelp{"esc", "back"})
 }

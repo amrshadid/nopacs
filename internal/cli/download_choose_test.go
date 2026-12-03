@@ -140,3 +140,20 @@ func sortedKeys(tree map[string][]byte) []string {
 	sort.Strings(out)
 	return out
 }
+
+// TestDownloadPlanOfInstancesCountsOnlyWhatTheyName guards the plan of a set
+// chosen by instances: its series are the series of the instances named, its
+// files and bytes are those instances, never the whole series they sit in.
+func TestDownloadPlanOfInstancesCountsOnlyWhatTheyName(t *testing.T) {
+	r := newArchiveRig(t)
+	seedMany(r, 3, 4, 500)
+	out := filepath.Join(t.TempDir(), "never")
+	doc := document(t, r.run("dataset", "download", "lab1", "pat-p/stu-1/ser-1/1.7.1.1", "pat-p/stu-1/ser-1/1.7.1.2", "pat-p/stu-1/ser-3/1.7.3.4", "--out", out, "--plan", "--json"))
+	if doc["files"] != float64(3) || doc["series"] != float64(2) || doc["studies"] != float64(1) || doc["patients"] != float64(1) {
+		t.Errorf("the plan of three instances in two series: %v", doc)
+	}
+	one := document(t, r.run("dataset", "download", "lab1", "pat-p/stu-1/ser-2/1.7.2.1", "--out", out, "--plan", "--json"))
+	if one["files"] != float64(1) || one["series"] != float64(1) {
+		t.Errorf("the plan of one instance: %v", one)
+	}
+}

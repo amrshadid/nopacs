@@ -99,6 +99,12 @@ func openPools(ctx context.Context, path string, name dbName, idle time.Duration
 	// copies the log into the database, so it is synced the same way.
 	common.Add("_pragma", "fullfsync = 1")
 	common.Add("_pragma", "checkpoint_fullfsync = 1")
+	// secure_delete: a deleted or replaced value is overwritten with zeros
+	// in its page rather than left in the free space of the file, where a
+	// copy of the database would still hold what was removed (a sealed
+	// retrieve selection, a revoked key's hash, a removed secret)
+	// (sqlite.org/pragma.html#pragma_secure_delete).
+	common.Add("_pragma", "secure_delete = ON")
 
 	w := cloneValues(common)
 	// journal_mode=WAL: readers do not block the writer nor the writer the

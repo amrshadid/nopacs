@@ -69,7 +69,18 @@ post() {
 	curl -sS -o "$work/body" -D "$work/headers" -w '%{http_code}' -H 'Content-Type: application/json' \
 		"$@" -d "$body" "$url$proc" > "$work/status"
 	grep -qi '^nopacs-request-id: [a-z2-7]\{16\}' "$work/headers" || fail "$proc: no request id"
-	echo "$(cat "$work/status") $(cat "$work/body")"
+	# An error body carries its code and message, and details (the error's
+	# reason, as a google.rpc.ErrorInfo): the lines below compare the code and
+	# the message, and the reason is checked once, below, on its own.
+	echo "$(cat "$work/status") $("$PYTHON" -c 'import json,sys
+b=sys.stdin.read()
+try:
+    d=json.loads(b)
+except ValueError:
+    d=None
+if isinstance(d,dict) and "code" in d and "message" in d:
+    b=json.dumps({"code":d["code"],"message":d["message"]},separators=(",",":"))
+print(b,end="")' < "$work/body")"
 }
 viatls() { post "$tls" "$@" --cacert "$work/cert.pem"; }
 viasock() { post http://local "$@" --unix-socket "$sock"; }
@@ -91,6 +102,14 @@ unauth='401 {"code":"unauthenticated","message":"the request carries no valid ke
 denied='403 {"code":"permission_denied","message":"the key may not do this"}'
 
 echo "== curl"
+# The reason travels as a google.rpc.ErrorInfo in the error's details (base64
+# of its protobuf: reason, then domain).
+curl -sS --cacert "$work/cert.pem" -H 'Content-Type: application/json' -d '{}' "$tls/nopacs.v1.AccessService/ListKeys" > "$work/refused"
+"$PYTHON" -c 'import base64,json,sys
+d=json.load(open(sys.argv[1]))["details"]
+raw=d[0]["value"]
+info=base64.b64decode(raw+"="*(-len(raw)%4))
+sys.exit(0 if d[0]["type"]=="google.rpc.ErrorInfo" and b"UNAUTHENTICATED" in info and b"nopacs" in info else 1)' "$work/refused" || fail "curl tls no key: the error carries no ErrorInfo with reason UNAUTHENTICATED and domain nopacs: $(cat "$work/refused")"; ok "curl tls no key: details carry ErrorInfo UNAUTHENTICATED, domain nopacs"
 lk=/nopacs.v1.AccessService/ListKeys
 [ "$(viatls $lk '{}')" = "$unauth" ] || fail "curl tls no key: $(viatls $lk '{}')"; ok "curl tls no key: $unauth"
 [ "$(viatls $lk '{}' -H 'Authorization: Bearer junk')" = "$unauth" ] || fail "curl tls malformed key"; ok "curl tls malformed key: same"
@@ -107,6 +126,10 @@ if [ "$real" = 1 ]; then
 	mkdir -p "$work/roots/fast"
 	roots=$("$PYTHON" -c 'import json,sys; print(json.dumps({"setting": {"name": "storage.directory-roots", "scope": {"installation": {}}, "value": "fast=" + sys.argv[1]}}))' "$work/roots/fast")
 	out=$(viasock /nopacs.v1.SettingsService/SetSetting "$roots"); [ "${out%% *}" = 200 ] || fail "curl socket set the roots: $out"; ok "curl socket storage.directory-roots set: fast"
+	# The default reserve (10% free) would stop the receivers on a disk that is
+	# nearly full, and the check would fail for the host's disk, not the code.
+	reserve='{"setting": {"name": "storage.reserve", "scope": {"installation": {}}, "value": "1%,1GiB"}}'
+	out=$(viasock /nopacs.v1.SettingsService/SetSetting "$reserve"); [ "${out%% *}" = 200 ] || fail "curl socket set the reserve: $out"; ok "curl socket storage.reserve set: 1%,1GiB"
 	ct=/nopacs.v1.TenantService/CreateTenant
 	lt=/nopacs.v1.TenantService/ListTenants
 	[ "$(viatls $ct '{"name":"curl1","databaseType":"DATABASE_TYPE_SQLITE"}')" = "$unauth" ] || fail "curl tls create, no key"; ok "curl tls CreateTenant with no key: $unauth"
@@ -132,7 +155,8 @@ gc() {
 gtls() { gc -cacert "$work/cert.pem" "$@"; }
 want_unauth='Code: Unauthenticated Message: the request carries no valid key'
 want_denied='Code: PermissionDenied Message: the key may not do this'
-flat() { tr -s ' \n' ' ' | sed 's/^ //; s/ $//; s/ERROR: //'; }
+# Details (the error's reason, an ErrorInfo grpcurl cannot name) follow the message and are cut off: the code and the message are compared.
+flat() { tr -s ' \n' ' ' | sed 's/^ //; s/ $//; s/ERROR: //; s/ Details:.*$//'; }
 r=$(gtls -d '{}' "127.0.0.1:$port" nopacs.v1.AccessService/ListKeys | flat); [ "$r" = "$want_unauth" ] || fail "grpcurl tls no key: $r"; ok "grpcurl tls no key: $r"
 r=$(gtls -H 'authorization: Bearer junk' -d '{}' "127.0.0.1:$port" nopacs.v1.AccessService/ListKeys | flat); [ "$r" = "$want_unauth" ] || fail "grpcurl malformed: $r"; ok "grpcurl tls malformed key: same"
 r=$(gtls -H "authorization: Bearer $unknown" -d '{}' "127.0.0.1:$port" nopacs.v1.AccessService/ListKeys | flat); [ "$r" = "$want_unauth" ] || fail "grpcurl unknown: $r"; ok "grpcurl tls unknown key: same"

@@ -47,6 +47,7 @@ const (
 	SenderFaultRejected          SenderFault = "rejected"
 	SenderFaultNotAccepted       SenderFault = "not_accepted"
 	SenderFaultWrongAnswer       SenderFault = "wrong_answer"
+	SenderFaultConnectionRefused SenderFault = "connection_refused"
 )
 
 // senderDownReasons and senderFaults are the closed lists of each.
@@ -54,7 +55,7 @@ var (
 	senderDownReasons = []SenderDownReason{SenderDownDisabled, SenderDownPeerFailing, SenderDownTenantNotReady,
 		SenderDownStopping, SenderDownOther}
 	senderFaults = []SenderFault{SenderFaultUnreachable, SenderFaultAddressNotAllowed, SenderFaultTLSFailed,
-		SenderFaultRejected, SenderFaultNotAccepted, SenderFaultWrongAnswer}
+		SenderFaultRejected, SenderFaultNotAccepted, SenderFaultWrongAnswer, SenderFaultConnectionRefused}
 )
 
 // SenderHealthChanged is a sender's state changing, the contract's message
@@ -104,7 +105,7 @@ func (p *SenderHealthChanged) validate() error {
 		return invalid("a sender's state is unknown, up or down")
 	}
 	if p.Fault != "" && !slices.Contains(senderFaults, p.Fault) {
-		return invalid("a sender's fault is one of unreachable, address_not_allowed, tls_failed, rejected, not_accepted, wrong_answer")
+		return invalid("a sender's fault is one of unreachable, address_not_allowed, tls_failed, rejected, not_accepted, wrong_answer, connection_refused")
 	}
 	if p.FailedConnections < 0 {
 		return invalid("a count of failed connections is not negative")

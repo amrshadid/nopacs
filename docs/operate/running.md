@@ -154,7 +154,7 @@ nopacs setting set receiver.allow-as-received true --tenant lab1   # test data o
 nopacs storage create lab1 main --type dir --root fast --path main
 nopacs storage test lab1 main
 nopacs receiver create lab1 scanner1 --storage main --port 11112 --aet NOPACS \
-    --allow-aet PRISMA1 --allow-from 10.20.0.0/24 --enabled
+    --allow-aet-from PRISMA1@10.20.0.0/24 --enabled
 ```
 
 A tenant on Postgres is made with `--db-env VAR` or `--db-file PATH`. An S3

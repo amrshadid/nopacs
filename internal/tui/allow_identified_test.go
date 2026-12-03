@@ -41,15 +41,15 @@ func TestMarkedWebhookURLIsReadOnlyToATenantAdmin(t *testing.T) {
 		Format: v1.WebhookFormat_WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY, AllowIdentified: true}); err != nil {
 		t.Fatal(err)
 	}
-	r.key("enter", "enter", "W", "c")
+	r.key("enter", "enter", "W", "e")
 	r.expect("Change webhook hook")
 	r.focus(lblHookURL)
 	r.expect("read only: https://h.example/in (marked allow identified")
 	r.typeText("x")
 	r.focus(lblHookIdent)
 	r.expect("read only: yes")
-	r.mark(lblHookTypes, "study-settled")
-	r.submit()
+	r.markTypes("study-settled")
+	r.testAndAdd()
 	var req v1.UpdateWebhookRequest
 	lastRequest(t, r, "UpdateWebhook", &req)
 	if got := strings.Join(req.GetUpdateMask().GetPaths(), ","); got != "event_types" {

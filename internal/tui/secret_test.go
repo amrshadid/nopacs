@@ -80,14 +80,17 @@ func stateHolds(m model, text string) bool {
 	return false
 }
 
-// makeKey drives the program through "n", a holder and the default expiry, to
-// the screen that shows the new key.
+// makeKey drives the program through "a", a holder and the default expiry, to
+// the summary, and makes the key from there: the screen that shows the new
+// key.
 func makeKey(r *rig, holder string) {
 	r.t.Helper()
-	r.key("2", "n")
+	r.key("2", "a")
 	r.typeText(holder)
-	// From the holder back to the last field, where enter makes the key.
+	// From the holder back to the last field, where enter goes to the summary.
 	r.key("shift+tab", "enter")
+	r.expect("Make the key")
+	r.key("enter")
 }
 
 // TestNewKeyIsShownOnOneScreenOnly guards the central secret rule over a
@@ -160,10 +163,10 @@ func TestSecretStaysOutOfErrors(t *testing.T) {
 	r := newRig(t, 80, 24, func(f *fakeserver.Server) { addTenants(f, 1) })
 	makeKey(r, "ci")
 	r.key("enter", "y")
-	r.key("esc")
-	r.key("1", "enter", "g", "s")
+	r.key("esc", "esc")
+	r.key("1", "enter", "g", "a", "enter")
 	r.typeText(testSecret)
-	r.key("enter", "enter")
+	r.key("enter")
 	r.expect("that is a whole key")
 	r.refuse("SSSSSSSS")
 	for i, f := range r.frames {
@@ -214,27 +217,28 @@ func TestSecretScreenQuitKeysAsk(t *testing.T) {
 // accepted.
 func TestNewKeyFormValidates(t *testing.T) {
 	r := newRig(t, 80, 24, nil)
-	r.key("2", "n")
-	r.expect("New key", "Holder", "Expires", "[the server's default]", "$ nopacs key create")
-	r.key("shift+tab", "enter")
+	r.key("2", "a")
+	r.expect("New key", "Holder", "Expires", "90 days: until", "$ nopacs key create")
+	r.submit()
 	r.expect("the holder is required")
 	if got := r.calls("CreateKey"); got != 0 {
 		t.Fatalf("CreateKey was called with no holder")
 	}
-	r.key("tab")
-	r.typeText("ci")
-	r.key("enter", "right", "right", "right", "right", "right", "enter")
-	r.typeText("soon")
-	r.key("tab", "tab", "tab", "enter")
+	r.put(lblKeyHolder, "ci")
+	r.pickPrefix(lblKeyExpires, "a date")
+	r.put(lblKeyDate, "soon")
+	r.submit()
 	r.expect("the date is not a date")
-	r.key("shift+tab", "shift+tab", "shift+tab", "ctrl+u")
-	r.typeText("2020-01-01")
-	r.key("tab", "tab", "tab", "enter")
+	r.replace(lblKeyDate, "2020-01-01")
+	r.submit()
 	r.expect("the date is in the past")
 	if got := r.calls("CreateKey"); got != 0 {
 		t.Fatalf("CreateKey was called with a bad date")
 	}
-	r.key("shift+tab", "shift+tab", "shift+tab", "shift+tab", "left", "tab", "tab", "tab", "tab", "enter")
+	r.pickPrefix(lblKeyExpires, "never")
+	r.submit()
+	r.expect("Nothing is made yet", "key for ci", "expires never", "Make the key")
+	r.key("enter")
 	r.expect(testSecret, "Expires  never")
 }
 

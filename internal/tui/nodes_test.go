@@ -3,7 +3,6 @@ package tui
 import (
 	"strings"
 	"testing"
-	"time"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
@@ -36,7 +35,7 @@ func TestNodesShowReceiversAndSendersTogether(t *testing.T) {
 }
 
 // TestNodeCanBeSwitchedOffAndTested guards the actions on a node: t tries a
-// sender step by step and says that a receiver is tried by sending to it, e
+// sender step by step and says that a receiver is tried by sending to it, s
 // asks for the name before it switches a node off, and the table then says
 // disabled in a hollow dot's word.
 func TestNodeCanBeSwitchedOffAndTested(t *testing.T) {
@@ -45,46 +44,60 @@ func TestNodeCanBeSwitchedOffAndTested(t *testing.T) {
 	r.expect("a receiver is tried by sending it a study")
 	r.key("down", "t")
 	r.expect("Test of sender pacs1")
-	r.key("esc", "e")
+	r.key("esc", "s")
 	r.expect("Switch off pacs1", "Its jobs are queued and wait")
 	r.key("enter")
 	r.expect("not done: type pacs1 exactly")
 	r.typeText("pacs1")
 	r.key("enter")
 	r.expect("sender pacs1 switched off", "○ disabled")
-	r.key("e")
+	r.key("s")
 	r.expect("Switch on pacs1")
 }
 
-// TestAddANodeWalksThroughTheDirection guards the guided form: the first step
-// asks which direction and the name, the second asks for what that direction
-// needs, the node is added switched off and shows in the table.
+// TestAddANodeWalksThroughTheDirection guards the guided add: the first step
+// asks which kind, each kind then opens its own tested flow (a receiver, a
+// sender), and what was added stands in the table switched off, the sender
+// only after its test passed and Add was chosen.
 func TestAddANodeWalksThroughTheDirection(t *testing.T) {
 	r := newRig(t, 120, 40, addPeers)
 	r.key("1", "enter", "N", "a")
-	r.expect("Add a DICOM node to lab1", "a receiver: it receives from a DICOM peer")
-	r.fill("", "ct-2")
+	r.expect("Add a DICOM node to lab1", "a receiver: it lets a scanner or a PACS send studies in", "a sender: a peer this tenant sends studies to",
+		"$ nopacs receiver create lab1 NAME")
+	r.submit()
+	r.expect("Add a receiver to lab1", "Callers")
+	r.put(lblName, "ct-2")
+	r.put(lblAET, "CT2")
+	r.put(lblPort, "11200")
+	r.put(lblCallers, "CT2")
+	r.submit()
+	r.expect("Every step passed", "port 11200 can be bound")
 	r.key("enter")
-	r.expect("Add DICOM receiver ct-2", "AE title", "Callers", "[main]")
-	// Storage and de-identification are choices; the profile is the only one.
-	r.key("tab", "tab")
-	r.fill("CT2", "11200", "", "CT2")
-	r.key("enter")
-	r.expect("DICOM nodes of lab1  [3 rows]", "ct-2", "receiver ct-2 added, switched off")
-	// The sender is the fifth of seven directions, reached from the first by
-	// going left past the two nodes.
+	r.expect("What the sender must set to reach receiver ct-2", "CT2")
+	r.key("enter", "esc")
+	r.expect("DICOM nodes of lab1  [3 rows]", "ct-2")
 	r.key("a")
-	r.key("left", "left", "left")
-	r.key("tab")
-	r.typeText("pacs2")
+	r.pick("It is", directions[dirSender])
+	r.expect("$ nopacs sender create lab1 NAME --type dimse")
+	r.submit()
+	r.expect("Add a sender to lab1", "$ nopacs sender create lab1 NAME --type dimse")
+	r.put(lblName, "pacs2")
+	r.put(lblSHost, "peer.example.org")
+	r.put(lblPort, "11112")
+	r.put(lblSCalled, "PEER")
+	r.submit()
+	r.expect("Every step passed", "> Add")
+	if got := r.calls("CreateSender"); got != 1 {
+		t.Fatalf("the test made %d CreateSender calls, want 1", got)
+	}
 	r.key("enter")
-	r.expect("Create sender pacs2", "Its AE title")
-	r.fill("peer.example.org", "11112", "PEER", "NOPACS")
+	r.expect("What the peer must allow so sender pacs2 can send to it")
 	r.key("enter")
+	r.expect("Sender pacs2")
+	r.key("esc")
 	r.expect("DICOM nodes of lab1  [4 rows]", "pacs2")
-	_ = time.Second
 	if got := r.screen(); !strings.Contains(got, "disabled") {
-		t.Errorf("a new node is not shown switched off:\n%s", got)
+		t.Errorf("a new sender is not shown switched off:\n%s", got)
 	}
 }
 
@@ -101,39 +114,47 @@ func openNodes(t *testing.T, grants []keyGrant, setup func(*fakeserver.Server)) 
 }
 
 // TestNodeKeysFollowTheRoleAndTheMaskOfTheCaller guards the keys of the nodes
-// list: on/off and add are the admin's, test an operator's (a sender's test
+// list: switch, change, remove and add are the admin's, test an operator's (a sender's test
 // is still an admin's, said on press); an operator sees the nodes and is
 // offered test alone; a masked admin may switch a receiver and add one, but
 // is refused, before any call, a sender, where the server refuses it.
 func TestNodeKeysFollowTheRoleAndTheMaskOfTheCaller(t *testing.T) {
-	keys := []string{"on/off", "add a node", "test"}
+	keys := []string{"switch on or off:", "add a node:", "test:", "change:", "remove:"}
 
 	r := openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_OPERATOR}}, addPeers)
 	helpOf(r, "DICOM nodes of lab1")
-	r.refuse(keys[:2]...)
-	r.expect("test")
-	r.key("esc", "e")
+	r.refuse("switch on or off:", "add a node:", "change:", "remove:")
+	r.expect("test:")
+	r.key("esc", "s")
 	r.refuse("Switch")
+	r.key("e")
+	r.refuse("Change receiver")
 	r.key("a")
 	r.refuse("Add a DICOM node")
 
 	r = openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, addPeers)
 	helpOf(r, "DICOM nodes of lab1")
 	r.expect(keys...)
-	r.key("esc", "a", "left", "left", "left")
-	r.expect("a sender: it sends to a DICOM peer")
+	r.key("esc", "a")
+	r.pick("It is", directions[dirSender])
+	r.expect("$ nopacs sender create lab1 NAME --type dimse")
 
 	r = openNodes(t, []keyGrant{{role: v1.Role_ROLE_ADMIN}}, maskedKeySetup(addPeers))
 	r.key("a")
-	r.expect("a receiver: it receives from a DICOM peer")
-	r.refuse("a sender: it sends to a DICOM peer")
-	r.key("esc", "down", "e")
+	r.expect("a receiver: it lets a scanner or a PACS send studies in")
+	f := r.formOnTop()
+	if got := f.fields[f.index("It is")].choices; len(got) != 1 {
+		t.Errorf("a masked key is offered %d kinds to add, want only the receiver", len(got))
+	}
+	r.key("esc", "down", "s")
+	r.expect("a masked key may not change a sender")
+	r.key("e")
 	r.expect("a masked key may not change a sender")
 	r.refuse("Switch off pacs1")
 	if got := r.calls("UpdateSender"); got != 0 {
 		t.Errorf("a masked key's switch of a sender made %d calls", got)
 	}
-	r.key("up", "e")
+	r.key("up", "s")
 	r.expect("Switch off scanner1")
 }
 
@@ -172,7 +193,6 @@ func TestNodesFollowThePagesOfReceivers(t *testing.T) {
 		t.Errorf("the receivers were read in %d calls, want 2 pages", got)
 	}
 	r.key("a")
-	r.fill("", "ct-3")
-	r.key("enter")
-	r.expect("$ nopacs receiver create lab1 ct-3")
+	r.submit()
+	r.expect("Add a receiver to lab1", "$ nopacs receiver create lab1 NAME --test-only")
 }

@@ -209,16 +209,27 @@ func (m model) titleLine() string {
 // hintLine is the command of the command line that does what the screen shows,
 // or nothing, so a person learns the command line from the screens.
 func (m model) hintLine() string {
-	c := m.c
-	cm, ok := m.top().(commander)
-	if !ok {
-		return ""
-	}
-	text := cm.command(c)
+	text := m.commandOf(m.top())
 	if text == "" {
 		return ""
 	}
-	return c.st.faint(trunc("$ "+clean(text), c.w))
+	return m.c.st.faint(trunc("$ "+clean(text), m.c.w))
+}
+
+// commandOf is the command a screen shows: its own, or, for a screen opened
+// as a place that names none itself, its place's, with the tenant and name.
+func (m model) commandOf(s screen) string {
+	if cm, ok := s.(commander); ok {
+		if text := cm.command(m.c); text != "" {
+			return text
+		}
+	}
+	if ref, ok := m.c.placeOf(s.sid()); ok {
+		if p, ok := placeByID(ref.id); ok {
+			return fill(p.Command, ref.args)
+		}
+	}
+	return ""
 }
 
 // keyRank orders keys for dropping: the keys that leave a screen or act on the
@@ -293,6 +304,9 @@ func fitKeys(keys []keyHelp, w int, help bool) string {
 func (m model) hints() string {
 	c := m.c
 	// The screen that asks before it is left says what each key does itself.
+	if m.bar.open {
+		return c.st.faint(fitKeys(barKeys(), c.w, false))
+	}
 	_, guarded := m.top().(guard)
 	help := !m.top().editing() && !guarded
 	return c.st.faint(fitKeys(m.top().keys(), c.w, help))

@@ -104,7 +104,7 @@ Needs the admin role on the installation.`,
 			return a.write(func(w io.Writer) error {
 				return output.Details(w, a.style(), []output.Pair{
 					{Label: "Tenant", Value: args[0] + " moved: read only here until an import takes it over, or nopacs tenant reclaim takes it back"},
-					{Label: "Export", Value: fmt.Sprintf("%s: %d bytes, SHA-256 %s", out, sum.GetSizeBytes(), hex.EncodeToString(sum.GetSha256()))},
+					{Label: "Export", Value: fmt.Sprintf("%s: %s, SHA-256 %s", out, output.Human(sum.GetSizeBytes()), hex.EncodeToString(sum.GetSha256()))},
 					{Label: "Transfer key", Value: keyOut + " (readable by you alone; send it apart from the export)"},
 					{Label: "Import with", Value: "nopacs-server tenant import " + out + " --transfer-key " + keyOut + " --data-dir <the other installation's>"},
 				})

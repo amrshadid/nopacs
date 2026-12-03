@@ -568,7 +568,7 @@ func (a *app) diffText(w io.Writer, res *v1.DiffProfileVersionsResponse) error {
 			if origin == "" {
 				origin = "own"
 			}
-			rows = append(rows, []string{change, origin, output.Dash(rule.GetName()), oneofText(rule.GetSelector()), actionOrDash(r.GetFrom()), actionOrDash(r.GetTo())})
+			rows = append(rows, []string{change, origin, output.Dash(rule.GetName()), selectorWords(rule.GetSelector()), actionOrDash(r.GetFrom()), actionOrDash(r.GetTo())})
 		}
 		_, _ = fmt.Fprintln(w, "\nRules:")
 		if err := output.Table(w, a.style(), []string{"CHANGE", "ORIGIN", "NAME", "SELECTOR", "FROM", "TO"}, rows); err != nil {
@@ -581,7 +581,7 @@ func (a *app) diffText(w io.Writer, res *v1.DiffProfileVersionsResponse) error {
 	if len(res.GetEffects()) > 0 {
 		rows := [][]string{}
 		for _, e := range res.GetEffects() {
-			sel := oneofText(e.GetSelector())
+			sel := selectorWords(e.GetSelector())
 			if n := len(e.GetWhen()); n > 0 {
 				sel += " when " + strconv.Itoa(n) + " condition(s)"
 			}
@@ -590,10 +590,10 @@ func (a *app) diffText(w io.Writer, res *v1.DiffProfileVersionsResponse) error {
 				from, to = "rules of different conditions", "win in another order"
 			}
 			if e.GetFrom() != nil {
-				from = oneofText(e.GetFrom())
+				from = ruleActionWords(e.GetFrom())
 			}
 			if e.GetTo() != nil {
-				to = oneofText(e.GetTo())
+				to = ruleActionWords(e.GetTo())
 			}
 			rows = append(rows, []string{sel, from, to})
 		}
@@ -613,5 +613,5 @@ func actionOrDash(r *v1.ProfileRule) string {
 	if r == nil {
 		return "-"
 	}
-	return oneofText(r.GetAction())
+	return ruleActionWords(r.GetAction())
 }

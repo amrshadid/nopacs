@@ -2,7 +2,11 @@ package tui
 
 import (
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
@@ -260,5 +264,139 @@ func TestSeriesQueryHasNoMarksToPullIn(t *testing.T) {
 	lastRequest(t, r, "Query", &req)
 	if req.GetLevel() != v1.QueryLevel_QUERY_LEVEL_SERIES || req.GetCondition() != `StudyInstanceUID == "`+queryUID1+`"` {
 		t.Errorf("the request is not what was typed: %v", &req)
+	}
+}
+
+// runAsync runs a command, and the commands a batch holds, on goroutines of
+// their own and sends the messages they make to the channel, so a test can
+// release a node that waits while the screen draws what has arrived.
+func runAsync(cmd tea.Cmd) <-chan tea.Msg {
+	out := make(chan tea.Msg, 8)
+	var wg sync.WaitGroup
+	var run func(tea.Cmd)
+	run = func(c tea.Cmd) {
+		defer wg.Done()
+		if c == nil {
+			return
+		}
+		switch m := c().(type) {
+		case tea.BatchMsg:
+			for _, sub := range m {
+				wg.Add(1)
+				go run(sub)
+			}
+		case nil:
+		default:
+			out <- m
+		}
+	}
+	wg.Add(1)
+	go run(cmd)
+	go func() { wg.Wait(); close(out) }()
+	return out
+}
+
+// TestQueryRowsAppearWhileTheNodeIsStillAnswering guards a node that answers
+// in parts: the rows that arrived are drawn while it is still answering, with
+// a note that says so, the rows to come are not yet there, and when the node
+// ends the table holds every row and the note is the final one.
+func TestQueryRowsAppearWhileTheNodeIsStillAnswering(t *testing.T) {
+	gate := make(chan struct{})
+	first := []*v1.QueryMatch{{Attributes: []*v1.QueryAttribute{attr("00100020", "PatientID", "P-0042"), attr("0020000D", "StudyInstanceUID", queryUID1)}}}
+	second := []*v1.QueryMatch{{Attributes: []*v1.QueryAttribute{attr("00100020", "PatientID", "P-0077"), attr("0020000D", "StudyInstanceUID", queryUID2)}}}
+	r := newRig(t, 120, 40, func(f *fakeserver.Server) {
+		addPullNodes(f)
+		f.SetQueryBatches([][]*v1.QueryMatch{first, second}, gate)
+	})
+	s, cmd := newQueryResults(r.m.c, &v1.QueryRequest{Tenant: "lab1", Node: "pacs-lab", Level: v1.QueryLevel_QUERY_LEVEL_STUDY})
+	r.exec(push(s, nil))
+	msgs := runAsync(cmd)
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(r.screen(), "P-0042") {
+		if time.Now().After(deadline) {
+			t.Fatalf("the first rows never appeared while the node was answering:\n%s", r.screen())
+		}
+		time.Sleep(10 * time.Millisecond)
+		r.send(deliverMsg{to: r.m.top().sid(), msg: queryTickMsg{}})
+	}
+	r.expect("1 match so far, the node is still answering (esc stops it)")
+	r.refuse("P-0077")
+	gate <- struct{}{}
+	var end tea.Msg
+	select {
+	case end = <-msgs:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the node's answer never ended")
+	}
+	r.send(end)
+	r.expect("[2 rows]", "P-0042", "P-0077", "2 matches; the node's own values")
+	r.refuse("so far")
+}
+
+// TestQueryConditionTakesMoreThan256Characters guards the condition field: a
+// long condition, such as a list of identifiers, is typed whole and reaches
+// the request whole.
+func TestQueryConditionTakesMoreThan256Characters(t *testing.T) {
+	r := openQuery(t, 120, 40, addQueryNodes)
+	cond := `StudyDescription like "` + strings.Repeat("A", 400) + `"`
+	r.put(lblQCondition, cond)
+	if got := r.formOnTop().valueOf(lblQCondition); got != cond {
+		t.Fatalf("the field holds %d characters, want %d", len(got), len(cond))
+	}
+	r.submit()
+	r.expect("ORIGINAL values from node pacs-lab")
+	var req v1.QueryRequest
+	lastRequest(t, r, "Query", &req)
+	if req.GetCondition() != cond {
+		t.Errorf("the request holds %d characters of the condition, want %d", len(req.GetCondition()), len(cond))
+	}
+}
+
+// TestQueryAndRetrieveFormsPickTheNode guards the node field of both forms: it
+// is a picker of the tenant's nodes, the node the person came from picked, and
+// another node picked is the one asked.
+func TestQueryAndRetrieveFormsPickTheNode(t *testing.T) {
+	r := openQuery(t, 120, 40, addQueryNodes)
+	f := r.formOnTop()
+	if fld := f.fields[f.index(lblQNode)]; fld.pick == nil || f.valueOf(lblQNode) != "pacs-lab" {
+		t.Fatalf("the query's node field is not a picker holding the node it came from: %q", f.valueOf(lblQNode))
+	}
+	r.choose(lblQNode, "cloud")
+	r.submit()
+	r.expect("ORIGINAL values from node cloud")
+	var req v1.QueryRequest
+	lastRequest(t, r, "Query", &req)
+	if req.GetNode() != "cloud" {
+		t.Errorf("the node asked is %q, want the one picked", req.GetNode())
+	}
+	r = newRig(t, 100, 30, addQueryNodes)
+	r.key("1", "enter", "N", "down", "down", "down", "down", "R")
+	r.expect("Pull studies into lab1")
+	f = r.formOnTop()
+	if fld := f.fields[f.index(lblRNode)]; fld.pick == nil || f.valueOf(lblRNode) != "pacs-lab" {
+		t.Fatalf("the retrieve's node field is not a picker holding the node it came from: %q", f.valueOf(lblRNode))
+	}
+}
+
+// TestQueryTimerIsDeliveredToItsTable guards the timer that makes the table
+// take what has arrived: its message reaches the table through the model's
+// delivery (a bare message would be dropped and the rows would show only at
+// the end), and a program that does not refresh arms none.
+func TestQueryTimerIsDeliveredToItsTable(t *testing.T) {
+	r := newRig(t, 100, 30, addQueryNodes)
+	if cmd := queryTick(r.m.c, 7); cmd != nil {
+		t.Fatal("a program that does not refresh armed a timer")
+	}
+	r.m.c.refresh = time.Second
+	cmd := queryTick(r.m.c, 7)
+	if cmd == nil {
+		t.Fatal("a program that refreshes armed no timer")
+	}
+	d, ok := cmd().(deliverMsg)
+	if !ok || d.to != 7 {
+		t.Fatalf("the timer made %T %v, want a delivery to the table", d, d)
+	}
+	if _, ok := d.msg.(queryTickMsg); !ok {
+		t.Errorf("the delivery carries %T, want the table's tick", d.msg)
 	}
 }

@@ -94,6 +94,10 @@ def main(argv):
     with open(argv[0]) as f:
         entries = json.load(f)
     bad = 0
+    if not entries:
+        # An empty list agrees with anything; it proves nothing.
+        print("0 instances: there is nothing to compare")
+        return 1
     for e in entries:
         with open(e["file"], "rb") as f:
             data = f.read()

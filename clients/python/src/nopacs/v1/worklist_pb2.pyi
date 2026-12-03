@@ -120,16 +120,18 @@ class GetStepResponse(_message.Message):
     def __init__(self, step: _Optional[_Union[WorklistStep, _Mapping]] = ...) -> None: ...
 
 class ListStepsRequest(_message.Message):
-    __slots__ = ("tenant", "status", "page_size", "page_token")
+    __slots__ = ("tenant", "status", "page_size", "page_token", "study_instance_uid")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     STATUS_FIELD_NUMBER: _ClassVar[int]
     PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
     PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    STUDY_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     status: WorklistStepStatus
     page_size: int
     page_token: str
-    def __init__(self, tenant: _Optional[str] = ..., status: _Optional[_Union[WorklistStepStatus, str]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ...) -> None: ...
+    study_instance_uid: str
+    def __init__(self, tenant: _Optional[str] = ..., status: _Optional[_Union[WorklistStepStatus, str]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., study_instance_uid: _Optional[str] = ...) -> None: ...
 
 class ListStepsResponse(_message.Message):
     __slots__ = ("steps", "next_page_token", "counts")

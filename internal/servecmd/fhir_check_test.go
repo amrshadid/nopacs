@@ -220,6 +220,47 @@ func TestFHIRWithHAPI(t *testing.T) {
 		}
 	}
 	fhirValidate(t, base, raw)
+
+	// A relabel of the study updates the one resource under the same
+	// conditions (its stable id), so the server never holds a second one;
+	// then a published delete removes the resource, which a platform
+	// mirroring the archive must not keep after the data is gone.
+	var relabel struct {
+		Correction struct {
+			ID string `json:"id"`
+		} `json:"correction"`
+	}
+	if err := json.Unmarshal(post(t, hc, "/nopacs.v1.CorrectionService/Relabel", `{"tenant":"`+tenantName+`","target":{"patientLabel":`+
+		quoted(sess.PatientLabel)+`,"studyLabel":`+quoted(sess.Label)+`},"toLabel":"relabeled-study","reason":"outside check"}`), &relabel); err != nil ||
+		relabel.Correction.ID == "" {
+		t.Fatalf("the relabel: %+v, %v", relabel, err)
+	}
+	fhirDeliveries(t, hc, tenantName, 3, child)
+	raw, found = fhirSearch(t, base, sess.StudyInstanceUID)
+	if len(found) != 1 || found[0].Meta.VersionID != "3" || !strings.Contains(raw, sess.PatientLabel+"/relabeled-study") {
+		t.Fatalf("after the relabel the FHIR server holds %d resources, want one of version 3 named by the new label: %s", len(found), raw)
+	}
+	// A study with an earlier correction not yet purged is not deleted.
+	post(t, hc, "/nopacs.v1.CorrectionService/PurgeCorrection", `{"tenant":"`+tenantName+`","id":`+quoted(relabel.Correction.ID)+`}`)
+	waitWithin(t, "the relabel to be purged", time.Minute, func() bool {
+		return bytes.Contains(post(t, hc, "/nopacs.v1.CorrectionService/GetCorrection", `{"tenant":"`+tenantName+`","id":`+quoted(relabel.Correction.ID)+`}`),
+			[]byte("CORRECTION_STATE_PURGED"))
+	})
+	target := `"target":{"patientLabel":` + quoted(sess.PatientLabel) + `,"studyLabel":"relabeled-study"}`
+	var preview struct {
+		Preview struct {
+			Confirm string `json:"confirm"`
+		} `json:"preview"`
+	}
+	if err := json.Unmarshal(post(t, hc, "/nopacs.v1.CorrectionService/Delete",
+		`{"tenant":"`+tenantName+`",`+target+`,"reason":"outside check","validateOnly":true}`), &preview); err != nil || preview.Preview.Confirm == "" {
+		t.Fatalf("the delete's preview: %+v, %v", preview, err)
+	}
+	post(t, hc, "/nopacs.v1.CorrectionService/Delete", `{"tenant":"`+tenantName+`",`+target+`,"reason":"outside check","confirm":`+quoted(preview.Preview.Confirm)+`}`)
+	fhirDeliveries(t, hc, tenantName, 4, child)
+	if raw, found = fhirSearch(t, base, sess.StudyInstanceUID); len(found) != 0 {
+		t.Errorf("after the delete the FHIR server still holds %d resources: %s", len(found), raw)
+	}
 }
 
 // fhirOriginalUIDs returns the Study, Series and SOP Instance UIDs the CT

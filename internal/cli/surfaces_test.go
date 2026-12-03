@@ -137,7 +137,7 @@ var surfaces = map[string]surface{
 	"NodeService.Retrieve":   {Command: "node retrieve"},
 	// ProfileService.
 	"ProfileService.CreateProfileVersion": {Command: "profile create", MCPTool: "manage_profiles"},
-	"ProfileService.GetProfileVersion":    {Command: "profile get"},
+	"ProfileService.GetProfileVersion":    {Command: "profile show"},
 	"ProfileService.ListProfiles":         {Command: "profile list"},
 	"ProfileService.ListProfileVersions":  {Command: "profile versions"},
 	"ProfileService.ValidateProfile":      {Command: "profile validate", MCPTool: "manage_profiles"},

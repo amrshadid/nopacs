@@ -22,6 +22,26 @@ func valuesChoices(c *ctx) []string {
 	return []string{"no", "yes"}
 }
 
+// The labels of the edit form's fields.
+const (
+	lblSet        = "Set"
+	lblRemove     = "Remove"
+	lblShowValues = "Show values"
+)
+
+// editCommand is the command that edits what is picked, previewing it or,
+// with confirmed, making the edit.
+func editCommand(tenant, target string, showValues, confirmed bool) string {
+	cmd := "nopacs correction edit " + clean(tenant) + " " + targetArgs(target) + " --set Tag=Value --remove Tag --reason TEXT"
+	if showValues {
+		cmd += " --show-values"
+	}
+	if confirmed {
+		return cmd
+	}
+	return cmd + " --preview"
+}
+
 // newEditForm asks which patient, study, series or instance to edit, what to
 // set or remove and why. Its answer is the preview of the edit, which says what
 // would change and lets the person confirm it. Values are hidden in it unless
@@ -36,30 +56,33 @@ func newEditForm(c *ctx, tenant, target, instance string) screen {
 			"An attribute is a keyword (SeriesDescription) or gggg,eeee. Separate several with semicolons: a value holds none. The UIDs, pixel data, private attributes and what the tenant's profile removes are refused.",
 		},
 		fields: []formField{
-			filled("Target", "patient[/study[/series]]", target),
-			filled("Instance", "optional: one instance of the series, by its id", instance),
-			{label: "Set", hint: "Tag=Value; Tag=Value (a value is printable ASCII, several values joined by a backslash)"},
-			{label: "Remove", hint: "Tag; Tag"},
-			{label: "Reason", hint: "why, kept with the correction"},
-			{label: "Show values", choices: valuesChoices(c), hint: "now: shown in the preview and recorded in the audit log; a masked key is refused"},
+			targetField(tenant, withTail(target, instance), levelInstance),
+			{label: lblSet, hint: "Tag=Value; Tag=Value (a value is printable ASCII, several values joined by a backslash)"},
+			{label: lblRemove, hint: "Tag; Tag"},
+			{label: lblReason, hint: lblWhyCorrected},
+			{label: lblShowValues, choices: valuesChoices(c), hint: "now: shown in the preview and recorded in the audit log; a masked key is refused"},
 		},
 		verb:    "preview",
 		pop:     1,
 		refusal: true,
+		topic:   topicCorrections,
+	}
+	f.cmdOf = func(f formScreen) string {
+		return editCommand(tenant, f.valueOf(lblCorrTarget), f.valueOf(lblShowValues) == "yes", false)
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		t, err := parseTarget(f.value(0), f.value(1))
+		t, err := parsePicked(f.valueOf(lblCorrTarget))
 		if err != nil {
 			return nil, err
 		}
-		changes, err := editChanges(f.value(2), f.value(3))
+		changes, err := editChanges(f.valueOf(lblSet), f.valueOf(lblRemove))
 		if err != nil {
 			return nil, err
 		}
-		if f.value(4) == "" {
+		if f.valueOf(lblReason) == "" {
 			return nil, fault.New(fault.Invalid, "say why the headers are edited")
 		}
-		req := &v1.EditRequest{Tenant: tenant, Target: t, Changes: changes, Reason: f.value(4), ShowValues: f.value(5) == "yes"}
+		req := &v1.EditRequest{Tenant: tenant, Target: t, Changes: changes, Reason: f.valueOf(lblReason), ShowValues: f.valueOf(lblShowValues) == "yes"}
 		return previewEdit(c, f.id, req), nil
 	}
 	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
@@ -67,7 +90,7 @@ func newEditForm(c *ctx, tenant, target, instance string) screen {
 		if !ok {
 			return nil, nil, false
 		}
-		return newEditPreview(c, m, f.value(0)), nil, true
+		return newEditPreview(c, m, f.valueOf(lblCorrTarget)), nil, true
 	}
 	return f
 }
@@ -75,7 +98,8 @@ func newEditForm(c *ctx, tenant, target, instance string) screen {
 // newEditPreview shows what an edit would change, with the key that goes on to
 // the confirmation.
 func newEditPreview(c *ctx, m editPreviewMsg, typed string) screen {
-	d := detailScreen{base: base{c.newID()}, heading: "Edit " + clean(targetWord(m.req.GetTarget())), ref: m, panels: editPreviewPanels}
+	d := detailScreen{base: base{c.newID()}, heading: "Edit " + clean(targetWord(m.req.GetTarget())), ref: m, panels: editPreviewPanels, topic: topicCorrections,
+		cmd: editCommand(m.req.GetTenant(), typed, m.req.GetShowValues(), false)}
 	d.actions = []action{{key: "c", help: "confirm", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 		if m.prev.GetConfirm() == "" {
 			return nil
@@ -95,12 +119,14 @@ func newEditConfirm(c *ctx, m editPreviewMsg, typed string) screen {
 			"This writes a new revision of " + itoa(int64(len(m.prev.GetInstances()))) + " instances with the changes the preview showed.",
 			"If anything changed since the preview, or the tenant's profile refuses a new revision, the server refuses and you preview again.",
 		},
-		fields:   []formField{{label: "Type the target", hint: typed}},
+		fields:   []formField{{label: lblTypeTarget, hint: typed}},
 		want:     typed,
 		confirms: true,
 		verb:     "edit",
 		pop:      2,
 		refusal:  true,
+		topic:    topicCorrections,
+		cmd:      editCommand(m.req.GetTenant(), typed, m.req.GetShowValues(), true),
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		return editData(c, f.id, m.req, m.prev.GetConfirm()), nil

@@ -467,7 +467,7 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 		{key: "r", help: "run and count", do: self("run")},
 		{key: "x", help: "remove last condition", do: self("remove")},
 		{key: "l", help: "level", do: self("level")},
-		{key: "e", help: "examples", do: func(c *ctx, s screen, _ any) tea.Cmd {
+		{key: "w", help: "worked examples", do: func(c *ctx, s screen, _ any) tea.Cmd {
 			ns, cmd := newExamples(c, s.sid())
 			return push(ns, cmd)
 		}},

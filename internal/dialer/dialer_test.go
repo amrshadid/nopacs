@@ -141,7 +141,7 @@ func TestResolveChecksAfterEachLookup(t *testing.T) {
 
 // TestDialTakesTheFirstThatAnswers guards the connection itself: it is made
 // to the checked addresses only, the next tried when one does not take it,
-// and none taking it is Unreachable.
+// and none taking it is Refused (nothing listens) with its cause.
 func TestDialTakesTheFirstThatAnswers(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -177,7 +177,31 @@ func TestDialTakesTheFirstThatAnswers(t *testing.T) {
 	}
 	_ = conn.Close()
 	_ = ln.Close()
-	if _, err := dialer.Dial(ctx, d, aps); kindOf(err) != dialer.Unreachable || errors.Unwrap(err) == nil {
-		t.Errorf("no address listening: %v, want unreachable with its cause", err)
+	if _, err := dialer.Dial(ctx, d, aps); kindOf(err) != dialer.Refused || errors.Unwrap(err) == nil {
+		t.Errorf("no address listening: %v, want refused with its cause", err)
+	}
+}
+
+// TestDialTellsARefusalFromAnAddressThatDidNotAnswer guards the two ways a
+// connection is not made to an address the list allows: a port nothing
+// listens on answers with a refusal (Refused, IsRefused), and a context that
+// ends before any answer is Unreachable, which no refusal is.
+func TestDialTellsARefusalFromAnAddressThatDidNotAnswer(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ap := netip.MustParseAddrPort(ln.Addr().String())
+	_ = ln.Close()
+	d := &net.Dialer{Timeout: 5 * time.Second}
+	_, err = dialer.Dial(context.Background(), d, []netip.AddrPort{ap})
+	if kindOf(err) != dialer.Refused || !dialer.IsRefused(err) {
+		t.Errorf("a port nothing listens on: %v, want refused", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err = dialer.Dial(ctx, d, []netip.AddrPort{ap})
+	if kindOf(err) != dialer.Unreachable || dialer.IsRefused(err) {
+		t.Errorf("a context that ended: %v, want unreachable and no refusal", err)
 	}
 }

@@ -38,6 +38,7 @@ func OpenMaster(ctx context.Context, address string) (*Master, error) {
 		return nil, fault.Wrap(fault.Internal, masterMigrationsErr, "the master's migrations cannot be read")
 	}
 	m := &Master{}
+	m.retryWrites = true
 	if err := m.connect(ctx, address, "master database", "master", poolOptions{}); err != nil {
 		return nil, err
 	}

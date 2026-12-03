@@ -1,12 +1,9 @@
 package tui
 
 import (
-	"slices"
-
 	tea "charm.land/bubbletea/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
-	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // This file holds the short forms that change one block of a DICOM
@@ -49,65 +46,7 @@ func blockActionsOf(tenant string) []action {
 	return []action{act("Q", "Query/Retrieve", blockQR), act("W", "worklist", blockWorklist), act("M", "commitment", blockCommitment)}
 }
 
-// newBlockFlow reads the tenant's DICOM senders, which a C-MOVE and a
-// commitment's report go to, then opens the block's short form.
-func newBlockFlow(c *ctx, tenant string, rc *v1.Receiver, b receiverBlock) tea.Cmd {
-	heading := "Change " + blockWords[b].name + " of " + clean(rc.GetName())
-	return withChoices(c, tenant, heading, blockCommand(tenant, rc, b), choiceWant{dimseSenders: b != blockWorklist}, func(c *ctx, set choiceSet) screen {
-		return newBlockForm(c, tenant, rc, b, set)
-	})
-}
-
 // blockCommand is the command that sets the same block.
 func blockCommand(tenant string, rc *v1.Receiver, b receiverBlock) string {
 	return "nopacs receiver update " + clean(tenant) + " " + clean(rc.GetName()) + " " + blockWords[b].flags
-}
-
-// newBlockForm is the short form of one block, filled from what the
-// receiver holds; it sends the block's path alone, and only when the block
-// changed.
-func newBlockForm(c *ctx, tenant string, rc *v1.Receiver, b receiverBlock, set choiceSet) screen {
-	dm := rc.GetDimse()
-	var fields []formField
-	var intro string
-	switch b {
-	case blockQR:
-		fields = qrFields(c, set, dm.GetQueryRetrieve())
-		intro = "Who may query and retrieve the tenant's archive through this receiver, and where a C-MOVE may send. None marked removes the service."
-	case blockWorklist:
-		fields = wlFields(dm.GetWorklist())
-		intro = "Which modalities may ask for their scheduled steps and report what they performed (MPPS), and whose stations' steps each sees. None marked removes the service."
-	case blockCommitment:
-		fields = commitFields(set, dm.GetCommitment())
-		intro = "Who may ask the archive to take responsibility for what it sent, and where the report goes. Off removes the service."
-	}
-	f := formScreen{
-		base:    base{c.newID()},
-		heading: "Change " + blockWords[b].name + " of " + clean(rc.GetName()),
-		intro:   []string{intro, "The block is sent whole; nothing else of the receiver changes."},
-		fields:  fields,
-		verb:    "save",
-		refusal: true,
-		cmd:     blockCommand(tenant, rc, b),
-		topic:   topicReceivers,
-	}
-	start := f
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		next, paths, err := receiverChanges(f, start, rc)
-		if err != nil {
-			return nil, err
-		}
-		if len(paths) == 0 {
-			return nil, fault.New(fault.Invalid, "nothing changed: change a field, or esc to leave it as it is")
-		}
-		// A commitment block whose callers' reports could go nowhere is said
-		// once; enter again saves it as it is.
-		if slices.Contains(paths, "dimse.commitment") {
-			if warn := commitWarning(next.GetDimse().GetCommitment(), set.senderAETs); warn != "" && f.msg != warn {
-				return nil, fault.New(fault.Invalid, warn)
-			}
-		}
-		return updateReceiver(c, f.id, tenant, next, paths, ""), nil
-	}
-	return f
 }

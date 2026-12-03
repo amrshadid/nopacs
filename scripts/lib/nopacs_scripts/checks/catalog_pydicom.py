@@ -82,6 +82,9 @@ def main(argv):
         got = json.load(f)
     instances = read_files(got["files"])
     problems = []
+    if not instances:
+        # A comparison of nothing with nothing agrees; it proves nothing.
+        problems.append("no archived file was read: there is nothing to compare")
 
     def differ(what, ours, theirs):
         if ours != theirs:

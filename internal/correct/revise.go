@@ -51,7 +51,7 @@ type ReviseRequest struct {
 // revision, the superseded revision kept for the purge and for an undo. It
 // is an edit by its kind (an undo, a purge, a hold and a rebuild treat it
 // as one) whose new file was made by a profile instead of by named values,
-// so no judge runs: the caller ran the check after. The instance's profile
+// so no judge runs: the caller ran the de-identification check. The instance's profile
 // version is the one that made File from the publish on, and the version it
 // had before again after an undo. A hold over the instance, another
 // correction not ended over it, or a change since File was made refuses it.

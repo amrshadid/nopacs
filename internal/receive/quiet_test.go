@@ -170,7 +170,7 @@ func TestQuietWaitsForRecheckedFiles(t *testing.T) {
 				next = r.ID
 			}
 		}
-		awaiting.Store(e.p.batch.awaiting(next, false))
+		awaiting.Store(e.p.batch.awaiting(next, "dimse", "", false))
 	})
 	_, w := e.openedWith(studyFiles[0])
 	b := e.landChecked(studyFiles[1]) // decided for the first reception

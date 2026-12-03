@@ -16,6 +16,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // webhooks is what the fake keeps for WebhookService: the webhooks made, by
@@ -25,6 +26,10 @@ import (
 type webhooks struct {
 	made    map[string]*v1.Webhook
 	secrets int
+	// etags counts the changes, so each webhook's etag differs after each;
+	// keys holds the idempotency keys already answered, by the name made.
+	etags int
+	keys  map[string]string
 }
 
 // webhookHandler is the fake's WebhookService.
@@ -100,6 +105,16 @@ func (h webhookHandler) CreateWebhook(_ context.Context, req *v1.CreateWebhookRe
 	if err := itemOK("name", req.GetName()); err != nil {
 		return nil, err
 	}
+	if len(req.GetEventTypes()) > 16 {
+		return nil, fault.New(fault.Invalid, "event_types: a webhook takes at most 16 types")
+	}
+	if idem := req.GetIdempotencyKey(); idem != "" && !req.GetValidateOnly() {
+		if name, ok := s.hooks.keys[key(req.GetTenant(), idem)]; ok {
+			if w, ok := s.hooks.made[key(req.GetTenant(), name)]; ok {
+				return &v1.CreateWebhookResponse{Webhook: proto.CloneOf(w)}, nil
+			}
+		}
+	}
 	if _, ok := s.hooks.made[key(req.GetTenant(), req.GetName())]; ok {
 		return nil, fault.New(fault.Conflict, "the tenant has a webhook named "+req.GetName())
 	}
@@ -117,7 +132,17 @@ func (h webhookHandler) CreateWebhook(_ context.Context, req *v1.CreateWebhookRe
 	if w.Mode == v1.WebhookMode_WEBHOOK_MODE_UNSPECIFIED {
 		w.Mode = v1.WebhookMode_WEBHOOK_MODE_NOTIFY
 	}
+	s.stampHook(w)
+	if req.GetValidateOnly() {
+		return &v1.CreateWebhookResponse{Webhook: proto.CloneOf(w), Test: hookTest(w.GetUrl())}, nil
+	}
 	s.hooks.made[key(req.GetTenant(), req.GetName())] = w
+	if idem := req.GetIdempotencyKey(); idem != "" {
+		if s.hooks.keys == nil {
+			s.hooks.keys = map[string]string{}
+		}
+		s.hooks.keys[key(req.GetTenant(), idem)] = req.GetName()
+	}
 	return &v1.CreateWebhookResponse{Webhook: proto.CloneOf(w), Secret: s.newWebhookSecret()}, nil
 }
 
@@ -168,9 +193,19 @@ func (h webhookHandler) UpdateWebhook(_ context.Context, req *v1.UpdateWebhookRe
 	if err != nil {
 		return nil, err
 	}
-	w, err := s.webhook(req.GetTenant(), req.GetWebhook().GetName())
+	cur, err := s.webhook(req.GetTenant(), req.GetWebhook().GetName())
 	if err != nil {
 		return nil, err
+	}
+	if e := req.GetEtag(); e != "" && e != cur.GetEtag() {
+		return nil, tenant.StaleETag("webhook")
+	}
+	w := cur
+	if req.GetValidateOnly() {
+		w = proto.CloneOf(cur)
+	}
+	if len(req.GetWebhook().GetEventTypes()) > 16 {
+		return nil, fault.New(fault.Invalid, "event_types: a webhook takes at most 16 types")
 	}
 	for _, p := range req.GetUpdateMask().GetPaths() {
 		switch p {
@@ -193,7 +228,35 @@ func (h webhookHandler) UpdateWebhook(_ context.Context, req *v1.UpdateWebhookRe
 			return nil, fault.New(fault.Invalid, "update_mask: "+strconv.Quote(p)+" names no field that can be changed")
 		}
 	}
+	s.stampHook(w)
+	if req.GetValidateOnly() {
+		return &v1.UpdateWebhookResponse{Webhook: proto.CloneOf(w), Test: hookTest(w.GetUrl())}, nil
+	}
 	return &v1.UpdateWebhookResponse{Webhook: proto.CloneOf(w)}, nil
+}
+
+// stampHook gives a webhook a new etag, as every change of one does. The
+// caller holds s.mu.
+func (s *Server) stampHook(w *v1.Webhook) {
+	s.hooks.etags++
+	w.Etag = "hook-etag-" + strconv.Itoa(s.hooks.etags)
+}
+
+// AddWebhook makes a webhook of a tenant (the installation's when tenant is
+// empty) as if it were made through the API, active at FakeWebhookCursor and
+// with no secret answered, for a test that opens one.
+func (s *Server) AddWebhook(tenant, name, url string, types ...v1.EventType) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.hooks.made == nil {
+		s.hooks.made = map[string]*v1.Webhook{}
+	}
+	now := timestamppb.New(s.now())
+	w := &v1.Webhook{Name: name, Url: url, EventTypes: types, State: v1.WebhookState_WEBHOOK_STATE_ACTIVE, History: "history-1",
+		Cursor: FakeWebhookCursor, SecretVersions: []*v1.WebhookSecretVersion{{Version: 1}}, CreateTime: now, UpdateTime: now,
+		Format: v1.WebhookFormat_WEBHOOK_FORMAT_EVENT_JSON, Mode: v1.WebhookMode_WEBHOOK_MODE_NOTIFY}
+	s.stampHook(w)
+	s.hooks.made[key(tenant, name)] = w
 }
 
 // DeleteWebhook removes a webhook.
@@ -310,11 +373,26 @@ func (h webhookHandler) TestWebhook(_ context.Context, req *v1.TestWebhookReques
 	if err != nil {
 		return nil, err
 	}
+	return hookTest(w.GetUrl()), nil
+}
+
+// hookTest is the fake's test delivery to a URL: taken with 204, unless the
+// URL says "refuses" (answered 500), "closed" (a refused connection) or
+// "silent" (no answer in time); the last two are answered unreachable.
+func hookTest(url string) *v1.TestWebhookResponse {
 	res := &v1.TestWebhookResponse{Delivered: true, Code: 204, Phrase: "delivered", Duration: durationpb.New(12 * time.Millisecond), WebhookId: "evt_test"}
-	if strings.Contains(w.GetUrl(), "refuses") {
+	if strings.Contains(url, "refuses") {
 		res.Delivered, res.Code, res.Phrase = false, 500, "the endpoint answered an error"
 	}
-	return res, nil
+	if strings.Contains(url, "closed") {
+		res.Delivered, res.Code, res.Unreachable = false, 0, true
+		res.Phrase = "the endpoint refused the connection: nothing accepts connections at that address and port"
+	}
+	if strings.Contains(url, "silent") {
+		res.Delivered, res.Code, res.Unreachable = false, 0, true
+		res.Phrase = "the endpoint could not be reached in time"
+	}
+	return res
 }
 
 // ListWebhookDeliveries answers a delivery log of two attempts at the

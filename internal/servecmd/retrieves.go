@@ -48,7 +48,7 @@ func (c nodeClients) Client(ctx context.Context, tenantName, tenantID string, n 
 	case tenant.NodeDICOMweb:
 		hc, err := c.s.NodeHTTP(ctx, tenantName, n)
 		if err != nil {
-			if phrase, ok := send.ConnectPhrase(err); ok {
+			if phrase, _, ok := send.ConnectPhrase(err); ok {
 				return nil, fault.Wrap(fault.Precondition, err, phrase)
 			}
 			return nil, err

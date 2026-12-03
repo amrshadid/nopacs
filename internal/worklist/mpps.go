@@ -54,7 +54,7 @@ const (
 	ErrorIDNoLongerUpdated uint16 = 0xA710
 )
 
-// commentNoLongerUpdated is the Error Comment PS3.4 Table F.7.2-2 gives the
+// commentNoLongerUpdated is the Error Comment PS3.4 Table F.7.2-1 gives the
 // refusal of an N-SET after the final one.
 const commentNoLongerUpdated = "Performed Procedure Step Object may no longer be updated"
 
@@ -453,7 +453,10 @@ func (s *Service) failed(err error) Answer {
 // caller; 0117 for a UID that is not one; 0112 for a UID the tenant does
 // not hold, or holds as another receiver's MPPS; 0110 with Error ID A710
 // for an MPPS completed or discontinued; 0106 for a status the standard
-// does not define. A Performed Series Sequence replaces what the MPPS
+// does not define; 0120 for a COMPLETED N-SET that names no series, in it or
+// in the MPPS already held (finalMissing; the end date and time are not
+// required). A Performed Series
+// Sequence replaces what the MPPS
 // names (F.7.2.2.2: a sequence is given whole). At COMPLETED the study's
 // completion is checked at once.
 func (s *Service) Set(ctx context.Context, r MPPSRequest) Answer {
@@ -504,6 +507,11 @@ func (s *Service) set(ctx context.Context, p tenant.Pipeline, r MPPSRequest) (An
 	case cur.Status.Final():
 		return Answer{Status: StatusProcessingFailure, Comment: commentNoLongerUpdated, ErrorID: ErrorIDNoLongerUpdated}, cur.ID
 	}
+	if status.Final() {
+		if missing := finalMissing(ds, status, cur); len(missing) > 0 {
+			return Answer{Status: StatusMissingAttribute, Comment: "a type 1 attribute of PS3.4 Table F.7.2-1 is missing at the final N-SET", Missing: missing}, cur.ID
+		}
+	}
 	set := tenant.MPPSSet{UID: archivedUID, Status: status, ReasonCode: reasonCode(ds), Now: s.now()}
 	if list, ok := performed(ds); ok {
 		refs, err := s.archive(ctx, r.Receiver.Name, list)
@@ -540,6 +548,34 @@ func (s *Service) set(ctx context.Context, p tenant.Pipeline, r MPPSRequest) (An
 		s.followStep(ctx, p, got.StepID, tenant.WorklistDiscontinued, true)
 	}
 	return Answer{}, cur.ID
+}
+
+// finalMissing returns the attribute a final N-SET (COMPLETED or
+// DISCONTINUED) lacks that PS3.4 Table F.7.2-1 makes type 1 in the final
+// state. The table asks for the state of the MPPS instance when its status is
+// set (Note 1), so an earlier N-CREATE or N-SET may have filled it: for
+// COMPLETED the Performed Series Sequence must name a series, in this N-SET
+// (which replaces the stored sequence, F.7.2.2.2) or, when this N-SET sends
+// none, in the series the MPPS already holds.
+//
+// Two departures, both on purpose. The end date and time are not required
+// here: the store keeps the end of an MPPS only from its final N-SET, so an
+// earlier one cannot be told from none, and refusing a final N-SET for
+// what it cannot see would leave an MPPS open for ever. A DISCONTINUED step
+// may name no series although Note 2 asks for the sequence: a stopped exam
+// may have made none, and refusing it would leave the MPPS open for ever.
+func finalMissing(ds *dataset.Dataset, status tenant.MPPSStatus, cur tenant.MPPSRecord) []tag.Tag {
+	if status != tenant.MPPSCompleted {
+		return nil
+	}
+	has := cur.Series > 0
+	if list, ok := performed(ds); ok {
+		has = len(list) > 0
+	}
+	if has {
+		return nil
+	}
+	return []tag.Tag{tagPerformedSeriesSeq}
 }
 
 // Complete writes the study_completed events owed by the receiver's

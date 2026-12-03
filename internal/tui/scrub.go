@@ -1,0 +1,118 @@
+package tui
+
+import (
+	tea "charm.land/bubbletea/v2"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/fault"
+)
+
+// This file builds the screens of reading a tenant's storages back: what the
+// scrubs found, one of those, and the forms that start a scrub and a rebuild
+// of the catalog from the storages.
+
+// newFindingList makes the list of what scrubs found on a tenant's storages,
+// every kind, held now. s starts a scrub of one storage or all of them, b a
+// rebuild of the catalog from the storages; both ask first.
+func newFindingList(c *ctx, tenant string) (screen, tea.Cmd) {
+	l := newList(c, topicFindings, "Scrub findings of "+clean(tenant), []column{{"ID", 8, 26}, {"KIND", 6, 18}, {"STORAGE", 7, 40}, {"SERIES", 8, 60}, {"INSTANCE", 8, 26}, {"FOUND", 8, 19}},
+		"no finding holds: every object read so far matched the catalog")
+	l.crumbText = "findings"
+	l.cmd = "nopacs job findings " + clean(tenant) + "     (what a scrub found: objects that do not match the catalog)"
+	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
+		return findingsPage(c, l.id, l.gen, token, tenant, "", false)
+	}
+	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
+		f, _ := r.ref.(*v1.ScrubFinding)
+		d := detailScreen{base: base{c.newID()}, heading: "Finding " + clean(f.GetId()), ref: f, topic: topicFindings, panels: func(c *ctx, ref any) []panelSpec {
+			f, _ := ref.(*v1.ScrubFinding)
+			return findingPanels(c, f)
+		}}
+		return push(d, nil)
+	}
+	if c.acc.onTenant(tenant, v1.Role_ROLE_OPERATOR) {
+		l.actions = []action{
+			{key: "s", help: "scrub", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newScrubForm(c, tenant), nil) }},
+			{key: "b", help: "rebuild", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newRebuildForm(c, tenant), nil) }},
+		}
+	}
+	nl, cmd := l.start(c)
+	return nl, cmd
+}
+
+// newScrubForm asks which storage to scrub; a scrub only reads.
+func newScrubForm(c *ctx, tenant string) screen {
+	f := formScreen{
+		base:    base{c.newID()},
+		heading: "Scrub " + clean(tenant),
+		intro: []string{
+			"Every stored object is read again and compared with the catalog's length and SHA-256. A scrub only reads; what it finds is listed here.",
+			"On an archive-tier storage objects are checked by presence, and none is recalled.",
+		},
+		fields: []formField{{label: "Storage", hint: "empty: every storage of the tenant"}},
+		verb:   "scrub",
+		pop:    1,
+	}
+	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) { return createScrubJob(c, f.id, tenant, f.value(0)), nil }
+	return f
+}
+
+// newRebuildForm asks how to rebuild the catalog. Comparing changes nothing;
+// replacing swaps the catalog in use, so it asks for the tenant's name.
+func newRebuildForm(c *ctx, tenant string) screen {
+	f := formScreen{
+		base:    base{c.newID()},
+		heading: "Rebuild the catalog of " + clean(tenant),
+		intro: []string{
+			"The catalog is made again from the storages. compare builds a shadow catalog and lists the differences, and changes nothing;",
+			"replace swaps the catalog in use for the rebuilt one, and needs the tenant's name typed.",
+		},
+		fields: []formField{
+			{label: "Mode", choices: []string{"compare", "replace"}},
+			{label: "From storage", hint: "compare only: build from this one storage alone"},
+			{label: "Type the name", hint: tenant + " (only for replace)"},
+		},
+		verb: "rebuild",
+		pop:  1,
+	}
+	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
+		mode := v1.RebuildJobMode_REBUILD_JOB_MODE_COMPARE
+		if f.value(0) == "replace" {
+			mode = v1.RebuildJobMode_REBUILD_JOB_MODE_REPLACE
+			if f.value(2) != tenant {
+				return nil, fault.New(fault.Invalid, "not done: type "+tenant+" exactly, as shown, to replace the catalog")
+			}
+			if f.value(1) != "" {
+				return nil, fault.New(fault.Invalid, "a replace builds from every storage: leave the storage empty")
+			}
+		}
+		return createRebuildJob(c, f.id, tenant, mode, f.value(1)), nil
+	}
+	return f
+}
+
+// findingPanels are the panels of a scrub finding: what was found and where,
+// when and by which job, and what the catalog expected beside what was read.
+func findingPanels(c *ctx, f *v1.ScrubFinding) []panelSpec {
+	size := func(n *int64) string {
+		if n == nil {
+			return ""
+		}
+		return output.Human(*n)
+	}
+	revision := ""
+	if r := f.GetRevision(); r > 0 {
+		revision = itoa(int64(r))
+	}
+	sums := rowsPanel(c, "Checksums", []pair{{"Expected", f.GetExpectedSha256()}, {"Found", f.GetFoundSha256()}, {"Object", f.GetKey()}})
+	sums.wide = true
+	return []panelSpec{
+		rowsPanel(c, "Finding", []pair{{"Kind", output.FindingKind(f.GetKind())}, {"Storage", f.GetStorage()}, {"Replica of", f.GetReplicaOf()},
+			{"Series", f.GetPatientLabel() + "/" + f.GetStudyLabel() + "/" + f.GetSeriesLabel()}, {"Instance", f.GetInstanceId()}, {"Revision", revision}}),
+		rowsPanel(c, "When", []pair{{"Found", whenText(c, f.GetFindTime())}, {"By job", f.GetJob()}, {"Cleared", orWords(whenText(c, f.GetClearTime()), "not yet: it still holds")},
+			{"Cleared by", f.GetClearJob()}, {"Repair job", f.GetRepairJob()}}),
+		rowsPanel(c, "Size", []pair{{"Expected", size(f.ExpectedSize)}, {"Found", size(f.FoundSize)}}),
+		sums,
+	}
+}

@@ -8,28 +8,32 @@ import (
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
-// TestNewKeySendsTheRulesAndNoExpiryByDefault guards the new key form at three
-// sizes: left at its default the expiry is not sent, so the installation's
-// default applies; masked, the networks and the client certificate are sent
-// as typed; a certificate that is not a SHA-256 is refused before any call.
-func TestNewKeySendsTheRulesAndNoExpiryByDefault(t *testing.T) {
+// TestNewKeySendsTheRulesAndTheChosenExpiry guards the new key form at three
+// sizes: left at its default the expiry is 90 days, sent as chosen; masked,
+// the networks and the client certificate are sent as typed, in the one
+// request that makes the key after its summary; a certificate that is not a
+// SHA-256 is refused before any call.
+func TestNewKeySendsTheRulesAndTheChosenExpiry(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, nil)
-		r.key("2", "n")
-		r.typeText("an outside model")
-		r.key("tab", "tab", "tab", "right", "tab")
-		r.typeText("10.20.0.0/16, 192.0.2.7/32")
-		r.key("tab")
-		r.typeText("abc")
-		r.key("enter")
+		r.key("2", "a")
+		r.put(lblKeyHolder, "an outside model")
+		r.pick(lblKeyMasked, maskedChoices[1])
+		r.put(lblKeyNetworks, "10.20.0.0/16, 192.0.2.7/32")
+		r.put(lblKeyCert, "abc")
+		r.submit()
 		r.expect("64 hexadecimal digits")
-		r.key("ctrl+u")
-		r.typeText(strings.Repeat("ab:", 31) + "ab")
+		r.replace(lblKeyCert, strings.Repeat("ab:", 31)+"ab")
+		r.submit()
+		r.expect("Nothing is made yet", "key for an outside model", "masked", "only from 10.20.0.0/16, 192.0.2.7/32")
+		if got := r.calls("CreateKey"); got != 0 {
+			t.Fatalf("%d CreateKey calls before the summary was chosen", got)
+		}
 		r.key("enter")
 		r.expect(testSecret, "an outside model")
 		var req v1.CreateKeyRequest
 		lastRequest(t, r, "CreateKey", &req)
-		if req.GetExpiry() != nil || !req.GetMasked() || strings.Join(req.GetNetworks(), " ") != "10.20.0.0/16 192.0.2.7/32" ||
+		if req.GetExpiry() == nil || !req.GetMasked() || strings.Join(req.GetNetworks(), " ") != "10.20.0.0/16 192.0.2.7/32" ||
 			req.GetClientCertSha256() != strings.Repeat("ab", 32) {
 			t.Errorf("the key asked for is not what was chosen: %v", &req)
 		}
@@ -66,7 +70,7 @@ func TestSuspendedKeyIsReinstatedByTheOperator(t *testing.T) {
 		f.AddKey(&v1.Key{Id: "k00000000100", Holder: "restored", Suspended: true, CreateTime: timestamp(-1)})
 	}
 	r := newRig(t, 100, 30, setup)
-	r.key("2", "u")
+	r.key("2", "i")
 	r.expect("Reinstate suspended keys", "Only the local operator", "$ nopacs key reinstate k00000000100")
 	r.key("enter", "enter")
 	r.expect("type reinstate exactly")
@@ -102,11 +106,13 @@ func TestMaskedAdminIsOfferedOnlyWhatTheServerAllows(t *testing.T) {
 	for _, a := range allowed(c, "lab1", importActions("lab1")) {
 		t.Errorf("a masked admin is offered %q %s on an import job", a.key, a.help)
 	}
-	r.key("2", "n")
+	r.key("2", "a")
 	r.expect("New key", "a masked key makes only masked keys")
 	r.refuseWhole("[no]")
-	r.typeText("an agent")
-	r.key("shift+tab", "enter")
+	r.put(lblKeyHolder, "an agent")
+	r.submit()
+	r.expect("Make the key")
+	r.key("enter")
 	var req v1.CreateKeyRequest
 	lastRequest(t, r, "CreateKey", &req)
 	if !req.GetMasked() {

@@ -14,6 +14,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/cli/profiledoc"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -35,28 +36,6 @@ type describeDoc struct {
 	TextLists json.RawMessage `json:"textLists"`
 }
 
-// classWords names a class of element for a person.
-var classWords = map[v1.ProfileElementClass]string{
-	v1.ProfileElementClass_PROFILE_ELEMENT_CLASS_NAMES:       "Names of persons",
-	v1.ProfileElementClass_PROFILE_ELEMENT_CLASS_IDENTIFIERS: "Identifiers, addresses, telephones",
-	v1.ProfileElementClass_PROFILE_ELEMENT_CLASS_DATES:       "Dates, times and ages",
-	v1.ProfileElementClass_PROFILE_ELEMENT_CLASS_UIDS:        "UIDs",
-	v1.ProfileElementClass_PROFILE_ELEMENT_CLASS_PRIVATE:     "Private elements",
-	v1.ProfileElementClass_PROFILE_ELEMENT_CLASS_PIXELS:      "Pixels",
-	v1.ProfileElementClass_PROFILE_ELEMENT_CLASS_OTHER:       "Other elements",
-}
-
-// actionWords says what an action does, for a person.
-var actionWords = map[string]string{
-	"keep": "kept", "remove": "removed", "empty": "emptied", "replace": "replaced by a fixed text",
-	"set": "set to a fixed text", "hash": "replaced by a keyed hash", "uid": "remapped", "shift": "shifted",
-	"generalize": "generalized", "lookup": "replaced by a lookup table's code", "clean": "cleaned of names and identifiers",
-	"quarantine": "hold the whole file", "dummy": "replaced by a dummy value",
-	"remove_unless_required": "removed unless the file's IOD requires them",
-	"redact":                 "cut where a pattern matches, or for pixels, rectangles filled",
-	"detect":                 "burned-in text detected and filled (unverified)", "accept": "accepted as they are",
-}
-
 // maxDescribedShown is how many elements of one effect a person's view
 // names; --json holds them all.
 const maxDescribedShown = 12
@@ -66,9 +45,9 @@ const maxDescribedShown = 12
 func (a *app) describeText(w io.Writer, d *v1.DescribeProfileResponse) error {
 	_, _ = fmt.Fprintln(w, "\nWhat it does:")
 	for _, c := range d.GetClasses() {
-		_, _ = fmt.Fprintf(w, "  %s\n", a.style().Bold(classWords[c.GetClass()]))
+		_, _ = fmt.Fprintf(w, "  %s\n", a.style().Bold(profiledoc.ClassWords[c.GetClass()]))
 		for _, e := range c.GetEffects() {
-			words := actionWords[e.GetAction()]
+			words := profiledoc.ActionWords[e.GetAction()]
 			if words == "" {
 				words = e.GetAction()
 			}

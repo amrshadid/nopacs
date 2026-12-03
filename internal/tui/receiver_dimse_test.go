@@ -75,8 +75,13 @@ func TestEditReceiverWorklistBlock(t *testing.T) {
 	r.replace(lblWLCallers, "MR1@10.20.0.0/24=MR1,MR3;CT+sha256:"+testDigest+"=*")
 	r.pick(lblWLOver, "TLS only")
 	r.submit()
-	r.expect("receiver scanner1 changed: dimse.worklist")
 	var req v1.UpdateReceiverRequest
+	lastRequest(t, r, "UpdateReceiver", &req)
+	if !req.GetValidateOnly() {
+		t.Fatalf("the test of the block was not validate-only: %v", &req)
+	}
+	r.saveChange()
+	r.expect("receiver scanner1 saved")
 	lastRequest(t, r, "UpdateReceiver", &req)
 	if got := strings.Join(req.GetUpdateMask().GetPaths(), ","); got != "dimse.worklist" {
 		t.Errorf("the mask is %q, want the worklist block alone", got)
@@ -98,6 +103,7 @@ func TestEditReceiverWorklistBlock(t *testing.T) {
 	r.replace(lblWLCallers, "")
 	r.mark(lblWLAnswers, "worklist queries")
 	r.submit()
+	r.saveChange()
 	lastRequest(t, r, "UpdateReceiver", &req)
 	if req.GetReceiver().GetDimse().GetWorklist() != nil || strings.Join(req.GetUpdateMask().GetPaths(), ",") != "dimse.worklist" {
 		t.Errorf("no service marked did not remove the block: %v", req.GetUpdateMask().GetPaths())
@@ -120,13 +126,14 @@ func TestEditReceiverCommitmentBlock(t *testing.T) {
 	r.replace(lblCMCallers, "VIEWER@10.40.0.0/24")
 	n := r.calls("UpdateReceiver")
 	r.submit()
-	r.expect("warning: the wait is 0 and no destination's called AE title is VIEWER")
-	if r.calls("UpdateReceiver") != n {
-		t.Fatal("a block warned of was sent before a second enter")
+	r.expect("Save the change", "no destination's called AE title is VIEWER")
+	var req v1.UpdateReceiverRequest
+	lastRequest(t, r, "UpdateReceiver", &req)
+	if r.calls("UpdateReceiver") != n+1 || !req.GetValidateOnly() {
+		t.Fatal("a block warned of was saved before it was chosen: only the test may have been made")
 	}
 	r.key("enter")
-	r.expect("receiver scanner1 changed: dimse.commitment")
-	var req v1.UpdateReceiverRequest
+	r.expect("receiver scanner1 saved")
 	lastRequest(t, r, "UpdateReceiver", &req)
 	s := req.GetReceiver().GetDimse().GetCommitment()
 	if s.GetWait() != nil || strings.Join(s.GetDestinations(), ",") != "pacs2" || !s.GetProtected() || !s.GetRequireTls() ||
@@ -140,6 +147,7 @@ func TestEditReceiverCommitmentBlock(t *testing.T) {
 	r.expect("a storage commitment block answers on the association (a wait) or to a listed sender")
 	r.pick(lblCMOn, "off")
 	r.submit()
+	r.saveChange()
 	lastRequest(t, r, "UpdateReceiver", &req)
 	if req.GetReceiver().GetDimse().GetCommitment() != nil || strings.Join(req.GetUpdateMask().GetPaths(), ",") != "dimse.commitment" {
 		t.Errorf("off did not remove the block: %v", req.GetUpdateMask().GetPaths())
@@ -158,14 +166,14 @@ func TestReceiverBlocksFollowTheCaller(t *testing.T) {
 	}
 	r.key("enter", "enter", "N", "enter")
 	r.refuseWhole("W worklist", "M commitment")
-	r.key("c")
+	r.key("e")
 	r.expect("Change receiver scanner1")
 	r.refuseWhole(lblWLAnswers, lblCMOn, lblCMDest, lblForceWhy, asReceivedChoice)
 
 	r = newKeyRig(t, 120, 50, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, blocksSetup)
 	r.key("enter", "enter", "N", "enter")
 	r.expectWhole("Q Query/Retrieve", "W worklist", "M commitment")
-	r.key("c")
+	r.key("e")
 	f := r.formOnTop()
 	if f.index(lblForceWhy) != f.index(lblDeid)+1 {
 		t.Errorf("the force reason is at %d, the profile at %d: want it beside", f.index(lblForceWhy), f.index(lblDeid))

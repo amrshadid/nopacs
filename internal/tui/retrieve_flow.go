@@ -89,8 +89,7 @@ type retrieveStartedMsg struct {
 // answer opens the job, live, over the form's place, so going back lands on the
 // screen the form was opened from.
 func newRetrieveForm(c *ctx, tenant, first string, uids []string, set choiceSet) screen {
-	words, sel := nodeWords(set, first)
-	fields := []formField{choiceOr(lblRNode, words, sel, "the tenant has no node: add one first (N on the tenant, then a)")}
+	fields := []formField{nodePickField(lblRNode, set, first)}
 	if len(uids) > 0 {
 		fields = append(fields, formField{label: lblRMarked, choices: []string{studiesWords(len(uids)) + " marked in the query"},
 			hint: "their UIDs are the node's own: sent to the server and kept sealed there until the job ends"})
@@ -136,7 +135,11 @@ func newRetrieveForm(c *ctx, tenant, first string, uids []string, set choiceSet)
 		case f.valueOf(lblRReason) == "":
 			return nil, fault.New(fault.Invalid, "say why, in words for whoever reads the record later")
 		}
-		req := &v1.RetrieveRequest{Tenant: tenant, Node: f.valueOf(lblRNode), StudyInstanceUids: studyUIDs,
+		node, err := pickedNode(f, lblRNode)
+		if err != nil {
+			return nil, err
+		}
+		req := &v1.RetrieveRequest{Tenant: tenant, Node: node, StudyInstanceUids: studyUIDs,
 			VerifyInstances: f.valueOf(lblRVerify) == "yes", Reason: f.valueOf(lblRReason)}
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
 			res, err := client.Call(ctx, cl, "retrieve", func(ctx context.Context) (*v1.RetrieveResponse, error) {

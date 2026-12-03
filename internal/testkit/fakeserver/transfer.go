@@ -75,6 +75,19 @@ func (h transferHandler) CreateTransfer(_ context.Context, req *v1.CreateTransfe
 	return &v1.CreateTransferResponse{Preview: p, Transfer: t}, nil
 }
 
+// AddTransfer adds a transfer, and its job, as if one had been started: a
+// screen that opens a transfer by its id finds it.
+func (s *Server) AddTransfer(tenant string, t *v1.Transfer) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.arch.ensure()
+	if s.xfers.made == nil {
+		s.xfers.made = map[string]*v1.Transfer{}
+	}
+	s.arch.jobs[key(tenant, t.GetJob().GetId())] = t.GetJob()
+	s.xfers.made[key(tenant, t.GetJob().GetId())] = t
+}
+
 // GetTransfer answers one transfer.
 func (h transferHandler) GetTransfer(_ context.Context, req *v1.GetTransferRequest) (*v1.GetTransferResponse, error) {
 	s := h.s

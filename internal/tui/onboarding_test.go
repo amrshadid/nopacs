@@ -23,6 +23,8 @@ func TestNewTenantIsMadeAndSelected(t *testing.T) {
 		r.expect("New tenant", "$ nopacs tenant create NAME")
 		r.typeText("lab9")
 		r.key("shift+tab", "enter")
+		r.expect("Next steps for lab9", "Add a storage", "Add a receiver", "Give access", "Open the tenant")
+		r.key("esc")
 		r.expect("tenant lab9 is", "Tenants")
 		if sel, ok := r.m.top().(listScreen); !ok {
 			t.Fatalf("the tenants list is not on top: %T", r.m.top())
@@ -34,6 +36,7 @@ func TestNewTenantIsMadeAndSelected(t *testing.T) {
 		r.key("tab", "right", "tab")
 		r.typeText("LAB_DB_ADDRESS")
 		r.key("enter")
+		r.expect("Next steps for lab10")
 		if got := r.fake.DatabaseAddress("lab10"); got != address {
 			t.Errorf("the address sent is %q, want the variable's", got)
 		}
@@ -75,6 +78,7 @@ func TestNewTenantAddressFileIsBounded(t *testing.T) {
 	}
 	r.typeText(good)
 	r.key("enter")
+	r.expect("Next steps for lab8")
 	if got := r.fake.DatabaseAddress("lab8"); got != address {
 		t.Errorf("the address sent is %q, want the file's, trimmed", got)
 	}
@@ -85,65 +89,11 @@ func TestNewTenantAddressFileIsBounded(t *testing.T) {
 	}
 }
 
-// TestStorageAddedThenTested guards the storage flow at three sizes: the
-// directory form takes a root, the storage's test opens after with each step,
-// and the new row is selected under it; an S3 secret typed is drawn as stars
-// on every frame; remove asks for the name.
-func TestStorageAddedThenTested(t *testing.T) {
-	forSizes3(t, func(t *testing.T, w, h int) {
-		r := newRig(t, w, h, addPeers)
-		r.key("1", "enter", "o", "a")
-		r.expect("Create a storage in lab1", "a directory on the server")
-		r.typeText("cold")
-		r.key("enter", "enter", "enter")
-		r.expect("Add a directory on the server cold", "Root", "Path")
-		// The name and kind are the first step's; the second does not offer
-		// to change them under a heading that would then be wrong.
-		r.refuse("Bucket", "It is", "Name ")
-		r.typeText("data")
-		r.key("tab")
-		r.typeText("lab1/cold")
-		r.key("enter")
-		r.expect("Test of storage cold", "passed")
-		var req v1.CreateStorageRequest
-		lastRequest(t, r, "CreateStorage", &req)
-		if d := req.GetStorage().GetDirectory(); d.GetRoot() != "data" || d.GetPath() != "lab1/cold" || req.GetStorage().GetName() != "cold" {
-			t.Errorf("the storage sent is not what was typed: %v", &req)
-		}
-		r.key("esc")
-		r.expect("Storages of lab1", "cold")
-		if sel, ok := r.m.top().(listScreen); ok {
-			if row, _ := sel.selected(); row.cells[0] != "cold" {
-				t.Errorf("the new storage is not selected: %v", row.cells)
-			}
-		}
-		r.key("a")
-		r.typeText("bucket1")
-		r.key("tab", "right", "tab", "enter")
-		r.expect("Add an S3 bucket bucket1", "Endpoint", "Secret key")
-		for range 6 {
-			r.key("tab")
-		}
-		r.typeText("very-secret-words")
-		r.expect("*****************")
-		r.refuse("very-secret-words")
-		r.key("esc", "d")
-		r.expect("Delete storage cold")
-		r.typeText("cold")
-		r.key("enter")
-		r.expect("storage cold removed")
-		for i, f := range r.frames {
-			if strings.Contains(f, "very-secret") {
-				t.Errorf("frame %d, of %s, shows the secret key", i, r.tops[i])
-			}
-		}
-	})
-}
-
 // TestProfileVersionCheckedThenCreated guards the profile flow at three sizes:
 // a document with a problem is checked and the problem shown by its rule,
-// nothing stored; a good one is created as the next version, with a key that
-// tries it.
+// nothing stored; a good one is shown against the latest version, then
+// stored with its note as the next version only while that version is still
+// the latest, with a key that tries it.
 func TestProfileVersionCheckedThenCreated(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		dir := t.TempDir()
@@ -156,20 +106,36 @@ func TestProfileVersionCheckedThenCreated(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := newRig(t, w, h, addPeers)
-		r.key("1", "enter", "p", "n")
-		r.expect("New profile version in lab1", "research", "[check it only]")
+		r.key("1", "enter", "p", "a")
+		r.expect("New profile version in lab1", "research")
 		r.key("tab")
 		r.typeText(bad)
-		r.key("tab", "tab", "enter")
+		r.key("enter")
 		r.expect("Check of", "refused")
 		if got := r.calls("CreateProfileVersion"); got != 0 {
 			t.Errorf("a check stored %d versions", got)
 		}
-		r.key("esc", "shift+tab", "shift+tab", "ctrl+u")
+		// A document the server takes is shown as a preview first: the
+		// comparison with the latest version, then the note; only then is it
+		// stored.
+		r.key("esc", "ctrl+u")
 		r.typeText(good)
-		r.key("tab", "tab", "right", "enter")
-		r.expect("Profile research version 2", "created", "try it on a file")
+		r.key("enter")
+		r.expect("Store research as its next version", "Changes from research@1", "dateShiftDays")
+		if got := r.calls("CreateProfileVersion"); got != 0 {
+			t.Errorf("the preview stored %d versions", got)
+		}
+		r.key("s")
+		r.expect("Note for research@2")
+		r.typeText("shift dates by 30 days")
+		r.key("enter")
+		r.expect("Profile research version 2", "created", "try it on a sample")
+		stored := &v1.CreateProfileVersionRequest{}
+		lastRequest(t, r, "CreateProfileVersion", stored)
+		if stored.GetNote() != "shift dates by 30 days" || stored.ExpectedLatestVersion == nil || stored.GetExpectedLatestVersion() != 1 {
+			t.Errorf("the version was stored with %v", stored)
+		}
 		r.key("t")
-		r.expect("Try a profile of lab1", "research@2")
+		r.expect("Try a profile of lab1", "research", "2")
 	})
 }

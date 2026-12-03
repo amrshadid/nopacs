@@ -119,9 +119,10 @@ zone with the offset.`,
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "read this tenant's log (default: the installation's log)")
+	addInstallationFlag(cmd)
 	cmd.Flags().StringVar(&keyID, "key-id", "", "only entries of requests that carried the key with this id (the key's public id, never the key itself)")
 	cmd.Flags().StringVar(&outcome, "outcome", "", "only entries with this outcome: done, refused or failed")
-	cmd.Flags().StringVar(&since, "since", "", "only entries at or after this time: a date, a time with its offset, or an age such as 24h")
+	cmd.Flags().StringVar(&since, "since", "", "only entries at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 24h")
 	cmd.Flags().StringVar(&until, "until", "", "only entries before this time, written like --since")
 	cmd.Flags().BoolVar(&excludeReads, "exclude-reads", false, "leave out the reads that succeeded: show every change, refusal and failure")
 	cmd.Flags().StringVar(&requestID, "request-id", "", "only the entries of the request with this id")

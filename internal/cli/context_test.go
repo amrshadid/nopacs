@@ -320,7 +320,7 @@ func TestContextDefaultTenant(t *testing.T) {
 	if res = runWith(env, "setting", "get", "test.retention"); res.code != 0 || !strings.Contains(res.stdout, "90d") || !strings.Contains(res.stderr, say) {
 		t.Errorf("get: %+v", res)
 	}
-	// list shows the tenant's overrides only; --tenant "" the installation's.
+	// list shows the tenant's overrides only; --installation the installation's.
 	count := func(args ...string) (int, string) {
 		t.Helper()
 		res := runWith(env, append(args, "--json")...)
@@ -336,8 +336,8 @@ func TestContextDefaultTenant(t *testing.T) {
 	if got, note := count("setting", "list"); got != 1 || note != say {
 		t.Errorf("list with the default tenant: %d settings, note %q", got, note)
 	}
-	if got, note := count("setting", "list", "--tenant", ""); got <= 1 || note != "" {
-		t.Errorf("list with --tenant \"\": %d settings, note %q", got, note)
+	if got, note := count("setting", "list", "--installation"); got <= 1 || note != "" {
+		t.Errorf("list with --installation: %d settings, note %q", got, note)
 	}
 	// unset removes the tenant's value.
 	if res = runWith(env, "setting", "unset", "test.retention"); res.code != 0 || !strings.Contains(res.stderr, say) {
@@ -353,9 +353,9 @@ func TestContextDefaultTenant(t *testing.T) {
 	if res.code != 0 || !strings.Contains(res.stdout, "req-tenant") || strings.Contains(res.stdout, "req-install") || !strings.Contains(res.stderr, say) {
 		t.Errorf("audit list: %+v", res)
 	}
-	res = runWith(env, "audit", "list", "--tenant", "")
+	res = runWith(env, "audit", "list", "--installation")
 	if res.code != 0 || strings.Contains(res.stdout, "req-tenant") || !strings.Contains(res.stdout, "req-install") {
-		t.Errorf("audit list --tenant \"\": %+v", res)
+		t.Errorf("audit list --installation: %+v", res)
 	}
 }
 

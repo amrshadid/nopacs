@@ -136,6 +136,16 @@ func Who(e *v1.AuditEntry) string {
 	return "-"
 }
 
+// Maker says who made a record from the id of the key that did: a request on
+// the local socket carries no key, and its maker is the local operator, not
+// nobody.
+func Maker(keyID string) string {
+	if keyID == "" {
+		return "local operator"
+	}
+	return keyID
+}
+
 // CheckKeyID refuses a value that is a whole key. A key id is public; a whole
 // key is a secret, and one typed as an argument would be in the process list
 // and in shell history, and one typed into a field would be drawn on the
@@ -220,7 +230,9 @@ func ReceiverHealth(h *v1.ReceiverHealth) string {
 		if _, known := v1.ReceiverDownReason_name[int32(h.GetDownReason())]; known && h.GetDownReason() != v1.ReceiverDownReason_RECEIVER_DOWN_REASON_UNSPECIFIED { // #nosec G115 -- an enum value
 			reason = strings.ReplaceAll(enumWord(h.GetDownReason().String(), "RECEIVER_DOWN_REASON_"), "_", " ")
 		}
-		if h.GetDetail() != "" {
+		// A disabled receiver's detail only repeats the reason, and the
+		// sender says the same in the same words.
+		if h.GetDetail() != "" && reason != "disabled" {
 			reason += ": " + h.GetDetail()
 		}
 		return "down (" + reason + ")"

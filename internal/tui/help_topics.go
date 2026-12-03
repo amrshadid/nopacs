@@ -15,6 +15,7 @@ const (
 	topicBatch         topic = "batch"
 	topicCoverage      topic = "coverage"
 	topicTemplates     topic = "templates"
+	topicLookup        topic = "lookup"
 	topicAudit         topic = "audit"
 	topicFindings      topic = "findings"
 	topicProfiles      topic = "profiles"
@@ -45,4 +46,5 @@ const (
 	topicRetrieve      topic = "retrieve"
 	topicDownload      topic = "download"
 	topicSwitch        topic = "switch"
+	topicBackup        topic = "backup"
 )

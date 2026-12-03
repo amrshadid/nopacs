@@ -106,6 +106,10 @@ def scene(p, deid=True):
     got = p.wait_held(total)
     if got != total or n != total:
         raise Failure("the scene: %d of %d answered success, %d of %d held" % (n, total, got, total))
+    # A correction is refused while a reception of its target is open, and a
+    # background pass moves a target's digest between preview and confirm
+    # under load: groups start from receptions that have all ended.
+    p.wait_receptions_ended()
     return s
 
 
@@ -388,10 +392,11 @@ def group_restore(p):
     p.result("6 the backup opens with backup_open.py (AES-GCM chunks, every section's SHA-256), nothing of NoPACs'", opened.returncode == 0,
              "exit %d: %s" % (opened.returncode, (opened.stdout.strip().splitlines() or [opened.stderr.strip()])[-1][:120]))
     p.serve()
+    p.wait_receivers()
     # after the backup: more arrivals, a delete, a revoked key
     send(p, s, "ne1", p.raw_port, make_study(p.args.pydicom_corpus, os.path.join(p.work, "studies"), "Delta^Four", "DE-4", ["MR_small.dcm", "CT_small.dcm"]))
-    while len(p.held()) < 12:
-        time.sleep(0.3)
+    if p.wait_held(12, timeout=120) != 12:
+        raise Failure("the study sent after the restart did not arrive: %d of 12 held" % len(p.held()))
     be = row_of(p, s.uids["be1"][0])
     dele = p.mj("correction", "delete", "lab", be["patient"], "--reason", "consent withdrawn", "--yes")["correction"]["id"]
     p.m("key", "revoke", second_id, "--yes")
@@ -460,7 +465,7 @@ def group_records(p):
     for i, mac in enumerate(("0" * 64, None)):
         rec = dict(template)
         rec.update(id="01m81jzzzzzzzzzzzzzzzzzz%02d" % i, state="committed", series=[{"patient": be["patient"], "study": be["study"], "series": be["series"],
-                                                                                    "study_uid": be["study"], "series_uid": template["series"][0]["series_uid"]}])
+                                                                                    "study_uid": be["study_uid"], "series_uid": template["series"][0]["series_uid"]}])
         rec.pop("mac", None)
         if mac:
             rec["mac"] = mac

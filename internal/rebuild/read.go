@@ -93,16 +93,17 @@ func relabeled(p label.Path, level, to string) label.Path {
 // say. The server's rebuilds and a restore's read the row (ByRow): add is
 // handed the record with the row's state, so a delete undone or abandoned,
 // or still prepared, hides nothing whatever its record says, or it is kept
-// out. Every delete applied is counted unresolved either way; counting
-// only those with no row to confirm them is not done yet.
-func (h *hides) add(c record.Correction) {
+// out. A delete applied is counted unresolved unless a row confirms it (add's
+// confirmed): with no Decide no row is read, so every delete applied is
+// counted.
+func (h *hides) add(c record.Correction, confirmed bool) {
 	if c.ID != "" {
 		if h.applied == nil {
 			h.applied = map[string]bool{}
 		}
 		h.applied[c.ID] = true
 	}
-	if c.Kind == record.KindDelete && c.State != record.StateUndone && c.State != record.StateAbandoned {
+	if c.Kind == record.KindDelete && c.State != record.StateUndone && c.State != record.StateAbandoned && !confirmed {
 		h.unresolved++
 	}
 	h.hide(c)
@@ -162,7 +163,11 @@ type decider func(c record.Correction) (record.Correction, bool, error)
 // anyone who can write to a storage can put one there, and applying it
 // would let them hide a live series for good, so it hides nothing and is
 // counted, and the build goes on.
-func readHides(ctx context.Context, st Storage, auth recordAuth, decide decider) (*hides, error) {
+//
+// hasRow, when set, answers whether the tenant's database holds a row for a
+// correction id; a delete applied with a row is confirmed and not counted
+// unresolved. Nil confirms nothing.
+func readHides(ctx context.Context, st Storage, auth recordAuth, decide decider, hasRow func(id string) (bool, error)) (*hides, error) {
 	h := &hides{seriesList: map[string]bool{}, instances: map[string]map[string]bool{}, applied: map[string]bool{}}
 	token := ""
 	for range maxListPages {
@@ -189,7 +194,13 @@ func readHides(ctx context.Context, st Storage, auth recordAuth, decide decider)
 				}
 			}
 			if apply {
-				h.add(c)
+				confirmed := false
+				if hasRow != nil && c.Kind == record.KindDelete {
+					if confirmed, err = hasRow(c.ID); err != nil {
+						return nil, err
+					}
+				}
+				h.add(c, confirmed)
 			}
 		}
 		if token = page.Next; token == "" {

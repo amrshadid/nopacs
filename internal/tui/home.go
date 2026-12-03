@@ -266,13 +266,13 @@ func (m menuScreen) summaryLines(c *ctx, room int) []string {
 	widths := layout(homeCols, cells[:shown], c.w-2)
 	head := make([]string, len(widths))
 	for i, wd := range widths {
-		head[i] = fitCell(homeCols[i].name, wd, rightAligned(homeCols[i].name))
+		head[i] = fitCell(homeCols[i].name, wd)
 	}
 	lines = append(lines, c.st.bold("  "+strings.Join(head, "  ")))
 	for i := range shown {
 		cs := make([]string, len(widths))
 		for j, wd := range widths {
-			cs[j] = fitCell(rows[i][j], wd, rightAligned(homeCols[j].name))
+			cs[j] = fitCell(rows[i][j], wd)
 			switch {
 			case j == 5:
 				cs[j] = c.st.paint(receiversTone(rows[i][j][len(dotOn)+1:]), cs[j])
@@ -343,11 +343,18 @@ func (m menuScreen) menuLines(c *ctx) []string {
 	if len(m.items) == 0 {
 		return []string{"  " + c.st.faint(trunc("This key holds no grant, so there is nothing to open. Ask an admin for one.", max(c.w-2, 1)))}
 	}
+	// The labels are the places' titles: the column is as wide as the
+	// longest, with two spaces before the words about each.
+	labelW := 0
+	for _, it := range m.items {
+		labelW = max(labelW, width(it.label)+2)
+	}
+	room := max(c.w-8-labelW, 1)
 	var lines []string
 	for i, it := range m.items {
-		line := "  " + itoa(int64(i+1)) + "  " + padRight(it.label, 10) + c.st.faint(trunc(it.about, max(c.w-18, 1)))
+		line := "  " + itoa(int64(i+1)) + "  " + padRight(it.label, labelW) + c.st.faint(trunc(it.about, room))
 		if i == m.cursor {
-			line = c.st.reverse(fit("> "+itoa(int64(i+1))+"  "+padRight(it.label, 10)+trunc(it.about, max(c.w-18, 1)), c.w))
+			line = c.st.reverse(fit("> "+itoa(int64(i+1))+"  "+padRight(it.label, labelW)+trunc(it.about, room), c.w))
 		}
 		lines = append(lines, line)
 	}

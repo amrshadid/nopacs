@@ -71,7 +71,7 @@ func TestReceptionListAndShow(t *testing.T) {
 
 	failed := r.run("reception", "show", "lab1", "rcp-failed")
 	for _, want := range []string{"ID:                rcp-failed\n", "Step:              failed\n", "Failure:           storage unreachable\n",
-		"Received:          10 files, 1000 bytes\n", "Archived:          4 files, 400 bytes\n", "Calling AE titles: PRISMA1\n", "Arrivals of this study:\n"} {
+		"Received:          10 files, 1000 B\n", "Archived:          4 files, 400 B\n", "Calling AE titles: PRISMA1\n", "Arrivals of this study:\n"} {
 		if !strings.Contains(failed.stdout, want) {
 			t.Errorf("show of a failed reception lacks %q:\n%s", want, failed.stdout)
 		}

@@ -16,6 +16,24 @@ the same AE title and port, for callers of its own list:
 instances it sent the archive has taken responsibility for:
 [Storage commitment](commitment.md).
 
+## Who a receiver admits
+
+A DIMSE receiver admits a caller that matches at least one of its rules, so the
+rules are alternatives, never a conjunction:
+
+| Flag | The rule it makes |
+|---|---|
+| `--allow-aet PRISMA1` | the caller giving this Calling AE Title, from any address |
+| `--allow-from 10.20.0.0/24` | any caller connecting from this range, with any AE title |
+| `--allow-aet-from PRISMA1@10.20.0.0/24` | the caller giving this title and connecting from this range: both must hold |
+
+Giving `--allow-aet PRISMA1 --allow-from 10.20.0.0/24` admits PRISMA1 from
+anywhere and everyone from the range: a weaker rule than it reads. The command
+says so on standard error, and `receiver show` prints each rule alone
+(`PRISMA1 (any address); any caller from 10.20.0.0/24`). To admit a title only
+from a range, use `--allow-aet-from`. An AE title is only what a caller says it
+is, so a title alone is a check only on a network the site trusts.
+
 ## The flow
 
 ```mermaid
@@ -120,8 +138,9 @@ moved by two offsets; a release holds it again unless it now agrees
   held files a thousand a call (`QuarantineService.DecideQuarantinedFiles`, a
   preview counting them and a confirm token that decides exactly those), each
   with its own audit entry, and a summary says what was done, refused and
-  failed; the interactive program's quarantine list has `a` (decide all shown)
-  for the same. A release naming a storage or a profile version stays one call
+  failed; the interactive program's quarantine list has `f` (filter by reason, cause,
+  receiver or device) and `D` (decide all shown, under those filters) for the
+  same. A release naming a storage or a profile version stays one call
   a file. After a
   reused receiver name, `--reception ID` keeps the files of an earlier reception
   apart from a later one's.

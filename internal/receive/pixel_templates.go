@@ -56,9 +56,12 @@ const (
 // record keeps it: Manufacturer, Manufacturer's Model Name and Station
 // Name as received, folded (tenant.DeviceOf). Only these three values are
 // read; nothing else of the file reaches the record. A nil header names
-// none.
-func deviceOf(h *header.Header) tenant.Device {
-	if h == nil {
+// none, and so does a file held for a value of the patient found in it
+// (residual_value): those free-text elements are where such a value hides
+// (a model name holding the patient's name), and the record must not carry
+// the value it was held for.
+func deviceOf(h *header.Header, reason tenant.QuarantineReason) tenant.Device {
+	if h == nil || reason == tenant.QuarantineResidualValue {
 		return tenant.Device{}
 	}
 	m, _ := h.Lookup(tagManufacturer)

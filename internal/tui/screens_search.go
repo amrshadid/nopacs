@@ -162,7 +162,11 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 		}
 		return nil
 	}
+	l.mark = markOf(tenant, searchRef)
 	l.actions = []action{
+		markAction(tenant, searchRef),
+		downloadAction(tenant, searchRef),
+		selectionAction(tenant),
 		{key: "f", help: "change the search", do: func(c *ctx, self screen, _ any) tea.Cmd {
 			cur, _ := self.(listScreen)
 			st := cur.params.(searchState)
@@ -177,7 +181,14 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 			return push(newFacetValues(c, st), nil)
 		}},
 	}
+	l.actions = append(l.actions, action{key: "E", help: "export the rows to a file", do: func(c *ctx, self screen, _ any) tea.Cmd {
+		cur, _ := self.(listScreen)
+		return push(newSearchExportForm(c, tenant, cur.params.(searchState).params), nil)
+	}})
 	l.actions = append(l.actions, sendActions(c, tenant, searchRef)...)
+	if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
+		l.actions = append(l.actions, transferAction(tenant, searchRef))
+	}
 	return l
 }
 
@@ -190,4 +201,19 @@ func newFacetValues(c *ctx, st searchState) screen {
 		return facetPanels(c, st)
 	}
 	return d
+}
+
+// facetPanels are the values of a search's facet whole, each a bar of how
+// many rows hold it, with the count beside it.
+func facetPanels(c *ctx, st searchState) []panelSpec {
+	return []panelSpec{{title: "Values", lines: func(inner int) []string {
+		if len(st.facet) == 0 {
+			return dotted(c, toneNone, "none: no row held the attribute", inner)
+		}
+		items := make([]barItem, 0, len(st.facet))
+		for _, v := range st.facet {
+			items = append(items, barItem{orWords(clean(v.GetValue()), "(empty)"), v.GetCount()})
+		}
+		return barRows(items, barCells)
+	}}}
 }

@@ -283,3 +283,7 @@ func newRepairForm(c *ctx, tenant, storage string, findings []string, all bool) 
 	}
 	return f
 }
+
+// replicaPanels are the panels of a replica: what it copies, how far it is in
+// step as a bar, and what risks it carries.
+var replicaPanels = splitBy("Copy", replicaPairs, cut{at: "In step", title: "In step"}, cut{at: "Shares a bucket", title: "Risk"})

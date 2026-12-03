@@ -51,8 +51,14 @@ def bench(p, n=300, rounds=2):
                 ds.FrameOfReferenceUID = generate_uid()
                 if receiver == "plain":
                     deidkit.foreign(ds)
+                    # The archive keeps this copy's Study ID as received, and
+                    # the copy of the de-identified receiver carries the one
+                    # the file has: a value of this copy's own, so the search
+                    # of the databases for the values planted in what a
+                    # de-identifying receiver took never meets it.
+                    ds.StudyID = "PLAINBENCH"
             files = [deidkit.rewrite(src, os.path.join(d, "%04d.dcm" % i), study, series, i + 1,
-                                     patient="Benchley^" + ("Plainus" if receiver == "plain" else "Archivus"),
+                                     patient="Plainby^Plainus" if receiver == "plain" else "Benchley^Archivus",
                                      patient_id="PRV-BENCH-%s-%d" % (receiver.upper(), r), extra=fresh)[0] for i in range(n)]
             if receiver == "deid":
                 p.needles.from_file(files[0], "bench")

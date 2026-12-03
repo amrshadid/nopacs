@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/record"
@@ -71,12 +72,12 @@ func (e *Engine) identityOf(ctx context.Context, storage string, p label.Path) (
 // the move by its id (CorrectionPrepare.IdentityMove). The decision is made
 // per study, from what its own metadata holds now, so a stop after some
 // studies' edits leaves the rest owed, never forgotten. Each new revision is judged by the profile
-// and its check after, as every edit's is. The destination's identity is
+// and its de-identification check, as every edit's is. The destination's identity is
 // read from one of its own series.
 //
 // The rewrite is recorded made (Moves.IdentityRewritten) only when no
 // study is owed: every one holds the destination's identity, or its edit
-// was refused for a reason that will not pass (the check after refused the
+// was refused for a reason that will not pass (the de-identification check refused the
 // new revision, or its character set would not be kept, or one series
 // holds more instances than one edit changes), which is logged
 // with the edit's id and, once nothing else is owed, recorded on the move
@@ -193,11 +194,11 @@ func (e *Engine) RewriteIdentity(ctx context.Context, id string) ([]tenant.Corre
 }
 
 // refusedForGood reports whether an edit made for an identity rewrite was
-// abandoned for a reason that will not pass on another try: the check
-// after refused its new revision, or its file's character set would not be
+// abandoned for a reason that will not pass on another try: the de-identification check
+// refused its new revision, or its file's character set would not be
 // kept. Anything else (storage, a hold, a prepared edit not abandoned) may.
 func refusedForGood(ed tenant.Correction) bool {
-	return ed.State == record.StateAbandoned && (ed.StateReason == reasonRefused || ed.StateReason == reasonCharset)
+	return ed.State == record.StateAbandoned && (strings.HasPrefix(ed.StateReason, reasonRefused) || ed.StateReason == reasonCharset)
 }
 
 // identityUnit is what one edit of a move's identity rewrite changes: a

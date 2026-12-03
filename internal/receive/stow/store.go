@@ -35,6 +35,11 @@ const (
 	// ReasonProcessingFailure (0110H): the part could not be kept for
 	// another reason.
 	ReasonProcessingFailure = 0x0110
+	// ReasonDuplicateInstance (0111H, Duplicate SOP Instance): the archive
+	// already holds the part's SOP Instance UID as another file, or under
+	// another study or series. The part is kept in quarantine for a person,
+	// not archived, so it is not listed as stored.
+	ReasonDuplicateInstance = 0x0111
 )
 
 // The phrases of a request refused whole, sent as its answer's text and
@@ -361,7 +366,7 @@ func (e *Endpoint) storePart(ctx context.Context, part *multipart.Part, req Requ
 	}
 	a := receive.Arrival{
 		Receiver: e.cfg.Receiver.Name, Caller: req.Caller, Association: req.Association,
-		Body: io.MultiReader(bytes.NewReader(prefix), body),
+		Body: io.MultiReader(bytes.NewReader(prefix), body), ReportConflict: true,
 	}
 	if o.listed {
 		a.SOPClassUID, a.SOPInstanceUID, a.TransferSyntaxUID = o.class, o.instance, id.TransferSyntaxUID
@@ -389,6 +394,8 @@ func (e *Endpoint) storePart(ctx context.Context, part *multipart.Part, req Requ
 		return outcome{}, err
 	}
 	switch {
+	case out.Status == receive.Received && out.Conflict != receive.ConflictNone:
+		o.reason = ReasonDuplicateInstance
 	case out.Status == receive.Received:
 	case out.Status == receive.Refused, body.n > limit:
 		o.reason = ReasonOutOfResources

@@ -14,6 +14,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/localsock"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/secret"
@@ -181,6 +182,11 @@ func writeIdentity(ctx context.Context, m master.Store, dir string, keys *secret
 // made is removed again, so a failed init can be run again; what existed
 // before is never touched.
 func runInit(ctx context.Context, opts Options, dir, masterEnv string) (err error) {
+	// serve refuses a data directory whose socket path is too long, so init
+	// refuses it first, in the same words, before it makes anything.
+	if err := localsock.CheckPath(server.SocketPath(dir)); err != nil {
+		return err
+	}
 	for _, name := range installationMarks {
 		if _, serr := os.Lstat(filepath.Join(dir, name)); serr == nil {
 			return fault.New(fault.Conflict, "the directory "+dir+" already holds an installation ("+name+" is there); init never replaces one")

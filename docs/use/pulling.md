@@ -133,7 +133,10 @@ included. A retrieve job is therefore never retried: make a new one.
   six document classes uncompressed, so an instance comes in the syntax it is
   stored in. An instance of another class, or in a syntax not proposed, the
   node may fail; it is listed in the report's counts.
-- A node that could not be reached fails its studies at once; make a new
+- A node that could not be reached is asked again after 5 seconds, after 30
+  seconds and after 2 minutes (about two and a half minutes in all) before the
+  study fails; a node found unreachable is waited for once per pass, so the
+  studies not yet started fail at once with the same answer. Make a new
   retrieve once it is back.
 - A DICOMweb search is read one match at a time (at most 10 000 matches, each
   at most 1 MiB); a tenant runs at most 4 queries of its nodes at once, a retrieve's

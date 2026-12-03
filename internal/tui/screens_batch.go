@@ -9,18 +9,33 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// markAction is the key of a catalog list that marks the row under the cursor,
-// or unmarks it. The marked rows go along when a send, a download, a transfer,
-// a hold or a batch delete is started from another row, each of which asks the
-// caller for its own role. ref says the patient, then the study and series when
-// they apply.
+// markAction is the key of a catalog list or of a search's results that marks
+// the row under the cursor, or unmarks it: space. The marked rows go along
+// when a send, a download, a transfer, a hold or a batch delete is started
+// from another row, each of which asks the caller for its own role. A row
+// inside a branch that is marked is left out of it instead, and marked again
+// it is taken back. ref says the patient, then the study, series and instance
+// when they apply.
 func markAction(tenant string, ref func(any) []string) action {
-	return action{key: "x", help: "mark", needsRow: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
-		path := strings.Join(ref(r), "/")
-		if c.marked.toggle(tenant, path) {
-			return say(path + " marked (" + itoa(int64(len(c.marked.marked(tenant)))) + " marked): send, download, transfer, hold and batch delete take the marked rows too")
+	return action{key: "space", help: "mark", needsRow: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
+		parts := ref(r)
+		if len(parts) == 0 {
+			return nil
 		}
-		return say(path + " unmarked (" + itoa(int64(len(c.marked.marked(tenant)))) + " marked)")
+		path := strings.Join(parts, "/")
+		res, other := c.marked.mark(tenant, path, infoOf(r))
+		included, excluded := c.marked.count(tenant)
+		switch res {
+		case markedNow:
+			return say(path + " marked (" + itoa(int64(included)) + " marked): send, download, transfer, hold and batch delete take the marked rows too")
+		case excludedNow:
+			return say(path + " is left out of " + other + " (" + plural(excluded, "part") + " left out): space on it again takes it back")
+		case includedAgain:
+			return say(path + " is taken again (" + itoa(int64(included)) + " marked)")
+		case blocked:
+			return say(path + " is inside " + other + ", which is left out: take " + other + " again first")
+		}
+		return say(path + " unmarked (" + itoa(int64(included)) + " marked)")
 	}}
 }
 
@@ -32,8 +47,8 @@ func batchAction(tenant string) action {
 	}}
 }
 
-// newBatchForm asks which targets to delete and why: the rows marked in the
-// catalog and any typed here, or the series a catalog filter selects. Its answer
+// newBatchForm asks why the rows marked in the catalog are deleted, or which
+// series a catalog filter selects instead. Its answer
 // is the preview, which says what each target holds back; nothing is deleted
 // until it is confirmed there.
 func newBatchForm(c *ctx, tenant string) screen {
@@ -42,12 +57,11 @@ func newBatchForm(c *ctx, tenant string) screen {
 		base:    base{c.newID()},
 		heading: "Delete a batch in " + clean(tenant),
 		intro: []string{
-			"Name the targets: " + itoa(int64(len(marked))) + " marked in the catalog (x on a row) are included, and more may be typed; or give a filter instead.",
+			"The targets are the " + itoa(int64(len(marked))) + " marked in the catalog (space on a row, or the selection screen); or give a filter instead.",
 			"The next screen shows each target with its holds, the time a retention rule keeps it until, its replicas and where it was sent. Nothing is deleted until you confirm it there.",
 			"A target a hold covers, a rule keeps, or that changed since the preview is skipped with its reason, never forced.",
 		},
 		fields: []formField{
-			{label: "More targets", hint: "patient[/study[/series]]; patient[/study[/series]]"},
 			{label: "Filter", hint: "instead of targets: modality=MR description-prefix=T1 receiver=R archived-since=2024-01-01 archived-until=2025-01-01"},
 			{label: "Reason", hint: "why, kept with each delete"},
 		},
@@ -56,34 +70,36 @@ func newBatchForm(c *ctx, tenant string) screen {
 		refusal: true,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		if f.value(2) == "" {
+		if f.value(1) == "" {
 			return nil, fault.New(fault.Invalid, "say why the data is deleted")
 		}
-		filter, err := parseSeriesFilter(f.value(1), c.loc)
+		filter, err := parseSeriesFilter(f.value(0), c.loc)
 		if err != nil {
 			return nil, err
 		}
-		refs := append([]string{}, marked...)
-		for _, s := range strings.Split(f.value(0), ";") {
-			if s = strings.TrimSpace(s); s != "" {
-				refs = append(refs, s)
-			}
-		}
+		refs := c.marked.marked(tenant)
 		switch {
 		case filter != nil && len(refs) > 0:
-			return nil, fault.New(fault.Invalid, "name the targets or give a filter, one of the two")
+			return nil, fault.New(fault.Invalid, "the selection is not empty: clear it (c on the selection screen) or give no filter, one of the two")
 		case filter == nil && len(refs) == 0:
-			return nil, fault.New(fault.Invalid, "name the targets (mark rows in the catalog with x, or type them) or give a filter")
+			return nil, fault.New(fault.Invalid, "mark rows in the catalog with space, or give a filter")
+		case len(c.marked.excludedRefs(tenant)) > 0:
+			return nil, fault.New(fault.Invalid, "the selection leaves parts out, which a delete cannot say: take them again, or mark the parts to delete")
 		}
 		var targets []*v1.CorrectionTarget
 		for _, r := range refs {
-			t, err := parseTarget(r, "")
+			parts := strings.Split(r, "/")
+			instance := ""
+			if len(parts) == 4 {
+				parts, instance = parts[:3], parts[3]
+			}
+			t, err := parseTarget(strings.Join(parts, "/"), instance)
 			if err != nil {
 				return nil, err
 			}
 			targets = append(targets, t)
 		}
-		return previewBatch(c, f.id, tenant, f.value(2), targets, filter), nil
+		return previewBatch(c, f.id, tenant, f.value(1), targets, filter), nil
 	}
 	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
 		m, ok := msg.(batchPreviewMsg)

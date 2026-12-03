@@ -7,9 +7,11 @@ import (
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
-// transferSetup is two tenants and, in the first, a catalog.
+// transferSetup is three tenants and, in the first, a catalog: two to
+// transfer into, so the form never picks the target for the person.
 func transferSetup(f *fakeserver.Server) {
 	catalogSetup(f)
+	f.AddTenant(&v1.Tenant{Name: "t002", DatabaseType: v1.DatabaseType_DATABASE_TYPE_SQLITE, State: v1.TenantState_TENANT_STATE_READY, CreateTime: timestamp(-4)})
 	f.AddTenant(&v1.Tenant{Name: "t001", DatabaseType: v1.DatabaseType_DATABASE_TYPE_SQLITE, State: v1.TenantState_TENANT_STATE_READY, CreateTime: timestamp(-5)})
 }
 
@@ -26,15 +28,14 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	r.expect("Transfer data out of t000", "Needs admin on this tenant and writer on the target")
 	creates := r.calls("CreateTransfer")
 	// No target tenant: refused before anything is sent.
-	r.fill("pat-a/stu-1", "", "", "study belongs to the trial")
-	r.key("enter", "enter")
-	r.expect("name the tenant to transfer into")
+	r.fillTransfer("pat-a/stu-1", "", "study belongs to the trial")
+	r.submit()
+	r.expect("pick the tenant to transfer into")
 	if r.calls("CreateTransfer") != creates {
 		t.Fatalf("a preview was asked for with no target tenant")
 	}
-	r.key("shift+tab", "shift+tab", "shift+tab")
-	r.typeText("t001")
-	r.key("tab", "tab", "tab", "enter")
+	r.choose("To tenant", "t001")
+	r.submit()
 	if r.calls("CreateTransfer") != creates+1 {
 		t.Fatalf("CreateTransfer was called %d times for the preview", r.calls("CreateTransfer")-creates)
 	}
@@ -70,8 +71,8 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	r.key("esc")
 	r.expect("Transfers of t000", "job_1", "pat-a/stu-1", "copy", "t001", "listing", "0/3")
 	r.key("n")
-	r.fill("pat-a", "t001", "", "again")
-	r.key("enter", "enter")
+	r.fillTransfer("pat-a", "t001", "again")
+	r.submit()
 	r.key("c", "right", "enter")
 	r.expect("a transfer of this patient has not ended; one runs at a time", "This copies 3 instances")
 	// Opening a row shows its steps.
@@ -86,13 +87,12 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 // it will delete.
 func TestTransferMoveNeedsTheTenantNameTyped(t *testing.T) {
 	r := newRig(t, 120, 40, transferSetup)
-	r.key("enter", "enter", "c", "t")
+	r.key("enter", "enter", "c", "T")
 	r.expect("Transfer data out of t000", "pat-a")
-	r.key("tab")
-	r.typeText("t001")
-	r.key("tab", "tab")
-	r.typeText("consent moved to the other trial")
-	r.key("tab", "right", "enter")
+	r.choose("To tenant", "t001")
+	r.put("Reason", "consent moved to the other trial")
+	r.pick("Move", "yes")
+	r.submit()
 	r.expect("pat-a as a move to t001")
 	r.key("c")
 	r.expect("moves 3 instances into t001 and deletes them from t000")
@@ -116,8 +116,8 @@ func TestTransferRefusedToAMaskedKeyShowsItsReason(t *testing.T) {
 	r := newRig(t, 120, 40, transferSetup)
 	r.fake.SetCallerMasked(true)
 	r.key("enter", "enter", "y", "n")
-	r.fill("pat-a", "t001", "", "study belongs to the trial")
-	r.key("enter", "enter")
+	r.fillTransfer("pat-a", "t001", "study belongs to the trial")
+	r.submit()
 	r.expect("a masked key may not choose where archived data goes; a person does", "Transfer data out of t000")
 }
 

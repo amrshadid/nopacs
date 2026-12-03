@@ -89,7 +89,7 @@ type assign struct {
 // check after would refuse files for them.
 func (r *run) needleAt(c *target, value, path string, basis needleBasis) {
 	if c.byRule || c.floor {
-		r.needle(needleKindOf(uint32(c.tag), c.nvr, basis), c.nvr, value, path)
+		r.needle(needleKindOf(uint32(c.tag), c.nvr, basis), c.nvr, c.vr, value, path, c.sc.source)
 	}
 }
 

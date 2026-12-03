@@ -20,7 +20,7 @@ const batchOutcomePrefix = "DELETE_BATCH_OUTCOME_"
 
 // searchSet reads a --from-search query into the filters of "catalog
 // series": space-separated key=value pairs, each key once, among modality,
-// description-prefix, receiver, archived-since and archived-until.
+// description-prefix, receiver, since and until (archived-since and archived-until are their earlier names).
 func searchSet(query string) (*downloadSet, error) {
 	s := &downloadSet{}
 	seen := map[string]bool{}
@@ -37,12 +37,12 @@ func searchSet(query string) (*downloadSet, error) {
 			s.description = v
 		case "receiver":
 			s.receiver = v
-		case "archived-since":
+		case "since", "archived-since":
 			s.archivedSince = v
-		case "archived-until":
+		case "until", "archived-until":
 			s.archivedUntil = v
 		default:
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("--from-search: %q is not a filter of catalog series: use modality, description-prefix, receiver, archived-since or archived-until",
+			return nil, fault.New(fault.Invalid, fmt.Sprintf("--from-search: %q is not a filter of catalog series: use modality, description-prefix, receiver, since or until",
 				output.Clean(k)))
 		}
 	}
@@ -126,7 +126,7 @@ func (a *app) newCorrectionDeleteBatch() *cobra.Command {
 references, one <patient>[/<study>[/<series>]] per line (blank lines and lines
 starting with # ignored; - reads standard input), or with --from-search, the
 filters of "catalog series" as key=value pairs separated by spaces (modality,
-description-prefix, receiver, archived-since, archived-until), each series found
+description-prefix, receiver, since, until), each series found
 a target. A batch names at most the tenant's correction.batch-max targets
 (10000 by default), each once and none inside another.
 
@@ -145,7 +145,7 @@ follows the job, "job pause", "job resume" and "job cancel" stop and start it,
 and "correction batch-targets" lists what became of each target. One batch runs
 per tenant at a time.`,
 		Example: `  nopacs correction delete-batch lab1 --file withdrawn.txt --reason "consent withdrawn" --preview
-  nopacs correction delete-batch lab1 --from-search "modality=SR receiver=old-gateway" --reason "test data sent by mistake"
+  nopacs correction delete-batch lab1 --from-search "modality=SR until=2024-01-01" --reason "test data sent by mistake"
   nopacs correction delete-batch lab1 --file withdrawn.txt --reason "consent withdrawn" --yes --json`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -198,7 +198,7 @@ per tenant at a time.`,
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with each delete (required)")
 	cmd.Flags().StringVar(&file, "file", "", "a file of targets, one <patient>[/<study>[/<series>]] per line; - reads standard input")
-	cmd.Flags().StringVar(&search, "from-search", "", `the series the filters of "catalog series" select, as key=value pairs, such as "modality=MR archived-until=2024-01-01"`)
+	cmd.Flags().StringVar(&search, "from-search", "", `the series the filters of "catalog series" select, as key=value pairs, such as "modality=MR until=2024-01-01"`)
 	cmd.Flags().BoolVar(&preview, "preview", false, "show what the batch would delete, and delete nothing")
 	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for the tenant's name to be typed")
 	_ = cmd.MarkFlagRequired("reason")

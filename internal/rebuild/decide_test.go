@@ -102,7 +102,7 @@ func TestByRow(t *testing.T) {
 			}
 			h := &hides{seriesList: map[string]bool{}, instances: map[string]map[string]bool{}}
 			if applied {
-				h.add(got)
+				h.add(got, false)
 			}
 			if len(h.seriesList) != len(c.hides) || len(h.instances) != 0 {
 				t.Fatalf("it hides series %v and instances %v, want series %v", h.seriesList, h.instances, c.hides)

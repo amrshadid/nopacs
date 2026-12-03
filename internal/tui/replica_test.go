@@ -295,7 +295,7 @@ func TestStatusShowsTierReplicaSwitchEncryptionAndCoverage(t *testing.T) {
 		})
 		f.SetRetentionStatus("t000", &v1.RetentionStatus{Rules: 1, Paused: true, PauseReason: "clock jumped"})
 	})
-	r.key("enter", "enter", "t")
+	r.key("enter", "enter", "S")
 	r.expect("─ Space ", "main ", "online tier", "switching: its receivers refuse new data", "declared by the admin (not checked by the server)", "90.0% of 100 objects",
 		"copy ", "replica of main", "yes, aws:kms (the storage says so)", "─ Replicas and retention ", "12 of 15 series in step, copy of main",
 		"Retention", "paused: clock jumped", "retention paused: clock jumped")
@@ -418,7 +418,8 @@ func TestReplicaAttachAndBackfillAreNotOfferedToAMaskedKey(t *testing.T) {
 			grant = keyGrant{role: v1.Role_ROLE_ADMIN}
 		}
 		r := openKeyTenant(t, []keyGrant{grant}, setup)
-		openReplicas(r)
+		r.key("b")
+		r.expect("Replicas of t000")
 		helpOf(r, "Replicas of t000")
 		return r
 	}

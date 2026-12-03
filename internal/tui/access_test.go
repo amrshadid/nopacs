@@ -139,7 +139,7 @@ func TestATenantsAdminSeesTheGrantsButNotTheKeys(t *testing.T) {
 	}
 	r := newKeyRig(t, 120, 30, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_ADMIN}}, setup)
 	r.key("enter", "enter", "g")
-	r.expect("Grants on tenant t000", "k00000000001", "admin", "s set a role", "d remove")
+	r.expect("Grants on tenant t000", "k00000000001", "admin", "a add a role", "d remove")
 	keys := r.calls("GetKey")
 	r.key("enter")
 	if r.calls("GetKey") != keys {

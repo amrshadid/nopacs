@@ -93,10 +93,11 @@ func FloorReason(t uint32) string {
 	if tag.Tag(t).Group()%2 == 1 {
 		return ""
 	}
-	return floorReason(t, "", needleVR(tag.Tag(t), "", ""))
+	return floorReason(t, "", needleVR(tag.Tag(t), "", "", textSource{}))
 }
 
-// needleVR returns the VR an element's values are taken as by the floor
+// needleVR (src is what undecoded bytes of the data set were written in)
+// returns the VR an element's values are taken as by the floor
 // and as needles: PN for a person's name, whatever VR the file wrote it
 // with, and the element's VR as the engine reads it (effectiveVR)
 // otherwise. A person's name is an element of VR PN; a standard attribute
@@ -114,7 +115,7 @@ func FloorReason(t uint32) string {
 // file wrote into them (keepSafePrivate gives a listed one its VR only
 // when it is kept and is not taken for a name). That errs toward removing:
 // a private element no rule keeps is removed anyway.
-func needleVR(t tag.Tag, vr, raw string) string {
+func needleVR(t tag.Tag, vr, raw string, src textSource) string {
 	switch {
 	case vr == "PN":
 		return "PN"
@@ -123,8 +124,10 @@ func needleVR(t tag.Tag, vr, raw string) string {
 			return "PN"
 		}
 	case vr == "UN":
-		if v, ok := unknownText(naming.TrimValue("UN", raw)); ok && looksLikeName(v) {
-			return "PN"
+		for _, v := range unknownReadings(naming.TrimValue("UN", raw), src) {
+			if looksLikeName(v) {
+				return "PN"
+			}
 		}
 	}
 	return vr
@@ -152,6 +155,34 @@ func unknownText(v string) (string, bool) {
 		}
 	}
 	return v, v != ""
+}
+
+// unknownReadings returns the texts a value of VR UN may be, each one a
+// reading the value must be searched and judged in: unknownText's (valid
+// UTF-8, else ISO 8859-1), and, when the bytes are not ASCII and the
+// file's character set is known, the bytes decoded as that set says (a
+// name of a GB 18030 file read as ISO 8859-1 is garbage, and a copy of it
+// that a viewer shows as the name would not be found). It is empty for
+// bytes that read as no text. The two readings of a value are both kept,
+// since a file with a declared set may still hold UTF-8 in a private value.
+func unknownReadings(v string, src textSource) []string {
+	var out []string
+	if t, ok := unknownText(v); ok {
+		out = append(out, t)
+	}
+	if !src.known || isASCII(v) {
+		return out
+	}
+	for _, vr := range []string{"LO", "PN"} {
+		t, ok := decodeText([]byte(v), vr, src)
+		if !ok || t == "" || slices.Contains(out, t) {
+			continue
+		}
+		if _, printable := unknownText(t); printable {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // looksLikeName reports whether a text value has the form of a person's

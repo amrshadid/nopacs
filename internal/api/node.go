@@ -242,8 +242,10 @@ func (c *core) tryNode(ctx context.Context, d access.Decision, tenantName string
 		r := &v1.NodeTestResult{Step: s, Outcome: v1.NodeTestOutcome_NODE_TEST_OUTCOME_PASSED}
 		if err := try(ctx); err != nil {
 			r.Outcome, r.Phrase = v1.NodeTestOutcome_NODE_TEST_OUTCOME_FAILED, echoPhrase(err)
+			out.Unreachable = echoUnreachable(err)
 			if ctx.Err() != nil {
 				r.Phrase = phraseNodeDeadline
+				out.Unreachable = true
 			}
 			out.Passed = false
 		}
@@ -521,7 +523,13 @@ func (s nodeService) EchoNode(ctx context.Context, req *v1.EchoNodeRequest) (*v1
 		if ctx.Err() != nil {
 			return nil, c.failIn(d, st, fault.Wrap(fault.Unavailable, ctx.Err(), "the request ended before the node answered"))
 		}
-		out.Answered, out.Phrase = false, echoPhrase(err)
+		var ne *remote.NodeError
+		if errors.As(err, &ne) && ne.Refused {
+			// The installation's rules do not allow the node's address: a
+			// state that forbids the try, not a node that did not answer.
+			return nil, c.failIn(d, st, fault.Wrap(fault.Precondition, err, echoPhrase(err)))
+		}
+		out.Answered, out.Phrase, out.Unreachable = false, echoPhrase(err), echoUnreachable(err)
 	}
 	out.Elapsed = durationpb.New(time.Since(start).Round(time.Millisecond))
 	c.record(d, st, master.OutcomeDone, "", access.Facts{Object: req.GetName(), Details: map[string]string{detailAnswered: strconv.FormatBool(out.Answered)}})
@@ -538,4 +546,12 @@ func echoPhrase(err error) string {
 		return ne.Phrase
 	}
 	return remote.PhraseUnreachable
+}
+
+// echoUnreachable reports whether a try that failed never reached the node:
+// its connection was not made or was lost, as against a node that answered
+// with a refusal or a status that is not success.
+func echoUnreachable(err error) bool {
+	var ne *remote.NodeError
+	return !errors.As(err, &ne) || ne.Unreachable
 }

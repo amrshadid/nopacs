@@ -26,7 +26,7 @@ paths of the installation's disks (storage.directory-roots, import.roots),
 recorded only as changed. "setting list --definitions" shows what each
 setting is: its form, default, range and meaning. Reading needs the reader
 role on the scope; changing needs the admin role.`,
-		a.newSettingGet(), a.newSettingSet(), a.newSettingUnset(), a.newSettingList())
+		a.newSettingGet(), a.newSettingSet(), a.newSettingItem(true), a.newSettingItem(false), a.newSettingUnset(), a.newSettingList())
 }
 
 // settingWhere says where a setting's value comes from, in words.
@@ -107,6 +107,7 @@ default. The answer says which of the three the value came from.`,
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "resolve the setting on this tenant (default: the installation)")
+	addInstallationFlag(cmd)
 	return cmd
 }
 
@@ -132,16 +133,31 @@ does not accept, and --tenant for a setting set on the installation only.`,
 				return err
 			}
 			defer closeClient()
+			// A setting that holds many items is replaced whole by a set:
+			// what it held is read first, to say what was dropped.
+			var held []string
+			def := settingDefinition(ctx, c, cmd, optionalScope(tenant), args[0])
+			if isItemSetting(def) {
+				if got, gerr := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetSettingResponse, error) {
+					return c.Settings.GetSetting(ctx, &v1.GetSettingRequest{Name: args[0], Scope: optionalScope(tenant)})
+				}); gerr == nil {
+					held = settingItems(def.GetForm(), got.GetSetting().GetValue())
+				}
+			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.SetSettingResponse, error) {
 				return c.Settings.SetSetting(ctx, &v1.SetSettingRequest{Setting: &v1.Setting{Name: args[0], Value: args[1], Scope: optionalScope(tenant)}})
 			})
 			if err != nil {
 				return err
 			}
+			if def != nil {
+				a.droppedNote(args[0], def.GetForm(), held, res.GetSetting().GetValue())
+			}
 			return messageOut(a, res, func(w io.Writer) error { return a.settingDetails(w, res.GetSetting(), nil) })
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "set an override for this tenant (default: the installation's value)")
+	addInstallationFlag(cmd)
 	return cmd
 }
 
@@ -185,6 +201,7 @@ is not set changes nothing and succeeds.`,
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "remove this tenant's override (default: the installation's value)")
+	addInstallationFlag(cmd)
 	return cmd
 }
 
@@ -248,6 +265,7 @@ default; --json then writes the server's definitions whole.`,
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "list this tenant's overrides (default: the installation's settings)")
+	addInstallationFlag(cmd)
 	cmd.Flags().BoolVar(&definitions, "definitions", false, "list every setting with its form, default, range and meaning")
 	l.add(cmd)
 	return cmd

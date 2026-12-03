@@ -37,9 +37,12 @@ func TestReleaseOfAnUnroutedFileNamesAStorage(t *testing.T) {
 		r := newRig(t, w, h, heldSetup)
 		openHeld(r, "q-0002")
 		r.key("r")
-		r.expect("Release q-0002", "Storage", "Profile", "Receiver", "[main]")
-		r.key("tab", "right", "tab", "right")
-		r.key("tab", "enter")
+		r.expect("Release q-0002", "Storage", "Profile", "Receiver", "main")
+		r.key("enter")
+		r.typeText("spare")
+		r.key("enter", "enter")
+		r.typeText("research")
+		r.key("enter", "tab", "tab", "enter")
 		r.expect("released q-0002", "Quarantine of lab1")
 		var req v1.ReleaseQuarantinedFileRequest
 		lastRequest(t, r, "ReleaseQuarantinedFile", &req)
@@ -73,9 +76,9 @@ func TestHeldFileHeaderTryAndReplace(t *testing.T) {
 	r.key("H")
 	r.expect("Header of q-0002", "(0008,0060)", "$ nopacs quarantine show lab1 q-0002 --header")
 	r.key("esc", "T")
-	r.expect("Try a profile on q-0002", "research@1")
-	r.key("enter", "enter")
-	r.expect("Trial of research@1 on q-0002")
+	r.expect("Try a profile on q-0002", "research", "Version")
+	r.key("tab", "tab", "enter")
+	r.expect("Trial of research on q-0002")
 	if got := r.fake.TrialRequests(); len(got) != 1 || len(got[0].GetQuarantineRecords()) != 1 || got[0].GetQuarantineRecords()[0] != "q-0002" {
 		t.Errorf("the trial did not name the held file: %v", got)
 	}

@@ -33,6 +33,7 @@ const (
 	phraseNoDestinations = "webhook.destinations cannot be read"
 	phrasePlainHTTP      = "plain http is not allowed by webhook.allow-plain-http"
 	phraseUnreachable    = "the endpoint could not be reached in time"
+	phraseRefused        = "the endpoint refused the connection: nothing accepts connections at that address and port"
 	phraseTLS            = "the TLS handshake failed, or the endpoint's certificate does not verify"
 	phraseNoAnswer       = "the endpoint did not answer in time"
 	phraseSecret         = "the webhook's secret cannot be opened" //nolint:gosec // G101: a phrase for a person, not a credential.
@@ -48,14 +49,45 @@ type result struct {
 	phrase string
 	// retryAfter is the answer's Retry-After, 0 for none.
 	retryAfter time.Duration
+	// absent says a DELETE was answered 404 Not Found or 410 Gone: the
+	// resource was not there, which is the state the delete asks for (RFC
+	// 9110 9.3.5).
+	absent bool
 }
 
 // delivered reports a 2xx answer, the only success (Standard Webhooks:
-// anything else, a redirect included, is a failure).
-func (r result) delivered() bool { return r.code >= 200 && r.code < 300 }
+// anything else, a redirect included, is a failure), or a delete that found
+// nothing to delete.
+func (r result) delivered() bool { return r.absent || (r.code >= 200 && r.code < 300) }
 
-// gone reports 410 Gone: the endpoint asks for no more deliveries.
-func (r result) gone() bool { return r.code == http.StatusGone }
+// unreachable reports that no connection was made: the name did not resolve,
+// the endpoint refused the connection, or it did not answer in time. A try
+// again later may succeed; a configuration the server refuses to dial, a TLS
+// failure and an answer of any status are not this.
+func (r result) unreachable() bool {
+	return r.code == 0 && (r.phrase == phraseNoResolve || r.phrase == phraseRefused || r.phrase == phraseUnreachable || r.phrase == phraseNoAnswer)
+}
+
+// refused reports that the installation's rules did not allow the delivery,
+// so nothing was sent: the host resolves to no address webhook.destinations
+// allows, plain http is not allowed, or the URL is not one a webhook may
+// have. A person changes the webhook or the setting; a try again does not
+// help. A setting the server cannot read is not this: the fault is the
+// server's, not the webhook's (see unreadable).
+func (r result) refused() bool {
+	return r.code == 0 && (r.phrase == phraseNotAllowed || r.phrase == phrasePlainHTTP || r.phrase == phraseBadURL)
+}
+
+// unreadable reports that the delivery was not made because the server could
+// not read webhook.destinations: a failure of the server, which changing the
+// webhook does not mend and a try again may.
+func (r result) unreadable() bool {
+	return r.code == 0 && r.phrase == phraseNoDestinations
+}
+
+// gone reports 410 Gone: the endpoint asks for no more deliveries. A delete
+// answered 410 is not one: the resource it names is gone, which it asked for.
+func (r result) gone() bool { return r.code == http.StatusGone && !r.absent }
 
 // counts reports whether the failure counts toward the schedule.
 func (r result) counts() bool { return r.code == 0 || counted(r.code) }
@@ -141,6 +173,9 @@ func (s *Supervisor) client(host string, port int) *http.Client {
 			}
 			conn, err := dialer.Dial(ctx, d, aps)
 			if err != nil {
+				if dialer.IsRefused(err) {
+					return nil, &dialFault{phrase: phraseRefused, err: err}
+				}
 				return nil, &dialFault{phrase: phraseUnreachable, err: err}
 			}
 			return conn, nil
@@ -193,6 +228,10 @@ func (s *Supervisor) post(ctx context.Context, c *http.Client, out outgoing, id 
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxAnswer))
 	_ = resp.Body.Close()
 	r := result{code: resp.StatusCode, phrase: phraseError}
+	// A base URL that is wrong for DELETE alone (a path the server answers 404
+	// only for that method) would be taken for a resource already gone and hide
+	// every removal, as the same answer to a PUT would not.
+	r.absent = method == http.MethodDelete && (resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone)
 	switch {
 	case r.delivered():
 		r.phrase = phraseDelivered

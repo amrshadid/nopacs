@@ -46,6 +46,15 @@ type Arrival struct {
 	// archive as received after the job checked it takes none (the file is
 	// Failed with ReasonNotDeidentified, and nothing lands).
 	RequireDeidentified bool
+	// ReportConflict asks the pipeline to look the file up in the catalog
+	// before it answers, and to say in Outcome.Conflict when the tenant
+	// already holds its SOP Instance UID otherwise (a different file, or
+	// the UID under another study or series), as a STOW-RS answer lists a
+	// part by its own result. The file is held in quarantine all the same;
+	// the catalog's claim stays the authority, so a lookup that fails or is
+	// not made (a receiver that de-identifies, whose answer would tell a
+	// sender which of its UIDs the archive holds) answers none.
+	ReportConflict bool
 	// transfer says a transfer job handed the file in (AcceptTransfer): only
 	// then does a receiver of type job take it. Unexported, so no source
 	// outside this package can claim it.
@@ -93,7 +102,27 @@ type Outcome struct {
 	// Reason says why a file was refused or failed: a fixed phrase of this
 	// package, safe to send back and to log.
 	Reason string
+	// Conflict is set only for an Arrival that asked for it
+	// (Arrival.ReportConflict): the file was received, and will be held
+	// rather than archived, because the tenant already holds its SOP
+	// Instance UID.
+	Conflict Conflict
 }
+
+// Conflict says how a received file's SOP Instance UID is already held.
+type Conflict string
+
+// The conflicts, named as the quarantine reasons the file is held under.
+const (
+	// ConflictNone is a UID the tenant does not hold, or holds as the very
+	// same file.
+	ConflictNone Conflict = ""
+	// ConflictDifferentFile is the UID held, in the same study and series,
+	// with other bytes.
+	ConflictDifferentFile Conflict = "different_file"
+	// ConflictUIDElsewhere is the UID held under another study or series.
+	ConflictUIDElsewhere Conflict = "uid_elsewhere"
+)
 
 // Sink takes the files a source hands in. The pipeline is one; a source is
 // written against this interface only, so a DICOM listener, an import of a

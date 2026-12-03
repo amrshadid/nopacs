@@ -1,9 +1,6 @@
 package tui
 
 import (
-	"sort"
-	"strings"
-
 	tea "charm.land/bubbletea/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -25,26 +22,10 @@ type tenantScreen struct {
 	nodesLoaded bool
 }
 
-// keyOrder is the order the keys of a tenant's screen are offered in, most used
-// first, so the footer shows the ones that matter when it cannot show all.
-const keyOrder = "cNtehromnwWOsgabyilxfpuzvd"
-
-// keyGroups say what each key of a tenant's screen is for, in the words of the
-// task: the screen lists the keys the caller may use, a group at a time.
-var keyGroups = []struct {
-	name string
-	keys string
-}{
-	{"Explore", "cNm"},
-	{"Data in", "rehoqO"},
-	{"Data out", "nwyW"},
-	{"Care", "tbilxfu"},
-	{"De-identify", "pz"},
-	{"Admin", "gsavd"},
-}
-
 // newTenantDetail makes the screen of one tenant and asks for what it shows.
 // fetch is true when only the name is known and the rest must be asked for.
+// Its places, those the caller may use, stand under the panels as an arrow
+// list grouped by what a person comes to do, each with its letter.
 func newTenantDetail(c *ctx, t *v1.Tenant, fetch bool) (screen, tea.Cmd) {
 	d := detailScreen{base: base{c.newID()}, heading: "Tenant " + clean(t.GetName()), ref: t}
 	d.crumbText = t.GetName()
@@ -55,33 +36,7 @@ func newTenantDetail(c *ctx, t *v1.Tenant, fetch bool) (screen, tea.Cmd) {
 		t, _ := ref.(*v1.Tenant)
 		return getTenant(c, id, t.GetName())
 	}
-	d.actions = []action{
-		{key: "g", help: "grants", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			t, _ := ref.(*v1.Tenant)
-			s, cmd := newGrantList(c, grantFilter{scope: tenantScope(t.GetName())})
-			return push(s, cmd)
-		}},
-		{key: "s", help: "settings", need: v1.Role_ROLE_READER, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			t, _ := ref.(*v1.Tenant)
-			s, cmd := newTenantSettings(c, t.GetName())
-			return push(s, cmd)
-		}},
-		{key: "a", help: "audit", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			t, _ := ref.(*v1.Tenant)
-			s, cmd := newAuditList(c, tenantScope(t.GetName()))
-			return push(s, cmd)
-		}},
-		{key: "d", help: "remove", installation: true, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			t, _ := ref.(*v1.Tenant)
-			s, cmd := newDeleteTenant(c, t.GetName(), 2)
-			return push(s, cmd)
-		}},
-	}
-	d.actions = append(d.actions, tenantActions(c, t.GetName())...)
-	d.actions = allowed(c, t.GetName(), d.actions)
-	sort.SliceStable(d.actions, func(i, j int) bool {
-		return strings.Index(keyOrder, d.actions[i].key) < strings.Index(keyOrder, d.actions[j].key)
-	})
+	d.actions = allowed(c, t.GetName(), placeActions(c, "tenant", placeArgs{tenant: t.GetName()}))
 	s := tenantScreen{detailScreen: d, tenant: t.GetName()}
 	s.body = s.dashboard
 	first := []tea.Cmd{getStatus(c, s.id, s.tenant), s.readNodes(c)}
@@ -176,25 +131,5 @@ func (s tenantScreen) dashboard(c *ctx, ref any) []string {
 		nodesPanel(c, s.status, s.nodes, s.nodesLoaded, s.has),
 		waitingPanel(c, s.status, quota, s.has),
 	}, c.w)...)
-	return withKeys(c, lines, s.keyGroupsShown())
-}
-
-// keyGroupsShown are the keys the caller may use, a group at a time, so a
-// person sees what the tenant offers and which key opens it.
-func (s tenantScreen) keyGroupsShown() []keyColumn {
-	help := map[string]string{}
-	for _, a := range s.actions {
-		help[a.key] = a.help
-	}
-	var out []keyColumn
-	for _, g := range keyGroups {
-		col := keyColumn{heading: g.name}
-		for _, k := range g.keys {
-			if h, ok := help[string(k)]; ok {
-				col.keys = append(col.keys, keyHelp{string(k), h})
-			}
-		}
-		out = append(out, col)
-	}
-	return out
+	return lines
 }

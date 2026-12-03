@@ -63,10 +63,10 @@ func TestCorrectionShowSaysAnIdentityRewriteWasRefused(t *testing.T) {
 	r.must("tenant", "create", "lab1")
 	move := &v1.Correction{Id: "cor_1", Kind: v1.CorrectionKind_CORRECTION_KIND_MOVE, State: v1.CorrectionState_CORRECTION_STATE_COMMITTED,
 		Target: &v1.CorrectionTarget{PatientLabel: "pat-1", StudyLabel: "stu-1"}, ToLabel: "pat-2", Counts: &v1.CorrectionCounts{Instances: 2},
-		IdentityRewriteRefused: "the profile or its check after refused the rewritten files"}
+		IdentityRewriteRefused: "the profile or the de-identification check refused the rewritten files"}
 	r.fake.AddCorrection("lab1", move)
 	out := mustOut(r, "correction", "show", "lab1", "cor_1")
-	if got := field(out, "Identity rewrite"); got != "refused: the profile or its check after refused the rewritten files" {
+	if got := field(out, "Identity rewrite"); got != "refused: the profile or the de-identification check refused the rewritten files" {
 		t.Errorf("Identity rewrite is %q:\n%s", got, out)
 	}
 	r.fake.AddCorrection("lab1", &v1.Correction{Id: "cor_2", Kind: v1.CorrectionKind_CORRECTION_KIND_MOVE,

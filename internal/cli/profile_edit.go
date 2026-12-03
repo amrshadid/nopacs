@@ -8,8 +8,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -17,6 +15,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/cli/profiledoc"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tui"
@@ -108,11 +107,14 @@ func (e *profileEdit) run(ctx context.Context) error {
 		// A document without its lists' terms would store other lists.
 		return fault.New(fault.Denied, "the version's text lists' terms were withheld from this key, so its document cannot be edited; edit it with a key that is not masked")
 	}
-	before, err := profile.FormatDocument(v.GetDocument())
+	// A profile of bases alone opens on a template that shows what a rule
+	// holds; the comments are not part of the document, so a template left
+	// as it is stores nothing.
+	before, shown, err := profiledoc.ForEditing(v.GetDocument())
 	if err != nil {
 		return fault.Wrap(fault.Internal, err, "writing the document: "+err.Error())
 	}
-	if e.path, err = editFile(e.name, before); err != nil {
+	if e.path, err = profiledoc.TempFile(e.name, shown); err != nil {
 		return err
 	}
 	defer func() {
@@ -169,16 +171,12 @@ func (e *profileEdit) edit(ctx context.Context, before []byte) ([]byte, *v1.Prof
 		if err := e.openEditor(ctx); err != nil {
 			return nil, nil, nil, err
 		}
-		text, err := readEdited(e.path, profile.MaxDocumentBytes)
+		text, err := profiledoc.ReadEdited(e.path, profile.MaxDocumentBytes)
 		if err != nil {
 			e.named = strings.Contains(fault.Message(err), e.path)
 			return nil, nil, nil, err
 		}
-		if doc, perr := profile.ParseDocument(text); perr == nil {
-			if canonical, ferr := profile.FormatDocument(doc); ferr == nil {
-				text = canonical
-			}
-		}
+		text = profiledoc.Canonical(text)
 		if bytes.Equal(text, before) {
 			return nil, nil, nil, nil
 		}
@@ -214,9 +212,9 @@ func (e *profileEdit) edit(ctx context.Context, before []byte) ([]byte, *v1.Prof
 // valid. A problem is said in words, with the server's table of problems
 // written to standard error first.
 func (e *profileEdit) check(ctx context.Context, text []byte) (problem string, doc *v1.ProfileDocument, warnings []*v1.ProfileProblem, err error) {
-	doc, perr := profile.ParseDocument(text)
+	doc, perr := parseDocument(text)
 	if perr != nil {
-		return strings.TrimPrefix(perr.Error(), "profile: "), nil, nil, nil
+		return documentProblem(text, perr), nil, nil, nil
 	}
 	res, err := call(ctx, e.c, e.cmd, func(ctx context.Context) (*v1.ValidateProfileResponse, error) {
 		return e.c.Profiles.ValidateProfile(ctx, &v1.ValidateProfileRequest{Tenant: e.tenant, Document: doc})
@@ -239,12 +237,7 @@ func (e *profileEdit) show(from int32, before, after []byte, warnings []*v1.Prof
 	if e.a.opts.json {
 		w = e.a.env.Stderr
 	}
-	var b strings.Builder
-	b.WriteString("Changes from " + output.Clean(e.name) + "@" + strconv.Itoa(int(from)) + ":\n")
-	for _, line := range output.LineDiff(string(before), string(after)) {
-		b.WriteString(output.Clean(line) + "\n")
-	}
-	if _, err := io.WriteString(w, b.String()); err != nil {
+	if _, err := io.WriteString(w, profiledoc.DiffText(e.name, from, before, after)); err != nil {
 		return err
 	}
 	if len(warnings) > 0 {
@@ -283,43 +276,6 @@ func (e *profileEdit) openEditor(ctx context.Context) error {
 		return fault.Wrap(fault.Invalid, err, fmt.Sprintf("the editor %s ended with %v; nothing was stored, and the document is in %s", output.Clean(e.editor[0]), err, output.Clean(e.path)))
 	}
 	return nil
-}
-
-// editFile writes the document to a new file only its owner can read, named
-// for the profile so an editor shows which one it is.
-func editFile(name string, text []byte) (string, error) {
-	f, err := os.CreateTemp("", "nopacs-profile-"+filepath.Base(name)+"-*.json")
-	if err != nil {
-		return "", fault.Wrap(fault.Internal, err, "cannot make a file to edit the document in: "+err.Error())
-	}
-	path := f.Name()
-	if _, err := f.Write(text); err != nil {
-		_ = f.Close()
-		_ = os.Remove(path)
-		return "", fault.Wrap(fault.Internal, err, "cannot write the document to "+path)
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(path)
-		return "", fault.Wrap(fault.Internal, err, "cannot write the document to "+path)
-	}
-	return path, nil
-}
-
-// readEdited reads the edited document, of at most limit bytes.
-func readEdited(path string, limit int) ([]byte, error) {
-	f, err := os.Open(path) // #nosec G304 -- the file this command made for the editor.
-	if err != nil {
-		return nil, fault.Wrap(fault.Invalid, err, "cannot read the edited document: "+err.Error())
-	}
-	defer func() { _ = f.Close() }()
-	b, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
-	if err != nil {
-		return nil, fault.Wrap(fault.Invalid, err, "cannot read the edited document: "+err.Error())
-	}
-	if len(b) > limit {
-		return nil, fault.New(fault.Invalid, fmt.Sprintf("the edited document is larger than %d bytes, the most a document may be; it is in %s", limit, path))
-	}
-	return b, nil
 }
 
 // askYesNo asks a question on standard error and reads the answer from

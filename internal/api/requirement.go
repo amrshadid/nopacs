@@ -710,7 +710,13 @@ var rules = map[string]rule{
 	nopacsv1connect.WorklistServiceGetStepProcedure: byMessage(func(r *v1.GetStepRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleOperator).AnswersOriginals(), access.Request{Object: stepObject(r.GetId())}
 	}),
+	// A step's Study Instance UID is the order's, an original value: a
+	// search by it tells whether the archive holds an order for it, which a
+	// masked key is refused, as a search of receptions by UID is.
 	nopacsv1connect.WorklistServiceListStepsProcedure: byMessage(func(r *v1.ListStepsRequest) (access.Requirement, access.Request) {
+		if r.GetStudyInstanceUid() != "" {
+			return onTenantNamed(r.GetTenant(), master.RoleOperator).AnswersOriginals(), access.Request{}
+		}
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
 	}),
 

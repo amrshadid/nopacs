@@ -1,0 +1,456 @@
+package tui
+
+import (
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+)
+
+// This file is how a webhook's event types are chosen: in groups a person
+// reads by what happens (a reception, a quarantine, a correction), with a line
+// of what each type reports, a few presets, and the count against the limit
+// of 16 types a webhook takes, which the screen enforces. A group is expanded
+// into its types when it is marked, so a type added to a group later is not
+// delivered to a webhook made before it.
+
+// maxWebhookTypes is how many event types one webhook may name.
+const maxWebhookTypes = 16
+
+// eventGroup is a heading of the types a person thinks of together.
+type eventGroup struct {
+	name  string
+	types []v1.EventType
+}
+
+// eventPreset is a named choice of types that most platforms want.
+type eventPreset struct {
+	name  string
+	types []v1.EventType
+}
+
+// The shorter names of the types the groups and presets list.
+const (
+	evAssociationFailed   = v1.EventType_EVENT_TYPE_ASSOCIATION_FAILED
+	evReceptionStep       = v1.EventType_EVENT_TYPE_RECEPTION_STEP
+	evFileQuarantined     = v1.EventType_EVENT_TYPE_FILE_QUARANTINED
+	evQuarantineDecided   = v1.EventType_EVENT_TYPE_QUARANTINE_DECIDED
+	evReceiverHealth      = v1.EventType_EVENT_TYPE_RECEIVER_HEALTH
+	evStorageSpace        = v1.EventType_EVENT_TYPE_STORAGE_SPACE
+	evFramesAdded         = v1.EventType_EVENT_TYPE_FRAMES_ADDED
+	evJobStep             = v1.EventType_EVENT_TYPE_JOB_STEP
+	evJobProgress         = v1.EventType_EVENT_TYPE_JOB_PROGRESS
+	evSenderHealth        = v1.EventType_EVENT_TYPE_SENDER_HEALTH
+	evScrubFinding        = v1.EventType_EVENT_TYPE_SCRUB_FINDING
+	evCatalogChanged      = v1.EventType_EVENT_TYPE_CATALOG_CHANGED
+	evCatalogRebuilt      = v1.EventType_EVENT_TYPE_CATALOG_REBUILT
+	evReplicaBehind       = v1.EventType_EVENT_TYPE_REPLICA_BEHIND
+	evStorageSwitched     = v1.EventType_EVENT_TYPE_STORAGE_SWITCHED
+	evHoldChanged         = v1.EventType_EVENT_TYPE_HOLD_CHANGED
+	evRetentionClock      = v1.EventType_EVENT_TYPE_RETENTION_CLOCK
+	evQuarantineAging     = v1.EventType_EVENT_TYPE_QUARANTINE_AGING
+	evSenderIdentified    = v1.EventType_EVENT_TYPE_SENDER_ALLOW_IDENTIFIED
+	evQuota               = v1.EventType_EVENT_TYPE_QUOTA
+	evStudyMoved          = v1.EventType_EVENT_TYPE_STUDY_MOVED
+	evPatientMerged       = v1.EventType_EVENT_TYPE_PATIENT_MERGED
+	evStudySettled        = v1.EventType_EVENT_TYPE_STUDY_SETTLED
+	evWebhookHealth       = v1.EventType_EVENT_TYPE_WEBHOOK_HEALTH
+	evQRRefused           = v1.EventType_EVENT_TYPE_QR_REFUSED
+	evCommitmentRequested = v1.EventType_EVENT_TYPE_COMMITMENT_REQUESTED
+	evCommitmentAnswered  = v1.EventType_EVENT_TYPE_COMMITMENT_ANSWERED
+	evCommitmentRefused   = v1.EventType_EVENT_TYPE_COMMITMENT_REFUSED
+	evStepCreated         = v1.EventType_EVENT_TYPE_WORKLIST_STEP_CREATED
+	evStepUpdated         = v1.EventType_EVENT_TYPE_WORKLIST_STEP_UPDATED
+	evStepCanceled        = v1.EventType_EVENT_TYPE_WORKLIST_STEP_CANCELED
+	evStepRemoved         = v1.EventType_EVENT_TYPE_WORKLIST_STEP_REMOVED
+	evWorklistRefused     = v1.EventType_EVENT_TYPE_WORKLIST_REFUSED
+	evMppsInProgress      = v1.EventType_EVENT_TYPE_MPPS_IN_PROGRESS
+	evMppsCompleted       = v1.EventType_EVENT_TYPE_MPPS_COMPLETED
+	evMppsDiscontinued    = v1.EventType_EVENT_TYPE_MPPS_DISCONTINUED
+	evStudyCompleted      = v1.EventType_EVENT_TYPE_STUDY_COMPLETED
+	evRetentionDue        = v1.EventType_EVENT_TYPE_RETENTION_DUE
+	evKeyChanged          = v1.EventType_EVENT_TYPE_KEY_CHANGED
+	evGrantChanged        = v1.EventType_EVENT_TYPE_GRANT_CHANGED
+	evTenantChanged       = v1.EventType_EVENT_TYPE_TENANT_CHANGED
+	evConfigChanged       = v1.EventType_EVENT_TYPE_CONFIG_CHANGED
+)
+
+// tenantEventGroups are the types a tenant's webhook may deliver, each once,
+// under the heading a person looks for it by.
+var tenantEventGroups = []eventGroup{
+	{"Reception", []v1.EventType{evReceptionStep, evReceiverHealth}},
+	{"Archive and study settled", []v1.EventType{evStudySettled, evStudyCompleted, evCatalogRebuilt, evStorageSpace, evStorageSwitched, evReplicaBehind,
+		evScrubFinding, evQuota, evFramesAdded}},
+	{"Quarantine", []v1.EventType{evFileQuarantined, evQuarantineDecided, evQuarantineAging}},
+	{"Jobs", []v1.EventType{evJobStep, evJobProgress}},
+	{"Sending and Q/R", []v1.EventType{evSenderHealth, evSenderIdentified, evCommitmentRequested, evCommitmentAnswered}},
+	{"Corrections", []v1.EventType{evCatalogChanged, evStudyMoved, evPatientMerged}},
+	{"Retention and holds", []v1.EventType{evHoldChanged, evRetentionClock, evRetentionDue}},
+	{"Worklist and MPPS", []v1.EventType{evStepCreated, evStepUpdated, evStepCanceled, evStepRemoved, evMppsInProgress, evMppsCompleted, evMppsDiscontinued}},
+	{"Network refusals", []v1.EventType{evAssociationFailed, evQRRefused, evCommitmentRefused, evWorklistRefused}},
+	{"Configuration", []v1.EventType{evConfigChanged, evWebhookHealth}},
+}
+
+// installationEventGroups are the types an installation's webhook may
+// deliver: its own feed.
+var installationEventGroups = []eventGroup{
+	{"The installation's feed", []v1.EventType{evKeyChanged, evGrantChanged, evTenantChanged, evConfigChanged}},
+}
+
+// tenantEventPresets are the choices of types a tenant's webhook is most
+// often made for; each is at most the limit of 16.
+var tenantEventPresets = []eventPreset{
+	{"a study is archived and settled", []v1.EventType{evStudySettled}},
+	{"anything that failed or was held", []v1.EventType{evFileQuarantined, evQuarantineAging, evAssociationFailed, evQRRefused, evCommitmentRefused,
+		evWorklistRefused, evScrubFinding, evReplicaBehind, evStorageSpace, evQuota, evSenderHealth, evReceiverHealth, evWebhookHealth}},
+	{"configuration changes", []v1.EventType{evConfigChanged, evSenderIdentified}},
+}
+
+// installationEventPresets are the same for an installation's webhook.
+var installationEventPresets = []eventPreset{
+	{"configuration changes", []v1.EventType{evConfigChanged}},
+	{"keys, grants and tenants", []v1.EventType{evKeyChanged, evGrantChanged, evTenantChanged}},
+}
+
+// eventMeaning is the line of what each type reports; the body of each is in
+// the events reference of the documentation.
+var eventMeaning = map[v1.EventType]string{
+	evAssociationFailed:   "a receiver turned callers away",
+	evReceptionStep:       "a reception reached a step",
+	evFileQuarantined:     "a file was quarantined",
+	evQuarantineDecided:   "a quarantined file was released or rejected",
+	evReceiverHealth:      "a receiver went up or down",
+	evStorageSpace:        "a storage became nearly full, or recovered",
+	evFramesAdded:         "a pass that gives older series their frame tables wrote or ended",
+	evJobStep:             "a job was made or reached a state",
+	evJobProgress:         "a running job's counts, at most every 10 seconds",
+	evSenderHealth:        "a sender went up or down",
+	evScrubFinding:        "a scrub recorded a finding, or cleared one",
+	evCatalogChanged:      "a correction changed what the catalog shows",
+	evCatalogRebuilt:      "a rebuild made a new catalog the one in use",
+	evReplicaBehind:       "a replica fell behind its alert, or caught up",
+	evStorageSwitched:     "a switch made a replica the primary, or was refused",
+	evHoldChanged:         "a hold was placed or released",
+	evRetentionClock:      "retention paused for a clock jump, or resumed",
+	evQuarantineAging:     "what is held in quarantine passed its warning age or size",
+	evSenderIdentified:    "a sender's allow-identified mark was set or cleared",
+	evQuota:               "what is held against the storage quota passed its warning or bound",
+	evStudyMoved:          "a study was filed under another patient",
+	evPatientMerged:       "a patient was merged into another",
+	evStudySettled:        "a reception reached an end: what the arrival brought, once per arrival",
+	evWebhookHealth:       "a webhook was paused, expired, disabled or active again",
+	evQRRefused:           "a receiver refused Query/Retrieve attempts of a caller",
+	evCommitmentRequested: "a receiver took a storage commitment request",
+	evCommitmentAnswered:  "a storage commitment ended: delivered, or given up",
+	evCommitmentRefused:   "a receiver refused a storage commitment request",
+	evStepCreated:         "a worklist step was made",
+	evStepUpdated:         "a worklist step's attributes were replaced or its status moved",
+	evStepCanceled:        "a worklist step was canceled",
+	evStepRemoved:         "a worklist step was removed by retention",
+	evWorklistRefused:     "a receiver refused worklist or MPPS attempts of a caller",
+	evMppsInProgress:      "a modality started a procedure step",
+	evMppsCompleted:       "a procedure step was completed",
+	evMppsDiscontinued:    "a procedure step was discontinued",
+	evStudyCompleted:      "a completed procedure step's images are all archived or quarantined",
+	evRetentionDue:        "a study became due under a retention rule",
+	evKeyChanged:          "a key was made, renewed, extended, revoked or reinstated",
+	evGrantChanged:        "a grant was set or removed",
+	evTenantChanged:       "a tenant was made, changed or removed",
+	evConfigChanged:       "a setting, receiver, storage or webhook changed",
+}
+
+// eventGroupsFor are the groups offered to a webhook of a tenant or of the
+// installation.
+func eventGroupsFor(inst bool) []eventGroup {
+	if inst {
+		return installationEventGroups
+	}
+	return tenantEventGroups
+}
+
+// eventPresetsFor are the presets offered to a webhook of a tenant or of the
+// installation.
+func eventPresetsFor(inst bool) []eventPreset {
+	if inst {
+		return installationEventPresets
+	}
+	return tenantEventPresets
+}
+
+// groupWords are the words of the types of the groups of a webhook's kind, in
+// the order the groups list them: the choices of the form's field.
+func groupWords(inst bool) []string {
+	var out []string
+	for _, g := range eventGroupsFor(inst) {
+		for _, t := range g.types {
+			out = append(out, eventWord(t))
+		}
+	}
+	return out
+}
+
+// fieldMarksMsg is the answer of the screen that chose event types: the marks
+// of the field it was opened for.
+type fieldMarksMsg struct {
+	field  int
+	picked []bool
+}
+
+// applyMarks takes the marks of a field a screen of its own chose, and moves
+// on as enter would.
+func (f formScreen) applyMarks(c *ctx, m fieldMarksMsg) (screen, tea.Cmd) {
+	if m.field < 0 || m.field >= len(f.fields) || len(m.picked) != len(f.fields[m.field].picked) {
+		return f, nil
+	}
+	f.fields = slices.Clone(f.fields)
+	f.fields[m.field].picked = m.picked
+	f.msg, f.focus = "", m.field
+	if m.field < len(f.fields)-1 {
+		f.focus++
+	} else {
+		f.armed = true
+	}
+	return f.afterChange(c, m.field)
+}
+
+// eventsField is the form field of a webhook's event types: its words are the
+// types of the groups, none marked means every type, and enter opens the
+// screen that marks them by group, preset or one by one.
+func eventsField(label string, inst bool, chosen []string) formField {
+	words := groupWords(inst)
+	fld := multiOf(label, "enter opens the groups and presets; none marked delivers every type, up to 16 are named", words, nil, chosen)
+	fld.noneText = "every type"
+	fld.open = func(c *ctx, f formScreen, i int) tea.Cmd {
+		return push(newEventTypesScreen(c, f, i, inst), nil)
+	}
+	return fld
+}
+
+// The kinds of row of the event types screen.
+const (
+	rowPreset = iota
+	rowEvery
+	rowGroup
+	rowType
+)
+
+// eventRow is one line of the event types screen.
+type eventRow struct {
+	kind  int
+	index int    // the preset or group
+	word  string // for a type
+}
+
+// eventTypesScreen marks the event types of a webhook: the presets first, the
+// choice of every type, then each group with its types and what each reports.
+// Marking a group marks its types; marking a seventeenth type, or a group or
+// preset that would pass the limit, is refused with the count said.
+type eventTypesScreen struct {
+	base
+	form   formScreen
+	field  int
+	inst   bool
+	rows   []eventRow
+	marked map[string]bool
+	cursor int
+	msg    string
+}
+
+// newEventTypesScreen opens the marks of a form's field as the screen's own.
+func newEventTypesScreen(c *ctx, f formScreen, field int, inst bool) eventTypesScreen {
+	s := eventTypesScreen{base: base{c.newID()}, form: f, field: field, inst: inst, marked: map[string]bool{}}
+	for _, w := range f.fields[field].chosenWords() {
+		s.marked[w] = true
+	}
+	for i := range eventPresetsFor(inst) {
+		s.rows = append(s.rows, eventRow{kind: rowPreset, index: i})
+	}
+	s.rows = append(s.rows, eventRow{kind: rowEvery})
+	for gi, g := range eventGroupsFor(inst) {
+		s.rows = append(s.rows, eventRow{kind: rowGroup, index: gi})
+		for _, t := range g.types {
+			s.rows = append(s.rows, eventRow{kind: rowType, index: gi, word: eventWord(t)})
+		}
+	}
+	return s
+}
+
+// title is the heading.
+func (eventTypesScreen) title(*ctx) string { return "Event types" }
+
+// helpTopic is the webhooks' page.
+func (eventTypesScreen) helpTopic() topic { return topicWebhooks }
+
+// editing is false: the screen takes no text.
+func (eventTypesScreen) editing() bool { return false }
+
+// command is the command of the form under it.
+func (s eventTypesScreen) command(c *ctx) string { return s.form.command(c) }
+
+// keys lists the screen's keys.
+func (eventTypesScreen) keys() []keyHelp {
+	return []keyHelp{{"up/down", "move"}, {"space", "mark or unmark"}, {"enter", "done"}, {"esc", "keep what the form had"}}
+}
+
+// count is how many types are marked.
+func (s eventTypesScreen) count() int {
+	n := 0
+	for _, on := range s.marked {
+		if on {
+			n++
+		}
+	}
+	return n
+}
+
+// eventWordsOf are the words of a list of types.
+func eventWordsOf(types []v1.EventType) []string {
+	out := make([]string, len(types))
+	for i, t := range types {
+		out[i] = eventWord(t)
+	}
+	return out
+}
+
+// toggle marks or unmarks the row under the cursor, refusing what would pass
+// the limit.
+func (s eventTypesScreen) toggle() eventTypesScreen {
+	r := s.rows[s.cursor]
+	s.msg = ""
+	marked := map[string]bool{}
+	for w, on := range s.marked {
+		marked[w] = on
+	}
+	switch r.kind {
+	case rowEvery:
+		clear(marked)
+	case rowPreset:
+		clear(marked)
+		for _, w := range eventWordsOf(eventPresetsFor(s.inst)[r.index].types) {
+			marked[w] = true
+		}
+	case rowGroup:
+		words := eventWordsOf(eventGroupsFor(s.inst)[r.index].types)
+		all := true
+		for _, w := range words {
+			all = all && marked[w]
+		}
+		for _, w := range words {
+			marked[w] = !all
+		}
+	case rowType:
+		marked[r.word] = !marked[r.word]
+	}
+	n := 0
+	for _, on := range marked {
+		if on {
+			n++
+		}
+	}
+	if n > maxWebhookTypes {
+		s.msg = "not marked: a webhook names at most " + itoa(maxWebhookTypes) + " types, and this would make " + itoa(int64(n)) + ". Unmark some, or choose every type."
+		return s
+	}
+	s.marked = marked
+	return s
+}
+
+// update moves, marks and leaves.
+func (s eventTypesScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
+	k, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return s, nil
+	}
+	switch k.String() {
+	case "up", "k":
+		s.cursor = max(s.cursor-1, 0)
+	case "down", "j":
+		s.cursor = min(s.cursor+1, len(s.rows)-1)
+	case "pgup":
+		s.cursor = max(s.cursor-c.bodyHeight()/2, 0)
+	case "pgdown":
+		s.cursor = min(s.cursor+c.bodyHeight()/2, len(s.rows)-1)
+	case "home":
+		s.cursor = 0
+	case "end":
+		s.cursor = len(s.rows) - 1
+	case "space":
+		s = s.toggle()
+	case "esc":
+		return s, back(false, "")
+	case "enter":
+		fld := s.form.fields[s.field]
+		picked := make([]bool, len(fld.choices))
+		for i, w := range fld.choices {
+			picked[i] = s.marked[w]
+		}
+		to, field := s.form.id, s.field
+		return s, tea.Batch(back(false, ""), func() tea.Msg { return deliverMsg{to: to, msg: fieldMarksMsg{field: field, picked: picked}} })
+	}
+	return s, nil
+}
+
+// rowText draws one row: its mark, its words and, for a type, what it reports.
+func (s eventTypesScreen) rowText(st styler, avail int, r eventRow, nameW int) string {
+	box := func(on bool) string {
+		if on {
+			return "[x] "
+		}
+		return "[ ] "
+	}
+	switch r.kind {
+	case rowPreset:
+		p := eventPresetsFor(s.inst)[r.index]
+		words := eventWordsOf(p.types)
+		same := len(words) == s.count()
+		for _, w := range words {
+			same = same && s.marked[w]
+		}
+		return box(same) + "preset: " + p.name + st.faint("  ("+plural(len(words), "type")+")")
+	case rowEvery:
+		return box(s.count() == 0) + "every type" + st.faint("  (no limit; types added later are delivered too)")
+	case rowGroup:
+		g := eventGroupsFor(s.inst)[r.index]
+		n := 0
+		for _, w := range eventWordsOf(g.types) {
+			if s.marked[w] {
+				n++
+			}
+		}
+		return box(n == len(g.types)) + st.bold(g.name) + st.faint("  ("+itoa(int64(n))+" of "+itoa(int64(len(g.types)))+")")
+	}
+	t := v1.EventType(v1.EventType_value[eventTypePrefix+strings.ToUpper(strings.ReplaceAll(r.word, "-", "_"))])
+	return "    " + box(s.marked[r.word]) + padRight(r.word, nameW) + "  " + st.faint(trunc(eventMeaning[t], max(avail-8-nameW-2, 0)))
+}
+
+// view draws the count, the rows around the cursor, and why the last mark was
+// refused.
+func (s eventTypesScreen) view(c *ctx) []string {
+	nameW := 0
+	for _, r := range s.rows {
+		if r.kind == rowType {
+			nameW = max(nameW, width(r.word))
+		}
+	}
+	count := "every type is delivered"
+	if n := s.count(); n > 0 {
+		count = itoa(int64(n)) + " of " + itoa(maxWebhookTypes) + " types marked"
+	}
+	head := append(wrap(count+". The body of each type is in the events reference (docs/reference/events.md).", c.w), "")
+	room := max(c.bodyHeight()-len(head)-2, 3)
+	from := max(min(s.cursor-room/2, len(s.rows)-room), 0)
+	lines := slices.Clone(head)
+	for i := from; i < min(from+room, len(s.rows)); i++ {
+		if i == s.cursor {
+			lines = append(lines, c.st.reverse(fit("> "+s.rowText(styler{}, c.w-2, s.rows[i], nameW), c.w)))
+		} else {
+			lines = append(lines, "  "+s.rowText(c.st, c.w-2, s.rows[i], nameW))
+		}
+	}
+	if s.msg != "" {
+		lines = append(lines, "", c.st.bad(trunc(s.msg, c.w)))
+	}
+	return lines
+}

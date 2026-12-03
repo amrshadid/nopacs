@@ -68,6 +68,7 @@ var guideExitCodes = []guideExit{
 	{8, "already exists, or clashes with what is there (with --exists-ok: exists with other values)"},
 	{9, "unavailable: the server, or a database or storage it needs, does not answer now; a retry may help"},
 	{10, "data loss: archived data found missing or damaged; a person mends it, a retry does not"},
+	{11, "a job ended partial (job watch, --wait): what it could do was done and the rest was refused or failed; read the job's failures"},
 }
 
 // exitCodesText is the part of the root's help that lists the exit codes,
@@ -101,7 +102,12 @@ const (
 		`an agent always names a command, and nopacs alone without a terminal prints the usage and exits 2. ` +
 		`A command that removes, revokes or skips something for good asks on a terminal for a name or id to be typed again; ` +
 		`--yes skips that question and is required without a terminal (exit 2 otherwise, nothing sent); ` +
-		`--dry-run, where a command has it, says what it would do and sends nothing.`
+		`--dry-run, where a command has it, says what it would do and sends nothing. ` +
+		`Four flags each ask something different before a change, and none stands in for another: ` +
+		`--plan (dataset download) says what a download would fetch and fetches nothing; ` +
+		`--preview shows the server's preview of a change with the token that confirms it, and the change is made only by a second call that gives the token; ` +
+		`--test-only has the server check a create or a change, and store nothing; ` +
+		`--dry-run (a delete) says what the delete would remove.`
 )
 
 // guideRepeat says how a script runs its creates again: the creates that

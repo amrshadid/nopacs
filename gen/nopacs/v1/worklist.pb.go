@@ -720,9 +720,15 @@ type ListStepsRequest struct {
 	// How many steps a page holds, 1 to 1000; 0 is 100.
 	PageSize int32 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// The next_page_token of the page before, or empty for the first.
-	PageToken     string `protobuf:"bytes,4,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PageToken string `protobuf:"bytes,4,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// Only the steps not canceled whose Study Instance UID (0020,000D) is this
+	// one, as the order named it (PS3.5 9.1: digits and dots, 1 to 64
+	// characters); empty for every step. The answer is one page, whatever
+	// page_size says, and page_token is empty with it. Needs operator on the
+	// tenant, and is refused a masked key.
+	StudyInstanceUid string `protobuf:"bytes,5,opt,name=study_instance_uid,json=studyInstanceUid,proto3" json:"study_instance_uid,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ListStepsRequest) Reset() {
@@ -779,6 +785,13 @@ func (x *ListStepsRequest) GetPageSize() int32 {
 func (x *ListStepsRequest) GetPageToken() string {
 	if x != nil {
 		return x.PageToken
+	}
+	return ""
+}
+
+func (x *ListStepsRequest) GetStudyInstanceUid() string {
+	if x != nil {
+		return x.StudyInstanceUid
 	}
 	return ""
 }
@@ -954,13 +967,14 @@ const file_nopacs_v1_worklist_proto_rawDesc = "" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\">\n" +
 	"\x0fGetStepResponse\x12+\n" +
-	"\x04step\x18\x01 \x01(\v2\x17.nopacs.v1.WorklistStepR\x04step\"\x9d\x01\n" +
+	"\x04step\x18\x01 \x01(\v2\x17.nopacs.v1.WorklistStepR\x04step\"\xcb\x01\n" +
 	"\x10ListStepsRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x125\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1d.nopacs.v1.WorklistStepStatusR\x06status\x12\x1b\n" +
 	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x04 \x01(\tR\tpageToken\"\xa2\x01\n" +
+	"page_token\x18\x04 \x01(\tR\tpageToken\x12,\n" +
+	"\x12study_instance_uid\x18\x05 \x01(\tR\x10studyInstanceUid\"\xa2\x01\n" +
 	"\x11ListStepsResponse\x12-\n" +
 	"\x05steps\x18\x01 \x03(\v2\x17.nopacs.v1.WorklistStepR\x05steps\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x126\n" +

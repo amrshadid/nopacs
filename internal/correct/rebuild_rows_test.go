@@ -35,7 +35,11 @@ func (r *rig) recordBytes(id string) []byte {
 // the catalog; hiding only by the records would show a series the delete
 // withdrew.
 func TestReplaceHidesADeleteWhoseRecordIsGone(t *testing.T) {
-	r := newRig(t, false)
+	onBoth(t, testReplaceHidesADeleteWhoseRecordIsGone)
+}
+
+func testReplaceHidesADeleteWhoseRecordIsGone(t *testing.T, pg bool) {
+	r := newRig(t, pg)
 	r.archive(crashFiles...)
 	seriesList := r.seriesList()
 	s := seriesList[0]
@@ -66,7 +70,11 @@ func TestReplaceHidesADeleteWhoseRecordIsGone(t *testing.T) {
 // committed record is put back; the row says undone, so the replace keeps
 // the study in the catalog.
 func TestReplaceReadsAnOldRecordAsItsRowSays(t *testing.T) {
-	r := newRig(t, false)
+	onBoth(t, testReplaceReadsAnOldRecordAsItsRowSays)
+}
+
+func testReplaceReadsAnOldRecordAsItsRowSays(t *testing.T, pg bool) {
+	r := newRig(t, pg)
 	r.archive(crashFiles...)
 	seriesList := r.seriesList()
 	s := seriesList[0]

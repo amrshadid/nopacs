@@ -85,8 +85,8 @@ func (f *senderFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.BoolVar(&f.allowIdentified, "allow-identified", false, "whether the sender may also send instances archived as received, without their profile version recorded whole, or with an accepted pixel risk; false, the default, sends only de-identified instances. Needs admin on the installation, never a masked key (--allow-identified=false clears it)")
 	fl.IntVar(&f.maxAssociations, "max-associations", 0, "the most associations (for a stow sender, requests) it holds open at once, from 1 to 16 (default 2)")
 	fl.StringVar(&f.maxBytesPerSec, "max-bytes-per-second", "", "the most bytes per second it sends, a size such as 10MiB, from 64KiB to 1TiB; 0 for no bound of its own")
-	fl.StringVar(&f.connectTimeout, "connect-timeout", "", "how long to wait for a connection, the TLS handshake and an association: a number and s or m, from 1s to 5m (default 30s)")
-	fl.StringVar(&f.responseTimeout, "response-timeout", "", "how long to wait for the peer's answer to one C-STORE or request: a number and s, m or h, from 5s to 1h (default 5m)")
+	fl.StringVar(&f.connectTimeout, "connect-timeout", "", "how long to wait for a connection, the TLS handshake and an association: a number and s, m, h, d or w, from 1s to 5m (default 30s)")
+	fl.StringVar(&f.responseTimeout, "response-timeout", "", "how long to wait for the peer's answer to one C-STORE or request: a number and s, m, h, d or w, from 5s to 1h (default 5m)")
 	if forSet {
 		fl.BoolVar(&f.noTLS, "no-tls", false, "turn TLS off")
 		for _, n := range senderTLSFlags {

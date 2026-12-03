@@ -148,10 +148,10 @@ func quarantineFilter(tenant string) *v1.ListQuarantinedFilesRequest {
 
 // quarantinePage asks for one page of a tenant's quarantined files held
 // now, newest first.
-func quarantinePage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
+func quarantinePage(c *ctx, owner, gen int, token, tenant string, st heldFilters) tea.Cmd {
 	cl, loc := c.client, c.loc
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		req := quarantineFilter(tenant)
+		req := st.request(tenant)
 		req.PageSize, req.PageToken = pageSize, token
 		res, err := client.Call(ctx, cl, "quarantine list", func(ctx context.Context) (*v1.ListQuarantinedFilesResponse, error) {
 			return cl.Quarantine.ListQuarantinedFiles(ctx, req)
@@ -160,7 +160,7 @@ func quarantinePage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 			rows := make([]row, 0, len(r.GetFiles()))
 			for _, f := range r.GetFiles() {
 				rows = append(rows, row{cells: []string{f.GetId(), output.QuarantineReason(f.GetReason()), f.GetReceiver(),
-					output.Bytes(f.GetSizeBytes()), listTime(f.GetQuarantineTime(), loc)}, ref: f})
+					output.Bytes(f.GetSizeBytes()), listTime(f.GetQuarantineTime(), loc), deviceWords(f)}, ref: f})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})

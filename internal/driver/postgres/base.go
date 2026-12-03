@@ -29,6 +29,21 @@ type base struct {
 	// "tenant database"), and short how it calls its owner ("master",
 	// "tenant").
 	name, short string
+	// retryWrites makes write run a change again after a deadlock or a
+	// serialization failure. Tenant leaves it off: its pipeline retries
+	// whole steps, hooks included, and a second layer would multiply the
+	// attempts.
+	retryWrites bool
+	// baseSeams are the points where a test changes what a write does.
+	writeSeams baseSeams
+}
+
+// baseSeams are nil in a running server and set only through export_test.go.
+type baseSeams struct {
+	// failWrite, when set, is called after a write's function returned nil
+	// and before its commit, with the attempt's number from 1; an error it
+	// returns ends that attempt as if Postgres had raised it there.
+	failWrite func(attempt int) error
 }
 
 // connect opens the pool for address and fills the base around it.

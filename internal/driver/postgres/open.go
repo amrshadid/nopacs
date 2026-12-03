@@ -55,6 +55,15 @@ func openPool(ctx context.Context, address, name string, opts poolOptions) (*pgx
 	if opts.idle > 0 && !given["pool_max_conn_idle_time"] {
 		cfg.MaxConnIdleTime = opts.idle
 	}
+	if opts.minConns > 0 && !given["pool_min_conns"] {
+		cfg.MinConns = int32(opts.minConns) //nolint:gosec // G115: a small constant of this package.
+	}
+	if !given["pool_health_check_period"] && cfg.MaxConnIdleTime > 0 && cfg.MaxConnIdleTime/4 < cfg.HealthCheckPeriod {
+		// The pool lets an idle connection go only at a health check, so
+		// the check must come more often than the idle time, or a
+		// connection would be kept up to twice as long as asked.
+		cfg.HealthCheckPeriod = max(cfg.MaxConnIdleTime/4, 500*time.Millisecond)
+	}
 	if cfg.MaxConns < minConnections {
 		cfg.MaxConns = minConnections
 	}
@@ -87,6 +96,9 @@ type poolOptions struct {
 	maxConns int
 	// idle is how long an idle connection is kept; 0 leaves pgx's default.
 	idle time.Duration
+	// minConns is how many connections the pool keeps open however idle;
+	// 0 leaves pgx's default (none kept).
+	minConns int
 }
 
 // poolParams returns which parameters the address's query gives.

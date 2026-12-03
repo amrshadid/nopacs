@@ -48,11 +48,12 @@ func TestArchiveBrowserWalksFourLevels(t *testing.T) {
 		i1, i2 := -1, -1
 		for i, l := range lines {
 			// The instance id is cut on 80 columns to make room for the size, so a
-			// row is found by its number.
-			if strings.Contains(l, " 1  MR Image Storage") {
+			// row is found by its number, which starts its column.
+			f := strings.Fields(strings.TrimPrefix(l, ">"))
+			if len(f) > 0 && f[0] == "1" && strings.Contains(l, "MR Image Storage") {
 				i1 = i
 			}
-			if strings.Contains(l, " 2  MR Image Storage") {
+			if len(f) > 0 && f[0] == "2" && strings.Contains(l, "MR Image Storage") {
 				i2 = i
 			}
 		}
@@ -74,7 +75,7 @@ func TestArchiveBrowserWalksFourLevels(t *testing.T) {
 		r.key("esc")
 		r.expect("Patients of lab1")
 		r.key("esc")
-		r.expect("Tenant lab1", "─ Holds ", "Patients        2", "Studies         3", "Series          5", "Instances  12,345")
+		r.expect("Tenant lab1", "─ Holds ", "Patients   2", "Studies    3", "Series     5", "Instances  12,345")
 	}
 }
 
@@ -136,7 +137,7 @@ func TestReceptionsPaneCountsByStep(t *testing.T) {
 				Counts: &v1.ReceptionCounts{FilesReceived: 1200, FilesArchived: 1190, FilesQuarantined: 10}, StartTime: timestamp(-i)})
 		}
 	})
-	r.key("enter", "enter", "e")
+	r.key("enter", "enter", "R")
 	r.expect("Receptions of lab1", "─ rc-a ", "1,200 received, 1,190 archived", "10 quarantined", "By step   done      ██████████ 2",
 		"(3 rows loaded)", "$ nopacs reception list lab1")
 }

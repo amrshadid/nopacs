@@ -31,7 +31,7 @@ takes the tenant first. Listing and showing need the reader role on the tenant
 
 // filesText words a count of files and their bytes.
 func filesText(files, bytes int64) string {
-	return fmt.Sprintf("%d files, %d bytes", files, bytes)
+	return nounCount(files, "file", "files") + ", " + output.Human(bytes)
 }
 
 // receptionDetails lists one reception as labeled values.
@@ -164,7 +164,7 @@ its value.`,
 	cmd.Flags().StringVar(&studyUID, "study-uid", "", "only the receptions of this Study Instance UID, as received (needs the operator role)")
 	cmd.Flags().StringArrayVar(&steps, "step", nil, "only the receptions in this step; repeat to include more steps")
 	cmd.Flags().BoolVar(&inProgress, "in-progress", false, "only the receptions that have not ended")
-	cmd.Flags().StringVar(&since, "since", "", "only receptions whose first file arrived at or after this time: a date, a time with its offset, or an age such as 24h")
+	cmd.Flags().StringVar(&since, "since", "", "only receptions whose first file arrived at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 24h")
 	cmd.Flags().StringVar(&until, "until", "", "only receptions whose first file arrived before this time, written like --since")
 	enumCompletion(cmd, "step", v1.ReceptionStep_name, receptionStepPrefix)
 	l.add(cmd)

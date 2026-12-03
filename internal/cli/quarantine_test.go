@@ -79,7 +79,7 @@ func TestQuarantineListAndShow(t *testing.T) {
 		"ID:               q-label\nState:            held\nReason:           bad label\n"+
 			"  attribute:      PatientID\n  fault:          missing\n  label:          patient\n"+
 			"Receiver:         scanner1\nReception:        rcp-1\nCalling AE title: PRISMA1\nCalled AE title:  NOPACS\nAddress:          192.0.2.7:51234\n"+
-			"Size:             2048 bytes\nSHA-256:          "+strings.Repeat("ab", 32)+"\nSOP class:        -\nSOP instance:     1.2.3.4\nStudy:            1.2.3\n"+
+			"Size:             2.0 KiB\nSHA-256:          "+strings.Repeat("ab", 32)+"\nSOP class:        -\nSOP instance:     1.2.3.4\nStudy:            1.2.3\n"+
 			"Series:           -\nTransfer syntax:  -\nBytes held:       yes\nQuarantined:      2026-11-17 15:00:00 +03:00\nDecided:          -\n", "")
 	// Without --show-values the server answers each attribute's VR alone.
 	with := r.run("quarantine", "show", "lab1", "q-label", "--header")

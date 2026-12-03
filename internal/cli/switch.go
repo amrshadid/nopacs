@@ -122,7 +122,7 @@ reason, such as STORAGE_SWITCHING when another switch runs.`,
 	fl.StringVar(&confirm, "confirm", "", "the confirm token that --validate showed, to do the switch")
 	fl.BoolVar(&skip, "skip-verification", false, "switch although the replica has no clean scrub since its backfill or no empty compare from it alone; needs --reason")
 	fl.StringVar(&reason, "reason", "", "why the checks are passed over, in your own words, kept in the audit entry (with --skip-verification)")
-	spanVar(fl, &drain, "drain-timeout", 0, false, "how long the copy may take to drain before the switch is refused, 1s to 1h, such as 90s or 15m; the server's ten minutes when not given")
+	spanVar(fl, &drain, "drain-timeout", 0, false, "how long the copy may take to drain before the switch is refused, a number and s, m, h, d or w, 1s to 1h, such as 90s or 15m; the server's ten minutes when not given")
 	fl.BoolVar(&wait, "wait", false, "if the call times out, read the storage's status until the switch is over, and exit 0 only if it happened; a refusal the server sends ends the command at once")
 	cmd.MarkFlagsMutuallyExclusive("validate", "confirm")
 	cmd.MarkFlagsOneRequired("validate", "confirm")

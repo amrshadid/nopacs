@@ -542,16 +542,18 @@ class EditPreviewInstance(_message.Message):
     def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., revision: _Optional[int] = ..., attributes: _Optional[_Iterable[_Union[EditPreviewAttribute, _Mapping]]] = ...) -> None: ...
 
 class EditPreview(_message.Message):
-    __slots__ = ("instances", "storages", "issue_time", "confirm")
+    __slots__ = ("instances", "storages", "issue_time", "confirm", "warnings")
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     STORAGES_FIELD_NUMBER: _ClassVar[int]
     ISSUE_TIME_FIELD_NUMBER: _ClassVar[int]
     CONFIRM_FIELD_NUMBER: _ClassVar[int]
+    WARNINGS_FIELD_NUMBER: _ClassVar[int]
     instances: _containers.RepeatedCompositeFieldContainer[EditPreviewInstance]
     storages: _containers.RepeatedScalarFieldContainer[str]
     issue_time: _timestamp_pb2.Timestamp
     confirm: str
-    def __init__(self, instances: _Optional[_Iterable[_Union[EditPreviewInstance, _Mapping]]] = ..., storages: _Optional[_Iterable[str]] = ..., issue_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., confirm: _Optional[str] = ...) -> None: ...
+    warnings: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, instances: _Optional[_Iterable[_Union[EditPreviewInstance, _Mapping]]] = ..., storages: _Optional[_Iterable[str]] = ..., issue_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., confirm: _Optional[str] = ..., warnings: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class EditResponse(_message.Message):
     __slots__ = ("preview", "correction")

@@ -61,8 +61,13 @@ func heldDifferentFile(t *testing.T) (*stowSite, string, []byte) {
 	if bytes.Equal(changed, first) {
 		t.Fatal("the corpus file holds no patient name to change")
 	}
-	if status, body := s.store(s.key, "studies/"+ctStudyUID, stowPart{raw: changed}); status != http.StatusOK {
-		t.Fatalf("the second file: %d %s", status, body)
+	// The receiver does not de-identify, so the part is refused with a
+	// conflict whose failure reason is 0111H (PS3.18 10.5.1: the instance
+	// is already held); the bytes must still be kept in the quarantine,
+	// which waitHeld below proves.
+	status, body := s.store(s.key, "studies/"+ctStudyUID, stowPart{raw: changed})
+	if status != http.StatusConflict || !bytes.Contains(body, []byte(`"Value":[273]`)) {
+		t.Fatalf("the second file: %d %s, want 409 with failure reason 0111H (273)", status, body)
 	}
 	return s, s.waitHeld("QUARANTINE_REASON_DIFFERENT_FILE"), changed
 }

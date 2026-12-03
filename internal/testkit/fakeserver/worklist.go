@@ -256,6 +256,17 @@ func (h worklistHandler) ListSteps(_ context.Context, req *v1.ListStepsRequest) 
 	if err != nil {
 		return nil, err
 	}
+	uid := req.GetStudyInstanceUid()
+	if uid != "" {
+		// The server's filter: an operator's, refused a masked key, and one
+		// page of the steps not canceled.
+		if err := s.refuseMasked(messageMaskedOriginals); err != nil {
+			return nil, err
+		}
+		if req.GetPageToken() != "" {
+			return nil, fault.New(fault.Invalid, "page_token: is empty with study_instance_uid")
+		}
+	}
 	var keys []string
 	counts := map[v1.WorklistStepStatus]int64{}
 	for _, k := range s.wl.order {
@@ -264,13 +275,19 @@ func (h worklistHandler) ListSteps(_ context.Context, req *v1.ListStepsRequest) 
 			continue
 		}
 		counts[st.GetStatus()]++
+		if uid != "" && (st.GetStudyInstanceUid() != uid || st.GetStatus() == v1.WorklistStepStatus_WORKLIST_STEP_STATUS_CANCELED) {
+			continue
+		}
 		if req.GetStatus() == v1.WorklistStepStatus_WORKLIST_STEP_STATUS_UNSPECIFIED || req.GetStatus() == st.GetStatus() {
 			keys = append(keys, k)
 		}
 	}
-	page, next, err := pageOfKeys(keys, req.GetPageSize(), req.GetPageToken())
-	if err != nil {
-		return nil, err
+	page, next := keys, ""
+	if uid == "" {
+		var err error
+		if page, next, err = pageOfKeys(keys, req.GetPageSize(), req.GetPageToken()); err != nil {
+			return nil, err
+		}
 	}
 	out := &v1.ListStepsResponse{NextPageToken: next}
 	for _, k := range page {

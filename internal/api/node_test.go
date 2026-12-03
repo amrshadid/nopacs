@@ -361,6 +361,31 @@ func testEchoNode(t *testing.T) {
 	if o.err != nil || o.res.(*v1.EchoNodeResponse).GetAnswered() || o.res.(*v1.EchoNodeResponse).GetPhrase() == "" {
 		t.Fatalf("a node not reached: %v %v", o.res, o.err)
 	}
+	if !o.res.(*v1.EchoNodeResponse).GetUnreachable() {
+		t.Errorf("a node that took no connection is not said unreachable: %v", o.res)
+	}
+	// A destination the installation's rules refuse is a state that forbids
+	// the try, not a node that did not answer; a failed TLS handshake is an
+	// answer that is not success, not an unreachable node.
+	api.SetNodes(f.handlers, faultNodes{fault: tenant.SenderFaultAddressNotAllowed})
+	if o := echo(f.as(f.lab1Operator)); connect.CodeOf(o.err) != connect.CodeFailedPrecondition || !strings.Contains(o.err.Error(), "refuses") {
+		t.Errorf("a destination the installation does not allow: %v %v", o.res, o.err)
+	}
+	api.SetNodes(f.handlers, faultNodes{fault: tenant.SenderFaultTLSFailed})
+	if o := echo(f.as(f.lab1Operator)); o.err != nil || o.res.(*v1.EchoNodeResponse).GetAnswered() || o.res.(*v1.EchoNodeResponse).GetUnreachable() {
+		t.Errorf("a failed TLS handshake: %v %v", o.res, o.err)
+	}
+}
+
+// faultNodes reaches every node by a dial that fails with the fault, as the
+// server's connections fail before anything is said on them.
+type faultNodes struct{ fault tenant.SenderFault }
+
+// Client returns a client of n whose every connection fails with the fault.
+func (p faultNodes) Client(_ context.Context, _, _ string, n tenant.Node, _ func(context.Context) ([]byte, error)) (*remote.Client, error) {
+	return remote.New(remote.Config{Node: n,
+		Dial:   func(context.Context) (net.Conn, error) { return nil, errors.New("no connection") },
+		Phrase: func(error) (string, tenant.SenderFault, bool) { return "the installation refuses it", p.fault, true }})
 }
 
 // queryAll runs Query and gathers what it streamed.

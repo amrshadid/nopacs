@@ -72,9 +72,13 @@ type helpScreen struct {
 func commonKeys(below screen) []keyHelp {
 	var ks []keyHelp
 	if _, isList := below.(listScreen); isList {
-		ks = append(ks, keyHelp{"/", "filter the rows; esc clears the filter"},
+		ks = append(ks, keyHelp{"/", "opens the bar: what is typed filters the rows (esc puts the filter back), or names a place, a thing or an action to go to"},
 			keyHelp{"pgup/pgdown", "a page at a time"}, keyHelp{"home/end", "first and last row"},
 			keyHelp{"ctrl+r", "fetch the rows again"})
+	} else if !below.editing() {
+		if _, guarded := below.(guard); !guarded {
+			ks = append(ks, keyHelp{"/", "opens the bar: type the start of a place, a thing's name or an action, then enter goes there"})
+		}
 	}
 	if lv, ok := below.(liver); ok && lv.isLive() {
 		ks = append(ks, keyHelp{"ctrl+p", "pause the live refresh, or resume it"})
@@ -103,7 +107,9 @@ func newHelp(c *ctx, stack []screen) helpScreen {
 	}
 	var entries []keyHelp
 	for _, k := range below.keys() {
-		if note, ok := notes[k.key]; ok && !below.editing() {
+		// On a screen with an action list, enter and the arrows work the
+		// list: the page's words for them are about its list screen.
+		if note, ok := notes[k.key]; ok && !below.editing() && !actionListKey(k) {
 			k.what += ": " + note
 		}
 		entries = append(entries, k)
@@ -114,7 +120,11 @@ func newHelp(c *ctx, stack []screen) helpScreen {
 		for _, k := range entries {
 			have[k.key] = true
 		}
-		for _, k := range append(commonKeys(below), keyHelp{"?", "this help"}, keyHelp{"q", "quit"}) {
+		common := append(commonKeys(below), keyHelp{"?", "this help"})
+		if _, guarded := below.(guard); !guarded {
+			common = append(common, keyHelp{"q", "quit"})
+		}
+		for _, k := range common {
 			if !have[k.key] {
 				entries = append(entries, k)
 			}

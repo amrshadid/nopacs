@@ -153,12 +153,31 @@ func (h correctionHandler) Edit(_ context.Context, req *v1.EditRequest) (*v1.Edi
 		}
 		in.Attributes = append(in.Attributes, a)
 	}
+	// The fake's profile takes InstitutionName out, as the basic profile
+	// does: a preview warns of it in the server's words.
+	var warnings []string
+	for _, c := range req.GetChanges() {
+		if c.GetAttribute() == "InstitutionName" && !c.GetRemove() {
+			warnings = append(warnings, "the tenant's profile basic@1 takes InstitutionName (0008,0080) out (remove): "+
+				"an edit does not put back what de-identification takes out")
+		}
+	}
 	if req.GetValidateOnly() {
 		return &v1.EditResponse{Preview: &v1.EditPreview{Instances: []*v1.EditPreviewInstance{in}, Storages: []string{"main"},
-			IssueTime: timestamppb.New(s.now()), Confirm: tokenOf(t)}}, nil
+			IssueTime: timestamppb.New(s.now()), Confirm: tokenOf(t), Warnings: warnings}}, nil
 	}
 	if req.GetConfirm() != tokenOf(t) {
 		return nil, fault.New(fault.Precondition, "the confirm token is not this server's preview of the same edit")
+	}
+	// An edit whose target changed between the preview and the edit is
+	// recorded abandoned with its reason, as the server answers it.
+	for _, c := range req.GetChanges() {
+		if c.GetValue() == "target-changes" {
+			ab := s.newCorrection(req.GetTenant(), &v1.Correction{Kind: v1.CorrectionKind_CORRECTION_KIND_EDIT, State: v1.CorrectionState_CORRECTION_STATE_ABANDONED,
+				Target: t, Reason: req.GetReason(), EndTime: timestamppb.New(s.now()),
+				StateReason: "the target changed before the publish"})
+			return &v1.EditResponse{Correction: ab}, nil
+		}
 	}
 	c := s.newCorrection(req.GetTenant(), &v1.Correction{Kind: v1.CorrectionKind_CORRECTION_KIND_EDIT, State: v1.CorrectionState_CORRECTION_STATE_COMMITTED,
 		Target: t, Reason: req.GetReason(), Counts: &v1.CorrectionCounts{Series: 1, Instances: 1}, CommitTime: timestamppb.New(s.now()),

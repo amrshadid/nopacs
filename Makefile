@@ -600,6 +600,31 @@ prove-viewer:
 		$(if $(PROVE_DOCKER_HOST),--docker-host "$(PROVE_DOCKER_HOST)") \
 		$(if $(PROVE_VIEWER_SHOTS),--keep-shots "$(PROVE_VIEWER_SHOTS)")
 
+# The public files the proof of each kind of imaging uses
+# (scripts/tools/fetch-corpus.py): each fetched from its source and checked
+# against the SHA-256 in scripts/lib/nopacs_scripts/corpus_manifest.json, the
+# rest built from them; nothing binary is kept in the repository. The cache is
+# NOPACS_KINDS_CORPUS, by default ~/.cache/nopacs/kinds.
+.PHONY: fetch-corpus
+fetch-corpus:
+	"$(PYTHON)" -I scripts/tools/fetch-corpus.py
+
+# The proof of each kind of imaging (scripts/prove/kinds.py): CT, MR, CR, DX,
+# MG, NM, PET, XA, ultrasound, enhanced multi-frame, breast tomosynthesis, SR,
+# PDF, key objects, presentation states, RT, segmentations, video and
+# whole-slide images, each received at several de-identifying receivers and
+# over STOW-RS, then judged by tools that are not NoPACs (pydicom, highdicom,
+# dicomweb-client, dcmtk, ffprobe, pynetdicom peers): de-identified, cataloged,
+# read back, sent, deleted and purged. Needs make fetch-corpus, DCMTK=dir,
+# ffprobe, and a PYTHON with scripts/requirements/prove-kinds.txt.
+# PROVE_KINDS_ONLY names kinds, comma-separated.
+FFPROBE          ?= ffprobe
+PROVE_KINDS_ONLY ?=
+.PHONY: prove-kinds
+prove-kinds:
+	"$(PYTHON)" -I scripts/prove/kinds.py --go "$(GO)" --dcmtk "$(DCMTK)" --ffprobe "$(FFPROBE)" \
+		$(if $(PROVE_KINDS_ONLY),--only "$(PROVE_KINDS_ONLY)")
+
 # The proof of importing a directory (scripts/prove/importing.py): the real
 # program built, served and set up with its own commands; trees of two layouts
 # built from the public corpus with traps planted (a link, two names of one
@@ -987,6 +1012,15 @@ check-tui:
 	CGO_ENABLED=0 $(GO) build -o "$$dir/ptyserve" ./internal/testkit/cmd/ptyserve; \
 	status=0; $(PYTHON) scripts/check/tui.py --binary "$$dir/nopacs" --helper "$$dir/ptyserve" || status=$$?; \
 	rm -f "$$dir/nopacs" "$$dir/ptyserve"; rmdir "$$dir"; exit $$status
+
+# The interactive program under a pseudo-terminal against a real server:
+# the scenarios read what the screen shows and check it with pydicom,
+# dcmtk and the catalog's own file. The entry builds both binaries.
+.PHONY: check-tui-real
+
+check-tui-real:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-tui-real: no interpreter $(PYTHON)" >&2; exit 1; }
+	@CGO_ENABLED=0 $(PYTHON) scripts/check/tui-real.py --go "$(GO)" $(if $(DCMTK),--dcmtk "$(DCMTK)") $(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
 
 # ---------------------------------------------------------------------------
 # Everything CI runs, on one machine: the Python tools, the services in

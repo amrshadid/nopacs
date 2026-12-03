@@ -100,7 +100,7 @@ func auditActions(c *ctx, scope *v1.Scope, v auditView) []action {
 		}},
 		{key: "f", help: "filter by outcome and key", do: func(c *ctx, self screen, _ any) tea.Cmd {
 			cur, _ := self.(listScreen)
-			return push(newAuditFilter(c, cur.id, cur.params.(auditFilter)), nil)
+			return newAuditFilterFlow(c, cur.id, cur.params.(auditFilter))
 		}},
 		{key: "v", help: "verify seal", do: func(c *ctx, self screen, _ any) tea.Cmd {
 			cur, _ := self.(listScreen)
@@ -150,7 +150,7 @@ func auditListMsg(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool)
 	case reloadMsg:
 		return auditRestart(c, l, f)
 	case tea.KeyPressMsg:
-		if msg.String() == "ctrl+r" && !l.filtering {
+		if msg.String() == "ctrl+r" {
 			return auditRestart(c, l, f)
 		}
 	}
@@ -269,26 +269,59 @@ func auditCommand(f auditFilter) string {
 // auditCommandNote follows the audit list's command on the hint line.
 const auditCommandNote = "     (newest first)"
 
+// everyKey is the choice of the audit filter's key that asks for no key in
+// particular.
+const everyKey = "every key"
+
+// newAuditFilterFlow reads the keys the caller may list (every key for an
+// admin on the installation, else the keys that hold a grant on the tenant)
+// and opens the form that asks which outcome and which key's entries to show,
+// and tells the list with the given id.
+func newAuditFilterFlow(c *ctx, listID int, cur auditFilter) tea.Cmd {
+	tenant := cur.scope.GetTenant()
+	want := choiceWant{allKeys: true}
+	if tenant != "" {
+		want = choiceWant{tenantKeys: true}
+	}
+	return withChoices(c, tenant, "Filter the audit log", "nopacs audit list"+auditScopeFlag(cur.scope)+" --key-id KEY --outcome OUTCOME", want,
+		func(c *ctx, set choiceSet) screen { return newAuditFilter(c, listID, cur, set.picks[pickKey]) })
+}
+
 // newAuditFilter makes the form that asks which outcome and which key's entries
-// to show, and tells the list with the given id.
-func newAuditFilter(c *ctx, listID int, cur auditFilter) screen {
+// to show, the key picked from keys; with none read the key's id may be typed.
+func newAuditFilter(c *ctx, listID int, cur auditFilter, keys []pickItem) screen {
 	sel := 0
 	for i, w := range outcomeChoices {
 		if outcomeFromChoice(w) == cur.outcome {
 			sel = i
 		}
 	}
+	items := append([]pickItem{{word: everyKey, desc: "no filter by key"}}, keys...)
+	key := pickerField("Key", "the key whose entries to show; every key shows all", "key", items, orWords(cur.keyID, everyKey))
+	key.keyID = true
+	key.pick.typed = output.CheckKeyID
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Filter the audit log",
-		fields: []formField{
-			{label: "Outcome", choices: outcomeChoices, sel: sel},
-			{label: "Key id", hint: "leave empty for every key", in: field{}.set(cur.keyID), keyID: true},
-		},
-		verb: "filter",
+		fields:  []formField{{label: "Outcome", choices: outcomeChoices, sel: sel}, key},
+		verb:    "filter",
+		topic:   topicAudit,
+	}
+	f.cmdOf = func(f formScreen) string {
+		cmd := "nopacs audit list" + auditScopeFlag(cur.scope)
+		if k := f.valueOf("Key"); k != "" && k != everyKey {
+			cmd += " --key-id " + clean(k)
+		}
+		if o := f.value(0); o != outcomeChoices[0] {
+			cmd += " --outcome " + o
+		}
+		return cmd
 	}
 	f.submit = func(_ *ctx, f formScreen) (tea.Cmd, error) {
-		keyID := f.value(1)
+		keyID := f.valueOf("Key")
+		if keyID == everyKey {
+			keyID = ""
+		}
 		if keyID != "" {
 			if err := output.CheckKeyID(keyID); err != nil {
 				return nil, err
@@ -318,4 +351,127 @@ func grantScopeFlag(f grantFilter) string {
 		return " --tenant " + clean(t)
 	}
 	return " --installation"
+}
+
+// newSealVerify verifies a scope's audit log page by page and shows what the
+// verification found, an intact log or the problems. While it runs the screen
+// says how far it has come, and esc stops it between pages: a log of millions
+// of entries takes minutes, and a stopped verification says it is no verdict
+// on the whole log.
+func newSealVerify(c *ctx, scope *v1.Scope) (screen, tea.Cmd) {
+	d := detailScreen{base: base{c.newID()}, heading: "Audit seal of " + scopeName(scope), ref: &v1.VerifyAuditResponse{Intact: true}, loading: true, panels: sealPanels}
+	d.crumbText = "audit seal"
+	d.cmd = "nopacs audit verify" + auditScopeFlag(scope) + "     (checks that the audit log was not changed)"
+	d.actions = []action{{key: "c", help: "checkpoints", group: "Open", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+		s, cmd := newCheckpointList(c, scope)
+		return push(s, cmd)
+	}}}
+	s := sealScreen{detailScreen: d, scope: scope, running: true}
+	return s, verifySealPage(c, s.id, scope, 0)
+}
+
+// sealScreen is a verification: the detail screen with the pages of the
+// verifying call folded in as they come.
+type sealScreen struct {
+	detailScreen
+	scope *v1.Scope
+	// running says a page is in flight; pages counts those that came; stopped
+	// says the person stopped it before its end; failed is why a page could
+	// not be checked. A verdict is drawn only when none of the three holds:
+	// the totals of the pages that came before a stop or a failure say nothing
+	// about the entries after them.
+	running, stopped bool
+	pages            int
+	failed           error
+}
+
+// update folds in a page and asks for the next; the rest is the detail
+// screen's. A stop (esc cancels the page in flight) ends it where it is, and a
+// reload (ctrl+r, or v once it has ended) starts it again from the first entry.
+func (s sealScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
+	switch m := msg.(type) {
+	case sealPageMsg:
+		total, _ := s.ref.(*v1.VerifyAuditResponse)
+		next, err := addSealPage(total, m.res, m.from)
+		s.pages++
+		switch {
+		case err != nil:
+			// The screen says it itself: an error made here is no call's answer,
+			// so nothing else would show it.
+			s.running, s.loading, s.failed = false, false, err
+			return s, nil
+		case next == 0:
+			s.running, s.loading = false, false
+			return s, nil
+		}
+		return s, verifySealPage(c, s.id, s.scope, next)
+	case canceledMsg:
+		if s.running {
+			s.running, s.loading, s.stopped = false, false, true
+		}
+		return s, nil
+	case failMsg:
+		if s.running {
+			s.running, s.loading, s.failed = false, false, m.err
+		}
+		return s, nil
+	case reloadMsg:
+		return s.restart(c)
+	case tea.KeyPressMsg:
+		if k := m.String(); k == "ctrl+r" || (k == "v" && !s.running) {
+			return s.restart(c)
+		}
+	}
+	next, cmd := s.detailScreen.update(c, msg)
+	if d, ok := next.(detailScreen); ok {
+		s.detailScreen = d
+		return s, cmd
+	}
+	return next, cmd
+}
+
+// restart verifies the log again from its first entry, unless a page is still
+// in flight.
+func (s sealScreen) restart(c *ctx) (screen, tea.Cmd) {
+	if s.running {
+		return s, nil
+	}
+	s.ref, s.running, s.loading, s.stopped, s.failed, s.pages = &v1.VerifyAuditResponse{Intact: true}, true, true, false, nil, 0
+	return s, verifySealPage(c, s.id, s.scope, 0)
+}
+
+// view draws the verification: its progress while it runs, after a stop or
+// after a failure, the verdict only when every page came.
+func (s sealScreen) view(c *ctx) []string {
+	if !s.running && !s.stopped && s.failed == nil {
+		return s.detailScreen.view(c)
+	}
+	total, _ := s.ref.(*v1.VerifyAuditResponse)
+	state, note := "verifying", "esc stops it; what is checked so far is counted below"
+	switch {
+	case s.failed != nil:
+		state, note = "failed: "+clean(s.failed.Error()), "this is no verdict on the whole log: ctrl+r or v starts it again from the first entry"
+	case s.stopped:
+		state, note = "stopped", "this is no verdict on the whole log: ctrl+r or v starts it again from the first entry"
+	}
+	problems := "none so far"
+	if n := len(total.GetProblems()); n > 0 {
+		problems = itoa(int64(n)) + " so far; the verdict lists them when it ends"
+	}
+	panel := rowsPanel(c, "Verification", []pair{
+		{"State", state},
+		{"Checked", num(total.GetEntriesChecked()) + " entries, " + num(total.GetCheckpointsChecked()) + " checkpoints, in " + num(int64(s.pages)) + " page(s)"},
+		{"Problems", problems},
+		{"Note", note},
+	})
+	return panelBodyOf(c, []panelSpec{panel}, nil)
+}
+
+// keys adds the stop to the screen's keys while it runs, and the way to verify
+// again once it has ended.
+func (s sealScreen) keys() []keyHelp {
+	if s.running {
+		return []keyHelp{{"esc", "stop"}}
+	}
+	return append([]keyHelp{{"v", "verify again"}}, s.detailScreen.keys()...)
 }

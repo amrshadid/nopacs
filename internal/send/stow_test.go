@@ -442,7 +442,7 @@ func TestStowPeerDownUsesNoAttempts(t *testing.T) {
 		h, _ := s.Health("lab", "pacs")
 		return h.State == tenant.SenderDown
 	})
-	if h, _ := s.Health("lab", "pacs"); h.DownReason != tenant.SenderDownPeerFailing || h.Fault != tenant.SenderFaultUnreachable {
+	if h, _ := s.Health("lab", "pacs"); h.DownReason != tenant.SenderDownPeerFailing || h.Fault != tenant.SenderFaultConnectionRefused {
 		t.Errorf("health %+v, want down for peer_failing, unreachable", h)
 	}
 	for range 20 {

@@ -371,13 +371,17 @@ func Contract() Table {
 		nopacsv1connect.NodeServiceRetrieveProcedure:   onTenant(func() *nopacsv1.RetrieveRequest { return &nopacsv1.RetrieveRequest{} }, master.RoleOperator),
 
 		// WorklistService: "writer on the tenant." to make, change or cancel
-		// a step; "reader on the tenant." to list; "operator on the
+		// a step; "reader on the tenant" to list, operator to filter by UID; "operator on the
 		// tenant." to read one with its values.
 		nopacsv1connect.WorklistServiceCreateStepProcedure: onTenant(func() *nopacsv1.CreateStepRequest { return &nopacsv1.CreateStepRequest{} }, master.RoleWriter),
 		nopacsv1connect.WorklistServiceUpdateStepProcedure: onTenant(func() *nopacsv1.UpdateStepRequest { return &nopacsv1.UpdateStepRequest{} }, master.RoleWriter),
 		nopacsv1connect.WorklistServiceCancelStepProcedure: onTenant(func() *nopacsv1.CancelStepRequest { return &nopacsv1.CancelStepRequest{} }, master.RoleWriter),
 		nopacsv1connect.WorklistServiceGetStepProcedure:    onTenant(func() *nopacsv1.GetStepRequest { return &nopacsv1.GetStepRequest{} }, master.RoleOperator),
-		nopacsv1connect.WorklistServiceListStepsProcedure:  onTenant(func() *nopacsv1.ListStepsRequest { return &nopacsv1.ListStepsRequest{} }, master.RoleReader),
+		nopacsv1connect.WorklistServiceListStepsProcedure: byMessage(
+			func() *nopacsv1.ListStepsRequest { return &nopacsv1.ListStepsRequest{} },
+			func(m *nopacsv1.ListStepsRequest) access.Requirement {
+				return tenantRole(m.GetTenant(), master.RoleReader, m.GetStudyInstanceUid() != "")
+			}),
 
 		// ProfileService: "admin on the tenant." to make a version,
 		// "operator on the tenant." to read, check, try, explain and

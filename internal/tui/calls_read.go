@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -13,7 +12,6 @@ import (
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/download"
 	"github.com/amrshadid/nopacs/internal/cli/output"
-	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // patientsPage asks for one page of a tenant's patients, newest first.
@@ -122,6 +120,19 @@ func metadataPage(c *ctx, owner, gen int, token, tenant string, s *v1.Series) te
 	})
 }
 
+// getInstanceMetadata reads one instance's header.
+func getInstanceMetadata(c *ctx, owner int, tenant string, s *v1.Series, instance string) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		res, err := client.Call(ctx, cl, "series show", func(ctx context.Context) (*v1.GetInstanceMetadataResponse, error) {
+			return cl.Metadata.GetInstanceMetadata(ctx, &v1.GetInstanceMetadataRequest{
+				Tenant: tenant, PatientLabel: s.GetPatientLabel(), StudyLabel: s.GetStudyLabel(), SeriesLabel: s.GetLabel(), InstanceId: instance,
+			})
+		})
+		return answer(res, err, func(r *v1.GetInstanceMetadataResponse) tea.Msg { return detailMsg{ref: r.GetInstance()} })
+	})
+}
+
 // headerState says in a word whether an instance's header is whole.
 func headerState(in *v1.InstanceMetadata) string {
 	switch {
@@ -161,41 +172,17 @@ func (s *dlState) get() download.Progress {
 	return s.p
 }
 
-// runDownload starts a download of one or more targets, one after the other
-// into the same directory, in a call the screen follows rather than waits for:
-// it may take hours, and leaving the screen stops it, keeping the files that
-// are whole. It has no deadline of its own. The counts of the targets done
-// stay in the progress, so it reads as one download; a target that stops it
-// is named, and the targets after it are not started.
-func runDownload(c *ctx, owner int, tenant string, refs [][]string, dir string, st *dlState, failed func(string)) tea.Cmd {
-	cl := c.client
+// runDownload starts the download of a set into a directory, in a call the
+// screen follows rather than waits for: it may take hours, and leaving the
+// screen stops it, keeping the files that are whole. It has no deadline of its
+// own. One run takes every reference, so a file two of them name is fetched
+// once and the exclusions apply across them.
+func runDownload(c *ctx, owner int, set downloadSet, dir string, st *dlState, failed func(string)) tea.Cmd {
+	opts := set.options(c, dir)
+	opts.OnFailure, opts.OnProgress = failed, st.set
 	return c.follow(owner, func(ctx context.Context) tea.Msg {
-		var total download.Result
-		for i, ref := range refs {
-			done := total
-			res, err := download.Run(ctx, download.Options{Client: cl, Tenant: tenant, Ref: ref, Dir: dir, OnFailure: failed, OnProgress: func(p download.Progress) {
-				p.Files += done.Files
-				p.Skipped += done.Skipped
-				p.Bytes += done.Bytes
-				st.set(p)
-			}})
-			if res != nil {
-				total.Files += res.Files
-				total.Skipped += res.Skipped
-				total.Resumed += res.Resumed
-				total.Bytes += res.Bytes
-				total.Total += res.Total
-				total.Failures = append(total.Failures, res.Failures...)
-				total.Elapsed += res.Elapsed
-			}
-			if err != nil {
-				if len(refs) > 1 {
-					err = fault.New(fault.KindOf(err), "target "+strconv.Itoa(i+1)+" of "+strconv.Itoa(len(refs))+" ("+strings.Join(ref, "/")+") stopped it: "+fault.Message(err))
-				}
-				return downloadDoneMsg{res: &total, err: err}
-			}
-		}
-		return downloadDoneMsg{res: &total}
+		res, err := download.Run(ctx, opts)
+		return downloadDoneMsg{res: res, err: err}
 	})
 }
 

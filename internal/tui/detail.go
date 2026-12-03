@@ -44,6 +44,11 @@ type detailScreen struct {
 	// or a timer), and updated is when it last did.
 	autoRefresh bool
 	updated     time.Time
+	// sel is the action the arrows have selected, in the order the actions
+	// are drawn (orderActions), which enter does; follow says the arrows moved
+	// it last, so the view scrolls to keep it on screen.
+	sel    int
+	follow bool
 }
 
 // helpTopic is the screen's help page.
@@ -88,22 +93,38 @@ func (d detailScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	return d, nil
 }
 
-// key applies a key press.
+// key applies a key press. On a screen with actions the arrows move through
+// them and enter does the selected one, the page keys scroll; on one without,
+// the arrows scroll.
 func (d detailScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	name := k.String()
+	acts := orderActions(d.actions)
+	if len(acts) > 0 {
+		switch name {
+		case "up", "k", "down", "j":
+			delta := 1
+			if name == "up" || name == "k" {
+				delta = -1
+			}
+			d.scroll, d.sel, d.follow = d.shownFrom(c), moveSel(d.sel, delta, len(acts)), true
+			return d, nil
+		case "enter":
+			return d, acts[min(d.sel, len(acts)-1)].do(c, d, d.ref)
+		}
+	}
 	switch name {
 	case "up", "k":
 		d.scroll = max(d.scroll-1, 0)
 	case "down", "j":
 		d.scroll = min(d.scroll+1, d.maxScroll(c))
 	case "pgup":
-		d.scroll = max(d.scroll-(c.bodyHeight()-1), 0)
+		d.scroll, d.follow = max(d.shownFrom(c)-(c.bodyHeight()-1), 0), false
 	case "pgdown":
-		d.scroll = min(d.scroll+(c.bodyHeight()-1), d.maxScroll(c))
+		d.scroll, d.follow = min(d.shownFrom(c)+(c.bodyHeight()-1), d.maxScroll(c)), false
 	case "home":
-		d.scroll = 0
+		d.scroll, d.follow = 0, false
 	case "end":
-		d.scroll = d.maxScroll(c)
+		d.scroll, d.follow = d.maxScroll(c), false
 	case "esc":
 		return d, back(false, "")
 	default:
@@ -118,14 +139,37 @@ func (d detailScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 
 // lines are every line of the screen, before scrolling.
 func (d detailScreen) lines(c *ctx) []string {
-	if d.body != nil {
-		return d.body(c, d.ref)
+	var lines []string
+	switch {
+	case d.body != nil:
+		lines = d.body(c, d.ref)
+	case d.panels != nil:
+		// A label can be built from a name the server sent: labeledLines cleans it.
+		lines = panelGrid(c, nonEmpty(d.panels(c, d.ref), c.w-4), c.w)
 	}
-	if d.panels == nil {
-		return nil
+	return withKeys(c, lines, keyGroupsSel(d.actions, d.sel))
+}
+
+// shownFrom is the first line drawn: the scroll position, moved as little as
+// keeps the selected action on screen after the arrows moved it.
+func (d detailScreen) shownFrom(c *ctx) int {
+	lines := d.lines(c)
+	from := min(d.scroll, max(len(lines)-1, 0))
+	if !d.follow {
+		return from
 	}
-	// A label can be built from a name the server sent: labeledLines cleans it.
-	return panelBodyOf(c, d.panels(c, d.ref), d.actions)
+	at, h := selectedAt(lines), c.bodyHeight()
+	if d.loading && (!d.autoRefresh || d.updated.IsZero()) {
+		at++ // the "refreshing" line the view puts first
+	}
+	switch {
+	case at < 0:
+	case at < from:
+		from = at
+	case at >= from+h:
+		from = at - h + 1
+	}
+	return max(from, 0)
 }
 
 // maxScroll is how far the lines can scroll.
@@ -141,7 +185,7 @@ func (d detailScreen) view(c *ctx) []string {
 		// and went every few seconds would move everything under it.
 		lines = append([]string{c.st.faint("refreshing")}, lines...)
 	}
-	from := min(d.scroll, max(len(lines)-1, 0))
+	from := min(d.shownFrom(c), max(len(lines)-1, 0))
 	return lines[from:]
 }
 
@@ -153,11 +197,16 @@ func (d detailScreen) editing() bool { return false }
 
 // keys lists the keys of the screen.
 func (d detailScreen) keys() []keyHelp {
+	if len(d.actions) == 0 {
+		return []keyHelp{{"up/down", "scroll"}, {"pgup/pgdown", "scroll a page"}, {"home/end", "top and bottom"}, {"esc", "back"}}
+	}
+	// The letters come first: the footer shows what fits, and the action
+	// list on the screen already marks the one the arrows and enter reach.
 	var ks []keyHelp
-	for _, a := range d.actions {
+	for _, a := range orderActions(d.actions) {
 		ks = append(ks, keyHelp{a.key, a.help})
 	}
-	return append(ks, keyHelp{"up/down", "scroll"}, keyHelp{"esc", "back"})
+	return append(ks, keyChoose, keyDoIt, keyHelp{"pgup/pgdown", "scroll"}, keyHelp{"home/end", "top and bottom"}, keyHelp{"esc", "back"})
 }
 
 // tonedLabel says whether the value of a labeled line is a state, whose

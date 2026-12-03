@@ -445,14 +445,14 @@ func TestHidesOfARelabel(t *testing.T) {
 	}{{record.StateCommitted, old}, {record.StatePurged, old}, {record.StatePrepared, moved}, {record.StateAbandoned, moved}} {
 		h := &hides{seriesList: map[string]bool{}, instances: map[string]map[string]bool{}}
 		rec.State = c.state
-		h.add(rec)
+		h.add(rec, false)
 		if len(h.seriesList) != 1 || !h.seriesList[hideKey(c.hidden, "1.2.3.4")] || h.unresolved != 0 {
 			t.Errorf("a relabel %s hides %v, want %v", c.state, h.seriesList, c.hidden)
 		}
 	}
 	for _, s := range []record.State{record.StateUndone, record.StateAbandoned} {
 		h := &hides{seriesList: map[string]bool{}, instances: map[string]map[string]bool{}}
-		h.add(record.Correction{Kind: record.KindDelete, Level: record.LevelSeries, State: s, Series: rec.Series})
+		h.add(record.Correction{Kind: record.KindDelete, Level: record.LevelSeries, State: s, Series: rec.Series}, false)
 		if len(h.seriesList) != 0 || h.unresolved != 0 {
 			t.Errorf("a delete %s hides %v", s, h.seriesList)
 		}

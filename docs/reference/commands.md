@@ -43,6 +43,7 @@ Exit codes:
    8  already exists, or clashes with what is there (with --exists-ok: exists with other values)
    9  unavailable: the server, or a database or storage it needs, does not answer now; a retry may help
   10  data loss: archived data found missing or damaged; a person mends it, a retry does not
+  11  a job ended partial (job watch, --wait): what it could do was done and the rest was refused or failed; read the job's failures
 
 Flags every command takes:
 
@@ -54,9 +55,10 @@ Flags every command takes:
 | `--json` | bool |  | write one JSON document with schemaVersion instead of a table |
 | `--key-file` | string |  | path of a file holding the key to send with --server (default: the NOPACS_KEY variable); the key itself is never an argument |
 | `--server` | string |  | address of a server on the network, https://host:port (http:// only for a loopback host); needs a key (default: NOPACS_SERVER) |
-| `--timeout` | duration | `30s` | how long one call to the server may take: a whole number and s, m or h, such as 30s or 2m; 0s for the default |
+| `--timeout` | duration | `30s` | how long one call to the server may take: a whole number and s, m, h, d or w, such as 30s or 2m; 0s for the default |
 | `--tls-client-cert` | string |  | path of a PEM file of a TLS client certificate to present to --server, for a key that works only with it; needs --tls-client-key (default: NOPACS_TLS_CLIENT_CERT) |
 | `--tls-client-key` | string |  | path of the PEM file of that certificate's private key, private to you (default: NOPACS_TLS_CLIENT_KEY) |
+| `--verbose` | bool |  | also show what a script uses and a person rarely needs: the etag a change can be guarded with (--if-match) and a feed's place (--json always has them) |
 
 ### `nopacs agent-guide`
 
@@ -79,6 +81,7 @@ Usage: `nopacs audit checkpoints [--tenant NAME] [flags]`
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
+| `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--tenant` | string |  | list this tenant's checkpoints (default: the installation's) |
 
@@ -91,6 +94,7 @@ Usage: `nopacs audit export [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--o
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--from-seq` | int64 |  | the first seq to export; moved back to the start of the checkpoint that covers it (default: the first kept) |
+| `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
 | `--out` | string |  | write the export to this file, never replacing one (default: standard output) |
 | `--tenant` | string |  | export this tenant's log (default: the installation's log) |
 | `--to-seq` | int64 |  | the last seq to export; the export ends with the checkpoint that covers it (default: the last sealed entry) |
@@ -105,11 +109,12 @@ Usage: `nopacs audit list [--tenant NAME] [--key-id ID] [--outcome done|refused|
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
 | `--exclude-reads` | bool |  | leave out the reads that succeeded: show every change, refusal and failure |
+| `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
 | `--key-id` | string |  | only entries of requests that carried the key with this id (the key's public id, never the key itself) |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--outcome` | string |  | only entries with this outcome: done, refused or failed |
 | `--request-id` | string |  | only the entries of the request with this id |
-| `--since` | string |  | only entries at or after this time: a date, a time with its offset, or an age such as 24h |
+| `--since` | string |  | only entries at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 24h |
 | `--tenant` | string |  | read this tenant's log (default: the installation's log) |
 | `--until` | string |  | only entries before this time, written like --since |
 
@@ -134,6 +139,7 @@ Usage: `nopacs audit verify [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--e
 | `--expect-digest` | string |  | the digest of a checkpoint known to be in the log, in hexadecimal, kept outside the installation |
 | `--expect-seq` | int64 |  | a seq the log is known to have reached, kept outside the installation |
 | `--from-seq` | int64 |  | the first seq to verify; moved back to the start of the checkpoint that covers it (default: the first) |
+| `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
 | `--tenant` | string |  | verify this tenant's log (default: the installation's log) |
 | `--to-seq` | int64 |  | the last seq to verify (default: the last sealed entry) |
 
@@ -170,15 +176,15 @@ Usage: `nopacs catalog patients <tenant> [--label-prefix P] [--since T --until T
 | `--all` | bool |  | fetch every item, page after page |
 | `--label-prefix` | string |  | only the patients whose label starts with this, ignoring case (order label) |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
-| `--order` | string |  | how to order the patients: newest, label, study-date, series-description (default newest) |
-| `--since` | string |  | only the patients first archived at or after this time: a date, a time with its offset, or an age such as 7d (order newest) |
+| `--order` | string |  | how to order the patients: newest, label (default: the order the filters given need, else newest) |
+| `--since` | string |  | only the patients first archived at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (order newest) |
 | `--until` | string |  | only the patients first archived before this time, written like --since (order newest) |
 
 #### `nopacs catalog series`
 
 List a tenant's series, a patient's, or a study's
 
-Usage: `nopacs catalog series <tenant> [<patient> [<study>] | <id>] [--modality M] [--description-prefix P] [--receiver R] [--order O] [--limit N | --all] [flags]`
+Usage: `nopacs catalog series <tenant> [<patient>[/<study>] | <id>] [--modality M] [--description-prefix P] [--receiver R] [--order O] [--limit N | --all] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -187,9 +193,9 @@ Usage: `nopacs catalog series <tenant> [<patient> [<study>] | <id>] [--modality 
 | `--label-prefix` | string |  | only the series whose label starts with this, ignoring case (order label) |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--modality` | string |  | only series of this modality, such as MR (order newest) |
-| `--order` | string |  | how to order the series: newest, label, study-date, series-description (default newest) |
+| `--order` | string |  | how to order the series: newest, label, series-description (default: the order the filters given need, else newest) |
 | `--receiver` | string |  | only series first archived through the receiver of this name (order newest) |
-| `--since` | string |  | only the series first archived at or after this time: a date, a time with its offset, or an age such as 7d (order newest) |
+| `--since` | string |  | only the series first archived at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (order newest) |
 | `--until` | string |  | only the series first archived before this time, written like --since (order newest) |
 
 #### `nopacs catalog studies`
@@ -204,11 +210,11 @@ Usage: `nopacs catalog studies <tenant> [<patient>|<id>] [--study-date-from D --
 | `--label-prefix` | string |  | only the studies whose label starts with this, ignoring case (order label) |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--modality` | string |  | only studies with a series of this modality, such as MR (order newest) |
-| `--order` | string |  | how to order the studies: newest, label, study-date, series-description (default newest) |
+| `--order` | string |  | how to order the studies: newest, label, study-date (default: the order the filters given need, else newest) |
 | `--receiver` | string |  | only studies first archived through the receiver of this name (order newest) |
-| `--since` | string |  | only the studies first archived at or after this time: a date, a time with its offset, or an age such as 7d (order newest) |
-| `--study-date-from` | string |  | only studies whose study date is on or after this date, YYYYMMDD (order study-date) |
-| `--study-date-to` | string |  | only studies whose study date is on or before this date, YYYYMMDD (order study-date) |
+| `--since` | string |  | only the studies first archived at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (order newest) |
+| `--study-date-from` | string |  | only studies whose study date is on or after this date: 2024-01-31 or DICOM's 20240131 (order study-date) |
+| `--study-date-to` | string |  | only studies whose study date is on or before this date, written like --study-date-from (order study-date) |
 | `--until` | string |  | only the studies first archived before this time, written like --since (order newest) |
 
 ### `nopacs context`
@@ -311,7 +317,7 @@ Usage: `nopacs correction delete-batch <tenant> (--file LIST | --from-search QUE
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--file` | string |  | a file of targets, one <patient>[/<study>[/<series>]] per line; - reads standard input |
-| `--from-search` | string |  | the series the filters of "catalog series" select, as key=value pairs, such as "modality=MR archived-until=2024-01-01" |
+| `--from-search` | string |  | the series the filters of "catalog series" select, as key=value pairs, such as "modality=MR until=2024-01-01" |
 | `--preview` | bool |  | show what the batch would delete, and delete nothing |
 | `--reason` | string |  | why, in your own words, kept with each delete (required) |
 | `--yes` | bool |  | do not ask for the tenant's name to be typed |
@@ -439,8 +445,6 @@ Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instanc
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--archived-since` | string |  | download only series first archived at or after this time: a date, a time with its offset, or an age such as 7d (with a series filter) |
-| `--archived-until` | string |  | download only series first archived before this time, written like --archived-since (with a series filter) |
 | `--description-prefix` | string |  | download every series whose series description starts with this, ignoring case (the filter of catalog series; names no reference) |
 | `--exclude` | stringArray |  | take this <patient>[/<study>[/<series>[/<instance>]]] out of the set the references make (repeat for more) |
 | `--layout` | string | `plain` | plain: <patient>/<study>/<series>/<id>.dcm under --out; bagit: a BagIt bag (RFC 8493) in --out |
@@ -454,6 +458,8 @@ Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instanc
 | `--receiver` | string |  | download every series first archived through the receiver of this name (the filter of catalog series; names no reference) |
 | `--refs-file` | string |  | a file of references to download, one <patient>[/<study>[/<series>[/<instance>]]] per line, a line !REF taking that part out, blank lines and lines starting with # ignored; - reads standard input |
 | `--selection` | string |  | the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again |
+| `--since` | string |  | download only series first archived at or after this time: a date such as 2026-12-01, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (with a series filter; the same as catalog series) |
+| `--until` | string |  | download only series first archived before this time, written like --since (with a series filter) |
 
 ### `nopacs deid`
 
@@ -535,7 +541,7 @@ Usage: `nopacs deid template create <tenant> --manufacturer M --model M --rows N
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--columns` | int32 |  | the image's Columns, matched exactly |
-| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; secrets, which the server never answers, are not compared: a tenant's database address or a storage's or sender's credential), answer it and exit 0; when any differs, exit 8 naming the fields |
+| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included), answer it and exit 0; when any differs, exit 8 naming the fields |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--manufacturer` | string |  | the device's Manufacturer (0008,0070); case is ignored |
 | `--model` | string |  | the device's Manufacturer's Model Name (0008,1090); case is ignored |
@@ -589,7 +595,7 @@ Usage: `nopacs deid template update <tenant> --manufacturer M --model M --rows N
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--columns` | int32 |  | the image's Columns, matched exactly |
-| `--if-match` | string |  | the etag a read printed (show, or list --json): change only that version, refused (exit 5) when another change came since |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
 | `--manufacturer` | string |  | the device's Manufacturer (0008,0070); case is ignored |
 | `--model` | string |  | the device's Manufacturer's Model Name (0008,1090); case is ignored |
 | `--rect` | stringArray |  | a rectangle to fill, x,y,width,height[,from-right][,from-bottom]; repeat for more |
@@ -607,13 +613,12 @@ Usage: `nopacs grant`
 
 List the grants of one key, or the grants on one scope
 
-Usage: `nopacs grant list (--key-id ID | --tenant NAME | --installation) [flags]`
+Usage: `nopacs grant list (<key-id> | --tenant NAME | --installation) [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
 | `--installation` | bool |  | the installation itself whose grants to list, not a tenant |
-| `--key-id` | string |  | list the grants of the key with this id (the key's public id, never the key itself) |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--tenant` | string |  | the tenant whose grants to list |
 
@@ -802,7 +807,7 @@ Usage: `nopacs job list <tenant> [--state STATE]... [--in-progress] [--sender NA
 | `--in-progress` | bool |  | only the jobs that have not ended (queued or running) |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--sender` | string |  | only the jobs that send to the sender of this name |
-| `--since` | string |  | only jobs made at or after this time: a date, a time with its offset, or an age such as 24h |
+| `--since` | string |  | only jobs made at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 24h |
 | `--state` | stringArray |  | only the jobs in this state; repeat to include more states |
 | `--until` | string |  | only jobs made before this time, written like --since |
 
@@ -894,7 +899,7 @@ Usage: `nopacs key`
 
 Make a key and show it once
 
-Usage: `nopacs key create --holder TEXT [--role ROLE [--tenant NAME]]... [--masked] [--expires 90d | --no-expiry] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [--idempotency-key KEY] [flags]`
+Usage: `nopacs key create --holder TEXT [--role ROLE [--tenant NAME]]... [--installation-role ROLE]... [--masked] [--expires 90d | --no-expiry] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [--idempotency-key KEY] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -903,11 +908,12 @@ Usage: `nopacs key create --holder TEXT [--role ROLE [--tenant NAME]]... [--mask
 | `--expires` | string |  | how long the key works: a number and s, m, h, d or w, such as 90d (default: the installation's setting key.default-lifetime, 90 days unless set) |
 | `--holder` | string |  | who holds the key: a person or a system, at most 256 bytes (required) |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
+| `--installation-role` | stringArray |  | a role the key is made with on the installation itself, such as admin; repeat for more |
 | `--masked` | bool |  | make a masked key, for an AI agent or another outside service: never answered an original value; cannot be removed later |
 | `--network` | stringArray |  | a network the key may be used from, such as 10.0.0.0/8 or 192.0.2.7; give it once per network (default: every network) |
 | `--no-expiry` | bool |  | make a key that never expires (admin on the installation only) |
 | `--role` | stringArray |  | a role the key is made with: reader, writer, operator or admin; repeat for more grants |
-| `--tenant` | stringArray |  | the tenant of the --role at the same place, "" for the installation (default: the selected context's tenant for every role) |
+| `--tenant` | stringArray |  | the tenant of the --role at the same place (default: the selected context's tenant for every role) |
 
 #### `nopacs key extend`
 
@@ -1006,11 +1012,11 @@ Usage: `nopacs node create <tenant> <name> --receiver NAME (--host H --port P --
 | `--authentication` | string |  | dicomweb: how requests prove who sends them: none, basic, bearer, header |
 | `--called-aet` | string |  | dimse: the node's AE title: 1 to 16 printable characters |
 | `--calling-aet` | string |  | dimse: the AE title the server calls the node with |
-| `--connect-timeout` | string |  | how long to wait for a connection, the TLS handshake and an association: from 1s to 5m (default 30s) |
+| `--connect-timeout` | string |  | how long to wait for a connection, the TLS handshake and an association: a number and s, m, h, d or w, from 1s to 5m (default 30s) |
 | `--credential-env` | string |  | dicomweb: name of the environment variable that holds the credential |
 | `--credential-file` | string |  | dicomweb: path of a file, readable only by you, that holds the credential |
 | `--credential-stdin` | bool |  | dicomweb: read the credential from standard input, up to its end |
-| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; secrets, which the server never answers, are not compared: a tenant's database address or a storage's or sender's credential), answer it and exit 0; when any differs, exit 8 naming the fields |
+| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; the credential, which the server never answers, is not compared), answer it and exit 0; when any differs, exit 8 naming the fields |
 | `--header-name` | string |  | dicomweb: the header field that carries the credential with --authentication header |
 | `--host` | string |  | dimse: the node's host name or address |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
@@ -1019,9 +1025,9 @@ Usage: `nopacs node create <tenant> <name> --receiver NAME (--host H --port P --
 | `--model` | string |  | dimse: the information model queries are asked in: study-root (default) or patient-root |
 | `--port` | int |  | dimse: the node's TCP port |
 | `--receiver` | string |  | the tenant's receiver the node's files come in through: a DIMSE receiver for --method move, a receiver of type job for --method get and a dicomweb node |
-| `--response-timeout` | string |  | how long to wait for one answer of the node: from 5s to 1h (default 5m) |
+| `--response-timeout` | string |  | how long to wait for one answer of the node: a number and s, m, h, d or w, from 5s to 1h (default 5m) |
 | `--store-aet` | string |  | dimse: the AE title the node calls the receiver with when it sends a C-MOVE's files; default its --called-aet |
-| `--test-only` | bool |  | check everything the change checks and try the node (an echo, then for a DICOM peer a C-FIND that matches nothing and asks for nothing naming a patient), and save nothing; exits 1 when a step fails |
+| `--test-only` | bool |  | check everything the change checks and try the node (an echo, then for a DICOM peer a C-FIND that matches nothing and asks for nothing naming a patient), and save nothing; exits 9 when the peer cannot be reached, 1 when another step fails |
 | `--tls-ca-file` | string |  | the name of the PEM file of authorities the node's certificate must chain to, in the tenant's TLS directory on the server; required for a dimse node with TLS |
 | `--tls-certificate-file` | string |  | the name of the PEM certificate chain the server shows the node, in the tenant's TLS directory |
 | `--tls-private-key-file` | string |  | the name of that certificate's private key file, in the tenant's TLS directory |
@@ -1103,22 +1109,22 @@ Usage: `nopacs node update <tenant> <name> [flags]`
 | `--authentication` | string |  | dicomweb: how requests prove who sends them: none, basic, bearer, header |
 | `--called-aet` | string |  | dimse: the node's AE title: 1 to 16 printable characters |
 | `--calling-aet` | string |  | dimse: the AE title the server calls the node with |
-| `--connect-timeout` | string |  | how long to wait for a connection, the TLS handshake and an association: from 1s to 5m (default 30s) |
+| `--connect-timeout` | string |  | how long to wait for a connection, the TLS handshake and an association: a number and s, m, h, d or w, from 1s to 5m (default 30s) |
 | `--credential-env` | string |  | dicomweb: name of the environment variable that holds the credential |
 | `--credential-file` | string |  | dicomweb: path of a file, readable only by you, that holds the credential |
 | `--credential-stdin` | bool |  | dicomweb: read the credential from standard input, up to its end |
 | `--header-name` | string |  | dicomweb: the header field that carries the credential with --authentication header |
 | `--host` | string |  | dimse: the node's host name or address |
-| `--if-match` | string |  | the etag a read printed (show, or list --json): change only that version, refused (exit 5) when another change came since |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
 | `--max-associations` | int |  | the most associations or requests a retrieve holds open to the node at once, one study each, from 1 to 16 (default 2) |
 | `--method` | string |  | dimse: how studies are pulled in: move (C-MOVE to the tenant's DIMSE receiver, the default) or get (C-GET, landed through a receiver of type job) |
 | `--model` | string |  | dimse: the information model queries are asked in: study-root (default) or patient-root |
 | `--no-tls` | bool |  | turn TLS off |
 | `--port` | int |  | dimse: the node's TCP port |
 | `--receiver` | string |  | the tenant's receiver the node's files come in through: a DIMSE receiver for --method move, a receiver of type job for --method get and a dicomweb node |
-| `--response-timeout` | string |  | how long to wait for one answer of the node: from 5s to 1h (default 5m) |
+| `--response-timeout` | string |  | how long to wait for one answer of the node: a number and s, m, h, d or w, from 5s to 1h (default 5m) |
 | `--store-aet` | string |  | dimse: the AE title the node calls the receiver with when it sends a C-MOVE's files; default its --called-aet |
-| `--test-only` | bool |  | check everything the change checks and try the node as the change would leave it, and save nothing; exits 1 when a step fails |
+| `--test-only` | bool |  | check everything the change checks and try the node as the change would leave it, and save nothing; exits 9 when the peer cannot be reached, 1 when another step fails |
 | `--tls-ca-file` | string |  | the name of the PEM file of authorities the node's certificate must chain to, in the tenant's TLS directory on the server; required for a dimse node with TLS |
 | `--tls-certificate-file` | string |  | the name of the PEM certificate chain the server shows the node, in the tenant's TLS directory |
 | `--tls-private-key-file` | string |  | the name of that certificate's private key file, in the tenant's TLS directory |
@@ -1159,7 +1165,7 @@ Usage: `nopacs profile create <tenant> <name> (--document|--from) FILE|- [--note
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--document` | string |  | the document's file, or - to read it from standard input |
-| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; secrets, which the server never answers, are not compared: a tenant's database address or a storage's or sender's credential), answer it and exit 0; when any differs, exit 8 naming the fields |
+| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included), answer it and exit 0; when any differs, exit 8 naming the fields |
 | `--expect-latest` | int |  | store only when the profile's latest version is this one (0: the profile does not exist yet) |
 | `--from` | string |  | the same as --document |
 | `--full` | bool |  | answer the expanded form too (with --json) |
@@ -1211,23 +1217,14 @@ Usage: `nopacs profile explain <tenant> (--profile NAME[@VERSION] | --document F
 
 #### `nopacs profile export`
 
-Write a version's document in its file form
+Write a version's document in its file form, or a template to start one from
 
-Usage: `nopacs profile export <tenant> <name>[@<version>] [--out FILE] [flags]`
+Usage: `nopacs profile export (<tenant> <name>[@<version>] | --example) [--out FILE] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--example` | bool |  | write a commented template to start a document from, instead of a version's document |
 | `--out` | string |  | the file to write; standard output when not given |
-
-#### `nopacs profile get`
-
-Show one version of a profile
-
-Usage: `nopacs profile get <tenant> <name>[@<version>] [--full] [flags]`
-
-| Flag | Type | Default | What it does |
-|---|---|---|---|
-| `--full` | bool |  | answer the expanded form too |
 
 #### `nopacs profile list`
 
@@ -1262,6 +1259,16 @@ Usage: `nopacs profile lookup list <tenant> [flags]`
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+#### `nopacs profile show`
+
+Show one version of a profile
+
+Usage: `nopacs profile show <tenant> <name>[@<version>] [--full] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--full` | bool |  | answer the expanded form too |
 
 #### `nopacs profile try`
 
@@ -1322,11 +1329,11 @@ Usage: `nopacs quarantine list <tenant> [--state STATE] [--quarantine-reason REA
 | `--cause` | string |  | only the files of this fixed cause, such as no_pixel_template |
 | `--from-receiver` | string |  | only the files that arrived at the receiver of this name |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
-| `--manufacturer` | string |  | only the files of this device manufacturer (Manufacturer, compared in any case, as a pixel template is) |
+| `--manufacturer` | string |  | only the files of this device manufacturer (Manufacturer, compared in any case, as a pixel template is; not set on a file held for a value of the patient) |
 | `--model` | string |  | only the files of this device model (Manufacturer's Model Name, compared as --manufacturer) |
 | `--quarantine-reason` | string |  | only the files quarantined for this reason |
 | `--reception` | string |  | only the files of the reception with this id |
-| `--since` | string |  | only files quarantined at or after this time: a date, a time with its offset, or an age such as 24h |
+| `--since` | string |  | only files quarantined at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 24h |
 | `--sop-uid` | string |  | only the files of this SOP Instance UID, as received (needs the operator role) |
 | `--state` | string |  | only the files in this state |
 | `--station` | string |  | only the files of this station (Station Name, compared as --manufacturer) |
@@ -1344,12 +1351,12 @@ Usage: `nopacs quarantine reject <tenant> (<id> | --all [filters]) --reason TEXT
 | `--all` | bool |  | reject every held file the filters select, in place of one file named by its id |
 | `--cause` | string |  | only the files of this fixed cause, such as no_pixel_template |
 | `--from-receiver` | string |  | only the files that arrived at the receiver of this name |
-| `--manufacturer` | string |  | only the files of this device manufacturer (Manufacturer, compared in any case, as a pixel template is) |
+| `--manufacturer` | string |  | only the files of this device manufacturer (Manufacturer, compared in any case, as a pixel template is; not set on a file held for a value of the patient) |
 | `--model` | string |  | only the files of this device model (Manufacturer's Model Name, compared as --manufacturer) |
 | `--quarantine-reason` | string |  | only the files quarantined for this reason |
 | `--reason` | string |  | why the file is rejected, in words for whoever reads the record later (required) |
 | `--reception` | string |  | only the files of the reception with this id |
-| `--since` | string |  | only files quarantined at or after this time: a date, a time with its offset, or an age such as 24h |
+| `--since` | string |  | only files quarantined at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 24h |
 | `--sop-uid` | string |  | only the files of this SOP Instance UID, as received (needs the operator role) |
 | `--state` | string |  | only the files in this state |
 | `--station` | string |  | only the files of this station (Station Name, compared as --manufacturer) |
@@ -1368,14 +1375,14 @@ Usage: `nopacs quarantine release <tenant> (<id> | --all [filters]) [--receiver 
 | `--all` | bool |  | release every held file the filters select, in place of one file named by its id |
 | `--cause` | string |  | only the files of this fixed cause, such as no_pixel_template |
 | `--from-receiver` | string |  | only the files that arrived at the receiver of this name |
-| `--manufacturer` | string |  | only the files of this device manufacturer (Manufacturer, compared in any case, as a pixel template is) |
+| `--manufacturer` | string |  | only the files of this device manufacturer (Manufacturer, compared in any case, as a pixel template is; not set on a file held for a value of the patient) |
 | `--model` | string |  | only the files of this device model (Manufacturer's Model Name, compared as --manufacturer) |
 | `--profile` | string |  | the profile version, NAME@VERSION, the file is de-identified with, in place of its route's or receiver's (admin); it applies to the whole reception the file joins, files still arriving included |
 | `--quarantine-reason` | string |  | only the files quarantined for this reason |
 | `--reason` | string |  | why the file is released, kept with its record (1 to 1024 bytes, not only spaces) |
 | `--receiver` | string |  | the receiver whose storage and naming rule the file runs by (default: the receiver it first came to) |
 | `--reception` | string |  | only the files of the reception with this id |
-| `--since` | string |  | only files quarantined at or after this time: a date, a time with its offset, or an age such as 24h |
+| `--since` | string |  | only files quarantined at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 24h |
 | `--sop-uid` | string |  | only the files of this SOP Instance UID, as received (needs the operator role) |
 | `--state` | string |  | only the files in this state |
 | `--station` | string |  | only the files of this station (Station Name, compared as --manufacturer) |
@@ -1423,7 +1430,7 @@ Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet T
 | `--commit-require-tls` | bool |  | refuse a storage commitment request on plain TCP; needs the receiver's TLS |
 | `--commit-wait` | string |  | how long to hold a request to answer it on its own association, a number and s or m, at most 60s (default: never) |
 | `--enabled` | bool |  | whether the receiver accepts data; false, the default, keeps it stopped (--enabled=false stops one) |
-| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; secrets, which the server never answers, are not compared: a tenant's database address or a storage's or sender's credential), answer it and exit 0; when any differs, exit 8 naming the fields |
+| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included), answer it and exit 0; when any differs, exit 8 naming the fields |
 | `--forward-to` | stringArray |  | the name of a sender of the tenant to send each reception to when it is archived; repeat for more senders, and --forward-to "" on set stops forwarding |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--layout` | string |  | import: how a file's path is read for labels: plain (not read) or pattern (--pattern and --unit-depth) |
@@ -1433,7 +1440,7 @@ Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet T
 | `--map-key-part` | stringArray |  | import: a part of the layout that forms a file's key, in the order of --map-key-column; repeat |
 | `--map-value-column` | string |  | import: the map's column whose value fills --map-gives |
 | `--max-file-size` | string |  | the largest file it accepts, a size such as 4GiB, from 1KiB to 256GiB (default 4GiB) |
-| `--max-open-time` | string |  | the longest a reception stays receiving: a number and s, m or h, from 1m to 24h, not less than the quiet period (default 1h) |
+| `--max-open-time` | string |  | the longest a reception stays receiving: a number and s, m, h, d or w, from 1m to 24h, not less than the quiet period (default 1h) |
 | `--max-request-size` | string |  | stow: the largest request it reads, a size such as 16GiB, from 1KiB to 1TiB (default 16GiB) |
 | `--namespace` | string |  | the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two patients of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data |
 | `--naming-attribute` | string |  | the attribute whose value the naming pattern reads, such as PatientComments or (0010,4000) |
@@ -1453,7 +1460,7 @@ Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet T
 | `--qr-patient-root` | bool |  | answer the Patient Root model (default, with neither model flag: both) |
 | `--qr-require-tls` | bool |  | refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS |
 | `--qr-study-root` | bool |  | answer the Study Root model (default, with neither model flag: both) |
-| `--quiet-period` | string |  | how long without a file for a study before its reception is complete: a number and s, m or h, from 5s to 1h (default 60s) |
+| `--quiet-period` | string |  | how long without a file for a study before its reception is complete: a number and s, m, h, d or w, from 5s to 1h (default 60s) |
 | `--root` | string |  | import: the name of the import root, among those the installation allotted to the tenant (the setting import.allowed-roots), whose directory its jobs read |
 | `--sop-class` | stringArray |  | accept this SOP Class UID; repeat for more (default: every storage class the server knows) |
 | `--storage` | string |  | the name of the tenant's storage that what arrives is archived to |
@@ -1533,7 +1540,7 @@ Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [
 | `--force` | bool |  | point the receiver at a profile version that was not tried or whose trial held files; needs --force-reason |
 | `--force-reason` | string |  | why the change is forced; audited |
 | `--forward-to` | stringArray |  | the name of a sender of the tenant to send each reception to when it is archived; repeat for more senders, and --forward-to "" on set stops forwarding |
-| `--if-match` | string |  | the etag a read printed (show, or list --json): change only that version, refused (exit 5) when another change came since |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
 | `--layout` | string |  | import: how a file's path is read for labels: plain (not read) or pattern (--pattern and --unit-depth) |
 | `--map-file` | string |  | import: the map file, a CSV under the root, by its path under the root (shown to operators only) |
 | `--map-gives` | string |  | import: the part the map fills, such as patient, which the naming templates use as {patient} |
@@ -1541,7 +1548,7 @@ Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [
 | `--map-key-part` | stringArray |  | import: a part of the layout that forms a file's key, in the order of --map-key-column; repeat |
 | `--map-value-column` | string |  | import: the map's column whose value fills --map-gives |
 | `--max-file-size` | string |  | the largest file it accepts, a size such as 4GiB, from 1KiB to 256GiB (default 4GiB) |
-| `--max-open-time` | string |  | the longest a reception stays receiving: a number and s, m or h, from 1m to 24h, not less than the quiet period (default 1h) |
+| `--max-open-time` | string |  | the longest a reception stays receiving: a number and s, m, h, d or w, from 1m to 24h, not less than the quiet period (default 1h) |
 | `--max-request-size` | string |  | stow: the largest request it reads, a size such as 16GiB, from 1KiB to 1TiB (default 16GiB) |
 | `--namespace` | string |  | the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two patients of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data |
 | `--naming-attribute` | string |  | the attribute whose value the naming pattern reads, such as PatientComments or (0010,4000) |
@@ -1567,7 +1574,7 @@ Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [
 | `--qr-patient-root` | bool |  | answer the Patient Root model (default, with neither model flag: both) |
 | `--qr-require-tls` | bool |  | refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS |
 | `--qr-study-root` | bool |  | answer the Study Root model (default, with neither model flag: both) |
-| `--quiet-period` | string |  | how long without a file for a study before its reception is complete: a number and s, m or h, from 5s to 1h (default 60s) |
+| `--quiet-period` | string |  | how long without a file for a study before its reception is complete: a number and s, m, h, d or w, from 5s to 1h (default 60s) |
 | `--root` | string |  | import: the name of the import root, among those the installation allotted to the tenant (the setting import.allowed-roots), whose directory its jobs read |
 | `--sop-class` | stringArray |  | accept this SOP Class UID; repeat for more (default: every storage class the server knows) |
 | `--storage` | string |  | the name of the tenant's storage that what arrives is archived to |
@@ -1611,7 +1618,7 @@ Usage: `nopacs reception list <tenant> [--receiver NAME] [--step STEP]... [--in-
 | `--in-progress` | bool |  | only the receptions that have not ended |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--receiver` | string |  | only the receptions that arrived at the receiver of this name |
-| `--since` | string |  | only receptions whose first file arrived at or after this time: a date, a time with its offset, or an age such as 24h |
+| `--since` | string |  | only receptions whose first file arrived at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 24h |
 | `--step` | stringArray |  | only the receptions in this step; repeat to include more steps |
 | `--study-uid` | string |  | only the receptions of this Study Instance UID, as received (needs the operator role) |
 | `--until` | string |  | only receptions whose first file arrived before this time, written like --since |
@@ -1723,7 +1730,7 @@ Usage: `nopacs replica switch <tenant> <primary> <replica> (--validate | --confi
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--confirm` | string |  | the confirm token that --validate showed, to do the switch |
-| `--drain-timeout` | duration |  | how long the copy may take to drain before the switch is refused, 1s to 1h, such as 90s or 15m; the server's ten minutes when not given |
+| `--drain-timeout` | duration |  | how long the copy may take to drain before the switch is refused, a number and s, m, h, d or w, 1s to 1h, such as 90s or 15m; the server's ten minutes when not given |
 | `--reason` | string |  | why the checks are passed over, in your own words, kept in the audit entry (with --skip-verification) |
 | `--skip-verification` | bool |  | switch although the replica has no clean scrub since its backfill or no empty compare from it alone; needs --reason |
 | `--validate` | bool |  | say whether the switch could start now and what stands in its way, and show the confirm token; change nothing |
@@ -1770,7 +1777,7 @@ Usage: `nopacs retention dispose <tenant> --rule NAME --reason TEXT (--preview |
 | `--preview` | bool |  | list what would be deleted and show the confirm token; delete nothing |
 | `--reason` | string |  | why, in your own words, kept with every delete (required) |
 | `--rule` | string |  | the name of the rule whose due studies to delete (required) |
-| `--study` | stringArray |  | dispose of exactly this due study of the rule, PATIENT/STUDY or its id; give once per study |
+| `--study` | stringArray |  | dispose of exactly this due study of the rule, as pat-3f9a/stu-81c2 (PATIENT/STUDY) or its id; give once per study |
 | `--wait` | bool |  | with --confirm: follow the job until it ends, as "job watch" does, with its exit codes |
 
 #### `nopacs retention due`
@@ -1803,7 +1810,7 @@ Usage: `nopacs retention rule create <tenant> <name> [--receiver R [--route RT] 
 |---|---|---|---|
 | `--action` | string |  | what is done with due studies: review (list them for a person, the default) or delete (the daily pass deletes them) |
 | `--dispose-after` | string |  | how long after its start a matched study is due, such as 10y; not shorter than --keep-at-least; "none" to only keep |
-| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; secrets, which the server never answers, are not compared: a tenant's database address or a storage's or sender's credential), answer it and exit 0; when any differs, exit 8 naming the fields |
+| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included), answer it and exit 0; when any differs, exit 8 naming the fields |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--keep-at-least` | string |  | how long a matched study is kept at least, such as 7y or 90d; "none" for no minimum |
 | `--receiver` | string |  | match the studies archived through this receiver; empty for every study |
@@ -1849,7 +1856,7 @@ Usage: `nopacs retention rule update <tenant> <name> [--receiver R [--route RT] 
 |---|---|---|---|
 | `--action` | string |  | what is done with due studies: review (list them for a person, the default) or delete (the daily pass deletes them) |
 | `--dispose-after` | string |  | how long after its start a matched study is due, such as 10y; not shorter than --keep-at-least; "none" to only keep |
-| `--if-match` | string |  | the etag a read printed (show, or list --json): change only that version, refused (exit 5) when another change came since |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
 | `--keep-at-least` | string |  | how long a matched study is kept at least, such as 7y or 90d; "none" for no minimum |
 | `--receiver` | string |  | match the studies archived through this receiver; empty for every study |
 | `--route` | string |  | with --receiver: match only the series archived by this route of it |
@@ -2008,12 +2015,12 @@ Usage: `nopacs sender create <tenant> <name> --type dimse --host H --port N --ca
 | `--authentication` | string |  | stow: how requests prove who sends them: none, basic, bearer, header (required on add) |
 | `--called-aet` | string |  | dimse: the peer's AE title, the Called AE Title of each association: 1 to 16 printable characters |
 | `--calling-aet` | string |  | dimse: the AE title the server calls with, which the peer commonly admits by: 1 to 16 printable characters |
-| `--connect-timeout` | string |  | how long to wait for a connection, the TLS handshake and an association: a number and s or m, from 1s to 5m (default 30s) |
+| `--connect-timeout` | string |  | how long to wait for a connection, the TLS handshake and an association: a number and s, m, h, d or w, from 1s to 5m (default 30s) |
 | `--credential-env` | string |  | stow: name of the environment variable that holds the credential: the password, the bearer token or the header's value |
 | `--credential-file` | string |  | stow: path of a file, readable only by you, that holds the credential |
 | `--credential-stdin` | bool |  | stow: read the credential from standard input, up to its end |
 | `--enabled` | bool |  | whether the sender sends; false, the default, keeps it stopped and its jobs wait (--enabled=false stops one) |
-| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; secrets, which the server never answers, are not compared: a tenant's database address or a storage's or sender's credential), answer it and exit 0; when any differs, exit 8 naming the fields |
+| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; the credential, which the server never answers, is not compared), answer it and exit 0; when any differs, exit 8 naming the fields |
 | `--header-name` | string |  | stow: the name of the header field that carries the credential with --authentication header, such as X-Api-Key |
 | `--host` | string |  | dimse: the peer's host name or address |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
@@ -2022,8 +2029,8 @@ Usage: `nopacs sender create <tenant> <name> --type dimse --host H --port N --ca
 | `--max-instances-per-request` | int |  | stow: the most instances in one request, from 1 to 1000 (default 64) |
 | `--max-request-size` | string |  | stow: the most bytes of files in one request, a size such as 256MiB, from 1MiB to 64GiB (default 256MiB) |
 | `--port` | int |  | dimse: the peer's TCP port |
-| `--response-timeout` | string |  | how long to wait for the peer's answer to one C-STORE or request: a number and s, m or h, from 5s to 1h (default 5m) |
-| `--test-only` | bool |  | check everything the change checks and try the peer as "sender test" does (a DICOM echo, or a stow sender's search of its studies), and save nothing; exits 1 when a step fails |
+| `--response-timeout` | string |  | how long to wait for the peer's answer to one C-STORE or request: a number and s, m, h, d or w, from 5s to 1h (default 5m) |
+| `--test-only` | bool |  | check everything the change checks and try the peer as "sender test" does (a DICOM echo, or a stow sender's search of its studies), and save nothing; exits 9 when the peer cannot be reached, 5 when the installation does not allow its address, 1 when another step fails |
 | `--tls-ca-file` | string |  | the name of the PEM file of certificate authorities the peer's certificate must chain to, in the tenant's TLS directory on the server; required for a dimse sender with TLS |
 | `--tls-certificate-file` | string |  | the name of the PEM certificate chain the server shows the peer, in the tenant's TLS directory; goes with --tls-private-key-file |
 | `--tls-private-key-file` | string |  | the name of the PEM private key file of that certificate, in the tenant's TLS directory; it is a file name, not the key |
@@ -2079,22 +2086,22 @@ Usage: `nopacs sender update <tenant> <name> [flags of the fields to change] [fl
 | `--authentication` | string |  | stow: how requests prove who sends them: none, basic, bearer, header (required on add) |
 | `--called-aet` | string |  | dimse: the peer's AE title, the Called AE Title of each association: 1 to 16 printable characters |
 | `--calling-aet` | string |  | dimse: the AE title the server calls with, which the peer commonly admits by: 1 to 16 printable characters |
-| `--connect-timeout` | string |  | how long to wait for a connection, the TLS handshake and an association: a number and s or m, from 1s to 5m (default 30s) |
+| `--connect-timeout` | string |  | how long to wait for a connection, the TLS handshake and an association: a number and s, m, h, d or w, from 1s to 5m (default 30s) |
 | `--credential-env` | string |  | stow: name of the environment variable that holds the credential: the password, the bearer token or the header's value |
 | `--credential-file` | string |  | stow: path of a file, readable only by you, that holds the credential |
 | `--credential-stdin` | bool |  | stow: read the credential from standard input, up to its end |
 | `--enabled` | bool |  | whether the sender sends; false, the default, keeps it stopped and its jobs wait (--enabled=false stops one) |
 | `--header-name` | string |  | stow: the name of the header field that carries the credential with --authentication header, such as X-Api-Key |
 | `--host` | string |  | dimse: the peer's host name or address |
-| `--if-match` | string |  | the etag a read printed (show, or list --json): change only that version, refused (exit 5) when another change came since |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
 | `--max-associations` | int |  | the most associations (for a stow sender, requests) it holds open at once, from 1 to 16 (default 2) |
 | `--max-bytes-per-second` | string |  | the most bytes per second it sends, a size such as 10MiB, from 64KiB to 1TiB; 0 for no bound of its own |
 | `--max-instances-per-request` | int |  | stow: the most instances in one request, from 1 to 1000 (default 64) |
 | `--max-request-size` | string |  | stow: the most bytes of files in one request, a size such as 256MiB, from 1MiB to 64GiB (default 256MiB) |
 | `--no-tls` | bool |  | turn TLS off |
 | `--port` | int |  | dimse: the peer's TCP port |
-| `--response-timeout` | string |  | how long to wait for the peer's answer to one C-STORE or request: a number and s, m or h, from 5s to 1h (default 5m) |
-| `--test-only` | bool |  | check everything the change checks and try the peer as the change would leave it, and save nothing; exits 1 when a step fails |
+| `--response-timeout` | string |  | how long to wait for the peer's answer to one C-STORE or request: a number and s, m, h, d or w, from 5s to 1h (default 5m) |
+| `--test-only` | bool |  | check everything the change checks and try the peer as the change would leave it, and save nothing; exits 9 when the peer cannot be reached, 5 when the installation does not allow its address, 1 when another step fails |
 | `--tls-ca-file` | string |  | the name of the PEM file of certificate authorities the peer's certificate must chain to, in the tenant's TLS directory on the server; required for a dimse sender with TLS |
 | `--tls-certificate-file` | string |  | the name of the PEM certificate chain the server shows the peer, in the tenant's TLS directory; goes with --tls-private-key-file |
 | `--tls-private-key-file` | string |  | the name of the PEM private key file of that certificate, in the tenant's TLS directory; it is a file name, not the key |
@@ -2117,7 +2124,7 @@ Usage: `nopacs series link <tenant> <patient>/<study>/<series> [--instance ID] [
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--instance` | string |  | make the link of this instance only |
-| `--lifetime` | string |  | how long the links live, such as 5m (at most the tenant's download.link-lifetime) |
+| `--lifetime` | string |  | how long the links live: a number and s, m, h, d or w, such as 5m (at most the tenant's download.link-lifetime) |
 
 #### `nopacs series show`
 
@@ -2128,13 +2135,24 @@ Usage: `nopacs series show <tenant> <patient>/<study>/<series> [--metadata] [--i
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--instance` | string |  | show the DICOM header of this one instance of the series, by its id |
-| `--metadata` | bool |  | also show the DICOM header of every instance of the series, as JSON |
+| `--metadata` | bool |  | also show the DICOM header of every instance of the series, as a table of keyword, tag, VR and value (--json has the DICOM JSON) |
 
 ### `nopacs setting`
 
 Read and change settings
 
 Usage: `nopacs setting`
+
+#### `nopacs setting add`
+
+Put one item in a list setting
+
+Usage: `nopacs setting add <name> <item> [--tenant NAME] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
+| `--tenant` | string |  | change this tenant's override (default: the installation's value) |
 
 #### `nopacs setting get`
 
@@ -2144,6 +2162,7 @@ Usage: `nopacs setting get <name> [--tenant NAME] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
 | `--tenant` | string |  | resolve the setting on this tenant (default: the installation) |
 
 #### `nopacs setting list`
@@ -2156,8 +2175,20 @@ Usage: `nopacs setting list [--tenant NAME] [--definitions] [flags]`
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
 | `--definitions` | bool |  | list every setting with its form, default, range and meaning |
+| `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--tenant` | string |  | list this tenant's overrides (default: the installation's settings) |
+
+#### `nopacs setting remove`
+
+Take one item out of a list setting
+
+Usage: `nopacs setting remove <name> <item> [--tenant NAME] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
+| `--tenant` | string |  | change this tenant's override (default: the installation's value) |
 
 #### `nopacs setting set`
 
@@ -2167,6 +2198,7 @@ Usage: `nopacs setting set <name> <value> [--tenant NAME] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
 | `--tenant` | string |  | set an override for this tenant (default: the installation's value) |
 
 #### `nopacs setting unset`
@@ -2177,6 +2209,7 @@ Usage: `nopacs setting unset <name> [--tenant NAME] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
 | `--tenant` | string |  | remove this tenant's override (default: the installation's value) |
 
 ### `nopacs storage`
@@ -2200,7 +2233,7 @@ Usage: `nopacs storage create <tenant> <name> --type dir --root ROOT [--path PAT
 | `--credential-file` | string |  | s3: path of a file, readable only by you, that holds the secret access key that goes with --access-key-id |
 | `--encrypted-at-rest-declared` | bool |  | dir: state that the volume under the directory encrypts what it holds at rest; the status shows it as declared, never as checked |
 | `--endpoint` | string |  | s3: the store's base URL, one the setting storage.s3-endpoints lists |
-| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; secrets, which the server never answers, are not compared: a tenant's database address or a storage's or sender's credential), answer it and exit 0; when any differs, exit 8 naming the fields |
+| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; the secret access key, which the server never answers, is not compared), answer it and exit 0; when any differs, exit 8 naming the fields |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--path` | string |  | dir: the directory below the tenant's directory in the root, segments joined by "/"; empty for the tenant's directory itself |
 | `--path-style` | bool |  | s3: address the bucket in the URL's path rather than its host name; most stores other than AWS need it, and the server requires it at an endpoint the installation allows private addresses at |
@@ -2211,7 +2244,7 @@ Usage: `nopacs storage create <tenant> <name> --type dir --root ROOT [--path PAT
 | `--region` | string |  | s3: the region the bucket is in, such as eu-central-1 |
 | `--replica-of` | string |  | make the storage a replica of this primary of the tenant from the start; the server then copies what the primary holds |
 | `--root` | string |  | dir: the name of the root, as the setting storage.directory-roots names it |
-| `--test-only` | bool |  | check everything the change checks and run the write, read, compare and remove test on the storage as it would be, and save nothing; exits 1 when a step fails |
+| `--test-only` | bool |  | check everything the change checks and run the write, read, compare and remove test on the storage as it would be, and save nothing; exits 9 when the peer cannot be reached, 5 when the installation does not allow its address, 1 when another step fails |
 | `--tier` | string |  | online (every object reads at once, the default) or archive (some objects must be recalled first; a replica on S3 only) |
 | `--type` | string |  | the storage's type: dir (a directory on the server) or s3 (a bucket) (required) |
 
@@ -2270,7 +2303,7 @@ Usage: `nopacs storage update <tenant> <name> [--capacity SIZE] [directory or S3
 | `--credential-file` | string |  | s3: path of a file, readable only by you, that holds the secret access key that goes with --access-key-id |
 | `--encrypted-at-rest-declared` | bool |  | dir: state that the volume under the directory encrypts what it holds at rest; the status shows it as declared, never as checked |
 | `--endpoint` | string |  | s3: the store's base URL, one the setting storage.s3-endpoints lists |
-| `--if-match` | string |  | the etag a read printed (show, or list --json): change only that version, refused (exit 5) when another change came since |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
 | `--path` | string |  | dir: the directory below the tenant's directory in the root, segments joined by "/"; empty for the tenant's directory itself |
 | `--path-style` | bool |  | s3: address the bucket in the URL's path rather than its host name; most stores other than AWS need it, and the server requires it at an endpoint the installation allows private addresses at |
 | `--prefix` | string |  | s3: the prefix every key is written under, ending in "/", such as nopacs/lab-a/; empty for the whole bucket |
@@ -2280,7 +2313,7 @@ Usage: `nopacs storage update <tenant> <name> [--capacity SIZE] [directory or S3
 | `--region` | string |  | s3: the region the bucket is in, such as eu-central-1 |
 | `--replica-of` | string |  | refused here: a storage becomes a replica when it is added with --replica-of, or by "replica attach" |
 | `--root` | string |  | dir: the name of the root, as the setting storage.directory-roots names it |
-| `--test-only` | bool |  | check everything the change checks and run the write, read, compare and remove test on the storage as it would be, and save nothing; exits 1 when a step fails |
+| `--test-only` | bool |  | check everything the change checks and run the write, read, compare and remove test on the storage as it would be, and save nothing; exits 9 when the peer cannot be reached, 5 when the installation does not allow its address, 1 when another step fails |
 | `--tier` | string |  | online (every object reads at once, the default) or archive (some objects must be recalled first; a replica on S3 only) |
 
 ### `nopacs study`
@@ -2317,7 +2350,7 @@ Usage: `nopacs tenant create <name> [--db-env VAR | --db-file PATH] [flags]`
 |---|---|---|---|
 | `--db-env` | string |  | name of the environment variable that holds the Postgres address of the tenant's database |
 | `--db-file` | string |  | path of a file that holds the Postgres address of the tenant's database |
-| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; secrets, which the server never answers, are not compared: a tenant's database address or a storage's or sender's credential), answer it and exit 0; when any differs, exit 8 naming the fields |
+| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; the database address, which the server never answers, is not compared), answer it and exit 0; when any differs, exit 8 naming the fields |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 
 #### `nopacs tenant delete`
@@ -2448,11 +2481,11 @@ Usage: `nopacs webhook create <tenant> <name> <url> [--type TYPE]... [--format f
 | `--credential-env` | string |  | fhir-server: name of the environment variable that holds the server's bearer token |
 | `--credential-file` | string |  | fhir-server: path of a file, readable only by you, that holds the bearer token |
 | `--credential-stdin` | bool |  | fhir-server: read the bearer token from standard input, up to its end |
-| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; secrets, which the server never answers, are not compared: a tenant's database address or a storage's or sender's credential), answer it and exit 0; when any differs, exit 8 naming the fields |
+| `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; the webhook's credential, which the server never answers, is not compared), answer it and exit 0; when any differs, exit 8 naming the fields |
 | `--fhir-server` | bool |  | the URL is a FHIR server's base: each study is put there by a conditional update on its Study Instance UID, rather than posted as a notification (needs --format fhir-imagingstudy) |
 | `--format` | string |  | what each delivery's body holds: event-json (the default: the event in the Standard Webhooks envelope) or fhir-imagingstudy (an HL7 FHIR 4.0.1 ImagingStudy of the study a completion event names) |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
-| `--test-only` | bool |  | check everything the change checks and make one test delivery to the URL, signed with a secret made for it alone (no secret is shown), and save nothing; exits 1 when a step fails |
+| `--test-only` | bool |  | check everything the change checks and make one test delivery to the URL, signed with a secret made for it alone (no secret is shown), and save nothing; exits 9 when the peer cannot be reached, 1 when another step fails |
 | `--type` | stringArray |  | deliver only events of this type; repeat for more types (default: every type) |
 
 #### `nopacs webhook delete`
@@ -2512,7 +2545,7 @@ Usage: `nopacs webhook rotate <tenant> <name> [--overlap SPAN] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--overlap` | string |  | how long the secret before keeps signing beside the new one, 0s to 7d (default 24h) |
+| `--overlap` | string |  | how long the secret before keeps signing beside the new one, a number and s, m, h, d or w, 0s to 7d (default 24h) |
 
 #### `nopacs webhook show`
 
@@ -2552,9 +2585,9 @@ Usage: `nopacs webhook update <tenant> <name> [--url URL] [--type TYPE]... [--al
 | `--credential-stdin` | bool |  | fhir-server: read the bearer token from standard input, up to its end |
 | `--fhir-server` | bool |  | the URL is a FHIR server's base: each study is put there by a conditional update on its Study Instance UID, rather than posted as a notification (needs --format fhir-imagingstudy) |
 | `--format` | string |  | what each delivery's body holds: event-json (the default: the event in the Standard Webhooks envelope) or fhir-imagingstudy (an HL7 FHIR 4.0.1 ImagingStudy of the study a completion event names) |
-| `--if-match` | string |  | the etag a read printed (show, or list --json): change only that version, refused (exit 5) when another change came since |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
 | `--no-credential` | bool |  | remove the bearer token held |
-| `--test-only` | bool |  | check everything the change checks and make one test delivery to the webhook as the change would leave it, and save nothing; exits 1 when a step fails |
+| `--test-only` | bool |  | check everything the change checks and make one test delivery to the webhook as the change would leave it, and save nothing; exits 9 when the peer cannot be reached, 1 when another step fails |
 | `--type` | stringArray |  | deliver only events of this type; repeat for more types |
 | `--url` | string |  | the new URL |
 
@@ -2615,7 +2648,7 @@ Usage: `nopacs worklist update <tenant> <step> --file STEP.json [flags]`
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--file` | string |  | the step's DICOM JSON, a file or - for standard input |
-| `--if-match` | string |  | the etag a read printed (show, or list --json): change only that version, refused (exit 5) when another change came since |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
 
 ## nopacs-server
 

@@ -45,7 +45,7 @@ func TestExportWritesAWholeStreamAndSendsItsParameters(t *testing.T) {
 		h(w, req)
 	})
 	res := r.run("search", "export", "lab1", `Modality == "MR"`, "--level", "study", "--fields", "study.date,calling_ae", "--spreadsheet-safe")
-	if res.code != 0 || res.stdout != "patient,study\r\npat-1,stu-1\r\n" || !strings.Contains(res.stderr, "exported 1 rows") {
+	if res.code != 0 || res.stdout != "patient,study\r\npat-1,stu-1\r\n" || !strings.Contains(res.stderr, "exported 1 row") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
 	}
 	for _, want := range []string{"fields=study.date%2Ccalling_ae", "level=study", "q=Modality+%3D%3D+%22MR%22", "spreadsheet_safe=true"} {
@@ -215,5 +215,18 @@ func TestExportCanceledMidStreamLeavesNoFile(t *testing.T) {
 	}
 	if _, err := os.Stat(file); err == nil {
 		t.Error("a canceled export created the file named by --to")
+	}
+}
+
+// TestExportNotFoundIsNotFound guards a 404 from the export route that carries
+// no code of the API's: it is exit 4 (not found), not an outage exit 9 that a
+// script retries for something that will never come.
+func TestExportNotFoundIsNotFound(t *testing.T) {
+	r := exportRig(t, func(w http.ResponseWriter, _ *http.Request) {
+		http.NotFound(w, nil)
+	})
+	res := r.run("search", "export", "lab1", `Modality == "MR"`)
+	if res.code != 4 || res.stdout != "" {
+		t.Errorf("a 404 export: exit %d, stdout %q, stderr %q, want exit 4", res.code, res.stdout, res.stderr)
 	}
 }

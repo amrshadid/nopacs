@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"strings"
 	"testing"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -101,7 +100,7 @@ func TestInstallationScreensAreTheInstallationAdmins(t *testing.T) {
 	r := newKeyRig(t, 120, 40, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, addLab)
 	r.refuse("Events", "Webhooks")
 	r = newKeyRig(t, 120, 40, []keyGrant{{role: v1.Role_ROLE_ADMIN}}, addLab)
-	r.expect("Events", "Webhooks")
+	r.expect("Installation events", "Webhooks")
 }
 
 // TestInstallationWebhooks guards Home, Webhooks: the installation's own
@@ -113,11 +112,11 @@ func TestInstallationWebhooks(t *testing.T) {
 		r.key("8")
 		r.expect("Webhooks of the installation", "$ nopacs webhook list @installation")
 		r.key("a")
-		r.expect("New webhook in the installation", "the installation's feed")
+		r.expect("Add a webhook to the installation", lblHookTypes)
 		r.refuseWhole(lblHookBody, lblHookIdent)
 		r.put(lblHookName, "audit-sink")
 		r.put(lblHookURL, "https://sink.example/in")
-		r.submit()
+		r.testAndAdd()
 		var req v1.CreateWebhookRequest
 		lastRequest(t, r, "CreateWebhook", &req)
 		if req.GetTenant() != "" || req.GetName() != "audit-sink" || req.GetFormat() == v1.WebhookFormat_WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY || req.GetAllowIdentified() {
@@ -125,8 +124,10 @@ func TestInstallationWebhooks(t *testing.T) {
 		}
 		r.expect("New webhook secret")
 		r.key("esc", "y")
-		if !strings.Contains(r.screen(), "Webhooks of the installation") {
-			t.Errorf("did not come back to the installation's webhooks:\n%s", r.screen())
-		}
+		// Leaving the secret lands on the webhook, from where it is tested
+		// again and its deliveries are read.
+		r.expect("Webhook audit-sink", "t test delivery", "l deliveries")
+		r.key("esc")
+		r.expect("Webhooks of the installation  [1 row]")
 	})
 }

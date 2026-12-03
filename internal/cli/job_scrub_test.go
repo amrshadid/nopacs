@@ -100,14 +100,14 @@ func TestJobScrubAndRebuild(t *testing.T) {
 
 // TestJobScrubAndRebuildWatch guards that "job watch" and --wait follow a
 // scrub and a rebuild as any job: the events of the feed carry no kind, and
-// the lines and the exit code (1 for a job that ended partial) are the same.
+// the lines and the exit code (11 for a job that ended partial) are the same.
 func TestJobScrubAndRebuildWatch(t *testing.T) {
 	r := scrubRig(t)
 	r.must("job", "scrub", "lab1")
 	r.fake.SetJob("lab1", "job_1", v1.JobState_JOB_STATE_RUNNING, counts(10, 0, 0, 0))
 	r.fake.QueueEvent("lab1", jobStep("job_1", v1.JobState_JOB_STATE_PARTIAL, counts(10, 8, 0, 2)))
 	res := r.run("job", "watch", "lab1", "job_1")
-	if res.code != 1 || res.stderr != "nopacs: job job_1 ended partial\n" || !strings.Contains(res.stdout, "partial   [====================] 10 of 10 instances answered (100%): 8 read good, 2 with a finding;") || field(res.stdout, "With a finding") != "2, 2.0 KiB" {
+	if res.code != 11 || res.stderr != "nopacs: job job_1 ended partial\n" || !strings.Contains(res.stdout, "partial   [====================] 10 of 10 instances answered (100%): 8 read good, 2 with a finding;") || field(res.stdout, "With a finding") != "2, 2.0 KiB" {
 		t.Errorf("watch of a scrub: %+v", res)
 	}
 	r.must("job", "rebuild", "lab1", "--mode", "compare")
@@ -159,7 +159,7 @@ func TestJobFindings(t *testing.T) {
 
 	show := r.run("job", "finding", "lab1", "fnd_1")
 	for label, want := range map[string]string{"Kind": "damaged", "State": "holds", "Storage": "main", "Series": "pat-1/stu-1/ser-1",
-		"Expected size": "100 bytes", "Expected SHA-256": strings.Repeat("a", 64), "Found SHA-256": strings.Repeat("b", 64), "Found by": "job_1", "Cleared": "-"} {
+		"Expected size": "100 B", "Expected SHA-256": strings.Repeat("a", 64), "Found SHA-256": strings.Repeat("b", 64), "Found by": "job_1", "Cleared": "-"} {
 		if got := field(show.stdout, label); show.code != 0 || got != want {
 			t.Errorf("job finding: %s is %q, want %q:\n%s", label, got, want, show.stdout)
 		}

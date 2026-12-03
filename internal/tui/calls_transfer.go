@@ -24,6 +24,25 @@ type transferPreviewMsg struct {
 // transferStartedMsg is the answer of a transfer that was started.
 type transferStartedMsg struct{ t *v1.Transfer }
 
+// jobReceiversOf reads the receivers of type job a tenant has, the ones a
+// transfer into it may go through: the read of the dependent field of a
+// receiver after the tenant that is transferred into.
+func jobReceiversOf(ctx context.Context, cl *client.Client, tenant string) ([]pickItem, bool, error) {
+	var items []pickItem
+	cut, err := readList(ctx, func(ctx context.Context, token string) (int, string, error) {
+		res, err := client.Call(ctx, cl, "receiver list", func(ctx context.Context) (*v1.ListReceiversResponse, error) {
+			return cl.Receivers.ListReceivers(ctx, &v1.ListReceiversRequest{Tenant: tenant, PageSize: pageSize, PageToken: token})
+		})
+		for _, r := range res.GetReceivers() {
+			if r.GetJob() != nil {
+				items = append(items, receiverPick(r))
+			}
+		}
+		return len(res.GetReceivers()), res.GetNextPageToken(), err
+	})
+	return items, cut, err
+}
+
 // transferWord writes a step's name in lowercase.
 func transferWord(s v1.TransferStep) string {
 	return strings.ToLower(strings.TrimPrefix(s.String(), "TRANSFER_STEP_"))

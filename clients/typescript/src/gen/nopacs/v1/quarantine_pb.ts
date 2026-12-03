@@ -444,8 +444,10 @@ export type QuarantinedFile = Message<"nopacs.v1.QuarantinedFile"> & {
    * The device that made the file, as its header named it when the server
    * held it: Manufacturer (0008,0070), case folded and its padding removed
    * as a pixel template's key is. Empty when the header was not read where
-   * the file was held (a file not DICOM, a size refused) or names none,
-   * and to a masked key: a device's value, not a patient's, but the file's
+   * the file was held (a file not DICOM, a size refused) or names none, for
+   * a file held because a value of the patient was found in it
+   * (residual_value; these free-text elements may hold that value), and to
+   * a masked key: a device's value, not a patient's, but the file's
    * as received. No other value of the file is kept on the record.
    *
    * @generated from field: string device_manufacturer = 29;

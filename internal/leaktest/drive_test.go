@@ -93,6 +93,37 @@ func driveHTTP(t *testing.T, s *site, w *world, known map[string]method, rec *re
 	}
 }
 
+// driveCanceled calls a few reading methods as keys that may, and a stream,
+// with a context that ends before the answer, in the middle of it, and at
+// once, so the server logs and audits a request whose client went away:
+// what is written for a cancellation (the log, the audit entry of a
+// request that ended) must hold no original value either.
+func driveCanceled(w *world, s *site, known map[string]method, rec *recorder) {
+	canceled := map[string]bool{"GetSeriesMetadata": true, "GetSeries": true, "ListPatients": true, "Search": true, "ListQuarantinedFiles": true}
+	for _, k := range w.keys {
+		if k.name != "tenant-reader" && k.name != "tenant-operator" && k.name != "installation-admin" {
+			continue
+		}
+		a := newAPI(s.listen, k.secret, k.name, rec)
+		for _, c := range apiCalls(w) {
+			m, ok := known[c.method]
+			if !ok || !canceled[c.method] {
+				continue
+			}
+			for _, after := range []time.Duration{0, 200 * time.Microsecond, 2 * time.Millisecond} {
+				ctx, cancel := context.WithTimeout(context.Background(), max(after, time.Nanosecond))
+				a.unary(ctx, "http/canceled-"+c.method, m, c.body, false)
+				cancel()
+			}
+		}
+		for _, after := range []time.Duration{0, 5 * time.Millisecond} {
+			ctx, cancel := context.WithTimeout(context.Background(), max(after, time.Nanosecond))
+			a.stream(ctx, "http/canceled-Watch", known["Watch"], `{"tenant":"`+w.tenant+`"}`, false)
+			cancel()
+		}
+	}
+}
+
 // drainAudit reads the audit log and the event feed through the API as keys
 // that may, last, so that they hold every call of the run: every page of the
 // installation's log and of lab1's, the verification and the export, and the

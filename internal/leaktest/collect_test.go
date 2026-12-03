@@ -113,6 +113,7 @@ func checkReached(t *testing.T, items []surface) {
 		{"events-db", "", `reception_step`},
 		{"cli/catalog series", "tenant-reader", "pat-"},
 		{"cli/quarantine list --json", "tenant-operator", `"schemaVersion"`},
+		{"http/canceled-GetSeries", "tenant-reader", `context deadline exceeded`},
 		{"log", "", `"msg"`},
 	} {
 		if !has(c.label, c.who, c.text) {

@@ -58,7 +58,7 @@ def flip(path, offset):
 def wado(p, r):
     """A WADO-RS retrieve of one instance by curl, the body read by Python's
     multipart reader: (HTTP status, curl's exit, bytes, the reader's defects, parts read)."""
-    code, hdr, body, rc = p.curl("/tenants/lab/dicom-web/studies/%s/series/%s/instances/%s" % (r["study"], r["series"], r["uid"]),
+    code, hdr, body, rc = p.curl("/tenants/lab/dicom-web/studies/%s/series/%s/instances/%s" % (r["study_uid"], r["series_uid"], r["uid"]),
                                  "-H", 'Accept: multipart/related; type="application/dicom"')
     ct = hdr.get("content-type", "")
     defects, parts = [], 0
@@ -109,7 +109,7 @@ def group_client(p):
     rows = []
     for r in p.held():
         ds = dcmread(os.path.join(root, r["storage_key"]), stop_before_pixels=True)
-        rows.append(dict(r, series=str(ds.SeriesInstanceUID), number=int(ds.InstanceNumber)))
+        rows.append(dict(r, series_uid=str(ds.SeriesInstanceUID), number=int(ds.InstanceNumber)))
     rows.sort(key=lambda r: r["number"])
     sc = sidecar_lines(root)
     start, end = rows[0], rows[1]

@@ -169,8 +169,11 @@ func testEditRefusesWhatTheProfileTakesOut(t *testing.T, pg bool) {
 	if fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), "InstitutionName (0008,0080) out") {
 		t.Fatalf("the edit of a value the profile removes answered %v", err)
 	}
-	if c.State != record.StateAbandoned || c.StateReason != reasonRefused {
-		t.Fatalf("the refused edit is %s (%q), want abandoned as refused", c.State, c.StateReason)
+	// The reason a person reads names the attribute and the profile's action,
+	// and never the value the edit set.
+	if c.State != record.StateAbandoned || !strings.HasPrefix(c.StateReason, reasonRefused+": ") ||
+		!strings.Contains(c.StateReason, "InstitutionName (0008,0080) out (") || strings.Contains(c.StateReason, "General Hospital") {
+		t.Fatalf("the refused edit is %s (%q), want abandoned as refused, naming the attribute and rule", c.State, c.StateReason)
 	}
 	r.wantUnchanged(objs, r.objects(), "meta/.corrections/")
 	for i, in := range r.held(pathOf(s)) {
@@ -180,7 +183,7 @@ func testEditRefusesWhatTheProfileTakesOut(t *testing.T, pg bool) {
 	}
 }
 
-// TestEditCheckAfterRefusesARemovedIdentifier guards the check after an
+// TestEditCheckAfterRefusesARemovedIdentifier guards the de-identification check of an
 // edit: a series description the profile keeps, set to the Patient ID the
 // profile takes out, would put the identifier back into the archive, and
 // is refused with the check's hold, the edit abandoned.
@@ -190,14 +193,14 @@ func TestEditCheckAfterRefusesARemovedIdentifier(t *testing.T) {
 	e := r.editEngine()
 	s := r.seriesWith(2)
 	c, err := r.editNow(e, seriesTarget(s), setDescription("Scout 98890234"))
-	if fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), "the check after holds the edited file (residual_value") {
+	if fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), "the de-identification check holds the edited file (residual_value") {
 		t.Fatalf("an edit that puts the Patient ID back answered %v", err)
 	}
-	if c.State != record.StateAbandoned || c.StateReason != reasonRefused {
-		t.Fatalf("the refused edit is %s (%q), want abandoned as refused", c.State, c.StateReason)
+	if c.State != record.StateAbandoned || !strings.HasPrefix(c.StateReason, reasonRefused+": the de-identification check holds the edited file (residual_value") {
+		t.Fatalf("the refused edit is %s (%q), want abandoned as refused with the check's cause", c.State, c.StateReason)
 	}
-	if strings.Contains(err.Error(), "98890234") {
-		t.Fatalf("the refusal names the value it found: %v", err)
+	if strings.Contains(err.Error(), "98890234") || strings.Contains(c.StateReason, "98890234") {
+		t.Fatalf("the refusal names the value it found: %v / %q", err, c.StateReason)
 	}
 }
 

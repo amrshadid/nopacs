@@ -244,10 +244,13 @@ Things that are easy to get wrong:
   instance in the Failed SOP Sequence with its reason (A900H of another study
   than the path names, A700H too large, the archive full or the tenant at its
   quota, C000H not a file
-  whose UIDs can be read). What the pipeline finds later is quarantined after
-  the answer, as for a C-STORE answered success: a different file under a UID
-  the tenant holds is answered stored, then held as `different_file` (or
-  `uid_elsewhere`); a file whose placing UIDs read whole differ from those in
+  whose UIDs can be read, 0111H a part whose SOP Instance UID the archive
+  holds as another file or under another study or series: it is answered
+  failed and kept in quarantine as `different_file` or `uid_elsewhere`; a part
+  held as the very same file is answered stored). A receiver that
+  de-identifies makes no such lookup and answers stored. What the pipeline
+  finds later is quarantined after the answer, as for a C-STORE answered
+  success: a file whose placing UIDs read whole differ from those in
   its first bytes, by which it was checked against the path's study, is held
   as `uid_mismatch`.
 - A request holds at most 10,000 parts (413 past it) and each part's header

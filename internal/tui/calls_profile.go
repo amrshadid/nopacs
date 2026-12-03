@@ -16,10 +16,10 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// This file holds the calls of the profile trial screens: running a stored
-// profile version over a file on this machine, explaining which rule decides
-// each element of it, and comparing two versions. The names given to
-// client.Call are the commands' own.
+// This file holds the calls of the profile trial screens: reading a file on
+// this machine for a trial, naming a stored version, and comparing two
+// versions; and the drawing of a trial, an explanation and a comparison. The
+// names given to client.Call are the commands' own.
 
 // The bounds of the file a trial sends, the server's (TryProfile): checked here
 // first, so a person hears that a file is too large before anything is sent.
@@ -84,52 +84,26 @@ func trialProfileOf(ref profile.Ref) *v1.TrialProfile {
 	return &v1.TrialProfile{Kind: &v1.TrialProfile_Version{Version: &v1.ProfileVersionName{Name: ref.Name, Version: ref.Version}}}
 }
 
-// tryProfile runs a stored profile version over one file, storing nothing. The
-// file is read here, in the command, never in the screen's update.
-func tryProfile(c *ctx, owner int, tenant string, ref profile.Ref, path string, reception *v1.TrialReception, show bool) tea.Cmd {
-	cl := c.client
-	return c.call(owner, func(ctx context.Context) tea.Msg {
-		file, err := readTrialFile(path)
-		if err != nil {
-			return failMsg{err}
-		}
-		res, err := client.Call(ctx, cl, "profile try", func(ctx context.Context) (*v1.TryProfileResponse, error) {
-			return cl.Profiles.TryProfile(ctx, &v1.TryProfileRequest{Tenant: tenant, Profile: trialProfileOf(ref), Files: []*v1.TrialFile{file},
-				Reception: reception, ShowValues: show})
-		})
-		return answer(res, err, func(r *v1.TryProfileResponse) tea.Msg { return trialMsg{res: r, show: show} })
-	})
-}
-
-// explainProfile asks which rule decides each element of one file.
-func explainProfile(c *ctx, owner int, tenant string, ref profile.Ref, path string, reception *v1.TrialReception) tea.Cmd {
-	cl := c.client
-	return c.call(owner, func(ctx context.Context) tea.Msg {
-		file, err := readTrialFile(path)
-		if err != nil {
-			return failMsg{err}
-		}
-		res, err := client.Call(ctx, cl, "profile explain", func(ctx context.Context) (*v1.ExplainProfileResponse, error) {
-			return cl.Profiles.ExplainProfile(ctx, &v1.ExplainProfileRequest{Tenant: tenant, Profile: trialProfileOf(ref), File: file, Reception: reception})
-		})
-		return answer(res, err, func(r *v1.ExplainProfileResponse) tea.Msg { return profileExplainMsg{res: r} })
-	})
-}
-
 // diffProfiles compares two stored versions, either of which may be of another
 // profile; a name that is not the first's is sent as to_name, as the command
 // sends it.
 func diffProfiles(c *ctx, owner int, tenant string, from, to profile.Ref) tea.Cmd {
+	return diffProfilesAs(c, owner, tenant, from, to, func(m profileDiffMsg) tea.Msg { return m })
+}
+
+// diffProfilesAs makes the comparison and answers it as msg makes it: the
+// form's own message, or a detail screen's read.
+func diffProfilesAs(c *ctx, owner int, tenant string, from, to profile.Ref, msg func(profileDiffMsg) tea.Msg) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		req := &v1.DiffProfileVersionsRequest{Tenant: tenant, Name: from.Name, FromVersion: from.Version, ToVersion: to.Version}
-		if to.Name != from.Name {
+		if to.Name != "" && to.Name != from.Name {
 			req.ToName = to.Name
 		}
 		res, err := client.Call(ctx, cl, "profile diff", func(ctx context.Context) (*v1.DiffProfileVersionsResponse, error) {
 			return cl.Profiles.DiffProfileVersions(ctx, req)
 		})
-		return answer(res, err, func(r *v1.DiffProfileVersionsResponse) tea.Msg { return profileDiffMsg{res: r} })
+		return answer(res, err, func(r *v1.DiffProfileVersionsResponse) tea.Msg { return msg(profileDiffMsg{res: r}) })
 	})
 }
 

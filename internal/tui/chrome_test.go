@@ -120,7 +120,7 @@ func TestCommandHintShowsTheCommandLineWay(t *testing.T) {
 	r.expect("$ nopacs catalog series lab1 pat-u7ltdkd4 stu-k9w0p4ra")
 	r.key("enter")
 	r.expect("$ nopacs series show lab1 pat-u7ltdkd4/stu-k9w0p4ra/ser-f1abc --metadata")
-	r.key("esc", "esc", "esc", "esc", "t")
+	r.key("esc", "esc", "esc", "esc", "S")
 	r.expect("$ nopacs tenant status lab1")
 }
 

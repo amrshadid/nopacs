@@ -169,7 +169,7 @@ func TestHelpOfEveryScreenReachedFromATenant(t *testing.T) {
 			t.Errorf("only %d screens were reached and read", opened)
 		}
 	}()
-	for _, k := range "tNohrnewcbyilxfpmuzgsavOW" {
+	for _, k := range keyOrder {
 		r.key(string(k))
 		if r.m.top().sid() == tenantID {
 			continue // a key this caller does not have, or one that did not open a screen

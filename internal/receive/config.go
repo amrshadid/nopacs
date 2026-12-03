@@ -65,6 +65,10 @@ const (
 	DefaultBatchSize     = 500
 	DefaultBatchInterval = 200 * time.Millisecond
 	DefaultRetryInterval = 5 * time.Second
+	// DefaultRetryGrace is how long a reception waits, at most, for a file
+	// of the retry list: one whose check could not decide, or whose row the
+	// database refused.
+	DefaultRetryGrace = 10 * time.Minute
 )
 
 // HeaderLimitInterval is how long a header limit read is used before it
@@ -154,6 +158,13 @@ type Config struct {
 	// RetryInterval is how long a file whose row could not be written waits
 	// before it is checked again; 0 is DefaultRetryInterval.
 	RetryInterval time.Duration
+	// RetryGrace is the longest a reception stays open for one file of the
+	// retry list, counted from the file's first failure, past its max open
+	// time too: a database that refuses one file's row for good must not
+	// keep a reception receiving for ever. The file stays on the list and
+	// opens the study's next reception when it is written; 0 is
+	// DefaultRetryGrace.
+	RetryGrace time.Duration
 	// Owner names this process's workers in their leases; empty is a
 	// random name.
 	Owner string
@@ -226,6 +237,9 @@ func (c Config) withDefaults() (Config, error) {
 	}
 	if c.RetryInterval <= 0 {
 		c.RetryInterval = DefaultRetryInterval
+	}
+	if c.RetryGrace <= 0 {
+		c.RetryGrace = DefaultRetryGrace
 	}
 	if c.Owner == "" {
 		c.Owner = "receive-" + newID()[:12]

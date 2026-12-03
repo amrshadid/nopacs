@@ -111,7 +111,7 @@ func (a *app) writeIngest(w io.Writer, res *v1.GetStudyIngestResponse) error {
 			}
 		}
 		for _, sc := range s.GetSeries() {
-			if _, err := fmt.Fprintf(w, "  series %s: %d instances now, %d bytes\n", output.Clean(sc.GetLabel()), sc.GetInstancesArchivedNow(), sc.GetBytes()); err != nil {
+			if _, err := fmt.Fprintf(w, "  series %s: %s now, %s\n", output.Clean(sc.GetLabel()), nounCount(sc.GetInstancesArchivedNow(), "instance", "instances"), output.Human(sc.GetBytes())); err != nil {
 				return err
 			}
 		}
@@ -121,7 +121,7 @@ func (a *app) writeIngest(w io.Writer, res *v1.GetStudyIngestResponse) error {
 			}
 		}
 		for _, q := range s.GetQuarantined() {
-			if _, err := fmt.Fprintf(w, "  quarantined for %s: %d files\n", enumWord(q.GetCode().String(), "QUARANTINE_REASON_"), q.GetFiles()); err != nil {
+			if _, err := fmt.Fprintf(w, "  quarantined for %s: %s\n", enumWord(q.GetCode().String(), "QUARANTINE_REASON_"), nounCount(q.GetFiles(), "file", "files")); err != nil {
 				return err
 			}
 		}

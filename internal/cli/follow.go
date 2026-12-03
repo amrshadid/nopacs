@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -138,8 +139,40 @@ func (a *app) followJob(ctx context.Context, c *client.Client, cmd *cobra.Comman
 	}); err != nil {
 		return err
 	}
-	if final.GetState() != v1.JobState_JOB_STATE_DONE {
-		return fault.New(fault.Internal, fmt.Sprintf("job %s ended %s", output.Clean(id), output.JobState(final.GetState())))
+	switch final.GetState() {
+	case v1.JobState_JOB_STATE_DONE:
+		return nil
+	case v1.JobState_JOB_STATE_PARTIAL:
+		return &exitCodedError{code: exitJobPartial, err: fault.New(fault.Internal, fmt.Sprintf("job %s ended %s", output.Clean(id), output.JobState(final.GetState())))}
 	}
-	return nil
+	return fault.New(fault.Internal, fmt.Sprintf("job %s ended %s", output.Clean(id), output.JobState(final.GetState())))
+}
+
+// exitJobPartial is the exit status of a followed job that ended partial: a
+// script tells "some of it went" (read the failures, send the rest) from a
+// job that failed or was canceled (1) without reading the message.
+const exitJobPartial = 11
+
+// exitCodedError is an error whose exit status is its own rather than its
+// kind's: the message is printed as for any error, the status is code.
+type exitCodedError struct {
+	code int
+	err  error
+}
+
+// Error is the wrapped error's message.
+func (e *exitCodedError) Error() string { return e.err.Error() }
+
+// Unwrap keeps the wrapped error's kind, so the message and the JSON error
+// are those of the kind.
+func (e *exitCodedError) Unwrap() error { return e.err }
+
+// exitStatus is the exit status for err: its own when it carries one, else
+// its kind's.
+func exitStatus(err error) int {
+	var ec *exitCodedError
+	if errors.As(err, &ec) {
+		return ec.code
+	}
+	return fault.ExitCodeOf(err)
 }

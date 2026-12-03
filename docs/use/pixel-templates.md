@@ -149,6 +149,9 @@ device, `nopacs quarantine list lab1 --cause no_pixel_template --manufacturer
 "ACME Imaging" --model "Scan One"`, and released together once a template covers
 them (`quarantine release --all` with the same filters).
 
+A file held because a value of the patient was found in it keeps no device on
+its record, so it is not found by the device filters.
+
 The same calls are in the API: `CreatePixelTemplates`, `UpdatePixelTemplate`,
 `DeletePixelTemplate` and `ListPixelTemplates` of `DeidService`.
 
@@ -185,3 +188,27 @@ data comes:
   template: it rewrites headers and does not touch pixels. To apply a template to
   files already archived, send them again through a receiver whose profile has the
   rule.
+
+## In the interactive program
+
+`nopacs` (no arguments), then a tenant, then `z` (pixel templates) has the same
+steps as the commands, guided:
+
+- `a` adds a template from a sample: a held file, an archived instance or a
+  file on the machine. The manufacturer, model, station and size are read from
+  the sample, never typed. The rectangles are typed with live checks (inside the
+  image, 1 to 64 of them), `b` adds a band across the top or bottom, and `o`
+  draws a text outline of them.
+- The template is previewed before it is saved (`profile try` with the
+  template in place of the tenant's, on the sample and on the held files of the
+  device), and saved only after the preview. A sample that did not fit is shown
+  with the reason, and saving anyway asks first.
+- After the save, the screen lists the held files of that device; `p` previews
+  releasing them (the server counts exactly those, by cause and device) and
+  asks for the tenant's name to confirm.
+- On a template: `e` changes the rectangles (one update with the etag it
+  read), `d` removes it after saying where it is in force, `p` previews it, `o`
+  draws it, `h` previews releasing the held files of its device.
+
+A file held because a value of the patient was found in it keeps no device on
+its record, so the device filter of the quarantine list never finds it.

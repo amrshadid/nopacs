@@ -201,20 +201,20 @@ func revokeKey(c *ctx, owner int, id string) tea.Cmd {
 }
 
 // setGrant gives a key a role on a scope.
-func setGrant(c *ctx, owner int, keyID string, scope *v1.Scope, role v1.Role) tea.Cmd {
+func setGrant(c *ctx, owner int, keyID string, scope *v1.Scope, role v1.Role, undo string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "grant set", func(ctx context.Context) (*v1.SetGrantResponse, error) {
 			return cl.Access.SetGrant(ctx, &v1.SetGrantRequest{KeyId: keyID, Scope: scope, Role: role})
 		})
 		return answer(res, err, func(r *v1.SetGrantResponse) tea.Msg {
-			return actionDoneMsg{note: "key " + keyID + " now holds " + output.Role(r.GetGrant().GetRole()) + " on " + output.Scope(r.GetGrant().GetScope())}
+			return actionDoneMsg{note: "key " + keyID + " now holds " + output.Role(r.GetGrant().GetRole()) + " on " + output.Scope(r.GetGrant().GetScope()) + "; undo: " + undo}
 		})
 	})
 }
 
 // unsetGrant takes a key's role on a scope back.
-func unsetGrant(c *ctx, owner int, keyID string, scope *v1.Scope) tea.Cmd {
+func unsetGrant(c *ctx, owner int, keyID string, scope *v1.Scope, undo string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		_, err := client.Call(ctx, cl, "grant unset", func(ctx context.Context) (*v1.UnsetGrantResponse, error) {
@@ -223,34 +223,7 @@ func unsetGrant(c *ctx, owner int, keyID string, scope *v1.Scope) tea.Cmd {
 		if err != nil {
 			return failMsg{err}
 		}
-		return actionDoneMsg{note: "key " + keyID + " holds no grant on " + output.Scope(scope)}
-	})
-}
-
-// setSetting sets a setting on a scope.
-func setSetting(c *ctx, owner int, name string, scope *v1.Scope, value string) tea.Cmd {
-	cl := c.client
-	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "setting set", func(ctx context.Context) (*v1.SetSettingResponse, error) {
-			return cl.Settings.SetSetting(ctx, &v1.SetSettingRequest{Setting: &v1.Setting{Name: name, Scope: scope, Value: value}})
-		})
-		return answer(res, err, func(r *v1.SetSettingResponse) tea.Msg {
-			return actionDoneMsg{note: "set " + r.GetSetting().GetName() + " on " + output.Scope(scope)}
-		})
-	})
-}
-
-// unsetSetting removes a tenant's override of a setting.
-func unsetSetting(c *ctx, owner int, name string, scope *v1.Scope) tea.Cmd {
-	cl := c.client
-	return c.call(owner, func(ctx context.Context) tea.Msg {
-		_, err := client.Call(ctx, cl, "setting unset", func(ctx context.Context) (*v1.UnsetSettingResponse, error) {
-			return cl.Settings.UnsetSetting(ctx, &v1.UnsetSettingRequest{Name: name, Scope: scope})
-		})
-		if err != nil {
-			return failMsg{err}
-		}
-		return actionDoneMsg{note: name + " unset on " + output.Scope(scope)}
+		return actionDoneMsg{note: "key " + keyID + " holds no grant on " + output.Scope(scope) + "; undo: " + undo}
 	})
 }
 

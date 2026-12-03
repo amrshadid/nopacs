@@ -32,32 +32,56 @@ func decideWord(d v1.QuarantineDecision) (verb, done string) {
 	return "release", "released"
 }
 
-// quarantineListActions are the keys of the quarantine list: "a" decides
-// every held file it shows, an operator's.
-func quarantineListActions(tenant string) []action {
-	return []action{{key: "a", help: "decide all shown", group: "Decide", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, self screen, _ any) tea.Cmd {
+// quarantineListActions are the keys of the quarantine list: "D" decides
+// every held file it shows under the list's filters, an operator's.
+func quarantineListActions(tenant string, st *heldFilters) []action {
+	return []action{{key: "D", help: "decide all shown", group: "Decide", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, self screen, _ any) tea.Cmd {
 		if l, ok := self.(listScreen); ok && l.filter != "" {
 			// The server decides by the list's own filter, which the words
 			// typed after / are not part of.
 			return say("clear the / filter first (esc): the server decides every file the list holds, not only the rows the typed words leave")
 		}
-		return push(newDecideAll(c, tenant), nil)
+		scope := ""
+		if st.any() {
+			scope = "the files shown (" + st.words() + ")"
+		}
+		return push(newDecideFiltered(c, tenant, st.request(tenant), scope), nil)
 	}}}
 }
 
 // newDecideAll asks what to do with every held file of the tenant, and why,
 // then asks the server how many that is.
 func newDecideAll(c *ctx, tenant string) screen {
+	return newDecideFiltered(c, tenant, quarantineFilter(tenant), "")
+}
+
+// newDecideFiltered asks what to do with the held files a filter selects, and
+// why, then asks the server how many that is: the filter is the list's own,
+// so exactly the files the list shows are decided. scope words the filter, or
+// is empty for every held file of the tenant.
+func newDecideFiltered(c *ctx, tenant string, filter *v1.ListQuarantinedFilesRequest, scope string) screen {
+	heading := "Decide every held file of " + clean(tenant)
+	flags := ""
+	// The server decides held files of the request's tenant only and pages
+	// itself: a filter that names the tenant, the state or a page is refused.
+	filter = &v1.ListQuarantinedFilesRequest{Reason: filter.GetReason(), Receiver: filter.GetReceiver(), Reception: filter.GetReception(),
+		StartTime: filter.GetStartTime(), EndTime: filter.GetEndTime(), StudyInstanceUid: filter.GetStudyInstanceUid(), SopInstanceUid: filter.GetSopInstanceUid(),
+		Cause: filter.GetCause(), DeviceManufacturer: filter.GetDeviceManufacturer(), DeviceModel: filter.GetDeviceModel(), DeviceStation: filter.GetDeviceStation()}
+	if scope != "" {
+		heading = "Decide " + clean(scope)
+		flags = " " + heldFiltersOf(filter).flags()
+	}
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Decide every held file of " + clean(tenant),
+		heading: heading,
 		intro: []string{
 			"The server counts the held files first and decides nothing until you confirm.",
 			"Release runs each through the receiver it came to; reject removes its bytes for good.",
 		},
 		fields: []formField{{label: "Decision", choices: []string{"release", "reject"}}, {label: "Reason", hint: "why (required to reject)"}},
 		verb:   "preview",
-		cmd:    "nopacs quarantine release " + clean(tenant) + " --all",
+		topic:  topicQuarantine,
+		cmd:    "nopacs quarantine release " + clean(tenant) + " --all" + flags,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		d := v1.QuarantineDecision_QUARANTINE_DECISION_RELEASE
@@ -67,7 +91,7 @@ func newDecideAll(c *ctx, tenant string) screen {
 				return nil, fault.New(fault.Invalid, "say why the files are rejected")
 			}
 		}
-		req := &v1.DecideQuarantinedFilesRequest{Tenant: tenant, Filter: quarantineFilter(tenant), Decision: d, Reason: f.valueOf("Reason"), ValidateOnly: true}
+		req := &v1.DecideQuarantinedFilesRequest{Tenant: tenant, Filter: filter, Decision: d, Reason: f.valueOf("Reason"), ValidateOnly: true}
 		return decideCall(c, f.id, req), nil
 	}
 	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {

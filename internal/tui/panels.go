@@ -212,7 +212,14 @@ func sideBySide(left, right []string, lw int) []string {
 type keyColumn struct {
 	heading string
 	keys    []keyHelp
+	// mark is one more than the index of the selected key of the group, the
+	// one enter does; zero when none of its keys is selected.
+	mark int
 }
+
+// entryWidth is the cells a key of a group takes: the gutter that holds the
+// selection's marker, the key and its words.
+func entryWidth(k keyHelp) int { return width(selMarker) + width(k.key) + 1 + width(k.what) }
 
 // keyColumns draws groups of keys as headed columns within w cells, as many to
 // a row as fit, each column as wide as its widest entry, the key bold beside
@@ -226,12 +233,12 @@ func keyColumns(c *ctx, groups []keyColumn, w int) []string {
 		}
 		cw := width(g.heading)
 		for _, k := range g.keys {
-			cw = max(cw, width(k.key)+1+width(k.what))
+			cw = max(cw, entryWidth(k))
 		}
 		cw = min(cw, w)
 		lines := []string{c.st.bold(g.heading), strings.Repeat("─", cw)}
-		for _, k := range g.keys {
-			lines = append(lines, c.st.bold(k.key)+" "+trunc(k.what, max(cw-width(k.key)-1, 1)))
+		for j, k := range g.keys {
+			lines = append(lines, entryText(c, k, j+1 == g.mark, cw))
 		}
 		cols = append(cols, lines)
 		widths = append(widths, cw)
@@ -283,13 +290,13 @@ func keyRows(c *ctx, groups []keyColumn, w int) []string {
 		head := c.st.bold(padRight(g.heading, headW)) + "  "
 		cur, curW := head, headW+2
 		for i, k := range g.keys {
-			entry := c.st.bold(k.key) + " " + k.what
-			ew := width(k.key) + 1 + width(k.what)
-			if i > 0 && curW+3+ew > w {
+			ew := entryWidth(k)
+			entry := entryText(c, k, i+1 == g.mark, max(w-headW-2, ew))
+			if i > 0 && curW+1+ew > w {
 				out = append(out, cur)
 				cur, curW = strings.Repeat(" ", headW+2), headW+2
 			} else if i > 0 {
-				cur, curW = cur+"   ", curW+3
+				cur, curW = cur+" ", curW+1
 			}
 			cur, curW = cur+entry, curW+ew
 		}

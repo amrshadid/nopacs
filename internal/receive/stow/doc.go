@@ -54,12 +54,20 @@
 //     not stop the others. A part whose identity cannot be read is refused
 //     and, having no UIDs to list, only counted.
 //
-// What the answer cannot know: the pipeline checks a stored file later,
-// after the answer, exactly as a C-STORE answered success may be
-// quarantined later. A different file under a SOP Instance UID the tenant
-// already holds is reported stored in the answer and quarantined after
-// (different_file, or uid_elsewhere under another study or series): the
-// answer asks no catalog. A file whose placing UIDs read whole differ from
+// What the answer knows of the catalog: before it answers a part, the
+// pipeline asks the catalog for the part's SOP Instance UID. A different
+// file under a UID the tenant already holds (different_file), or the UID
+// under another study or series (uid_elsewhere), is refused 0111H,
+// Duplicate SOP Instance, while the file is kept in quarantine for a
+// person. A part the catalog holds as the very same file is stored: a
+// re-send is no error. The lookup is made for a receiver that archives as
+// received only: at a receiver that de-identifies it would tell a sender
+// which of its UIDs the archive holds. A lookup that fails answers stored,
+// and the catalog's claim decides the file after, exactly as a C-STORE
+// answered success may be quarantined later.
+//
+// What the answer cannot know otherwise: the pipeline checks a stored file
+// later, after the answer. A file whose placing UIDs read whole differ from
 // those read from its first bytes, by which the part was checked against
 // the request's study (a placing attribute repeated, or given after a later
 // tag), is reported stored and quarantined after as uid_mismatch: each

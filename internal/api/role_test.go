@@ -196,6 +196,7 @@ var originalsWhen = map[string][]string{
 	nopacsv1connect.ProfileServiceExplainProfileProcedure:          {"quarantine_record"},
 	nopacsv1connect.RouteServiceExplainRouteProcedure:              {"show_values"},
 	nopacsv1connect.ReceptionServiceListReceptionsProcedure:        {"study_instance_uid"},
+	nopacsv1connect.WorklistServiceListStepsProcedure:              {"study_instance_uid"},
 	nopacsv1connect.DeidServiceCodeProcedure:                       nil,
 	nopacsv1connect.DeidServiceImportLookupCodesProcedure:          nil,
 	nopacsv1connect.DeidServiceCreatePixelTemplatesProcedure:       nil,

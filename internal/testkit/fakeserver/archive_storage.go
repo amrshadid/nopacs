@@ -11,15 +11,44 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // storageHandler implements StorageService.
 type storageHandler struct{ s *Server }
 
+// unwritablePath is the directory path whose write the fake's test fails, as
+// a root that is not writable would on a real server.
+const unwritablePath = "unwritable"
+
+// testOf is the test the fake runs on a storage that is checked and not
+// saved: four steps passed, except for a directory whose path is
+// unwritablePath, whose write is refused and whose read and compare are
+// skipped (the removal still runs, as the server's does).
+func testOf(st *v1.Storage) *v1.TestStorageResponse {
+	out := &v1.TestStorageResponse{Passed: true}
+	bad := st.GetDirectory().GetPath() == unwritablePath
+	for _, step := range []v1.StorageTestStep{v1.StorageTestStep_STORAGE_TEST_STEP_WRITE, v1.StorageTestStep_STORAGE_TEST_STEP_READ,
+		v1.StorageTestStep_STORAGE_TEST_STEP_COMPARE, v1.StorageTestStep_STORAGE_TEST_STEP_REMOVE} {
+		r := &v1.StorageTestResult{Step: step, Outcome: v1.StorageTestOutcome_STORAGE_TEST_OUTCOME_PASSED, Duration: durationpb.New(12_000_000)}
+		switch {
+		case bad && step == v1.StorageTestStep_STORAGE_TEST_STEP_WRITE:
+			r.Outcome, r.Fault, out.Passed = v1.StorageTestOutcome_STORAGE_TEST_OUTCOME_FAILED, v1.StorageFault_STORAGE_FAULT_REFUSED, false
+		case bad && step != v1.StorageTestStep_STORAGE_TEST_STEP_REMOVE:
+			r.Outcome, r.Duration = v1.StorageTestOutcome_STORAGE_TEST_OUTCOME_SKIPPED, nil
+		}
+		out.Results = append(out.Results, r)
+	}
+	return out
+}
+
 // withoutSecret returns the storage as an answer carries it: the secret empty
-// and whether one is held set.
+// and whether one is held set, and its etag from its last change.
 func withoutSecret(st *v1.Storage, held bool) *v1.Storage {
 	out := proto.Clone(st).(*v1.Storage)
+	if out.GetUpdateTime() != nil {
+		out.Etag = tenant.ETag(out.GetUpdateTime().AsTime())
+	}
 	if s3 := out.GetS3(); s3 != nil {
 		s3.SecretAccessKey = ""
 		s3.SecretAccessKeySet = held
@@ -57,14 +86,8 @@ func (h storageHandler) CreateStorage(_ context.Context, req *v1.CreateStorageRe
 		return nil, fault.New(fault.Conflict, "the tenant has a storage with that name")
 	}
 	if req.GetValidateOnly() {
-		// Checked and not saved: every step of the test answered passed, as
-		// a storage the fake holds always is.
-		test := &v1.TestStorageResponse{Passed: true}
-		for _, step := range []v1.StorageTestStep{v1.StorageTestStep_STORAGE_TEST_STEP_WRITE, v1.StorageTestStep_STORAGE_TEST_STEP_READ,
-			v1.StorageTestStep_STORAGE_TEST_STEP_COMPARE, v1.StorageTestStep_STORAGE_TEST_STEP_REMOVE} {
-			test.Results = append(test.Results, &v1.StorageTestResult{Step: step, Outcome: v1.StorageTestOutcome_STORAGE_TEST_OUTCOME_PASSED})
-		}
-		return &v1.CreateStorageResponse{Storage: withoutSecret(proto.Clone(st).(*v1.Storage), st.GetS3() != nil), Test: test}, nil
+		// Checked and not saved: the steps of the test on the storage given.
+		return &v1.CreateStorageResponse{Storage: withoutSecret(proto.Clone(st).(*v1.Storage), st.GetS3() != nil), Test: testOf(st)}, nil
 	}
 	stored := proto.Clone(st).(*v1.Storage)
 	if stored.GetTier() == v1.StorageTier_STORAGE_TIER_UNSPECIFIED {
@@ -165,6 +188,9 @@ func (h storageHandler) UpdateStorage(_ context.Context, req *v1.UpdateStorageRe
 	if err != nil {
 		return nil, err
 	}
+	if e := req.GetEtag(); e != "" && e != tenant.ETag(cur.GetUpdateTime().AsTime()) {
+		return nil, tenant.StaleETag("storage")
+	}
 	in := req.GetStorage()
 	if slices.Contains(paths, "s3.access_key_id") != slices.Contains(paths, "s3.secret_access_key") {
 		return nil, fault.New(fault.Invalid, "update_mask: s3.access_key_id and s3.secret_access_key change together")
@@ -239,7 +265,15 @@ func (h storageHandler) UpdateStorage(_ context.Context, req *v1.UpdateStorageRe
 	if err := s.allowEndpoint(next.GetS3()); err != nil {
 		return nil, err
 	}
-	next.UpdateTime = timestamppb.New(s.now())
+	if req.GetValidateOnly() {
+		// Checked and not saved: the test runs on the storage as the change
+		// would leave it.
+		_, held := s.arch.secrets[k]
+		return &v1.UpdateStorageResponse{Storage: withoutSecret(next, held), Test: testOf(next)}, nil
+	}
+	// Every change moves the etag forward, even within one clock tick, as
+	// the server's stores do, so an etag read before is stale after it.
+	next.UpdateTime = timestamppb.New(tenant.NextUpdated(cur.GetUpdateTime().AsTime(), s.now()))
 	s.arch.storages[k] = next
 	_, held := s.arch.secrets[k]
 	return &v1.UpdateStorageResponse{Storage: withoutSecret(next, held)}, nil
@@ -293,6 +327,9 @@ func (h storageHandler) TestStorage(_ context.Context, req *v1.TestStorageReques
 		switch {
 		case bad && step == failed:
 			r.Outcome, r.Fault = v1.StorageTestOutcome_STORAGE_TEST_OUTCOME_FAILED, v1.StorageFault_STORAGE_FAULT_UNREACHABLE
+			if k, ok := s.arch.testFaultKinds[key(req.GetTenant(), req.GetName())]; ok {
+				r.Fault = k
+			}
 			broken = true
 		case broken && step != v1.StorageTestStep_STORAGE_TEST_STEP_REMOVE:
 			r.Outcome, r.Duration = v1.StorageTestOutcome_STORAGE_TEST_OUTCOME_SKIPPED, nil

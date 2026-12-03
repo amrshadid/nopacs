@@ -324,10 +324,6 @@ func openAuditOf(c *ctx, owner int, e *v1.Event) tea.Cmd {
 	})
 }
 
-// instAdmin says whether the caller may see the installation's own webhooks
-// and events: an admin on the installation.
-func instAdmin(a *access) bool { return a.onInstallation(v1.Role_ROLE_ADMIN) }
-
 // installationWebhooks names the installation's own webhooks where a tenant
 // is named, as the command line does: "@" is no character of a tenant's
 // name.

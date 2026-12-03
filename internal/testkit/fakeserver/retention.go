@@ -15,6 +15,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // retention is what the fake keeps for RetentionService: each tenant's rules,
@@ -61,6 +62,23 @@ func (s *Server) AddDueStudy(tenant string, d *v1.DueStudy) {
 		s.ret.due = map[string][]*v1.DueStudy{}
 	}
 	s.ret.due[tenant] = append(s.ret.due[tenant], proto.Clone(d).(*v1.DueStudy))
+}
+
+// AddRetentionRule gives a tenant a rule, as one made earlier would be: with
+// its times and etag.
+func (s *Server) AddRetentionRule(tenant string, r *v1.RetentionRule) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ret.rules == nil {
+		s.ret.rules = map[string][]*v1.RetentionRule{}
+	}
+	r = proto.Clone(r).(*v1.RetentionRule)
+	if r.GetCreateTime() == nil {
+		r.CreateTime, r.UpdateTime = timestamppb.New(s.now()), timestamppb.New(s.now())
+	}
+	stamped(r)
+	s.ret.rules[tenant] = append(s.ret.rules[tenant], r)
+	slices.SortFunc(s.ret.rules[tenant], func(a, b *v1.RetentionRule) int { return strings.Compare(a.GetName(), b.GetName()) })
 }
 
 // AddHold gives a tenant a hold.
@@ -117,24 +135,46 @@ func checkRule(r *v1.RetentionRule) error {
 }
 
 // rulePreview answers a preview of a change of rules from the due studies
-// a test gave the tenant: they count as due now, before and after alike,
-// over 12 empty months. It computes nothing of the rules; the server's own
-// preview is tested against the server.
+// a test gave the tenant: those due by now count as due now, before and after
+// alike, and those due later fall in the month of their due time, over 12
+// calendar months in UTC as the contract draws them. It computes nothing of
+// the rules or their notice; the server's own preview is tested against the
+// server.
 func (s *Server) rulePreview(tenant string) *v1.RetentionRulePreview {
 	p := &v1.RetentionRulePreview{}
-	for _, d := range s.ret.due[tenant] {
-		p.StudiesDueNow++
-		p.BytesDueNow += d.GetBytes()
-	}
-	p.StudiesDueNowBefore, p.BytesDueNowBefore = p.StudiesDueNow, p.BytesDueNow
-	start := s.now().UTC()
-	first := time.Date(start.Year(), start.Month(), 1, 0, 0, 0, 0, time.UTC)
+	now := s.now().UTC()
+	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	start := now
 	for i := 1; i <= 12; i++ {
 		end := first.AddDate(0, i, 0)
 		p.Months = append(p.Months, &v1.RetentionDueMonth{StartTime: timestamppb.New(start), EndTime: timestamppb.New(end)})
 		start = end
 	}
+	for _, d := range s.ret.due[tenant] {
+		due := d.GetDueTime().AsTime()
+		if d.GetDueTime() == nil || !due.After(now) {
+			p.StudiesDueNow++
+			p.BytesDueNow += d.GetBytes()
+			continue
+		}
+		for _, m := range p.Months {
+			if due.Before(m.GetEndTime().AsTime()) {
+				m.Studies++
+				m.Bytes += d.GetBytes()
+				break
+			}
+		}
+	}
+	for _, m := range p.Months {
+		m.StudiesBefore, m.BytesBefore = m.Studies, m.Bytes
+	}
+	p.StudiesDueNowBefore, p.BytesDueNowBefore = p.StudiesDueNow, p.BytesDueNow
 	return p
+}
+
+// stamped gives a rule the etag of its last change, as the server does.
+func stamped(r *v1.RetentionRule) {
+	r.Etag = tenant.ETag(r.GetUpdateTime().AsTime())
 }
 
 // CreateRetentionRule adds a rule.
@@ -156,6 +196,7 @@ func (h retentionHandler) CreateRetentionRule(_ context.Context, req *v1.CreateR
 		r.Action = v1.RetentionAction_RETENTION_ACTION_REVIEW
 	}
 	r.CreateTime, r.UpdateTime = timestamppb.New(s.now()), timestamppb.New(s.now())
+	stamped(r)
 	if req.GetValidateOnly() {
 		return &v1.CreateRetentionRuleResponse{Rule: r, Preview: s.rulePreview(req.GetTenant())}, nil
 	}
@@ -214,6 +255,9 @@ func (h retentionHandler) UpdateRetentionRule(_ context.Context, req *v1.UpdateR
 	if len(paths) == 0 {
 		return nil, fault.New(fault.Invalid, "update_mask: is required and not empty")
 	}
+	if e := req.GetEtag(); e != "" && cur.GetEtag() != "" && e != cur.GetEtag() {
+		return nil, tenant.StaleETag("retention rule")
+	}
 	next := proto.Clone(cur).(*v1.RetentionRule)
 	in := req.GetRule()
 	for _, p := range paths {
@@ -233,7 +277,8 @@ func (h retentionHandler) UpdateRetentionRule(_ context.Context, req *v1.UpdateR
 	if err := checkRule(next); err != nil {
 		return nil, err
 	}
-	next.UpdateTime = timestamppb.New(s.now())
+	next.UpdateTime = timestamppb.New(s.now().Add(time.Second))
+	stamped(next)
 	if req.GetValidateOnly() {
 		return &v1.UpdateRetentionRuleResponse{Rule: next, Preview: s.rulePreview(req.GetTenant())}, nil
 	}

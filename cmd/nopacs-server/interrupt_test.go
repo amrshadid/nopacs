@@ -63,7 +63,15 @@ func TestInterruptCancelsInit(t *testing.T) {
 		}
 	}()
 
-	dir := filepath.Join(t.TempDir(), "data")
+	// A short directory: init refuses a data directory whose local socket
+	// path is longer than a system accepts, and the test's own temporary
+	// directory is too deep on macOS.
+	short, err := os.MkdirTemp("/tmp", "nps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(short) })
+	dir := filepath.Join(short, "data")
 	var stdout, stderr bytes.Buffer
 	cmd := exec.Command(bin, "init", "--data-dir", dir, "--master-env", "NOPACS_TEST_SILENT_DB")
 	cmd.Env = append(os.Environ(), "NOPACS_TEST_SILENT_DB=postgres://u:p@"+ln.Addr().String()+"/db?sslmode=disable")

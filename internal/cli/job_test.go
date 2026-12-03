@@ -206,7 +206,7 @@ func TestJobWatch(t *testing.T) {
 	// A job that ends partial is exit 1, so a script sees something was not sent.
 	r.fake.SetJob("lab1", "job_2", v1.JobState_JOB_STATE_RUNNING, counts(10, 0, 0, 0))
 	r.fake.QueueEvent("lab1", jobStep("job_2", v1.JobState_JOB_STATE_PARTIAL, counts(10, 8, 0, 2)))
-	if res := r.run("job", "watch", "lab1", "job_2"); res.code != 1 || res.stderr != "nopacs: job job_2 ended partial\n" || !strings.Contains(res.stdout, "partial") {
+	if res := r.run("job", "watch", "lab1", "job_2"); res.code != 11 || res.stderr != "nopacs: job job_2 ended partial\n" || !strings.Contains(res.stdout, "partial") {
 		t.Errorf("watch of a job that ends partial: %+v", res)
 	}
 

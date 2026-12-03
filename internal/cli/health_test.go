@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -47,7 +48,14 @@ func TestHealthCommandAnswersServingAndNotServing(t *testing.T) {
 // that says why and nothing on standard output; a service the server does not
 // know is not found, exit 4.
 func TestHealthCommandUnreachableAndUnknownService(t *testing.T) {
-	res := runWith(map[string]string{client.EnvDataDir: t.TempDir()}, "health")
+	// A short directory: a long one is refused before any dial, with its own
+	// message (TestLongDataDirNamesTheCause in the client's package).
+	short, err := os.MkdirTemp("/tmp", "h")
+	if err != nil {
+		t.Skip("no short directory:", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(short) })
+	res := runWith(map[string]string{client.EnvDataDir: short}, "health")
 	if res.code != 9 || res.stdout != "" || !strings.Contains(res.stderr, "cannot reach the server at") {
 		t.Errorf("no socket: %+v", res)
 	}

@@ -45,6 +45,7 @@ class SenderFault(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     SENDER_FAULT_REJECTED: _ClassVar[SenderFault]
     SENDER_FAULT_NOT_ACCEPTED: _ClassVar[SenderFault]
     SENDER_FAULT_WRONG_ANSWER: _ClassVar[SenderFault]
+    SENDER_FAULT_CONNECTION_REFUSED: _ClassVar[SenderFault]
 
 class SenderTestStep(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -84,6 +85,7 @@ SENDER_FAULT_TLS_FAILED: SenderFault
 SENDER_FAULT_REJECTED: SenderFault
 SENDER_FAULT_NOT_ACCEPTED: SenderFault
 SENDER_FAULT_WRONG_ANSWER: SenderFault
+SENDER_FAULT_CONNECTION_REFUSED: SenderFault
 SENDER_TEST_STEP_UNSPECIFIED: SenderTestStep
 SENDER_TEST_STEP_RESOLVE: SenderTestStep
 SENDER_TEST_STEP_CONNECT: SenderTestStep

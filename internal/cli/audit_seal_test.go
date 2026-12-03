@@ -89,7 +89,7 @@ func TestAuditVerify(t *testing.T) {
 			t.Errorf("%s: %+v, want exit 2 and one line", name, res)
 		}
 	}
-	if res := r.run("audit", "verify", "--tenant", "nope"); res.code != 4 || !strings.Contains(res.stderr, "no tenant has that name") {
+	if res := r.run("audit", "verify", "--tenant", "nope"); res.code != 4 || !strings.Contains(res.stderr, `no tenant named "nope"`) {
 		t.Errorf("a tenant that does not exist: %+v", res)
 	}
 }

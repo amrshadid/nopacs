@@ -2,27 +2,14 @@ package cli
 
 import (
 	"context"
-	"encoding/csv"
-	"errors"
-	"fmt"
 	"io"
-	"os"
 	"strconv"
-	"strings"
 
 	"github.com/spf13/cobra"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/lookupcsv"
 	"github.com/amrshadid/nopacs/internal/cli/output"
-	"github.com/amrshadid/nopacs/internal/fault"
-)
-
-// The bounds of an import, the server's (deid.proto, ImportLookupCodes).
-const (
-	maxLookupEntries = 10000
-	maxLookupValue   = 1 << 10
-	// maxLookupFile bounds the file read: every entry at its longest.
-	maxLookupFile = maxLookupEntries * (maxLookupValue + 64)
 )
 
 // newProfileLookup builds "profile lookup".
@@ -37,81 +24,6 @@ that holds a file whose value has no code (on_missing quarantine).
 import needs the admin role on the tenant; list needs operator. Neither shows a
 value or a code.`,
 		a.newLookupImport(), a.newLookupList())
-}
-
-// lookupColumns are the columns of an import's file, in order: the first
-// two always, the others when the file has them.
-var lookupColumns = []string{"value", "code", "issuer", "namespace"}
-
-// readLookupCSV reads an import's file: each record a value and its code,
-// and, in a file of three or four columns, the Issuer of Patient ID of a
-// Patient ID value and the namespace of one with no issuer, empty for
-// none; every record has the file's first record's count of columns, and
-// a first record of the column names (any case) is taken as a header.
-func readLookupCSV(path string) ([]*v1.LookupEntry, error) {
-	f, err := os.Open(path) // #nosec G304 -- the person names the file to import.
-	if err != nil {
-		return nil, fault.Wrap(fault.Invalid, err, "cannot read "+path)
-	}
-	defer func() { _ = f.Close() }()
-	r := csv.NewReader(io.LimitReader(f, maxLookupFile+1))
-	r.FieldsPerRecord = 0
-	r.ReuseRecord = true
-	notCSV := func(why string) error {
-		return fault.New(fault.Invalid, fmt.Sprintf("%s is not a CSV of value and code, and optionally issuer and namespace: %s", path, why))
-	}
-	var out []*v1.LookupEntry
-	for line := 1; ; line++ {
-		rec, err := r.Read()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, notCSV(csvProblem(err))
-		}
-		if len(rec) < 2 || len(rec) > len(lookupColumns) {
-			return nil, notCSV("line " + strconv.Itoa(line) + " has " + strconv.Itoa(len(rec)) + " columns, not 2 to 4")
-		}
-		if line == 1 && isLookupHeader(rec) {
-			continue
-		}
-		if len(out) == maxLookupEntries {
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("%s holds more than %d entries, the most one import takes; split it", path, maxLookupEntries))
-		}
-		e := &v1.LookupEntry{Value: rec[0], Code: strings.TrimSpace(rec[1])}
-		if len(rec) > 2 && rec[2] != "" {
-			e.Issuer = &v1.PatientIDIssuer{Issuer: rec[2]}
-		}
-		if len(rec) > 3 {
-			e.Namespace = strings.TrimSpace(rec[3])
-		}
-		out = append(out, e)
-	}
-	if len(out) == 0 {
-		return nil, fault.New(fault.Invalid, path+" holds no entry")
-	}
-	return out, nil
-}
-
-// isLookupHeader reports whether rec is the column names of an import's
-// file, in their order, in any case.
-func isLookupHeader(rec []string) bool {
-	for i, v := range rec {
-		if !strings.EqualFold(strings.TrimSpace(v), lookupColumns[i]) {
-			return false
-		}
-	}
-	return true
-}
-
-// csvProblem says where a CSV is wrong without quoting any of it: a value
-// of the file may identify a person.
-func csvProblem(err error) string {
-	var pe *csv.ParseError
-	if errors.As(err, &pe) {
-		return "line " + strconv.Itoa(pe.Line) + ", " + pe.Err.Error()
-	}
-	return "it cannot be read"
 }
 
 // newLookupImport builds "profile lookup import".
@@ -149,7 +61,7 @@ role on the tenant.`,
   nopacs profile lookup import lab1 patients cohort-codes.csv --json`,
 		Args: exactArgs(3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			entries, err := readLookupCSV(args[2])
+			entries, err := lookupcsv.ReadFile(args[2])
 			if err != nil {
 				return err
 			}

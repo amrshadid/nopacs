@@ -62,11 +62,15 @@ func (m WebhookMode) OrDefault() WebhookMode {
 
 // FHIRWebhookEventTypes are the events a FHIR webhook may deliver, and
 // delivers when it names none: the completion of a study, by its quiet
-// period (study_settled) or by its MPPS (study_completed). Each sends
-// the study as the catalog holds it then, so a study told complete twice
-// is sent twice whole, and a conditional update on its identifier makes
-// the second an update.
-var FHIRWebhookEventTypes = []EventType{EventStudySettled, EventStudyCompleted}
+// period (study_settled) or by its MPPS (study_completed), and a correction
+// published or undone (catalog_changed: a delete, relabel, replace, edit or
+// move). Each sends the study as the catalog holds it then, or, for a study
+// the catalog no longer holds after a correction, its removal, so the
+// platform's copy follows the catalog. A study told complete twice is sent
+// twice whole, and a conditional update on its identifier makes the second
+// an update; a webhook that names no type is not sent a study_settled whose
+// MPPS completed, which study_completed reports.
+var FHIRWebhookEventTypes = []EventType{EventStudySettled, EventStudyCompleted, EventCatalogChanged}
 
 // WebhookDeliveredTypes returns the types a webhook reads from the feed: its
 // own, or for a FHIR webhook that names none, FHIRWebhookEventTypes. Empty
@@ -83,7 +87,7 @@ func WebhookDeliveredTypes(w Webhook) []EventType {
 // is one that can deliver: a format and a mode this version knows; the
 // FHIR server mode only with the FHIR format and a URL without a query,
 // under which the resource's path is put; the FHIR format only with
-// completion events (FHIRWebhookEventTypes); a credential only for a FHIR
+// events that name a study (FHIRWebhookEventTypes); a credential only for a FHIR
 // server, the one receiver that is sent it.
 func ValidateWebhookDelivery(rawURL string, types []EventType, f WebhookFormat, m WebhookMode, credential []byte) error {
 	f, m = f.OrDefault(), m.OrDefault()
@@ -109,8 +113,8 @@ func ValidateWebhookDelivery(rawURL string, types []EventType, f WebhookFormat, 
 	if f == WebhookFormatFHIRImagingStudy {
 		for _, t := range types {
 			if !slices.Contains(FHIRWebhookEventTypes, t) {
-				return invalid("a webhook of the format fhir_imagingstudy delivers study_settled and study_completed, " +
-					"which name a study; name either, both or none")
+				return invalid("a webhook of the format fhir_imagingstudy delivers study_settled, study_completed and catalog_changed, " +
+					"which name a study; name any of them or none")
 			}
 		}
 	}

@@ -122,6 +122,7 @@ its kind and seq, and the command exits 1 so a script sees it.`,
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "verify this tenant's log (default: the installation's log)")
+	addInstallationFlag(cmd)
 	cmd.Flags().Int64Var(&from, "from-seq", 0, "the first seq to verify; moved back to the start of the checkpoint that covers it (default: the first)")
 	cmd.Flags().Int64Var(&to, "to-seq", 0, "the last seq to verify (default: the last sealed entry)")
 	cmd.Flags().Int64Var(&expectSeq, "expect-seq", 0, "a seq the log is known to have reached, kept outside the installation")
@@ -139,7 +140,7 @@ func (a *app) verifyTable(w io.Writer, tenant string, r *v1.VerifyAuditResponse)
 	pairs := []output.Pair{
 		{Label: "Log", Value: logText(tenant)},
 		{Label: "Intact", Value: intact},
-		{Label: "Checked", Value: fmt.Sprintf("%d entries, %d checkpoints", r.GetEntriesChecked(), r.GetCheckpointsChecked())},
+		{Label: "Checked", Value: nounCount(r.GetEntriesChecked(), "entry", "entries") + ", " + nounCount(r.GetCheckpointsChecked(), "checkpoint", "checkpoints")},
 		{Label: "Unsealed", Value: fmt.Sprintf("%d (sealed at the next pass; no verification covers them)", r.GetUnsealedEntries())},
 	}
 	if lc := r.GetLastCheckpoint(); lc != nil {
@@ -226,6 +227,7 @@ installation for audit verify --expect-digest.`,
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "list this tenant's checkpoints (default: the installation's)")
+	addInstallationFlag(cmd)
 	l.add(cmd)
 	return cmd
 }
@@ -390,6 +392,7 @@ Export before setting audit.retention: what retention prunes is gone.`,
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "export this tenant's log (default: the installation's log)")
+	addInstallationFlag(cmd)
 	cmd.Flags().Int64Var(&from, "from-seq", 0, "the first seq to export; moved back to the start of the checkpoint that covers it (default: the first kept)")
 	cmd.Flags().Int64Var(&to, "to-seq", 0, "the last seq to export; the export ends with the checkpoint that covers it (default: the last sealed entry)")
 	cmd.Flags().StringVar(&out, "out", "", "write the export to this file, never replacing one (default: standard output)")

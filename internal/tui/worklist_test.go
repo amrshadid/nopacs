@@ -125,7 +125,7 @@ func TestWorklistScheduleFromAPastedDocument(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, worklistSetup)
 		openWorklist(r)
-		r.key("a")
+		r.key("J")
 		r.expect("Schedule a step in lab1", lblStepDoc, lblStepFile, "$ nopacs worklist create lab1 --file STEP.json")
 		pasted := strings.ReplaceAll(stepJSON, ", ", ",\n")
 		r.send(tea.PasteMsg{Content: pasted})
@@ -156,7 +156,7 @@ func TestWorklistScheduleFromAFile(t *testing.T) {
 	}
 	r := newRig(t, 120, 40, worklistSetup)
 	openWorklist(r)
-	r.key("a")
+	r.key("J")
 	r.put(lblStepFile, big)
 	r.submit()
 	r.expect("a step is at most 32 KiB of DICOM JSON")

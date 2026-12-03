@@ -40,7 +40,7 @@ func TestExistsOK(t *testing.T) {
 		t.Errorf("storage create --exists-ok --json: %v", doc)
 	}
 	other := r.run("storage", "create", "lab1", "main", "--type", "dir", "--root", "fast", "--path", "elsewhere", "--exists-ok")
-	if other.code != 8 || !strings.Contains(other.stderr, "already exists with other values: directory.path") {
+	if other.code != 8 || !strings.Contains(other.stderr, "already exists with other values: --path") {
 		t.Errorf("storage create with another path --exists-ok: %+v", other)
 	}
 	// An S3 storage where a directory one is: the kind itself differs.
@@ -116,7 +116,7 @@ func TestExistsOKComparesWhatWasLeftOut(t *testing.T) {
 		{"tls", []string{"--allow-aet", "A", "--tls-certificate-file", "c.pem", "--tls-private-key-file", "k.pem"}, []string{"--allow-aet", "A"}, "dimse.tls"},
 		{"deid", []string{"--allow-aet", "A", "--profile", "research@3"}, []string{"--allow-aet", "A", "--as-received"}, "profile"},
 		{"deid-unset", []string{"--allow-aet", "A", "--profile", "research@3"}, []string{"--allow-aet", "A"}, "profile"},
-		{"open", []string{"--any-caller"}, []string{"--allow-aet", "A"}, "any_caller"},
+		{"open", []string{"--any-caller"}, []string{"--allow-aet", "A"}, "--any-caller"},
 		{"enabled", []string{"--allow-aet", "A", "--enabled"}, []string{"--allow-aet", "A"}, "enabled"},
 	} {
 		make := append(append([]string{"receiver", "create", "lab1", c.name}, base...), c.first...)
@@ -133,7 +133,7 @@ func TestExistsOKComparesWhatWasLeftOut(t *testing.T) {
 	if res := r.run("webhook", "create", "lab1", "fhir", "https://platform.example/fhir", "--allow-identified", "--exists-ok"); res.code != 8 || !strings.Contains(res.stderr, "format") {
 		t.Errorf("a FHIR webhook made again with event bodies: %+v", res)
 	}
-	if res := r.run("webhook", "create", "lab1", "fhir", "https://platform.example/fhir", "--format", "fhir-imagingstudy", "--exists-ok"); res.code != 8 || !strings.Contains(res.stderr, "allow_identified") {
+	if res := r.run("webhook", "create", "lab1", "fhir", "https://platform.example/fhir", "--format", "fhir-imagingstudy", "--exists-ok"); res.code != 8 || !strings.Contains(res.stderr, "--allow-identified") {
 		t.Errorf("a webhook allowed identified values made again without: %+v", res)
 	}
 }
@@ -224,5 +224,54 @@ func TestExistsOKOnTheOtherCreates(t *testing.T) {
 	}
 	if guide := r.run("agent-guide"); !strings.Contains(guide.stdout, "worklist create") || !strings.Contains(guide.stdout, "key create has none") {
 		t.Errorf("the agent guide's repeat: %s", guide.stdout)
+	}
+}
+
+// TestExistsOKHelpNamesItsOwnSecret guards the help of --exists-ok: each
+// create names the one value of its own kind that is not compared, not a list
+// of every kind's, and a kind without one names none.
+func TestExistsOKHelpNamesItsOwnSecret(t *testing.T) {
+	r := newRig(t)
+	for _, c := range []struct {
+		args []string
+		has  string
+		not  []string
+	}{
+		{[]string{"tenant", "create"}, "the database address", []string{"credential"}},
+		{[]string{"storage", "create"}, "the secret access key", []string{"database address", "credential"}},
+		{[]string{"sender", "create"}, "the credential", []string{"database address", "access key"}},
+		{[]string{"receiver", "create"}, "every value this command sets, its defaults included)", []string{"credential", "database address", "access key"}},
+	} {
+		help := r.run(append(c.args, "--help")...).stdout
+		flat := strings.Join(strings.Fields(help), " ")
+		i := strings.Index(flat, "--exists-ok")
+		if i < 0 {
+			t.Fatalf("%v --help has no --exists-ok:\n%s", c.args, help)
+		}
+		flat = flat[i+len("--exists-ok"):]
+		if j := strings.Index(flat, " --"); j >= 0 {
+			flat = flat[:j]
+		}
+		if !strings.Contains(flat, c.has) {
+			t.Errorf("%v --help lacks %q:\n%s", c.args, c.has, help)
+		}
+		for _, no := range c.not {
+			if strings.Contains(flat, no) {
+				t.Errorf("%v --help names %q, another kind's secret:\n%s", c.args, no, help)
+			}
+		}
+	}
+}
+
+// TestExistsOKNamesTheFlags guards the fields a conflict names: the flags a
+// person gave, not the contract's snake_case names.
+func TestExistsOKNamesTheFlags(t *testing.T) {
+	r := newRig(t)
+	r.must("tenant", "create", "lab1")
+	r.must("storage", "add", "lab1", "main", "--type", "dir", "--root", "fast")
+	r.must("receiver", "create", "lab1", "a", "--storage", "main", "--port", "11112", "--aet", "A", "--allow-aet", "S", "--quiet-period", "10s")
+	res := r.run("receiver", "create", "lab1", "a", "--storage", "main", "--port", "11112", "--aet", "A", "--allow-aet", "S", "--quiet-period", "20s", "--exists-ok")
+	if res.code != 8 || !strings.Contains(res.stderr, "other values: --quiet-period\n") {
+		t.Errorf("a changed quiet period: %+v, want the flag --quiet-period named", res)
 	}
 }

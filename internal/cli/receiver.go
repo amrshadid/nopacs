@@ -48,9 +48,11 @@ enabled (--enabled), and admits only the callers it lists: a receiver added
 with no caller admits nobody, and one is open to everyone only with
 --any-caller. A caller is admitted when it matches at least one rule: its
 Calling AE Title (--allow-aet), the range its connection comes from
-(--allow-from), or both together (--allow-aet-from TITLE@CIDR). An AE title is
-what a caller says it is, so alone it identifies a caller only on a network the
-site trusts.
+(--allow-from), or both together (--allow-aet-from TITLE@CIDR). The rules are
+alternatives: --allow-aet PRISMA1 --allow-from 10.20.0.0/24 admits PRISMA1 from
+anywhere and anyone from 10.20.0.0/24, not PRISMA1 only from there; to require
+both, give --allow-aet-from PRISMA1@10.20.0.0/24. An AE title is what a caller
+says it is, so alone it identifies a caller only on a network the site trusts.
 
 What arrives is archived to the tenant's storage named by --storage, under
 labels the naming rule makes. Without --naming-* the default rule is used, which
@@ -100,7 +102,7 @@ The answer says whether the receiver could start: its health is up, or down
 with the reason, such as a port the server could not take.`,
 		Example: `  nopacs storage create lab1 main --type dir --root fast
   nopacs receiver create lab1 scanner1 --storage main --port 11112 --aet NOPACS \
-      --allow-aet PRISMA1 --allow-from 10.20.0.0/24 --enabled
+      --allow-aet-from PRISMA1@10.20.0.0/24 --enabled
   nopacs receiver create lab1 forwarded --storage main --port 11114 --aet FWD --allow-aet PRISMA1 --forward-to pacs
   nopacs receiver create lab1 research --storage main --port 11115 --aet RESEARCH --allow-aet PRISMA1 --profile research@3
   nopacs receiver create lab1 open --storage main --port 11113 --aet OPEN --any-caller
@@ -116,6 +118,7 @@ with the reason, such as a port the server could not take.`,
 			if err != nil {
 				return err
 			}
+			f.noteSeparateRules(a)
 			if f.storage == "" || (r.GetDimse() != nil && f.aet == "") {
 				return fault.New(fault.Invalid, "a receiver needs --storage, and a dimse receiver --aet")
 			}
@@ -145,9 +148,9 @@ with the reason, such as a port the server could not take.`,
 		}),
 	}
 	f.add(cmd, false)
-	addTestOnly(cmd, &testOnly, "what needs no listening (the port free, the TLS files readable and matching, the profile loadable)")
+	addTestOnly(cmd, &testOnly, "what needs no listening (the port free, the TLS files readable and matching, the profile loadable)", false)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
-	addExistsOK(cmd, &existsOk)
+	addExistsOK(cmd, &existsOk, "")
 	return cmd
 }
 
@@ -160,14 +163,14 @@ func (a *app) receiverTestOnlyOut(res proto.Message, r *v1.Receiver, checks *v1.
 		if err := testOnlyHeader(w, what); err != nil {
 			return err
 		}
-		if err := a.receiverDetails(w, r); err != nil {
+		if err := a.receiverDetails(w, unsaved(r)); err != nil {
 			return err
 		}
 		return a.receiverChecksTable(w, checks)
 	}); err != nil {
 		return err
 	}
-	return testOnlyFailed(checks.GetPassed(), what)
+	return testOnlyFailed(checks.GetPassed(), causeFailed, what)
 }
 
 // spanText words a length of time in the units a flag takes: 1h, 5m, 90s.
@@ -198,9 +201,9 @@ func callerText(d *v1.DimseReceiver) string {
 			case title != "" && from != "":
 				rules = append(rules, title+" from "+from)
 			case title != "":
-				rules = append(rules, title)
+				rules = append(rules, title+" (any address)")
 			default:
-				rules = append(rules, "from "+from)
+				rules = append(rules, "any caller from "+from)
 			}
 		}
 		if len(rules) == 0 {
@@ -311,8 +314,8 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver) error {
 	}
 	pairs = append(pairs,
 		output.Pair{Label: "Created", Value: a.when(r.GetCreateTime())},
-		output.Pair{Label: "Updated", Value: a.when(r.GetUpdateTime())},
-		output.Pair{Label: "Etag", Value: output.Dash(r.GetEtag())})
+		output.Pair{Label: "Updated", Value: a.when(r.GetUpdateTime())})
+	pairs = append(pairs, a.verboseOnly("Etag", r.GetEtag())...)
 	return output.Details(w, a.style(), pairs)
 }
 
@@ -412,7 +415,7 @@ naming rule, quiet period, longest open time or size bound applies to what
 arrives from then on.
 
 Callers are replaced whole: --allow-aet, --allow-from and --allow-aet-from set
-the list, --any-caller opens the receiver to everyone, and --no-callers closes
+the list (each is a rule of its own; --allow-aet-from TITLE@CIDR requires both), --any-caller opens the receiver to everyone, and --no-callers closes
 it. --sop-class "" and --transfer-syntax "" return to the server's default
 set. A stow receiver's keys are replaced whole by --allow-key, and --no-keys
 closes it. The three naming templates are given together, and --default-naming
@@ -442,6 +445,7 @@ running.`,
 			if err != nil {
 				return err
 			}
+			f.noteSeparateRules(a)
 			if len(paths) == 0 {
 				return fault.New(fault.Invalid, "nothing to change: give at least one flag, such as --quiet-period")
 			}
@@ -466,7 +470,7 @@ running.`,
 	f.add(cmd, true)
 	cmd.Flags().BoolVar(&force, "force", false, "point the receiver at a profile version that was not tried or whose trial held files; needs --force-reason")
 	cmd.Flags().StringVar(&forceReason, "force-reason", "", "why the change is forced; audited")
-	addTestOnly(cmd, &testOnly, "check the receiver as the change would leave it, without listening")
+	addTestOnly(cmd, &testOnly, "check the receiver as the change would leave it, without listening", false)
 	addIfMatchFlag(cmd, &ifMatch)
 	return cmd
 }

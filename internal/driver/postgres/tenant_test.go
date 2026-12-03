@@ -101,7 +101,7 @@ func TestShippedTenantMigrationsUnchanged(t *testing.T) {
 
 // shippedTenantBaseline is the SHA-256 of migrations/tenant/0001_baseline.sql
 // as this change ships it.
-const shippedTenantBaseline = "2e4d52435850f1b7e405676d1fa5fb25d5ba58d04b3bbcf4f005196bf1e30502"
+const shippedTenantBaseline = "f4d13df0823e99c5b04fa277e0b435a86edb26b86902f52b2f509a427821ba4c"
 
 // TestTenantNotMigrated guards that a tenant store used before Migrate fails
 // as Unavailable with a message that says so, instead of a SQL error, and
@@ -271,6 +271,14 @@ func TestTenantPoolDefaults(t *testing.T) {
 		}
 		if got := s.pool.Config().MaxConnIdleTime; got != tt.idle {
 			t.Errorf("%v: idle time %v, want %v", tt.params, got, tt.idle)
+		}
+		// The pool lets a connection go only at a health check, so the
+		// check is a quarter of the idle time at most.
+		if got := s.pool.Config().HealthCheckPeriod; got > tt.idle/4 {
+			t.Errorf("%v: health check every %v, want at most %v", tt.params, got, tt.idle/4)
+		}
+		if got := s.pool.Config().MinConns; got != 1 {
+			t.Errorf("%v: pool keeps %d connections, want 1", tt.params, got)
 		}
 		_ = s.Close()
 	}
@@ -744,5 +752,46 @@ func TestTenantFailuresHideSecrets(t *testing.T) {
 		if f.err != nil {
 			t.Logf("%s: %s", f.name, fault.Message(f.err))
 		}
+	}
+}
+
+// TestTenantIdlePoolShrinksToOne guards the count a server with many tenants
+// relies on: a tenant that migrated and then sat idle holds one connection,
+// not the two database/sql keeps for the migration runner nor the four the
+// pool may grow to, and keeps that one (pool_min_conns) so the next request
+// does not wait for a connect.
+func TestTenantIdlePoolShrinksToOne(t *testing.T) {
+	ctx := context.Background()
+	address := withParams(t, newSchema(t), map[string]string{"pool_max_conns": "4", "pool_max_conn_idle_time": "1s"})
+	s, err := OpenTenant(ctx, address, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for s.pool.Stat().TotalConns() > 1 && time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(2 * time.Second)
+	if got := s.pool.Stat().TotalConns(); got != 1 {
+		t.Errorf("an idle migrated tenant holds %d connections, want 1", got)
+	}
+}
+
+// TestHiddenSeriesByIDIndex guards that a series a delete hid whole can be
+// found by its id alone (a job's unit started after the delete): the table's
+// key leads with the correction, so the read needs an index of its own.
+func TestHiddenSeriesByIDIndex(t *testing.T) {
+	address := newSchema(t)
+	openTenantAt(t, address, "t1")
+	conn := admin(t, address)
+	defer func() { _ = conn.Close(context.Background()) }()
+	var n int
+	err := conn.QueryRow(context.Background(), `SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'hidden_series' AND indexdef LIKE '%(id)'`).Scan(&n)
+	if err != nil || n != 1 {
+		t.Errorf("hidden_series has %d indexes on id (%v), want 1", n, err)
 	}
 }

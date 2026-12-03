@@ -1428,9 +1428,11 @@ type Correction struct {
 	// for a hold's release), "clock jumped" (its purge waits for an admin to
 	// confirm the server's time), "copies in flight" (its purge waits until no
 	// copy to a replica begun before it can still land) or "copies
-	// abandoned"; at most 256
-	// bytes. Empty while nothing holds it
-	// back, and once purged.
+	// abandoned"; an edit the de-identification check refused begins "the
+	// de-identification check refused a new revision: " and goes on with the
+	// check's sentence, which names the attribute, the profile version and
+	// its rule, never a value; at most 256 bytes. Empty while nothing holds
+	// it back, and once purged.
 	StateReason string `protobuf:"bytes,14,opt,name=state_reason,json=stateReason,proto3" json:"state_reason,omitempty"`
 	// For a replace, the SHA-256 of the archived file it replaced, in
 	// lowercase hexadecimal.
@@ -1501,7 +1503,7 @@ type Correction struct {
 	// For a move that asked for its identity rewrite (MoveRequest and
 	// MergeRequest rewrite_identity), why the rewrite was refused for good,
 	// from a fixed set of phrases the server has, never a value of the data:
-	// "the profile or its check after refused the rewritten files", "a
+	// "the profile or the de-identification check refused the rewritten files", "a
 	// file's character set would not be kept", "the destination's files
 	// hold no Patient ID" or "a study holds more instances than one edit
 	// changes". The move stands and the moved instances keep the
@@ -3142,7 +3144,13 @@ type EditPreview struct {
 	IssueTime *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=issue_time,json=issueTime,proto3" json:"issue_time,omitempty"`
 	// The token an Edit of the same changes carries: it holds an hour, and
 	// only while the target is unchanged.
-	Confirm       string `protobuf:"bytes,4,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	Confirm string `protobuf:"bytes,4,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	// What the de-identification check would refuse of the edit if it were
+	// made now, one sentence each, as the first instance of each profile
+	// version among the target's would be judged: the attribute, the profile
+	// version and its rule, never a value. Empty when it would pass. The
+	// preview and its token are answered all the same; the edit is refused.
+	Warnings      []string `protobuf:"bytes,5,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3203,6 +3211,13 @@ func (x *EditPreview) GetConfirm() string {
 		return x.Confirm
 	}
 	return ""
+}
+
+func (x *EditPreview) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
 }
 
 // EditResponse is the preview, or the edit made.
@@ -5246,13 +5261,14 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\brevision\x18\x05 \x01(\x05R\brevision\x12?\n" +
 	"\n" +
 	"attributes\x18\x06 \x03(\v2\x1f.nopacs.v1.EditPreviewAttributeR\n" +
-	"attributes\"\xbc\x01\n" +
+	"attributes\"\xd8\x01\n" +
 	"\vEditPreview\x12<\n" +
 	"\tinstances\x18\x01 \x03(\v2\x1e.nopacs.v1.EditPreviewInstanceR\tinstances\x12\x1a\n" +
 	"\bstorages\x18\x02 \x03(\tR\bstorages\x129\n" +
 	"\n" +
 	"issue_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tissueTime\x12\x18\n" +
-	"\aconfirm\x18\x04 \x01(\tR\aconfirm\"w\n" +
+	"\aconfirm\x18\x04 \x01(\tR\aconfirm\x12\x1a\n" +
+	"\bwarnings\x18\x05 \x03(\tR\bwarnings\"w\n" +
 	"\fEditResponse\x120\n" +
 	"\apreview\x18\x01 \x01(\v2\x16.nopacs.v1.EditPreviewR\apreview\x125\n" +
 	"\n" +

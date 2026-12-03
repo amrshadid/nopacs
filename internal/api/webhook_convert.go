@@ -58,6 +58,18 @@ type WebhookTestResult struct {
 	Phrase string
 	// Delivered says the endpoint answered 2xx.
 	Delivered bool
+	// Unreachable says no connection was made to the endpoint: it did not
+	// resolve, refused the connection or did not answer in time.
+	Unreachable bool
+	// Refused says the installation's rules do not allow the delivery:
+	// the host resolves to no address webhook.destinations allows, plain http
+	// is not allowed, or the URL is not one a webhook may have. Nothing was
+	// sent.
+	Refused bool
+	// Unreadable says the server could not read webhook.destinations, so
+	// nothing was sent: a fault of the server, which TestWebhook answers as
+	// unavailable.
+	Unreadable bool
 	// Duration is how long the delivery took.
 	Duration time.Duration
 }

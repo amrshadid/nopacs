@@ -66,6 +66,16 @@ func TestSeriesShowOneInstance(t *testing.T) {
 	if ins := doc["instances"].([]any); len(ins) != 1 || ins[0].(map[string]any)["instanceId"] != "1.2.3.1.1" {
 		t.Errorf("--instance --json: %v", doc)
 	}
+	// The fake answers one instance's header with the same flags as a series'
+	// listing does: a header left out as too large, its size, and bulk data
+	// left out.
+	big := inst("1.2.3.9.1", 10)
+	big.TooLarge, big.BulkOmitted = true, true
+	r.fake.AddSeries("lab1", &v1.Series{PatientLabel: "pat-e", StudyLabel: "stu-1", Label: "ser-1", InstanceCount: 1, ArchiveTime: timestamppb.New(fixedNow)}, big)
+	one := document(t, r.run("series", "show", "lab1", "pat-e/stu-1/ser-1", "--instance", "1.2.3.9.1", "--json"))["instances"].([]any)[0].(map[string]any)
+	if one["jsonTooLarge"] != true || one["bulkDataOmitted"] != true || one["dicomJson"] != nil {
+		t.Errorf("--instance of a header too large: %v", one)
+	}
 	if res := r.run("series", "show", "lab1", "pat-a/stu-1/ser-1", "--instance", "9.9.9"); res.code != 4 {
 		t.Errorf("an instance the series does not hold: %+v, want exit 4", res)
 	}

@@ -58,6 +58,10 @@ type Config struct {
 	// receptions to end before what arrived is counted as it stands, with
 	// RetrieveDetailWaitedTooLong; zero is DefaultMaxArriving.
 	MaxArriving time.Duration
+	// RetryWaits are the waits between asking a node for a study again after
+	// it could not be reached: one retry per entry. Nil is
+	// DefaultRetryWaits; an empty, non-nil list asks once.
+	RetryWaits []time.Duration
 	// MaxStudyBytes answers retrieve.max-study-bytes, the most bytes one
 	// WADO-RS retrieve of a study reads; nil is the client's own bound.
 	MaxStudyBytes func(ctx context.Context) (int64, error)
@@ -74,6 +78,12 @@ type Config struct {
 // came opened a reception by then; the wait covers a reception the
 // pipeline has not yet recorded.
 const DefaultArrivalWait = 2 * time.Minute
+
+// DefaultRetryWaits are the waits before a node that could not be reached is
+// asked for a study again: three more tries over about two and a half
+// minutes, long enough for a node's restart, short enough that a node that is
+// down for good fails its studies in the same pass.
+var DefaultRetryWaits = []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute}
 
 // DefaultMaxArriving is the longest a study waits for its receptions to
 // end after the node answered: a receiver's quiet period is at most an

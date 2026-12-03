@@ -78,7 +78,10 @@ def fail_closed(p):
     d = p.build("faults")
 
     def residual(ds):
-        ds.ManufacturerModelName = "Residua Namesake 3000"
+        # The name is spelled so it is no part of a reason or code word of
+        # the product ("residual_value"): looked for in events and
+        # quarantine rows, a plainer spelling would be found there.
+        ds.ManufacturerModelName = "Resydua Namesake 3000"
 
     def refused(ds):
         ds.private_block(0x0029, "PROVE REFUSE", create=True).add_new(0x01, "LO", "do not archive")
@@ -92,7 +95,7 @@ def fail_closed(p):
         # there.
         del ds.InstitutionName
     sent = {
-        "residual": ct(p, d, "residual", 1, "Residua^Namesake", "PRV-FAULT-0001", residual),
+        "residual": ct(p, d, "residual", 1, "Resydua^Namesake", "PRV-FAULT-0001", residual),
         "refused": ct(p, d, "refused", 1, "Refusa^Flaggard", "PRV-FAULT-0002", refused),
         "burned": deidkit.burned_in(os.path.join(d, "burned.dcm"), generate_uid(), generate_uid(), 1, manufacturer="OTHER US",
                                     patient="Burnley^Inscribed", patient_id="PRV-FAULT-0003"),

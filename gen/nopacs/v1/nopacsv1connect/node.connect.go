@@ -136,7 +136,9 @@ type NodeServiceClient interface {
 	// With validate_only (AIP-163) it makes every check the add makes, the
 	// same errors for the same faults, then tries the node as given and
 	// answers each step in test, saving nothing: no row and no sealed
-	// credential kept. The steps are EchoNode's try, then, for a DIMSE node,
+	// credential kept. An address sender.destinations does not allow is not an
+	// error here: the first step fails, with unreachable false, and the steps
+	// after it are skipped. The steps are EchoNode's try, then, for a DIMSE node,
 	// a C-FIND in its information model (PS3.4 C.4.1) that matches nothing:
 	// on Study Root at the STUDY level for a Study Instance UID made for the
 	// test alone, on Patient Root at the PATIENT level for a Patient ID made
@@ -195,8 +197,10 @@ type NodeServiceClient interface {
 	//
 	// With validate_only (AIP-163) it makes every check the change makes,
 	// then tries the node as the change would leave it, as CreateNode's
-	// validate_only does, and answers each step in test, saving nothing.
-	// Allowed and refused as the change itself.
+	// validate_only does, and answers each step in test, saving nothing; an
+	// address sender.destinations does not allow is a failed step there, with
+	// unreachable false, not an error. Allowed and refused as the change
+	// itself.
 	// Audit, with validate_only: one entry in the tenant's log, with the
 	// node's name as its object, and the mask's paths, validate_only "true"
 	// and whether every step passed in details.
@@ -217,16 +221,19 @@ type NodeServiceClient interface {
 	// EchoNode tries the node: a DIMSE node is sent a C-ECHO (PS3.4 A.4) on
 	// an association of its own; a DICOMweb node is asked a QIDO-RS search
 	// for one study (PS3.18 10.6), whose matches are read and dropped. A node
-	// that does not answer is a result, not an error.
+	// that does not answer is a result, not an error; a node at an address
+	// sender.destinations does not allow is not tried, and is a precondition
+	// error.
 	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the node's name as its
 	// object and whether it answered in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (the tenant has no node with that name), unavailable (the
-	// tenant's database does not answer, the tenant is not ready, or the
-	// server reaches no nodes yet).
+	// not found (the tenant has no node with that name), failed precondition
+	// (sender.destinations does not allow the node's address, so nothing was
+	// sent), unavailable (the tenant's database does not answer, the tenant
+	// is not ready, or the server reaches no nodes yet).
 	EchoNode(context.Context, *v1.EchoNodeRequest) (*v1.EchoNodeResponse, error)
 	// Query asks the node which studies, series or instances match a
 	// condition and streams the matches, original values as the node holds
@@ -362,7 +369,9 @@ type NodeServiceHandler interface {
 	// With validate_only (AIP-163) it makes every check the add makes, the
 	// same errors for the same faults, then tries the node as given and
 	// answers each step in test, saving nothing: no row and no sealed
-	// credential kept. The steps are EchoNode's try, then, for a DIMSE node,
+	// credential kept. An address sender.destinations does not allow is not an
+	// error here: the first step fails, with unreachable false, and the steps
+	// after it are skipped. The steps are EchoNode's try, then, for a DIMSE node,
 	// a C-FIND in its information model (PS3.4 C.4.1) that matches nothing:
 	// on Study Root at the STUDY level for a Study Instance UID made for the
 	// test alone, on Patient Root at the PATIENT level for a Patient ID made
@@ -421,8 +430,10 @@ type NodeServiceHandler interface {
 	//
 	// With validate_only (AIP-163) it makes every check the change makes,
 	// then tries the node as the change would leave it, as CreateNode's
-	// validate_only does, and answers each step in test, saving nothing.
-	// Allowed and refused as the change itself.
+	// validate_only does, and answers each step in test, saving nothing; an
+	// address sender.destinations does not allow is a failed step there, with
+	// unreachable false, not an error. Allowed and refused as the change
+	// itself.
 	// Audit, with validate_only: one entry in the tenant's log, with the
 	// node's name as its object, and the mask's paths, validate_only "true"
 	// and whether every step passed in details.
@@ -443,16 +454,19 @@ type NodeServiceHandler interface {
 	// EchoNode tries the node: a DIMSE node is sent a C-ECHO (PS3.4 A.4) on
 	// an association of its own; a DICOMweb node is asked a QIDO-RS search
 	// for one study (PS3.18 10.6), whose matches are read and dropped. A node
-	// that does not answer is a result, not an error.
+	// that does not answer is a result, not an error; a node at an address
+	// sender.destinations does not allow is not tried, and is a precondition
+	// error.
 	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the node's name as its
 	// object and whether it answered in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (the tenant has no node with that name), unavailable (the
-	// tenant's database does not answer, the tenant is not ready, or the
-	// server reaches no nodes yet).
+	// not found (the tenant has no node with that name), failed precondition
+	// (sender.destinations does not allow the node's address, so nothing was
+	// sent), unavailable (the tenant's database does not answer, the tenant
+	// is not ready, or the server reaches no nodes yet).
 	EchoNode(context.Context, *v1.EchoNodeRequest) (*v1.EchoNodeResponse, error)
 	// Query asks the node which studies, series or instances match a
 	// condition and streams the matches, original values as the node holds

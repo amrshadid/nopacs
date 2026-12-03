@@ -6,11 +6,13 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fhir"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
@@ -30,6 +32,8 @@ type studyUIDs struct {
 	n    int
 	// uid is the study's Study Instance UID; empty for fixtureStudyUID.
 	uid string
+	// id is the study's stable id; empty for none.
+	id string
 	// asReceived makes the study one archived as received: a read not
 	// identified answers fhir.ErrAsReceived.
 	asReceived bool
@@ -56,7 +60,7 @@ func (s *studyUIDs) studyUID(_ context.Context, tenantName, patient, study strin
 	if uid == "" {
 		uid = fixtureStudyUID
 	}
-	return fhir.Study{Tenant: tenantName, PatientLabel: patient, StudyLabel: study, UID: uid, StudyDate: "20240102",
+	return fhir.Study{Tenant: tenantName, PatientLabel: patient, StudyLabel: study, StudyID: s.id, UID: uid, StudyDate: "20240102",
 		Series: []fhir.Series{{UID: uid + ".1", Number: 1, HasNumber: true, Modality: "CT", Description: "head", Instances: 2, Listed: []fhir.Instance{
 			{UID: uid + ".1.1", SOPClass: "1.2.840.10008.5.1.4.1.1.2", Number: 1, HasNumber: true},
 			{UID: uid + ".1.2", SOPClass: "1.2.840.10008.5.1.4.1.1.2", Number: 2, HasNumber: true}}},
@@ -73,6 +77,19 @@ func (f *fixture) addFHIRWebhook(name string, mode tenant.WebhookMode, credentia
 // addFHIRWebhookMarked adds a webhook of the FHIR format, marked
 // allow_identified or not.
 func (f *fixture) addFHIRWebhookMarked(name string, mode tenant.WebhookMode, credential string, marked bool) secret.WebhookSecret {
+	f.t.Helper()
+	return f.addFHIRWebhookFull(name, mode, credential, marked, nil)
+}
+
+// addFHIRWebhookTyped adds a notification webhook of the FHIR format that
+// names its event types.
+func (f *fixture) addFHIRWebhookTyped(name string, types ...tenant.EventType) secret.WebhookSecret {
+	f.t.Helper()
+	return f.addFHIRWebhookFull(name, tenant.WebhookModeNotify, "", false, types)
+}
+
+// addFHIRWebhookFull adds a webhook of the FHIR format with every setting.
+func (f *fixture) addFHIRWebhookFull(name string, mode tenant.WebhookMode, credential string, marked bool, types []tenant.EventType) secret.WebhookSecret {
 	f.t.Helper()
 	sec, err := secret.MakeWebhookSecret()
 	if err != nil {
@@ -93,7 +110,7 @@ func (f *fixture) addFHIRWebhookMarked(name string, mode tenant.WebhookMode, cre
 		f.t.Fatal(err)
 	}
 	if _, err := f.st.AddWebhook(f.ctx, tenant.NewWebhook{Name: name, URL: f.ep.srv.URL + "/fhir/" + name, Format: tenant.WebhookFormatFHIRImagingStudy,
-		Mode: mode, SealedCredential: cred, AllowIdentified: marked, Cursor: cursor, Sealed: sealed, Now: f.clock.Now()}, f.audit(), nil); err != nil {
+		Mode: mode, SealedCredential: cred, AllowIdentified: marked, EventTypes: types, Cursor: cursor, Sealed: sealed, Now: f.clock.Now()}, f.audit(), nil); err != nil {
 		f.t.Fatal(err)
 	}
 	return sec
@@ -122,15 +139,32 @@ type hookStore interface {
 // name.
 var completionStudies = map[int64][2]string{1: {"sub1", "ses1"}, 2: {"gone", "ses9"}}
 
+// correctionEvents are the other events a storage_space event's free bytes
+// name: a published delete of a study the catalog no longer holds (3), a
+// relabel of the fixture's study to its labels (4), and a settled reception
+// of the fixture's study whose MPPS completed (5), and a published delete
+// that names no study id, as a restore makes it from its record (6).
+var correctionEvents = map[int64]tenant.EventPayload{
+	3: &tenant.CatalogChanged{Kind: record.KindDelete, State: record.StateCommitted, PatientLabel: "gone", StudyLabel: "ses9", StudyID: "std_gone"},
+	4: &tenant.CatalogChanged{Kind: record.KindRelabel, State: record.StateCommitted, PatientLabel: "sub1", StudyLabel: "old", ToLabel: "ses1", StudyID: "std_1"},
+	6: &tenant.CatalogChanged{Kind: record.KindDelete, State: record.StateCommitted, PatientLabel: "gone", StudyLabel: "ses9"},
+	5: &tenant.StudySettled{PatientLabel: "sub1", StudyLabel: "ses1", IngestSummary: tenant.IngestSummary{MPPS: tenant.MPPSSummary{State: "completed"}}},
+}
+
 // ReadEvents implements Store.
 func (c completions) ReadEvents(ctx context.Context, after string, types []tenant.EventType, limit int) (tenant.EventPage, error) {
-	if len(types) == 0 || types[len(types)-1] != tenant.EventStudyCompleted {
+	if !slices.Contains(types, tenant.EventStudyCompleted) {
 		return c.feed.ReadEvents(ctx, after, types, limit)
 	}
 	page, err := c.feed.ReadEvents(ctx, after, []tenant.EventType{tenant.EventStorageSpace}, limit)
 	for i, e := range page.Events {
 		p, ok := e.Payload.(*tenant.StorageSpaceChanged)
 		if !ok || p.FreeBytes == nil {
+			continue
+		}
+		if ev, ok := correctionEvents[*p.FreeBytes]; ok {
+			page.Events[i].Type = ev.EventType()
+			page.Events[i].Payload = ev
 			continue
 		}
 		if s, ok := completionStudies[*p.FreeBytes]; ok {
@@ -344,5 +378,118 @@ func TestFHIRServerTestReadsMetadata(t *testing.T) {
 	}
 	if d := got[0]; d.method != http.MethodGet || d.uri != "/fhir/fhir/metadata" || d.authorization != "Bearer token-of-the-fhir-server" || len(d.body) != 0 {
 		t.Errorf("the test is %s %s, Authorization %q, body %q", d.method, d.uri, d.authorization, d.body)
+	}
+}
+
+// TestFHIRCorrectionsFollowTheCatalog guards a FHIR webhook that names no
+// type: a published delete of a study the catalog no longer holds is a
+// conditional DELETE by the study's stable id (a server that has no such
+// resource answers 404, which is delivered, not retried), a relabel is an
+// update of the study at its new labels by the same condition, and for a
+// webhook of notifications the removal is a POST of the study with the
+// status entered-in-error.
+func TestFHIRCorrectionsFollowTheCatalog(t *testing.T) {
+	f := newFixture(t)
+	f.addFHIRWebhook("fhir", tenant.WebhookModeFHIRServer, "tok")
+	f.addFHIRWebhook("notes", tenant.WebhookModeNotify, "")
+	s := f.start(f.fhirConfig(&studyUIDs{id: "std_1"}))
+	f.completed(3)
+	f.completed(4)
+	f.waitFor(s, "both webhooks delivered both", func() bool { return len(f.ep.deliveries()) >= 4 })
+	byURI := map[string][]delivery{}
+	for _, d := range f.ep.deliveries() {
+		byURI[d.uri[:strings.IndexAny(d.uri+"?", "?")]] = append(byURI[d.uri[:strings.IndexAny(d.uri+"?", "?")]], d)
+	}
+	srv := byURI["/fhir/fhir/ImagingStudy"]
+	if len(srv) != 2 {
+		t.Fatalf("the FHIR server got %d requests: %v", len(srv), byURI)
+	}
+	idCond := "&identifier=" + url.QueryEscape("urn:nopacs:lab:study-id|std_1")
+	if d := srv[0]; d.method != http.MethodDelete || d.uri != "/fhir/fhir/ImagingStudy?identifier="+url.QueryEscape("urn:nopacs:lab:study-id|std_gone") || len(d.body) != 0 {
+		t.Errorf("the removal is %s %s with body %q", d.method, d.uri, d.body)
+	}
+	if d := srv[1]; d.method != http.MethodPut || !strings.HasSuffix(d.uri, idCond) {
+		t.Errorf("the relabel is %s %s", d.method, d.uri)
+	}
+	notes := byURI["/fhir/notes"]
+	if len(notes) != 2 || !strings.Contains(string(notes[0].body), `"status":"entered-in-error"`) || strings.Contains(string(notes[0].body), `"series"`) ||
+		!strings.Contains(string(notes[1].body), `"status":"available"`) {
+		t.Errorf("the notifications are %v", notes)
+	}
+}
+
+// TestFHIRAbsentStudyIsNotAFailure guards a conditional DELETE the FHIR
+// server answers 404 or 410 (the resource is already gone): it is delivered,
+// the webhook neither retries nor is disabled by the 410.
+func TestFHIRAbsentStudyIsNotAFailure(t *testing.T) {
+	f := newFixture(t)
+	f.ep.answer = func(int, delivery) (int, http.Header) { return http.StatusGone, nil }
+	f.addFHIRWebhook("fhir", tenant.WebhookModeFHIRServer, "")
+	s := f.start(f.fhirConfig(&studyUIDs{}))
+	done := f.completed(3)
+	f.waitFor(s, "the webhook past the removal", func() bool { return f.webhook("fhir").Cursor == done })
+	if w := f.webhook("fhir"); w.State != tenant.WebhookActive || w.ConsecutiveFailures != 0 {
+		t.Errorf("the webhook stands at %s with %d failures", w.State, w.ConsecutiveFailures)
+	}
+}
+
+// TestFHIRSettledAfterTheCompletionIsSent guards a series that arrives after
+// the MPPS completed: study_completed fires once per MPPS, so only the
+// study_settled that follows mirrors the late series, and a webhook that
+// names no type is sent it like one that names it, each a whole ImagingStudy
+// with its series.
+func TestFHIRSettledAfterTheCompletionIsSent(t *testing.T) {
+	f := newFixture(t)
+	f.addFHIRWebhook("default", tenant.WebhookModeNotify, "")
+	f.addFHIRWebhookTyped("named", tenant.EventStudySettled, tenant.EventStudyCompleted)
+	s := f.start(f.fhirConfig(&studyUIDs{}))
+	done := f.completed(5)
+	f.waitFor(s, "both webhooks past the event", func() bool { return f.webhook("default").Cursor == done && f.webhook("named").Cursor == done })
+	got := f.ep.deliveries()
+	if len(got) != 2 {
+		t.Fatalf("%d requests, want one for each webhook", len(got))
+	}
+	for _, d := range got {
+		if !strings.Contains(string(d.body), `"resourceType":"ImagingStudy"`) || !strings.Contains(string(d.body), fixtureStudyUID+".1") {
+			t.Errorf("%s got %s, want the whole study with its series", d.uri, d.body)
+		}
+	}
+}
+
+// TestFHIRRemovalWithoutAStudyIDDeletesNothing guards a correction a restore
+// made from its record, which names no study id: a conditional delete could
+// only match by label, and a label is reused, so the FHIR server gets no
+// DELETE, the webhook moves past the event, and a notification webhook still
+// gets its entered-in-error POST.
+func TestFHIRRemovalWithoutAStudyIDDeletesNothing(t *testing.T) {
+	f := newFixture(t)
+	f.addFHIRWebhook("fhir", tenant.WebhookModeFHIRServer, "tok")
+	f.addFHIRWebhook("notes", tenant.WebhookModeNotify, "")
+	s := f.start(f.fhirConfig(&studyUIDs{}))
+	done := f.completed(6)
+	f.waitFor(s, "both webhooks past the event", func() bool { return f.webhook("fhir").Cursor == done && f.webhook("notes").Cursor == done })
+	got := f.ep.deliveries()
+	if len(got) != 1 || got[0].uri != "/fhir/notes" || got[0].method != http.MethodPost {
+		t.Fatalf("%d requests (%v), want the notification webhook's POST alone", len(got), got)
+	}
+}
+
+// TestFHIRRemovalOfAStudyNeverSentIsNotSent guards the as-received gate on a
+// removal: when the catalog answers that the removed study held only values
+// a sender gave (fhir.ErrAsReceived), a webhook not marked allow_identified
+// is sent no DELETE and no entered-in-error POST, and one marked is.
+func TestFHIRRemovalOfAStudyNeverSentIsNotSent(t *testing.T) {
+	f := newFixture(t)
+	f.addFHIRWebhookMarked("plain", tenant.WebhookModeFHIRServer, "tok", false)
+	f.addFHIRWebhookMarked("marked", tenant.WebhookModeFHIRServer, "tok", true)
+	f.addFHIRWebhookMarked("plainnotes", tenant.WebhookModeNotify, "", false)
+	s := f.start(f.fhirConfig(&studyUIDs{asReceived: true}))
+	done := f.completed(3)
+	f.waitFor(s, "every webhook past the event", func() bool {
+		return f.webhook("plain").Cursor == done && f.webhook("marked").Cursor == done && f.webhook("plainnotes").Cursor == done
+	})
+	got := f.ep.deliveries()
+	if len(got) != 1 || got[0].method != http.MethodDelete || !strings.HasPrefix(got[0].uri, "/fhir/marked/ImagingStudy?") {
+		t.Fatalf("%d requests (%v), want the marked webhook's DELETE alone", len(got), got)
 	}
 }

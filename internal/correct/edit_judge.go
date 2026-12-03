@@ -2,9 +2,11 @@ package correct
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -13,13 +15,24 @@ import (
 )
 
 // EditJudge judges each new revision an edit would write before it is
-// written: the check after an edit. The server's runs the tenant's
+// written: the de-identification check of an edit. The server's runs the tenant's
 // effective profile over the edited file (ProfileJudge).
 type EditJudge interface {
 	// JudgeEdit answers nil when the edited file f may be archived, and a
 	// Precondition failure saying why when it may not, naming attributes
 	// and causes, never a value. Any other error says nothing of the file.
 	JudgeEdit(ctx context.Context, f EditedFile) error
+}
+
+// profileResolver is what a judge adds when it picks the profile version by
+// the instance (ProfileJudge): the version it would run over the instance.
+// A preview that judges one instance of each version asks it, so that
+// instances of no version of their own, which come through receivers with
+// different profiles, are not all taken for one.
+type profileResolver interface {
+	// EditProfile answers the version that judges the instance; the zero
+	// ref for none.
+	EditProfile(ctx context.Context, t tenant.EditTarget) (tenant.ProfileRef, error)
 }
 
 // EditedFile is one instance's new revision, as an edit would write it.
@@ -34,14 +47,14 @@ type EditedFile struct {
 	// archived files (a move's identity rewrite gives the moved files the
 	// destination's): their archived form, which the profile made, so a
 	// profile that would change them again does not refuse the file. The
-	// file is still held, and refused, as the profile and the check after
+	// file is still held, and refused, as the profile and the de-identification check
 	// would hold it.
 	FromArchive bool
 }
 
 // ProfileJudge judges an edited file by the tenant's effective profile, as
 // a job that re-runs a profile over the archive judges an archived file
-// (receive.TryFile): the file de-identified in memory and the check after
+// (receive.TryFile): the file de-identified in memory and the de-identification check
 // run over what that writes. A file it would hold is refused, and so is
 // one where the profile would change, remove or replace an attribute the
 // edit sets: the edit would put back a value de-identification takes out
@@ -59,25 +72,31 @@ type ProfileJudge struct {
 	// FixedLookups, never a tenant's tables: judging a file must not assign
 	// a code to a value no archived file holds.
 	Engine func(ctx context.Context, ref tenant.ProfileRef) (*engine.Engine, error)
-	// Options are the trial's: keys, bounds and the check after
+	// Options are the trial's: keys, bounds and the de-identification check
 	// (receive.TrialOptions.Check, required). NoValues is set.
 	Options receive.TrialOptions
 }
 
+// EditProfile implements profileResolver: the instance's own version, or,
+// for an instance of none, the one Profile answers.
+func (j ProfileJudge) EditProfile(ctx context.Context, t tenant.EditTarget) (tenant.ProfileRef, error) {
+	if t.Profile.IsZero() && j.Profile != nil {
+		return j.Profile(ctx, t)
+	}
+	return t.Profile, nil
+}
+
 // JudgeEdit implements EditJudge.
 func (j ProfileJudge) JudgeEdit(ctx context.Context, f EditedFile) error {
-	ref := f.Target.Profile
-	if ref.IsZero() && j.Profile != nil {
-		var err error
-		if ref, err = j.Profile(ctx, f.Target); err != nil {
-			return err
-		}
+	ref, err := j.EditProfile(ctx, f.Target)
+	if err != nil {
+		return err
 	}
 	if ref.IsZero() {
 		return nil
 	}
 	if j.Engine == nil || j.Options.Check == nil {
-		return fault.New(fault.Internal, "an edit's judge needs the profile's engine and the check after")
+		return fault.New(fault.Internal, "an edit's judge needs the profile's engine and the de-identification check")
 	}
 	en, err := j.Engine(ctx, ref)
 	if err != nil {
@@ -93,10 +112,10 @@ func (j ProfileJudge) JudgeEdit(ctx context.Context, f EditedFile) error {
 		return err
 	}
 	if t.Hold != nil {
-		return fault.New(fault.Precondition, "the check after holds the edited file ("+holdText(t.Hold)+"), as "+ref.String()+" would")
+		return refusal("the de-identification check holds the edited file (" + holdText(t.Hold) + "), as " + ref.String() + " would")
 	}
 	// Undecided is a lookup whose table the engine read no code from: the
-	// profile ran part way, the check after not at all. A file never judged
+	// profile ran part way, the de-identification check not at all. A file never judged
 	// is never archived.
 	if t.Undecided || t.Record == nil {
 		return fault.New(fault.Precondition, "the profile "+ref.String()+" could not judge the edited file: a lookup table it reads "+
@@ -118,14 +137,14 @@ func (j ProfileJudge) JudgeEdit(ctx context.Context, f EditedFile) error {
 		// profile changes it again (the floor never keeps a Patient ID), and
 		// that is no value put back.
 		if s, ok := set[path]; ok && !f.FromArchive {
-			return fault.New(fault.Precondition, "the tenant's profile "+ref.String()+" takes "+tagText(s)+" out ("+e.Action+
+			return refusal("the tenant's profile " + ref.String() + " takes " + tagText(s) + " out (" + ruleText(e) +
 				"): an edit does not put back what de-identification takes out")
 		}
 		// An attribute the profile writes (a marker it adds, a value it
 		// replaces) is one de-identification put there: an edit does not
 		// take it out.
 		if s, ok := removed[path]; ok {
-			return fault.New(fault.Precondition, "the tenant's profile "+ref.String()+" writes "+tagText(s)+" ("+e.Action+
+			return refusal("the tenant's profile " + ref.String() + " writes " + tagText(s) + " (" + ruleText(e) +
 				"): an edit does not remove what de-identification writes")
 		}
 	}
@@ -156,6 +175,57 @@ func (FixedLookups) Assign(_ context.Context, keys []engine.LookupKey) ([]string
 		out[i] = FixedCode
 	}
 	return out, nil
+}
+
+// refusalError is a refusal the judge made itself: its message names an
+// attribute, a profile version, a rule and a check's cause, never a value,
+// so it is the one message an edit may keep as its state reason. An error
+// the trial returned (a read, a bound) is not one: it says nothing of
+// which part of the file it was about, and is kept out of the record.
+type refusalError struct{ err error }
+
+// Error returns the refusal's message.
+func (r *refusalError) Error() string { return r.err.Error() }
+
+// Unwrap returns the Precondition failure the refusal is.
+func (r *refusalError) Unwrap() error { return r.err }
+
+// refusal makes the judge's own Precondition refusal with message.
+func refusal(message string) error {
+	return &refusalError{err: fault.New(fault.Precondition, message)}
+}
+
+// refusalReason returns the state reason an edit the judge refused is
+// abandoned with: reasonRefused, then the judge's sentence when it made the
+// refusal itself, cut at a character boundary to the longest state reason.
+func refusalReason(err error) string {
+	var r *refusalError
+	if !errors.As(err, &r) {
+		return reasonRefused
+	}
+	why := reasonRefused + ": " + fault.Message(r.err)
+	if len(why) > tenant.MaxStateReasonLength {
+		why = why[:tenant.MaxStateReasonLength]
+		for !utf8.ValidString(why) {
+			why = why[:len(why)-1]
+		}
+	}
+	return why
+}
+
+// ruleText says what the profile did to an element and by which rule, for
+// a refusal: the action, the rule's name when it has one, and the base it
+// came from. Rule names are the profile author's words, never a value of a
+// file.
+func ruleText(e engine.Entry) string {
+	out := e.Action
+	if e.RuleName != "" {
+		out += `, rule "` + e.RuleName + `"`
+	}
+	if e.Origin != "" {
+		out += ", from the base " + e.Origin
+	}
+	return out
 }
 
 // holdText writes a trial's hold as reason/detail=value pairs, in order;

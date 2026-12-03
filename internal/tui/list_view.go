@@ -82,7 +82,7 @@ func (l listScreen) view(c *ctx) []string {
 	lines := make([]string, 0, body)
 	head := make([]string, len(widths))
 	for i, w := range widths {
-		head[i] = fitCell(l.cols[i].name, w, rightAligned(l.cols[i].name))
+		head[i] = fitCell(l.cols[i].name, w)
 	}
 	lines = append(lines, c.st.bold("  "+strings.Join(head, "  ")))
 	rows := l.rowsShown(c)
@@ -91,9 +91,14 @@ func (l listScreen) view(c *ctx) []string {
 		r := l.rows[vis[i]]
 		cells := make([]string, len(widths))
 		for j, w := range widths {
-			cells[j] = fitCell(r.cells[j], w, rightAligned(l.cols[j].name))
+			cells[j] = fitCell(r.cells[j], w)
 			if toned(l.cols[j].name) && i != l.cursor {
 				cells[j] = c.st.state(cells[j])
+			}
+		}
+		if l.mark != nil && len(cells) > 0 {
+			if m := l.mark(c, r); m != "" {
+				cells[0] = fitCell(m+" "+r.cells[0], widths[0])
 			}
 		}
 		line := "  " + strings.Join(cells, "  ")
@@ -154,23 +159,8 @@ func (l listScreen) tailParts(c *ctx, sel *row, room int) (top, bottom []string)
 		}
 	}
 	top = out
-	if (l.filtering || l.filter != "") && room > len(out) {
-		switch {
-		case l.filtering:
-			text, _ := l.input.render(c.w - 2)
-			bottom = append(bottom, "/ "+text)
-		default:
-			bottom = append(bottom, c.st.faint(trunc("filter: "+clean(l.filter)+" (esc clears)", c.w)))
-		}
+	if l.filter != "" && room > len(out) {
+		bottom = append(bottom, c.st.faint(trunc("filter: "+clean(l.filter)+" (esc clears)", c.w)))
 	}
 	return top, bottom
-}
-
-// cursorAt puts the terminal's cursor in the filter while it is being typed.
-func (l listScreen) cursorAt(c *ctx) (int, int, bool) {
-	if !l.filtering {
-		return 0, 0, false
-	}
-	_, col := l.input.render(c.w - 2)
-	return 2 + col, c.bodyHeight() - 1, true
 }

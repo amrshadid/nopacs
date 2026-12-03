@@ -73,3 +73,39 @@ func TestConnectionsClosedWithTheirClient(t *testing.T) {
 		return open == 0
 	})
 }
+
+// TestARefusedDeliveryIsToldFromAnUnreachableOne guards the two classes of a
+// delivery that got no answer: no connection made (the name did not resolve,
+// the endpoint refused it, nothing answered in time) is unreachable, which a
+// try again may mend; a delivery the installation's rules do not allow, and a
+// TLS failure, are not unreachable, and only the first is refused by the
+// rules (a setting the server cannot read is the server's fault, so neither
+// refused nor unreachable).
+func TestARefusedDeliveryIsToldFromAnUnreachableOne(t *testing.T) {
+	for _, tc := range []struct {
+		phrase               string
+		unreachable, refused bool
+	}{
+		{phraseNoResolve, true, false},
+		{phraseRefused, true, false},
+		{phraseUnreachable, true, false},
+		{phraseNoAnswer, true, false},
+		{phraseNotAllowed, false, true},
+		{phraseNoDestinations, false, false},
+		{phrasePlainHTTP, false, true},
+		{phraseBadURL, false, true},
+		{phraseTLS, false, false},
+		{phraseError, false, false},
+	} {
+		r := result{phrase: tc.phrase}
+		if r.unreachable() != tc.unreachable || r.refused() != tc.refused {
+			t.Errorf("%q: unreachable %v, refused %v; want %v and %v", tc.phrase, r.unreachable(), r.refused(), tc.unreachable, tc.refused)
+		}
+	}
+	if !(result{phrase: phraseNoDestinations}).unreadable() || (result{phrase: phraseNotAllowed}).unreadable() {
+		t.Error("only a destinations setting that cannot be read is unreadable")
+	}
+	if (result{code: 503, phrase: phraseNotAllowed}).refused() {
+		t.Error("an answered delivery is refused by the rules")
+	}
+}

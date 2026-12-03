@@ -28,10 +28,84 @@ func health(r *v1.Receiver, now *timestamppb.Timestamp) *v1.ReceiverHealth {
 	return &v1.ReceiverHealth{State: v1.ReceiverState_RECEIVER_STATE_UP, Since: now}
 }
 
+// etagOf is the etag of a resource last changed at ts; none for a resource
+// not stored (a validate-only answer), as the server's.
+func etagOf(ts *timestamppb.Timestamp) string {
+	if ts == nil {
+		return ""
+	}
+	return tenant.ETag(ts.AsTime())
+}
+
+// fakePortBase is where the fake counts the ports it chooses for a DIMSE
+// receiver added with none, as the server chooses one of the tenant's
+// allotted ports.
+const fakePortBase = 11120
+
+// chosenPort is the port a DIMSE receiver is given: its own, or the first of
+// the fake's ports no receiver of the tenant holds.
+func (s *Server) chosenPort(tenantName string, d *v1.DimseReceiver) int32 {
+	if d.GetPort() != 0 {
+		return d.GetPort()
+	}
+	used := map[int32]bool{}
+	for _, k := range forTenant(s.arch.receivers, tenantName) {
+		used[s.arch.receivers[k].GetDimse().GetPort()] = true
+	}
+	p := int32(fakePortBase)
+	for used[p] {
+		p++
+	}
+	return p
+}
+
+// receiverChecks are the checks the fake makes of a receiver that is added
+// or changed without being saved: the port of a DIMSE receiver fails when
+// another receiver of the tenant holds it, TLS does not apply, and the profile
+// version fails when the tenant has no such version.
+func (s *Server) receiverChecks(tenantName string, r *v1.Receiver) *v1.ReceiverChecks {
+	out := &v1.ReceiverChecks{Passed: true}
+	add := func(step v1.ReceiverCheckStep, outcome v1.ReceiverCheckOutcome, detail string) {
+		out.Results = append(out.Results, &v1.ReceiverCheck{Step: step, Outcome: outcome, Detail: detail})
+		if outcome == v1.ReceiverCheckOutcome_RECEIVER_CHECK_OUTCOME_FAILED {
+			out.Passed = false
+		}
+	}
+	passed, failed, skipped := v1.ReceiverCheckOutcome_RECEIVER_CHECK_OUTCOME_PASSED, v1.ReceiverCheckOutcome_RECEIVER_CHECK_OUTCOME_FAILED, v1.ReceiverCheckOutcome_RECEIVER_CHECK_OUTCOME_SKIPPED
+	if d := r.GetDimse(); d == nil {
+		add(v1.ReceiverCheckStep_RECEIVER_CHECK_STEP_PORT, skipped, "")
+	} else {
+		inUse := false
+		for _, k := range forTenant(s.arch.receivers, tenantName) {
+			if o := s.arch.receivers[k]; o.GetName() != r.GetName() && o.GetDimse().GetPort() == d.GetPort() {
+				inUse = true
+			}
+		}
+		if inUse {
+			add(v1.ReceiverCheckStep_RECEIVER_CHECK_STEP_PORT, failed, "the port is already in use")
+		} else {
+			add(v1.ReceiverCheckStep_RECEIVER_CHECK_STEP_PORT, passed, "")
+		}
+	}
+	add(v1.ReceiverCheckStep_RECEIVER_CHECK_STEP_TLS, skipped, "")
+	if p := r.GetProfile(); p != nil {
+		s.prof.ensure()
+		if p.GetVersion() < 1 || int(p.GetVersion()) > len(s.prof.versions[key(tenantName, p.GetName())]) {
+			add(v1.ReceiverCheckStep_RECEIVER_CHECK_STEP_PROFILE, failed, "the profile version is not stored")
+		} else {
+			add(v1.ReceiverCheckStep_RECEIVER_CHECK_STEP_PROFILE, passed, "")
+		}
+	} else {
+		add(v1.ReceiverCheckStep_RECEIVER_CHECK_STEP_PROFILE, skipped, "")
+	}
+	return out
+}
+
 // answered returns a receiver as an answer carries it, with its health now.
 func (s *Server) answered(tenant string, r *v1.Receiver) *v1.Receiver {
 	out := proto.Clone(r).(*v1.Receiver)
 	out.Health = health(out, out.GetUpdateTime())
+	out.Etag = etagOf(out.GetUpdateTime())
 	if h, ok := s.arch.health[key(tenant, r.GetName())]; ok {
 		out.Health = h
 	}
@@ -55,8 +129,8 @@ func (h receiverHandler) CreateReceiver(_ context.Context, req *v1.CreateReceive
 		if err := checkImporter(im); err != nil {
 			return nil, err
 		}
-	} else if in.GetStow() == nil && (d == nil || d.GetPort() < 1 || d.GetPort() > 65535 || d.GetAeTitle() == "") {
-		return nil, fault.New(fault.Invalid, "receiver.dimse: a port and an AE title are required")
+	} else if in.GetStow() == nil && (d == nil || d.GetPort() < 0 || d.GetPort() > 65535 || d.GetAeTitle() == "") {
+		return nil, fault.New(fault.Invalid, "receiver.dimse: an AE title and a port from 1 to 65535 (or none, to have one chosen) are required")
 	}
 	if _, ok := s.arch.storages[key(req.GetTenant(), in.GetStorage())]; !ok {
 		return nil, fault.New(fault.Precondition, "the tenant has no storage with that name")
@@ -69,6 +143,14 @@ func (h receiverHandler) CreateReceiver(_ context.Context, req *v1.CreateReceive
 		return nil, fault.New(fault.Conflict, "the tenant has a receiver with that name")
 	}
 	r := proto.Clone(in).(*v1.Receiver)
+	if r.GetDimse() != nil {
+		r.GetDimse().Port = s.chosenPort(req.GetTenant(), r.GetDimse())
+	}
+	if req.GetValidateOnly() {
+		// Checked and not saved: the receiver as it would be stored, without
+		// a health or times, and the checks made without listening.
+		return &v1.CreateReceiverResponse{Receiver: r, Checks: s.receiverChecks(req.GetTenant(), r)}, nil
+	}
 	if r.GetQuietPeriod() == nil {
 		r.QuietPeriod = durationpb.New(60_000_000_000)
 	}
@@ -226,6 +308,13 @@ func (h receiverHandler) UpdateReceiver(_ context.Context, req *v1.UpdateReceive
 				return nil, fault.New(fault.Invalid, "update_mask: "+p+" names no field that can change")
 			}
 		}
+	}
+	if req.GetValidateOnly() {
+		// Checked and not saved: the receiver as the change would leave it,
+		// without a health, and the checks made without listening.
+		out := proto.Clone(next).(*v1.Receiver)
+		out.Etag = ""
+		return &v1.UpdateReceiverResponse{Receiver: out, Checks: s.receiverChecks(req.GetTenant(), next)}, nil
 	}
 	next.UpdateTime = timestamppb.New(s.now())
 	s.arch.receivers[k] = next

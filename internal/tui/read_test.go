@@ -46,7 +46,7 @@ func TestBrowseSeriesAndHeaders(t *testing.T) {
 		r.key("enter")
 		r.expect("Series of pat-a/stu-1", "ser-1", "T1 axial")
 		r.key("i")
-		r.expect("Series pat-a/stu-1/ser-1", "m instances", "d download")
+		r.expect("Series pat-a/stu-1/ser-1", "m instances", "D download")
 		r.expectRow("Number", "7")
 		r.expectRow("Instances", "")
 		r.key("m")
@@ -64,7 +64,7 @@ func TestBrowseSeriesAndHeaders(t *testing.T) {
 			t.Errorf("the attributes are not in tag order: %v", tags)
 		}
 		r.key("esc", "down", "enter")
-		r.expect("Header of 1.2.3.2", "not shown: it is longer than 1 MiB")
+		r.expect("Header of 1.2.3.2", "SOP instance UID")
 		r.key("esc", "esc")
 		r.expect("Series pat-a/stu-1/ser-1")
 		r.key("esc", "esc", "esc")
@@ -92,13 +92,19 @@ func TestDownloadScreen(t *testing.T) {
 	r := newRig(t, 100, 30, func(f *fakeserver.Server) { data = seedReading(f) })
 	dir := filepath.Join(t.TempDir(), "out")
 	r.key("enter", "enter", "c")
-	r.key("d")
+	r.key("D")
 	r.expect("Download pat-a", "Directory", "./nopacs-download")
 	for range len("./nopacs-download") {
 		r.key("backspace")
 	}
 	r.typeText(dir)
 	r.key("enter")
+	// The plan comes first and fetches nothing.
+	r.expect("Download plan for t000", "Files", "To fetch", "2")
+	if _, err := os.Stat(dir); err == nil {
+		t.Error("the plan wrote the directory before the download was chosen")
+	}
+	r.key("D")
 	r.expect("Download pat-a", "2 files fetched, 0 already complete, 2.3 KiB received", "done")
 	for _, id := range []string{"1.2.3.1", "1.2.3.2"} {
 		got, err := os.ReadFile(filepath.Join(dir, "pat-a", "stu-1", "ser-1", id+".dcm"))
@@ -108,16 +114,18 @@ func TestDownloadScreen(t *testing.T) {
 	}
 	r.key("esc")
 	r.expect("Patients of t000")
-	r.key("d")
+	r.key("D")
 	for range len("./nopacs-download") {
 		r.key("backspace")
 	}
 	r.typeText(dir)
 	r.key("enter")
+	r.expect("Download plan for t000", "Already whole")
+	r.key("D")
 	r.expect("0 files fetched, 2 already complete, 0 B received", "done")
 
 	// An empty directory is refused before anything is asked of the server.
-	r.key("esc", "d")
+	r.key("esc", "D")
 	for range len("./nopacs-download") {
 		r.key("backspace")
 	}

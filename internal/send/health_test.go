@@ -31,7 +31,7 @@ func TestPeerDownUsesNoAttempts(t *testing.T) {
 		return h.State == tenant.SenderDown
 	})
 	h, _ := s.Health("lab", "peer")
-	if h.DownReason != tenant.SenderDownPeerFailing || h.Fault != tenant.SenderFaultUnreachable || h.FailedConnections < DownAfter || h.NextTry.IsZero() {
+	if h.DownReason != tenant.SenderDownPeerFailing || h.Fault != tenant.SenderFaultConnectionRefused || h.FailedConnections < DownAfter || h.NextTry.IsZero() {
 		t.Errorf("health %+v, want down for peer_failing, unreachable, with a next try", h)
 	}
 	// An hour of the clock passes while the peer stays down: the probes

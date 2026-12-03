@@ -37,9 +37,9 @@ func receiverTrialCommand(tenant, receiver string) string {
 // newReceiverTrialFlow reads the tenant's profiles, then opens the form that
 // chooses the version to try over a receiver.
 func newReceiverTrialFlow(c *ctx, tenant string, rc *v1.Receiver) tea.Cmd {
-	return withChoices(c, tenant, "Try a profile on "+clean(rc.GetName()), receiverTrialCommand(tenant, rc.GetName()),
-		choiceWant{profiles: true}, func(c *ctx, set choiceSet) screen {
-			return newReceiverTrialForm(c, tenant, rc, set)
+	return withChoicesThen(c, tenant, "Try a profile on "+clean(rc.GetName()), receiverTrialCommand(tenant, rc.GetName()),
+		choiceWant{profiles: true}, nil, func(c *ctx, set choiceSet) (screen, tea.Cmd) {
+			return newReceiverTrialForm(c, tenant, rc, set).startReads(c)
 		})
 }
 
@@ -48,14 +48,19 @@ func newReceiverTrialFlow(c *ctx, tenant string, rc *v1.Receiver) tea.Cmd {
 // choice or types its number; the server runs the version over the first
 // archived file of each series of the receiver's newest studies and stores
 // nothing but the record of the trial.
-func newReceiverTrialForm(c *ctx, tenant string, rc *v1.Receiver, set choiceSet) screen {
+func newReceiverTrialForm(c *ctx, tenant string, rc *v1.Receiver, set choiceSet) formScreen {
 	current := rc.GetProfile().GetName()
-	sel := 0
-	for i, p := range set.profiles {
-		if strings.HasPrefix(p, current+"@") && current != "" {
-			sel = i
-		}
+	var names []pickItem
+	for _, p := range set.profiles {
+		name, _, _ := strings.Cut(p, "@")
+		names = append(names, pickItem{word: name})
 	}
+	profileField := pickerField(lblTrialProfile, "the profile to try", "profile", names, current)
+	if len(names) == 0 {
+		profileField = emptyChoice(lblTrialProfile, "the tenant has no profile: make one first (p on the tenant)")
+	}
+	versionField := pickerField(lblTrialVersion, "the version to try, newest first", "profile version", nil, "")
+	versionField.pick.parent, versionField.pick.read = lblTrialProfile, profileVersionsOf(tenant)
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Try a profile on " + clean(rc.GetName()),
@@ -64,8 +69,7 @@ func newReceiverTrialForm(c *ctx, tenant string, rc *v1.Receiver, set choiceSet)
 			"The server records the trial: the receiver may then be pointed at the version without a force reason only when no file of the trial would be held.",
 		},
 		fields: []formField{
-			choiceOr(lblTrialProfile, set.profiles, sel, "the tenant has no profile: make one first (p on the tenant)"),
-			{label: lblTrialVersion, hint: "empty: the version shown in the choice (the latest); a number tries an older one"},
+			profileField, versionField,
 		},
 		verb:    "try",
 		refusal: true,
@@ -111,12 +115,12 @@ func newReceiverTrialForm(c *ctx, tenant string, rc *v1.Receiver, set choiceSet)
 var receiverTrialPanels = func(c *ctx, ref any) []panelSpec {
 	m, _ := ref.(receiverTrialMsg)
 	r := m.res
-	verdict := "no file would be held: the receiver may be pointed at this version (c on the receiver)"
+	verdict := "no file would be held: the receiver may be pointed at this version (e on the receiver)"
 	switch {
 	case r.GetFiles() == 0:
 		verdict = "no file was read: the receiver has received nothing to try it on, so the version is not yet shown safe"
 	case r.GetHeld() > 0:
-		verdict = "files would be held: a change needs a force reason (c on the receiver, Force reason)"
+		verdict = "files would be held: a change needs a force reason (e on the receiver, Force reason)"
 	}
 	panels := []panelSpec{
 		rowsPanel(c, "Trial", []pair{
@@ -154,8 +158,8 @@ var receiverTrialPanels = func(c *ctx, ref any) []panelSpec {
 // names a trial, so the person reads where the trial is made before the
 // server's longer words, which a narrow screen wraps.
 // The edit form opens from the nodes list as well as from the receiver's
-// screen, so it names the receiver's screen, where T is, not the way back.
-const trialRefusalPointer = "Try the version first (open the receiver's screen, then T). "
+// screen, so it names the receiver's screen, where t is, not the way back.
+const trialRefusalPointer = "Try the version first (open the receiver's screen, then t). "
 
 // pointsToTrial puts the pointer before a refusal of a profile change that is
 // about a trial that was not made or found files it would hold.

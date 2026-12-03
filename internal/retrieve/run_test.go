@@ -2,7 +2,12 @@ package retrieve
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -303,4 +308,119 @@ func (o *onceReader) Read(p []byte) (int, error) {
 	n := copy(p, o.b)
 	o.b = o.b[n:]
 	return n, nil
+}
+
+// TestAnUnreachableNodeIsAskedAgainBeforeTheStudyFails guards a node that
+// cannot be reached for a moment (a restart): its study is asked again after
+// each wait of Config.RetryWaits, and fails as unreachable only once the
+// waits are spent; with no waits it fails at the first try, as before.
+func TestAnUnreachableNodeIsAskedAgainBeforeTheStudyFails(t *testing.T) {
+	for name, c := range map[string]struct {
+		waits []time.Duration
+		dials int32
+	}{"two waits": {[]time.Duration{time.Millisecond, time.Millisecond}, 3}, "none": {[]time.Duration{}, 1}} {
+		t.Run(name, func(t *testing.T) {
+			now := t0
+			f := newFake(1, tenant.NodeMove)
+			var dials atomic.Int32
+			client := func(_ context.Context, n tenant.Node) (*remote.Client, error) {
+				return remote.New(remote.Config{Node: n, Dial: func(context.Context) (net.Conn, error) {
+					dials.Add(1)
+					return nil, errors.New("connection refused")
+				}})
+			}
+			r := runner(t, f, client, &now)
+			r.cfg.RetryWaits = c.waits
+			if _, err := r.Run(context.Background(), "j1"); err != nil {
+				t.Fatal(err)
+			}
+			if got := dials.Load(); got != c.dials {
+				t.Errorf("the node was dialed %d times, want %d", got, c.dials)
+			}
+			if s := f.studyUIDs[0]; s.State != tenant.RetrieveFailed || s.Detail != tenant.RetrieveDetailUnreachable {
+				t.Errorf("the study: %s %q", s.State, s.Detail)
+			}
+		})
+	}
+}
+
+// TestAnUnreachableNodeIsWaitedForOncePerPass guards a node that never
+// answers while many studies wait: the first study to use up its retries
+// marks the node down, and every study not yet started fails at once with
+// the same answer, so the dials stay near one study's retries plus one per
+// other worker, not one set of retries per study, and every study ends
+// failed as unreachable.
+func TestAnUnreachableNodeIsWaitedForOncePerPass(t *testing.T) {
+	const studies = 12
+	now := t0
+	f := newFake(studies, tenant.NodeMove)
+	var dials atomic.Int32
+	client := func(_ context.Context, n tenant.Node) (*remote.Client, error) {
+		return remote.New(remote.Config{Node: n, Dial: func(context.Context) (net.Conn, error) {
+			dials.Add(1)
+			return nil, errors.New("connection refused")
+		}})
+	}
+	r := runner(t, f, client, &now)
+	r.cfg.RetryWaits = []time.Duration{20 * time.Millisecond, 20 * time.Millisecond}
+	if _, err := r.Run(context.Background(), "j1"); err != nil {
+		t.Fatal(err)
+	}
+	workers, tries := f.node.MaxAssociations, 1+len(r.cfg.RetryWaits)
+	if got := int(dials.Load()); got > workers*tries {
+		t.Errorf("the node was dialed %d times, want at most %d (one study's retries for each of %d workers), not %d", got, workers*tries, workers, studies*tries)
+	}
+	for i, s := range f.studyUIDs {
+		if s.State != tenant.RetrieveFailed || s.Detail != tenant.RetrieveDetailUnreachable {
+			t.Errorf("study %d: %s %q", i, s.State, s.Detail)
+		}
+	}
+}
+
+// TestForeignFilesOfARetryAreCountedOnce guards a retry of a study: a node
+// that sends files of another study and drops the connection is asked again
+// and sends them again, and the answer counts them once, not once for each
+// try.
+func TestForeignFilesOfARetryAreCountedOnce(t *testing.T) {
+	files := testkit.SearchFiles(t, filepath.Join("..", "receive", "testdata"), 1)
+	body := files[0].Bytes
+	const boundary = "nopacs-test"
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", `multipart/related; type="application/dicom"; boundary=`+boundary)
+		for range 2 {
+			_, _ = fmt.Fprintf(w, "--%s\r\nContent-Type: application/dicom\r\n\r\n%s\r\n", boundary, body)
+		}
+		if asked.Add(1) == 1 {
+			// The first answer breaks off after its two files.
+			_ = http.NewResponseController(w).Flush()
+			conn, _, err := http.NewResponseController(w).Hijack()
+			if err == nil {
+				_ = conn.Close()
+			}
+			return
+		}
+		_, _ = fmt.Fprintf(w, "--%s--\r\n", boundary)
+	}))
+	t.Cleanup(srv.Close)
+	now := t0
+	f := newFake(1, tenant.NodeWADO)
+	f.node = tenant.Node{Name: "pacs", Type: tenant.NodeDICOMweb, Receiver: "scanner", Web: tenant.WebNode{URL: srv.URL}}.Normalize()
+	f.job.Method = tenant.NodeWADO
+	client := func(_ context.Context, n tenant.Node) (*remote.Client, error) {
+		return remote.New(remote.Config{Node: n, HTTP: http.DefaultClient})
+	}
+	r := runner(t, f, client, &now)
+	r.cfg.RetryWaits = []time.Duration{time.Millisecond}
+	if _, err := r.Run(context.Background(), "j1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := asked.Load(); got != 2 {
+		t.Fatalf("the node was asked %d times, want 2", got)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.answers) != 1 || f.answers[0].Foreign != 2 {
+		t.Errorf("answers %+v, want one with 2 foreign files", f.answers)
+	}
 }

@@ -163,6 +163,7 @@ func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 	start := time.Now()
 	driveAPI(t, s, w, known, rec)
 	driveHTTP(t, s, w, known, rec)
+	driveCanceled(w, s, known, rec)
 	t.Logf("the API and the routes: %v", time.Since(start).Round(time.Second))
 	start = time.Now()
 	f := writeCLIFiles(t, w, all)

@@ -103,7 +103,10 @@ type Config struct {
 	// labels from its catalog, for a webhook of the FHIR format, with the
 	// values of rows archived as received only when identified (fhir.Load:
 	// fhir.ErrNoStudy for none, fhir.ErrAsReceived for nothing
-	// de-identified); nil fails each such delivery with its phrase.
+	// de-identified); nil fails each such delivery with its phrase. For a
+	// study a published delete took out, it answers fhir.ErrAsReceived when
+	// every series was archived as received and identified is false, so its
+	// removal is not sent to a webhook that was never sent the study.
 	Study func(ctx context.Context, tenantName, patientLabel, studyLabel string, identified bool) (fhir.Study, error)
 	// Wake is called with a tenant's name after a write that wrote an
 	// event of it (a webhook stopped); nil does nothing.

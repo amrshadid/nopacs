@@ -87,10 +87,12 @@ type mcpCover struct {
 // command the tree lacks, so a new command is never left out unseen.
 var mcpCommands = map[string]mcpCover{
 	// Settings.
-	"setting get":   {tool: toolSettings, reads: true},
-	"setting list":  {tool: toolSettings, reads: true},
-	"setting set":   {tool: toolSettings, show: "setting get", showArgs: 1, showFlags: []string{"tenant"}, note: "settings of quotas, the base profile, archiving as received, the worklist's retention, network trust and key lifetimes, destinations and plain transport, the audit and events' retention, and the safeguards of retention, trials and scrubs are refused to masked keys"},
-	"setting unset": {tool: toolSettings, show: "setting get", showArgs: 1, showFlags: []string{"tenant"}},
+	"setting get":    {tool: toolSettings, reads: true},
+	"setting list":   {tool: toolSettings, reads: true},
+	"setting set":    {tool: toolSettings, show: "setting get", showArgs: 1, showFlags: []string{"tenant"}, note: "settings of quotas, the base profile, archiving as received, the worklist's retention, network trust and key lifetimes, destinations and plain transport, the audit and events' retention, and the safeguards of retention, trials and scrubs are refused to masked keys"},
+	"setting unset":  {tool: toolSettings, show: "setting get", showArgs: 1, showFlags: []string{"tenant"}},
+	"setting add":    {tool: toolSettings, show: "setting get", showArgs: 1, showFlags: []string{"tenant"}, note: "settings of quotas, the base profile, archiving as received, the worklist's retention, network trust and key lifetimes, destinations and plain transport, the audit and events' retention, and the safeguards of retention, trials and scrubs are refused to masked keys"},
+	"setting remove": {tool: toolSettings, show: "setting get", showArgs: 1, showFlags: []string{"tenant"}, note: "settings of quotas, the base profile, archiving as received, the worklist's retention, network trust and key lifetimes, destinations and plain transport, the audit and events' retention, and the safeguards of retention, trials and scrubs are refused to masked keys"},
 
 	// Tenants.
 	"tenant create":  {tool: toolTenants, note: "needs admin on the installation"},
@@ -176,7 +178,7 @@ var mcpCommands = map[string]mcpCover{
 	"profile explain":          {why: whyLocal, note: "explains a file of this computer; a masked key is refused held files"},
 	"profile lookup import":    {why: whyValues, note: "joins original values to their codes"},
 	"profile bases":            {why: whyReads},
-	"profile get":              {why: whyReads},
+	"profile show":             {why: whyReads},
 	"profile list":             {why: whyReads},
 	"profile versions":         {why: whyReads},
 	"profile export":           {why: whyReads},

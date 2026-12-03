@@ -42,6 +42,10 @@ type EditPreview struct {
 	Instances []EditPreviewInstance
 	// Storages are the storages that hold them, by name.
 	Storages []string
+	// Warnings are what the de-identification check would refuse of the
+	// edit if it were made now, one sentence each, naming an attribute and
+	// the profile's rule, never a value. The edit is refused then.
+	Warnings []string
 	// Issued is when the preview was made; Confirm its token.
 	Issued  time.Time
 	Confirm string
@@ -77,10 +81,11 @@ type EditPreviewAttribute struct {
 // hidden unless ShowValues. A change no edit may make, or a target of more
 // than tenant.MaxEditInstances instances, is refused.
 func (e *Engine) PreviewEdit(ctx context.Context, r EditPreviewRequest) (EditPreview, error) {
-	p, _, err := e.editPreview(ctx, r.Target, r.Changes, e.now(), r.ShowValues)
+	p, targets, err := e.editPreview(ctx, r.Target, r.Changes, e.now(), r.ShowValues)
 	if err != nil {
 		return EditPreview{}, err
 	}
+	p.Warnings = e.editWarnings(ctx, targets, r.Changes)
 	if e.cfg.ConfirmKey != nil {
 		mac, err := e.cfg.ConfirmKey.MAC([]byte(p.Confirm))
 		if err != nil {

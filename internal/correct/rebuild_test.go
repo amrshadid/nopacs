@@ -38,7 +38,7 @@ func (storages) Close() {}
 func (r *rig) compare(t *testing.T) map[string]int64 {
 	t.Helper()
 	j, err := r.p.CreateJob(r.ctx, tenant.NewJob{ID: fmt.Sprintf("job%08d", r.seq.Add(1)), Kind: tenant.JobRebuild,
-		Rebuild: &tenant.RebuildJob{Mode: tenant.RebuildCompare}, Created: time.Now()}, r.audit(), nil)
+		Rebuild: &tenant.RebuildJob{Mode: tenant.RebuildCompare, Scratch: r.scratch()}, Created: time.Now()}, r.audit(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,8 +103,10 @@ func (r *rig) compare(t *testing.T) map[string]int64 {
 // made after the instance was first held, in its grace and after its purge,
 // the instance's held time compared with the rest; a relabel in its grace,
 // both label trees on the storage, and after its purge.
-func TestRebuildAgreesAfterCorrections(t *testing.T) {
-	r := newRig(t, false)
+func TestRebuildAgreesAfterCorrections(t *testing.T) { onBoth(t, testRebuildAgreesAfterCorrections) }
+
+func testRebuildAgreesAfterCorrections(t *testing.T, pg bool) {
+	r := newRig(t, pg)
 	r.archive(crashFiles...)
 	e := r.engine()
 	seriesList := r.seriesList()

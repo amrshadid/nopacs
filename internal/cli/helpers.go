@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -147,6 +148,22 @@ func parseTime(flag, s string, now time.Time, loc *time.Location) (time.Time, er
 	return time.Time{}, fault.New(fault.Invalid, fmt.Sprintf("--%s %q is not a time; use a date (2026-11-17), a time with its offset (2026-11-17T09:30:00+03:00) or an age (24h, 7d)", flag, output.Clean(s)))
 }
 
+// parseStudyDate reads a date a DICOM date filter takes, in the one grammar
+// every date flag reads (2026-12-01) or as DICOM writes it (20261201, PS3.5
+// 6.2 DA), and returns it as DICOM does, which is what the contract carries. An
+// empty value stays empty.
+func parseStudyDate(flag, s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	for _, layout := range []string{"2006-01-02", "20060102"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.Format("20060102"), nil
+		}
+	}
+	return "", fault.New(fault.Invalid, fmt.Sprintf("--%s %q is not a date; use 2026-12-01 or DICOM's 20261201", flag, output.Clean(s)))
+}
+
 // checkKeyID refuses a value that is a whole key.
 func checkKeyID(id string) error { return output.CheckKeyID(id) }
 
@@ -251,8 +268,54 @@ func (a *app) moreNote(shown int) {
 // note about more items goes to standard error only for the table, because a
 // program reads "more" from the document.
 func listOut[T proto.Message](a *app, field string, items []T, more bool, table func() error) error {
+	return listOutAs(a, field, emptyLine(field), items, more, table)
+}
+
+// verboseOnly is a detail only --verbose shows: the version tag a change is
+// guarded with and the place in a feed are for a script or a repeat, not for
+// a person reading what a thing is. --json always has them.
+func (a *app) verboseOnly(label, value string) []output.Pair {
+	if !a.opts.verbose {
+		return nil
+	}
+	return []output.Pair{{Label: label, Value: output.Dash(value)}}
+}
+
+// emptyLines are the sentences of the lists whose rows are chosen by a filter
+// or are what a person looks for, by the JSON field of the items.
+var emptyLines = map[string]string{
+	"series": "no series match", "studies": "no studies match", "patients": "no patients match",
+	"entries": "no audit entries match", "settings": "no settings are overridden here",
+}
+
+// emptyLine is what a list that holds nothing says, so an empty answer is
+// never a bare header a person must read as "none".
+func emptyLine(field string) string {
+	if s, ok := emptyLines[field]; ok {
+		return s
+	}
+	var b strings.Builder
+	for i, r := range field {
+		if i > 0 && unicode.IsUpper(r) {
+			b.WriteByte(' ')
+		}
+		b.WriteRune(unicode.ToLower(r))
+	}
+	return "no " + b.String() + " found"
+}
+
+// listOutAs is listOut for a list whose empty answer has a sentence of its
+// own: written to standard output in place of the table, since it is the
+// list's answer.
+func listOutAs[T proto.Message](a *app, field, empty string, items []T, more bool, table func() error) error {
 	if a.opts.json {
 		return a.write(func(w io.Writer) error { return output.JSONList(w, field, items, more) })
+	}
+	if len(items) == 0 {
+		return a.write(func(w io.Writer) error {
+			_, err := fmt.Fprintln(w, empty)
+			return err
+		})
 	}
 	if err := table(); err != nil {
 		return err

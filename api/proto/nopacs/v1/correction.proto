@@ -409,12 +409,12 @@ service CorrectionService {
   // patient, study, series or instance, each instance given a later
   // revision through the path a replace takes; the revisions it supersedes
   // are kept until its purge, and UndoCorrection takes it back until then.
-  // Each new revision is judged by the tenant's profile and its check after
-  // before it is written. With validate_only it answers the preview: every
+  // Each new revision is judged by the tenant's profile and its
+  // de-identification check before it is written. With validate_only it answers the preview: every
   // instance and attribute, the value now only with show_values, and the
   // token to confirm it. It is answered in one of three ways, as a replace
   // is: the correction committed; an error, with nothing recorded; or the
-  // correction abandoned with its state_reason (the check after refused a
+  // correction abandoned with its state_reason (the de-identification check refused a
   // new revision, a file's character set would not be kept, a revision
   // could not be put or read back whole, the target changed before the
   // publish), anything it wrote removed.
@@ -1134,9 +1134,11 @@ message Correction {
   // for a hold's release), "clock jumped" (its purge waits for an admin to
   // confirm the server's time), "copies in flight" (its purge waits until no
   // copy to a replica begun before it can still land) or "copies
-  // abandoned"; at most 256
-  // bytes. Empty while nothing holds it
-  // back, and once purged.
+  // abandoned"; an edit the de-identification check refused begins "the
+  // de-identification check refused a new revision: " and goes on with the
+  // check's sentence, which names the attribute, the profile version and
+  // its rule, never a value; at most 256 bytes. Empty while nothing holds
+  // it back, and once purged.
   string state_reason = 14;
 
   // For a replace, the SHA-256 of the archived file it replaced, in
@@ -1226,7 +1228,7 @@ message Correction {
   // For a move that asked for its identity rewrite (MoveRequest and
   // MergeRequest rewrite_identity), why the rewrite was refused for good,
   // from a fixed set of phrases the server has, never a value of the data:
-  // "the profile or its check after refused the rewritten files", "a
+  // "the profile or the de-identification check refused the rewritten files", "a
   // file's character set would not be kept", "the destination's files
   // hold no Patient ID" or "a study holds more instances than one edit
   // changes". The move stands and the moved instances keep the
@@ -1618,6 +1620,13 @@ message EditPreview {
   // The token an Edit of the same changes carries: it holds an hour, and
   // only while the target is unchanged.
   string confirm = 4;
+
+  // What the de-identification check would refuse of the edit if it were
+  // made now, one sentence each, as the first instance of each profile
+  // version among the target's would be judged: the attribute, the profile
+  // version and its rule, never a value. Empty when it would pass. The
+  // preview and its token are answered all the same; the edit is refused.
+  repeated string warnings = 5;
 }
 
 // EditResponse is the preview, or the edit made.

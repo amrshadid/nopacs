@@ -56,7 +56,7 @@ need or lack, and the command says which one on standard error ("using tenant
 lab1 from context prod"):
   - where --tenant is optional (setting get, set, unset and list, audit list,
     verify, checkpoints and export) it fills --tenant when the flag is not given;
-    --tenant "" says the installation instead;
+    --installation says the installation instead, and --tenant "" is refused;
   - where the tenant is the first argument (storage list <tenant>, job show
     <tenant> <id>, tenant show <name>) it is filled when the arguments given are
     one short of what the command needs, so "nopacs storage show main" means

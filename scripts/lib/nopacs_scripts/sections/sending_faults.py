@@ -26,12 +26,12 @@ SPENT_BEFORE_DOWN = 2  # the attempts a unit may spend before its sender is mark
 
 
 def spent_attempts(p, sender):
-    """{unit's patient: attempts spent} of the series units of a sender's jobs,
+    """{unit's target: attempts spent} of the series units of a sender's jobs,
     read from the tenant's SQLite catalog: each claim counts an attempt, and a
     unit given back without spending one is allowed one more, so what was
     spent is the attempt less what was given back."""
-    rows = query(p.catalog(), "SELECT patient, attempt, max_attempts FROM work WHERE kind = ?", "send-" + sender)
-    return {r["patient"]: r["attempt"] - (r["max_attempts"] - JOB_UNIT_ATTEMPTS) for r in rows if "/" in r["patient"]}
+    rows = query(p.catalog(), "SELECT target, attempt, max_attempts FROM work WHERE kind = ?", "send-" + sender)
+    return {r["target"]: r["attempt"] - (r["max_attempts"] - JOB_UNIT_ATTEMPTS) for r in rows if "/" in r["target"]}
 
 
 def sender_state(p, sender):

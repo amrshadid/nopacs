@@ -283,6 +283,8 @@ def main(argv):
         os.makedirs(roots)
         tenant = "lab"
         operator(cli, data, "setting", "set", "storage.directory-roots", "fast=" + roots)
+        # The default reserve (10% free) would stop the receiver on a nearly full disk.
+        operator(cli, data, "setting", "set", "storage.reserve", "1%,1GiB")
         operator(cli, data, "setting", "set", "sender.destinations", "127.0.0.1")
         operator(cli, data, "tenant", "create", tenant)
         operator(cli, data, "setting", "set", "receiver.ports", str(dimse), "--tenant", tenant)

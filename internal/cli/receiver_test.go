@@ -20,15 +20,16 @@ func TestReceiverCommands(t *testing.T) {
 	expect(t, add, 0,
 		"Name:              scanner1\nType:              dimse\nEnabled:           yes\nHealth:            up\nHealth since:      2026-11-17 15:00:00 +03:00\n"+
 			"Storage:           main\nPort:              11112\nBind address:      -\nAE title:          NOPACS\n"+
-			"Admits:            PRISMA1; from 10.20.0.0/24; SKYRA from 10.0.0.0/8\nTLS:               none (plain TCP)\n"+
+			"Admits:            PRISMA1 (any address); any caller from 10.20.0.0/24; SKYRA from 10.0.0.0/8\nTLS:               none (plain TCP)\n"+
 			"SOP classes:       the server's default set\nTransfer syntaxes: the server's default set\nNaming:            default\n"+
 			"Quiet period:      1m\nMax open time:     1h\nMax file size:     4GiB\nDe-identification: none: archived as received\n"+
-			"Created:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\nEtag:              -\n", "")
+			"Created:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\n",
+		"nopacs: warning: --allow-aet and --allow-from are separate rules: a caller that matches either is admitted, so an AE title is admitted from any address. To admit a title only from a range, give --allow-aet-from TITLE@CIDR\n")
 
 	r.must("receiver", "add", "lab1", "closed", "--storage", "main", "--port", "11113", "--aet", "CLOSED")
 	expect(t, r.run("receiver", "list", "lab1"), 0,
 		"NAME      PORT   AET     STORAGE  HEALTH\n"+
-			"closed    11113  CLOSED  main     down (disabled: the receiver is disabled)\n"+
+			"closed    11113  CLOSED  main     down (disabled)\n"+
 			"scanner1  11112  NOPACS  main     up\n", "")
 	if show := r.run("receiver", "show", "lab1", "closed"); !strings.Contains(show.stdout, "Admits:            nobody\n") || !strings.Contains(show.stdout, "Enabled:           no\n") {
 		t.Errorf("a receiver added with no caller admits nobody and is stopped:\n%s", show.stdout)
@@ -47,7 +48,7 @@ func TestReceiverCommands(t *testing.T) {
 
 	set := r.run("receiver", "set", "lab1", "scanner1", "--quiet-period", "5m", "--max-open-time", "2h", "--max-file-size", "1GiB", "--enabled=false")
 	if set.code != 0 || !strings.Contains(set.stdout, "Quiet period:      5m\n") || !strings.Contains(set.stdout, "Max open time:     2h\n") ||
-		!strings.Contains(set.stdout, "Max file size:     1GiB\n") || !strings.Contains(set.stdout, "Health:            down (disabled: the receiver is disabled)\n") {
+		!strings.Contains(set.stdout, "Max file size:     1GiB\n") || !strings.Contains(set.stdout, "Health:            down (disabled)\n") {
 		t.Errorf("set:\n%+v", set)
 	}
 	document(t, r.run("receiver", "set", "lab1", "scanner1", "--port", "11120", "--json"))
@@ -100,7 +101,7 @@ func TestReceiverSetNamesOnlyWhatChanges(t *testing.T) {
 	if out := show("any caller", "--any-caller"); !strings.Contains(out, "Admits:            any caller\n") {
 		t.Errorf("--any-caller:\n%s", out)
 	}
-	if out := show("a list", "--allow-aet", "A1", "--allow-aet", "A2"); !strings.Contains(out, "Admits:            A1; A2\n") {
+	if out := show("a list", "--allow-aet", "A1", "--allow-aet", "A2"); !strings.Contains(out, "Admits:            A1 (any address); A2 (any address)\n") {
 		t.Errorf("a list replaces whatever was there:\n%s", out)
 	}
 	if out := show("nobody", "--no-callers"); !strings.Contains(out, "Admits:            nobody\n") {
@@ -186,11 +187,11 @@ func TestReceiverErrorsKeepTheirExitCodes(t *testing.T) {
 		code int
 		line string
 	}{
-		{[]string{"receiver", "show", "lab1", "nope"}, 4, "nopacs: receiver show: the tenant has no receiver with that name (request id "},
-		{[]string{"receiver", "remove", "lab1", "nope", "--yes"}, 4, "nopacs: receiver delete: the tenant has no receiver with that name (request id "},
+		{[]string{"receiver", "show", "lab1", "nope"}, 4, "nopacs: receiver show: no receiver named \"nope\" in tenant \"lab1\" (request id "},
+		{[]string{"receiver", "remove", "lab1", "nope", "--yes"}, 4, "nopacs: receiver delete: no receiver named \"nope\" in tenant \"lab1\" (request id "},
 		{[]string{"receiver", "add", "lab1", "scanner1", "--storage", "main", "--port", "11115", "--aet", "A"}, 8, "nopacs: receiver create: the tenant has a receiver with that name (request id "},
 		{[]string{"receiver", "add", "lab1", "r2", "--storage", "none", "--port", "11115", "--aet", "A"}, 5, "nopacs: receiver create: the tenant has no storage with that name (request id "},
-		{[]string{"receiver", "set", "lab1", "nope", "--port", "11115"}, 4, "nopacs: receiver update: the tenant has no receiver with that name (request id "},
+		{[]string{"receiver", "set", "lab1", "nope", "--port", "11115"}, 4, "nopacs: receiver update: no receiver named \"nope\" in tenant \"lab1\" (request id "},
 	}
 	for _, c := range cases {
 		res := r.run(c.args...)

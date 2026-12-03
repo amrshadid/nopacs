@@ -9,7 +9,7 @@
 # so a file that differs from the one hashed here is refused. The hashes were
 # made by scripts/requirements/hash.sh prove-reception with "pip download" and
 # "pip hash"; to change a version, edit the line below and run it again.
-pydicom==2.4.5 \
-    --hash=sha256:35a594cc8ebae8dd40b1f632cd7c9f08ecaa147cb9305a9f9fbca2c03f5ccc93
+pydicom==3.0.2 \
+    --hash=sha256:abf971a5440f84dbaf42c4b6758e30e62480902584f8b270b9a5d146e278a07b
 pynetdicom==2.1.0 \
     --hash=sha256:a9d066cb253fc73e8ffec3f4934251ac7c4dc9b47e1b2222a46a80108ce481a9

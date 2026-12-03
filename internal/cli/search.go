@@ -48,7 +48,7 @@ original values is never shown a row archived as received. Without a condition
 every row of the level is listed.`,
 		Example: `  nopacs search lab1 'Modality == "MR" and SliceThickness < 1.5' --count
   nopacs search lab1 'has series (Modality == "CT")' --level study --json
-  nopacs search lab1 'study.date last 30 days' --facet Modality`,
+  nopacs search lab1 'study.date last 30 days' --level study --count`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := l.check(); err != nil {
@@ -115,10 +115,17 @@ every row of the level is listed.`,
 					return err
 				})
 			}
-			if err := a.write(func(w io.Writer) error { return searchTable(a, w, items) }); err != nil {
+			if len(items) == 0 {
+				if err := a.write(func(w io.Writer) error {
+					_, err := fmt.Fprintln(w, emptyLine(field))
+					return err
+				}); err != nil {
+					return err
+				}
+			} else if err := a.write(func(w io.Writer) error { return searchTable(a, w, items) }); err != nil {
 				return err
 			}
-			if facet != "" {
+			if facet != "" && len(facets) > 0 {
 				rows := make([][]string, 0, len(facets))
 				for _, f := range facets {
 					rows = append(rows, []string{output.Clean(f.GetValue()), count64(f.GetCount())})
@@ -130,10 +137,17 @@ every row of the level is listed.`,
 			if more {
 				a.moreNote(len(items))
 			}
+			one, many := "series", "series"
+			switch level {
+			case "study":
+				one, many = "study", "studies"
+			case "patient":
+				one, many = "patient", "patients"
+			}
 			if total != nil && lower {
-				_, _ = fmt.Fprintf(a.env.Stderr, "nopacs: at least %d in all\n", *total)
+				_, _ = fmt.Fprintf(a.env.Stderr, "nopacs: at least %d %s in all\n", *total, many)
 			} else {
-				a.totalNote(total, "row", "rows")
+				a.totalNote(total, one, many)
 			}
 			return nil
 		}),

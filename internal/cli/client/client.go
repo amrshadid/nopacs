@@ -19,6 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/api/codes"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/localsock"
 )
 
 // RequestIDHeader is the response header in which the server returns the id
@@ -128,6 +129,9 @@ func New(cfg Config) (*Client, error) {
 		return nil, fault.New(fault.Invalid, "give either a data directory (--data-dir or "+EnvDataDir+") or a server (--server or "+EnvServer+")")
 	case haveData:
 		target = SocketPath(cfg.DataDir)
+		if err := localsock.CheckPath(target); err != nil {
+			return nil, err
+		}
 		hc = unixClient(target)
 		// The host is a placeholder: the dialer ignores it and always opens
 		// the socket. HTTP/2 without TLS is what the server speaks there.
@@ -473,6 +477,12 @@ func (c *Client) classify(ctx context.Context, err error) error {
 		return fault.Wrap(fault.Precondition, err, "refusing to connect to "+c.target+": its certificate is not trusted by "+c.trust+" ("+tlsReason(err)+")")
 	case errors.As(err, &op):
 		return fault.Wrap(fault.Unavailable, err, "cannot reach the server at "+c.target+": "+op.Err.Error())
+	}
+	if ce != nil && !ce.IsRemote() && errors.Is(err, io.ErrUnexpectedEOF) {
+		// The connection ended inside a message (a proxy or the network cut
+		// it): the server did not answer wrongly, it stopped answering, and
+		// trying again may work, as for any connection that failed.
+		return fault.Wrap(fault.Unavailable, err, "the connection to "+c.target+" ended before the answer was whole")
 	}
 	if ce != nil {
 		return remoteError(ce)

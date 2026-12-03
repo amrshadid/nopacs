@@ -35,7 +35,7 @@ func TestImportStartsFromTheReceiverAndShowsFilesAndUnits(t *testing.T) {
 		r.key("enter")
 		r.expect("Receiver old-tree")
 		r.key("I")
-		r.expect("Import files into lab1", "old-tree (root archive-a)", "$ nopacs job import lab1 old-tree")
+		r.expect("Import files into lab1", "old-tree", "$ nopacs job import lab1 old-tree")
 		r.put(lblImportPath, "proj1")
 		r.submit()
 		r.expect("Job job_1", "Imports", "proj1", "imports into receiver old-tree")

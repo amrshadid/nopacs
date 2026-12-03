@@ -93,8 +93,8 @@ func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.StringVar(&f.namingSeries, "naming-series", "", "the template of a new series' label, such as ser-{#SeriesInstanceUID}")
 	fl.StringVar(&f.namingAttribute, "naming-attribute", "", "the attribute whose value the naming pattern reads, such as PatientComments or (0010,4000)")
 	fl.StringVar(&f.namingExpression, "naming-expression", "", "the RE2 pattern with named parts that the templates may use, such as (?P<project>[^^]+)\\^(?P<patient>[^^]+)")
-	fl.StringVar(&f.quietPeriod, "quiet-period", "", "how long without a file for a study before its reception is complete: a number and s, m or h, from 5s to 1h (default 60s)")
-	fl.StringVar(&f.maxOpenTime, "max-open-time", "", "the longest a reception stays receiving: a number and s, m or h, from 1m to 24h, not less than the quiet period (default 1h)")
+	fl.StringVar(&f.quietPeriod, "quiet-period", "", "how long without a file for a study before its reception is complete: a number and s, m, h, d or w, from 5s to 1h (default 60s)")
+	fl.StringVar(&f.maxOpenTime, "max-open-time", "", "the longest a reception stays receiving: a number and s, m, h, d or w, from 1m to 24h, not less than the quiet period (default 1h)")
 	fl.StringArrayVar(&f.forwardTo, "forward-to", nil, "the name of a sender of the tenant to send each reception to when it is archived; repeat for more senders, and --forward-to \"\" on set stops forwarding")
 	fl.StringVar(&f.maxFileSize, "max-file-size", "", "the largest file it accepts, a size such as 4GiB, from 1KiB to 256GiB (default 4GiB)")
 	fl.StringVar(&f.profile, "profile", "", "de-identify what it receives by this version of one of the tenant's profiles, written NAME@VERSION, such as research@3")
@@ -159,6 +159,17 @@ func (f *receiverFlags) callers(cmd *cobra.Command) (callers any, path string, e
 		return &v1.DimseReceiver_AllowedCallers{AllowedCallers: &v1.AllowedCallers{Rules: rules}}, "dimse.allowed_callers", nil
 	}
 	return nil, "", nil
+}
+
+// noteSeparateRules says, on standard error, that --allow-aet and --allow-from
+// given together are two rules, not one: a caller matching either is admitted,
+// so a person who meant "this AE title from this range" has set a weaker rule
+// than intended. --allow-aet-from is the combined form.
+func (f *receiverFlags) noteSeparateRules(a *app) {
+	if len(f.allowAET) > 0 && len(f.allowFrom) > 0 {
+		a.line("warning: --allow-aet and --allow-from are separate rules: a caller that matches either is admitted, so " +
+			"an AE title is admitted from any address. To admit a title only from a range, give --allow-aet-from TITLE@CIDR")
+	}
 }
 
 // nonEmpty drops the empty values of a repeated flag, so --sop-class "" is the

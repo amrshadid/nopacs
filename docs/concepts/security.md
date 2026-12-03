@@ -201,7 +201,7 @@ successor would hand it a plain secret), and every audit entry it makes carries 
 detail `masked` = `true`, so the log shows what an agent read.
 
 What a person writes into a profile (a rule's name, a pattern, a replacement value)
-is answered as written by `profile get`, `diff` and `describe`, to a masked key too:
+is answered as written by `profile show`, `diff` and `describe`, to a masked key too:
 a rule that names a patient is that person's doing, so keep identifiers out of
 profile documents.
 

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"os/exec"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -50,8 +51,9 @@ type ctx struct {
 	hinted bool
 	// acc is what the caller may do, from who-am-I; nil until known.
 	acc *access
-	// marked holds the catalog rows marked for a batch delete.
-	marked basket
+	// marked holds the references marked in the catalog and in search
+	// results, which download, send, transfer and batch delete take.
+	marked selection
 	// echoes are the results of the tries of the tenant's nodes in this
 	// study, so the nodes list shows which answered.
 	echoes echoBook
@@ -75,6 +77,18 @@ type ctx struct {
 	owned []*client.Client
 	// onClose is a test seam: it is told of each client closed by release.
 	onClose func(*client.Client)
+	// runEditor runs a person's editor with the terminal handed over to it;
+	// nil is tea.ExecProcess. It is a test seam: a test edits the file in
+	// place of a terminal it does not have.
+	runEditor func(*exec.Cmd, tea.ExecCallback) tea.Cmd
+	// places records which place each screen on the stack stands for, by its
+	// id; nextPlace is the place of the screen a flow is about to open.
+	places    map[int]placeRef
+	nextPlace *placeRef
+	// names holds the names the lists and choices have read, for the bar;
+	// recent are the last places opened, newest first.
+	names  nameCache
+	recent []placeRef
 }
 
 // release closes a client the program made by switching.

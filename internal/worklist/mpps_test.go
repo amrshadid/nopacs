@@ -8,6 +8,7 @@ import (
 
 	"github.com/amrshadid/go-dicom/dataelem"
 	"github.com/amrshadid/go-dicom/dataset"
+	"github.com/amrshadid/go-dicom/sequence"
 	"github.com/amrshadid/go-dicom/tag"
 
 	"github.com/amrshadid/nopacs/internal/master"
@@ -22,6 +23,18 @@ type mppsStore struct {
 	tenant.Pipeline
 	held tenant.MPPSRecord
 }
+
+// SetMPPS answers the record held, with the status the N-SET set.
+func (s *mppsStore) SetMPPS(_ context.Context, set tenant.MPPSSet, _ master.AuditEntry) (tenant.MPPSRecord, error) {
+	r := s.held
+	if set.Status != "" {
+		r.Status = set.Status
+	}
+	return r, nil
+}
+
+// CompleteMPPS checks nothing.
+func (s *mppsStore) CompleteMPPS(context.Context, string, time.Time) (int, error) { return 0, nil }
 
 // MPPS answers the one MPPS held, by its UID.
 func (s *mppsStore) MPPS(_ context.Context, uid string) (tenant.MPPSRecord, error) {
@@ -102,6 +115,65 @@ func TestMPPSRefusalsBeforeTheStore(t *testing.T) {
 			if v == "2.25.7" || v == "1.2.abc" {
 				t.Errorf("an entry holds a UID in %s", k)
 			}
+		}
+	}
+}
+
+// TestFinalNSETNeedsASeriesForCompleted guards the final N-SET (PS3.4 Table
+// F.7.2-1, Note 1: the state of the MPPS when its status is set): COMPLETED
+// with no series in this N-SET and none held is refused 0120 naming the
+// Performed Series Sequence; COMPLETED with only its status is accepted when
+// an earlier N-SET already stored a series; a COMPLETED N-SET that sends an
+// empty sequence replaces the held one and is refused; DISCONTINUED with no
+// series is accepted, as the exam may have stopped before any was made.
+func TestFinalNSETNeedsASeriesForCompleted(t *testing.T) {
+	store := &mppsStore{}
+	svc, err := worklist.New(worklist.Config{
+		Tenant: "lab1", Store: func() (tenant.Pipeline, error) { return store, nil },
+		ArchivedUID: func(_ context.Context, _, uid string) (string, error) { return uid, nil },
+		JoinKey:     func(context.Context, string) (string, error) { return "", nil },
+		TenantID:    func(context.Context) (string, error) { return "t1", nil },
+		Open:        func(string, string, []byte) ([]byte, error) { return nil, nil },
+		Settings:    func(tenant.Pipeline) worklist.Settings { return settingsOf{} },
+		Audit:       func(tenant.Pipeline, master.AuditEntry) {},
+		NewID:       func() string { return "id1" },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rcv := tenant.Receiver{Name: "wl", Type: tenant.ReceiverDIMSE, DIMSE: tenant.DIMSEReceiver{Worklist: &tenant.Worklist{MPPS: true,
+		Callers: []tenant.WorklistCaller{{Rule: tenant.CallerRule{CallingAETitle: "CT1", AddressRange: "10.0.0.0/8"}}}}}}
+	caller := worklist.Caller{CallingAE: "CT1", Address: netip.MustParseAddr("10.1.2.3"), Port: 4100}
+	status, seriesSeq := tag.New(0x0040, 0x0252), tag.New(0x0040, 0x0340)
+	ds := func(state string, emptySeq bool) *dataset.Dataset {
+		d := dataset.NewDataset()
+		_ = d.Add(dataelem.NewDataElement(status, dataelem.CS, state))
+		if emptySeq {
+			if err := d.AddSequence(seriesSeq, sequence.New()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return d
+	}
+	for _, c := range []struct {
+		name   string
+		series int64
+		ds     *dataset.Dataset
+		want   uint16
+	}{
+		{"COMPLETED, no series anywhere", 0, ds("COMPLETED", false), worklist.StatusMissingAttribute},
+		{"COMPLETED, series held from an earlier N-SET", 2, ds("COMPLETED", false), 0},
+		{"COMPLETED, an empty sequence replacing the held one", 2, ds("COMPLETED", true), worklist.StatusMissingAttribute},
+		{"DISCONTINUED, no series anywhere", 0, ds("DISCONTINUED", false), 0},
+	} {
+		store.held = tenant.MPPSRecord{ID: "rec1", UID: "2.25.8", Receiver: "wl", Status: tenant.MPPSInProgress, Series: c.series}
+		a := svc.Set(context.Background(), worklist.MPPSRequest{Receiver: rcv, Caller: caller, Instance: "2.25.8", DataSet: c.ds})
+		if a.Status != c.want {
+			t.Errorf("%s: answered %04X (%s), want %04X", c.name, a.Status, a.Comment, c.want)
+			continue
+		}
+		if c.want != 0 && (len(a.Missing) != 1 || a.Missing[0] != seriesSeq) {
+			t.Errorf("%s: names %v, want the Performed Series Sequence", c.name, a.Missing)
 		}
 	}
 }

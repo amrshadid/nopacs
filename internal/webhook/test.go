@@ -25,6 +25,15 @@ type TestResult struct {
 	Phrase string
 	// Delivered says the endpoint answered 2xx.
 	Delivered bool
+	// Unreachable says no connection was made (result.unreachable).
+	Unreachable bool
+	// Refused says the installation's rules did not allow the delivery
+	// (result.refused): nothing was sent.
+	Refused bool
+	// Unreadable says the server could not read webhook.destinations, so
+	// nothing was sent (result.unreadable): a fault of the server, not of the
+	// webhook.
+	Unreadable bool
 	// Duration is how long the delivery took.
 	Duration time.Duration
 }
@@ -93,5 +102,6 @@ func (s *Supervisor) test(ctx context.Context, st Store, tenantName string, w te
 		res = s.attempt(ctx, st, tenantName, w, c, id, out)
 		c.CloseIdleConnections()
 	}
-	return TestResult{ID: id, Code: res.code, Phrase: res.phrase, Delivered: res.delivered(), Duration: s.cfg.seams.now().Sub(start)}, nil
+	return TestResult{ID: id, Code: res.code, Phrase: res.phrase, Delivered: res.delivered(), Unreachable: res.unreachable(), Refused: res.refused(), Unreadable: res.unreadable(),
+		Duration: s.cfg.seams.now().Sub(start)}, nil
 }

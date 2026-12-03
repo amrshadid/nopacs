@@ -119,8 +119,10 @@ func holdsPanel(c *ctx, st *v1.TenantStatus) panelSpec {
 		for _, it := range cells {
 			numW = max(numW, len(num(it.n)))
 		}
+		// Each count starts where its column starts, as every number of the
+		// program does; the padding after it keeps the second column aligned.
 		cell := func(it barItem) string {
-			return padRight(it.label, 9) + "  " + c.st.bold(strings.Repeat(" ", numW-len(num(it.n)))+num(it.n))
+			return padRight(it.label, 9) + "  " + c.st.bold(num(it.n)) + strings.Repeat(" ", numW-len(num(it.n)))
 		}
 		cellW := 9 + 2 + numW
 		var lines []string

@@ -370,7 +370,7 @@ func (s *Supervisor) associate(ctx context.Context, tenantName string, row tenan
 		cancel()
 		last = associateFailure(err)
 		var ce *connectError
-		if !errors.As(last, &ce) || ce.fault != tenant.SenderFaultUnreachable || ctx.Err() != nil {
+		if !errors.As(last, &ce) || !ce.noConnection() || ctx.Err() != nil {
 			break
 		}
 	}
@@ -428,7 +428,7 @@ func associateFailure(err error) error {
 	if errors.As(err, &pe) {
 		return &connectError{fault: tenant.SenderFaultWrongAnswer, detail: phraseWrongAnswer, err: err}
 	}
-	return &connectError{fault: tenant.SenderFaultUnreachable, detail: phraseUnreachable, err: err}
+	return noConnection(err)
 }
 
 // rejectPhrase names an A-ASSOCIATE-RJ's reason in the words of PS3.8

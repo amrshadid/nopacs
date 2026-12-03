@@ -3,28 +3,13 @@ package fhir
 import (
 	"errors"
 
+	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // ErrTooLarge is a study whose resource passes the bound of a body even
 // without its instances.
 var ErrTooLarge = errors.New("fhir: the study's resource passes the bound of a body")
-
-// StudyOf returns the labels of the study a completion event names: a
-// settled reception's (study_settled) or a completed MPPS's
-// (study_completed). ok is false for another event, or one that names no
-// study (a reception or an MPPS whose every file was quarantined).
-func StudyOf(ev tenant.Event) (patientLabel, studyLabel string, ok bool) {
-	switch p := ev.Payload.(type) {
-	case *tenant.StudySettled:
-		patientLabel, studyLabel = p.PatientLabel, p.StudyLabel
-	case *tenant.StudyCompleted:
-		patientLabel, studyLabel = p.PatientLabel, p.StudyLabel
-	default:
-		return "", "", false
-	}
-	return patientLabel, studyLabel, patientLabel != "" && studyLabel != ""
-}
 
 // Body returns s as an ImagingStudy of at most maxBytes: with its
 // instances, or, when that passes the bound, without them (series and
@@ -44,4 +29,61 @@ func Body(s Study, maxBytes int) ([]byte, error) {
 		return nil, ErrTooLarge
 	}
 	return b, nil
+}
+
+// Ref names the study a platform's copy is to follow after an event, and
+// where the catalog holds it now.
+type Ref struct {
+	// PatientLabel and StudyLabel are the labels the study has after the
+	// event: a relabel's new study label, a move's new patient, the labels
+	// again after an undo.
+	PatientLabel, StudyLabel string
+	// StudyID is the study's stable id when the event names it; empty for
+	// one that does not (a correction a restore made from its record).
+	StudyID string
+	// Removable says a study the catalog does not hold at those labels was
+	// taken out by the event (a published delete), so the platform's copy
+	// is removed, where for any other event it is left as it is.
+	Removable bool
+}
+
+// RefOf returns the study event ev asks a FHIR webhook to send, or false for
+// an event that names none or one the webhook does not send.
+//
+// A completion (study_settled, study_completed) names its study. A
+// correction published or undone (catalog_changed) names the study it
+// touched, at the labels the study has after it: a delete, relabel,
+// replace, edit or move of a study or of some of its series. A correction
+// of a whole patient (a patient relabel, a merge, a patient's delete) names
+// no study and is not followed.
+//
+// A study_settled is always named, whatever its MPPS says: study_completed
+// fires once per MPPS, so a series that arrives after the completion is
+// mirrored only by the settle that follows it, and a study whose MPPS never
+// completes is mirrored only at settle. A study sent at both is the same
+// resource: a FHIR server updates it by its conditional update, and a
+// notification receiver gets a whole ImagingStudy each time.
+func RefOf(ev tenant.Event) (Ref, bool) {
+	switch p := ev.Payload.(type) {
+	case *tenant.StudySettled:
+		return Ref{PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel, StudyID: p.StudyID}, p.PatientLabel != "" && p.StudyLabel != ""
+	case *tenant.StudyCompleted:
+		return Ref{PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel, StudyID: p.StudyID}, p.PatientLabel != "" && p.StudyLabel != ""
+	case *tenant.CatalogChanged:
+		if p.StudyLabel == "" || (p.State != record.StateCommitted && p.State != record.StateUndone) {
+			return Ref{}, false
+		}
+		r := Ref{PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel, StudyID: p.StudyID,
+			Removable: p.Kind == record.KindDelete && p.State == record.StateCommitted}
+		if p.State == record.StateCommitted && p.ToLabel != "" {
+			switch {
+			case p.Kind == record.KindRelabel && p.SeriesLabel == "":
+				r.StudyLabel = p.ToLabel
+			case p.Kind == record.KindMove:
+				r.PatientLabel = p.ToLabel
+			}
+		}
+		return r, true
+	}
+	return Ref{}, false
 }

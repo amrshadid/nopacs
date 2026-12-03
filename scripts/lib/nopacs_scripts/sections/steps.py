@@ -1014,7 +1014,26 @@ def cmd_audit(work, args):
     for e in entries:
         if id(e) in used and e.get("method") == "/nopacs.v1.TenantService/CreateTenant":
             started.add(e.get("requestId"))
-    unexpected, counts = [], {"init": 0, "started": 0, "state": 0, "tui": 0, "after the stop": 0}
+    unexpected, counts = [], {"init": 0, "started": 0, "state": 0, "tui": 0, "after the stop": 0, "command reads": 0}
+    # Reads a command of the command line makes beside its own request, by the
+    # method the ledger names for the command: "setting set" reads the
+    # setting's definition to check the value before setting it, and "key
+    # show" reads the key's grants to show what the key may do. An entry
+    # counts only when it is a completed local read of one of these methods
+    # inside the window of a ledger row of that command.
+    command_reads = {
+        "/nopacs.v1.SettingsService/SetSetting": ("/nopacs.v1.SettingsService/ListSettingDefinitions",),
+        "/nopacs.v1.AccessService/GetKey": ("/nopacs.v1.AccessService/ListGrants",),
+    }
+    windows = []
+    for row in ledger:
+        if row[1] in command_reads and len(row) > 6 and row[6]:
+            t0, t1 = (float(x) for x in row[6].split())
+            windows.append((t0 - 1, t1 + 1, command_reads[row[1]]))
+
+    def command_read(e, t):
+        return (caller(e) == "local" and e.get("read") is True and e.get("outcome") == "AUDIT_OUTCOME_DONE"
+                and any(a <= t <= b and e.get("method") in ms for a, b, ms in windows))
     states = []
     tui_lists = 0
     # What init writes (the installation's id, its key check) comes before
@@ -1041,6 +1060,8 @@ def cmd_audit(work, args):
                 and e.get("outcome") == "AUDIT_OUTCOME_DONE":
             counts["tui"] += 1
             tui_lists += m.endswith("/ListTenants")
+        elif command_read(e, t):
+            counts["command reads"] += 1
         else:
             unexpected.append(e)
     ok = not unexpected and counts["init"] >= 1 and (tui is None or tui_lists > 0)
@@ -1050,9 +1071,9 @@ def cmd_audit(work, args):
     if tui is not None and not tui_lists:
         ev.append("no ListTenants by the interactive program in its window")
     work.result("8.2 nothing in the audit log that the proof did not do", ok,
-                "%d entries in %d log(s); beside the proof's requests: %d by init, %d creation-started, %d state changes (%s), %d by the interactive program (%d ListTenants), %d reads after the stop; %d unexpected"
+                "%d entries in %d log(s); beside the proof's requests: %d by init, %d creation-started, %d state changes (%s), %d by the interactive program (%d ListTenants), %d reads after the stop, %d reads made by commands; %d unexpected"
                 % (len(entries), len(set(e["log"] for e in entries)), counts["init"], counts["started"], counts["state"],
-                   ", ".join(states) or "none", counts["tui"], tui_lists, counts["after the stop"], len(unexpected)), ev)
+                   ", ".join(states) or "none", counts["tui"], tui_lists, counts["after the stop"], counts["command reads"], len(unexpected)), ev)
     return 1 if work.failed else 0
 
 

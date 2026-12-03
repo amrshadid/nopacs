@@ -299,3 +299,100 @@ func ingestPanels(c *ctx, ref any) []panelSpec {
 	}
 	return panels
 }
+
+// newReceptionList makes the list of a tenant's receptions, newest first.
+func newReceptionList(c *ctx, tenant string) (screen, tea.Cmd) {
+	return newReceptionListOf(c, tenant, "")
+}
+
+// newReceptionListOf makes the list of a tenant's receptions, newest first,
+// of one receiver when one is named: the server filters them, so a node with
+// few receptions among many shows all of its own, not only those on the first
+// pages.
+func newReceptionListOf(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
+	heading, empty := "Receptions of "+clean(tenant), "no reception yet"
+	if receiver != "" {
+		heading, empty = "Receptions of "+clean(tenant)+" by "+clean(receiver), "receiver "+clean(receiver)+" has no reception yet"
+	}
+	l := newList(c, topicReceptions, heading, []column{{"ID", 8, 26}, {"RECEIVER", 8, 40}, {"STEP", 8, 12},
+		{"RECEIVED", 8, 8}, {"ARCHIVED", 8, 8}, {"QUARANTINED", 11, 11}, {"STARTED", 8, 19}},
+		empty)
+	l.live = true
+	l.watch = tenant
+	l.crumbText = "receptions"
+	l.cmd = "nopacs reception list " + clean(tenant)
+	if receiver != "" {
+		l.cmd += " --receiver " + clean(receiver)
+	}
+	l.paneRows, l.pane = 7, receptionPane
+	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
+		return receptionsPage(c, l.id, l.gen, token, tenant, receiver)
+	}
+	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
+		rc, _ := r.ref.(*v1.Reception)
+		return push(newReceptionDetail(c, tenant, rc), nil)
+	}
+	l.actions = allowed(c, tenant, receptionActions(tenant, true))
+	nl, cmd := l.start(c)
+	return nl, cmd
+}
+
+// receptionPanels are the panels of a reception.
+func receptionPanels(c *ctx, rc *v1.Reception) []panelSpec {
+	n := rc.GetCounts()
+	bar := meter{"Progress", percentBar(n.GetFilesArchived(), n.GetFilesReceived(), barCells),
+		num(n.GetFilesArchived()) + " of " + num(n.GetFilesReceived()) + " files archived", toneNone}
+	counts := []pair{{"Received", countAndBytes(n.GetFilesReceived(), n.GetBytesReceived())}, {"Archived", countAndBytes(n.GetFilesArchived(), n.GetBytesArchived())}}
+	if n.GetFilesDuplicate() > 0 {
+		counts = append(counts, pair{"Duplicate", countAndBytes(n.GetFilesDuplicate(), n.GetBytesDuplicate())})
+	}
+	if n.GetFilesQuarantined() > 0 {
+		counts = append(counts, pair{"Quarantined", countAndBytes(n.GetFilesQuarantined(), n.GetBytesQuarantined())})
+	}
+	if n.GetFilesReleased() > 0 {
+		counts = append(counts, pair{"Released", num(n.GetFilesReleased())})
+	}
+	discarded := ""
+	if rc.GetDiscardReason() != "" {
+		discarded = rc.GetDiscardReason()
+		if w := whenText(c, rc.GetDiscardTime()); w != "" {
+			discarded += ", " + w
+		}
+	}
+	timing := []pair{{"Started", whenText(c, rc.GetStartTime())}, {"Last file", whenText(c, rc.GetLastFileTime())}, {"Ended", whenText(c, rc.GetEndTime())}}
+	if rc.GetStartTime() != nil {
+		end, label := c.now(), "Open for"
+		if rc.GetEndTime() != nil {
+			end, label = rc.GetEndTime().AsTime(), "Took"
+		}
+		timing = append(timing, pair{label, orWords(spanWords(end.Sub(rc.GetStartTime().AsTime())), "under a second")})
+	}
+	callers := ""
+	if len(rc.GetCallingAeTitles()) > 0 {
+		callers = joinWords(rc.GetCallingAeTitles())
+		if rc.GetCallingAeTitlesTruncated() {
+			callers += " and more"
+		}
+	}
+	assoc := ""
+	if a := rc.GetAssociations(); a > 0 {
+		assoc = num(a)
+	}
+	return []panelSpec{
+		rowsPanel(c, "Files", nil, func(inner int) []string { return measureRows(c, []meter{bar}, counts, inner) }),
+		rowsPanel(c, "Steps", []pair{{"Step", output.ReceptionStep(rc.GetStep())}, {"Since", whenText(c, rc.GetStepTime())},
+			{"Failure", rc.GetFailure()}, {"Discarded", discarded}, {"Retry of", rc.GetRetryOf()}, {"Retried as", rc.GetRetryReception()}}),
+		rowsPanel(c, "Timing", timing),
+		rowsPanel(c, "Source", []pair{{"Receiver", rc.GetReceiver()}, {"Calling AE", callers}, {"Associations", assoc},
+			{"Patient", rc.GetPatientLabel()}, {"Study", rc.GetStudyLabel()}, {"Storage", rc.GetStorage()}}),
+	}
+}
+
+// joinWords joins names with commas, each cleaned.
+func joinWords(items []string) string {
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = clean(it)
+	}
+	return strings.Join(out, ", ")
+}

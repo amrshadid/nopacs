@@ -25,6 +25,10 @@ nopacs worklist cancel lab1 01JD...
 nopacs worklist show lab1 01JD...        # operator only, never a masked key
 ```
 
+The API's `ListSteps` takes a `study_instance_uid` (an operator's filter,
+answered in one page and not combined with a page token); `worklist create
+--exists-ok` uses it to read only the steps of the study the file names.
+
 - A step holds one *Scheduled Procedure Step Sequence* (0040,0100) item with
   its Modality, Scheduled Station AE Titles, start date and time and SPS ID,
   and beside it the patient's name and ID and the Requested Procedure ID.
@@ -150,6 +154,13 @@ conformance:
   the comment "Performed Procedure Step Object may no longer be updated"
   (Table F.7.2-2). A Performed Series Sequence in an N-SET replaces the one
   before, whole (F.7.2.2.2).
+- The final N-SET is checked against the state of the MPPS (PS3.4 Table
+  F.7.2-1, Note 1): COMPLETED needs a Performed Series Sequence that names a
+  series, sent in that N-SET or held from an earlier one, else 0120;
+  DISCONTINUED without a series is accepted by choice; the end date and time
+  are not required there, because the store keeps the end only from the final
+  N-SET. An MPPS whose study never arrives is removed at `mpps.keep`, and
+  nothing is counted or told when it is.
 - **Nothing of an MPPS's data set is kept** but its UIDs as the receiver
   archives them, its status, modality and discontinuation reason: no patient
   value, no operator, no date (a date-shifting profile would otherwise leak

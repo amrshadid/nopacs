@@ -27,30 +27,94 @@ type catalogFlags struct {
 	from, to string
 	prefix   string
 	l        listFlags
+	// orders are the orders the noun's list serves: the contract names
+	// study-date for studies only and series-description for series only.
+	orders map[int32]string
+}
+
+// catalogNeed is a filter a catalog list was given and the one order that
+// serves it.
+type catalogNeed struct {
+	flag  string
+	order v1.CatalogOrder
+}
+
+// catalogOrders is the part of the contract's order names a noun serves.
+func catalogOrders(extra v1.CatalogOrder) map[int32]string {
+	m := map[int32]string{}
+	for _, o := range []v1.CatalogOrder{v1.CatalogOrder_CATALOG_ORDER_NEWEST, v1.CatalogOrder_CATALOG_ORDER_LABEL, extra} {
+		if name, ok := v1.CatalogOrder_name[int32(o)]; ok && o != 0 {
+			m[int32(o)] = name
+		}
+	}
+	return m
+}
+
+// orderName is the name a person types for an order.
+func orderName(o v1.CatalogOrder) string {
+	return enumNames(map[int32]string{int32(o): v1.CatalogOrder_name[int32(o)]}, catalogOrderPrefix)[0]
 }
 
 // add registers the shared flags. The span is --since and --until, as every
 // other list that bounds a time names it; --from and --to are their earlier
 // names.
-func (f *catalogFlags) add(a *app, cmd *cobra.Command, what string) {
-	cmd.Flags().StringVar(&f.order, "order", "", "how to order the "+what+": "+strings.Join(enumNames(v1.CatalogOrder_name, catalogOrderPrefix), ", ")+" (default newest)")
+func (f *catalogFlags) add(a *app, cmd *cobra.Command, what string, extra v1.CatalogOrder) {
+	f.orders = catalogOrders(extra)
+	cmd.Flags().StringVar(&f.order, "order", "", "how to order the "+what+": "+strings.Join(enumNames(f.orders, catalogOrderPrefix), ", ")+" (default: the order the filters given need, else newest)")
 	cmd.Flags().StringVar(&f.prefix, "label-prefix", "", "only the "+what+" whose label starts with this, ignoring case (order label)")
-	cmd.Flags().StringVar(&f.from, "since", "", "only the "+what+" first archived at or after this time: a date, a time with its offset, or an age such as 7d (order newest)")
+	cmd.Flags().StringVar(&f.from, "since", "", "only the "+what+" first archived at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (order newest)")
 	cmd.Flags().StringVar(&f.to, "until", "", "only the "+what+" first archived before this time, written like --since (order newest)")
-	enumCompletion(cmd, "order", v1.CatalogOrder_name, catalogOrderPrefix)
+	enumCompletion(cmd, "order", f.orders, catalogOrderPrefix)
 	f.l.add(cmd)
 	a.renameFlags(cmd, "from", "since", "to", "until")
 }
 
-// read turns the shared flags into the contract's order and time bounds.
-func (f *catalogFlags) read(a *app) (order v1.CatalogOrder, from, to *timestamppb.Timestamp, err error) {
+// chooseOrder is the order a list asks for: the one --order names, else the
+// one the filters given need, so a person never has to know which index serves
+// a filter. A filter no order but one serves is refused with the flag to add
+// when --order says another, and two filters that need different orders are
+// refused naming both: the server serves no such combination.
+func chooseOrder(explicit v1.CatalogOrder, needs []catalogNeed) (v1.CatalogOrder, error) {
+	var first *catalogNeed
+	for i, n := range needs {
+		switch {
+		case explicit != 0 && n.order != explicit:
+			return 0, fault.New(fault.Invalid, fmt.Sprintf("%s is served in the %s order only: give --order %s, not --order %s", n.flag, orderName(n.order), orderName(n.order), orderName(explicit)))
+		case first == nil:
+			first = &needs[i]
+		case first.order != n.order:
+			return 0, fault.New(fault.Invalid, fmt.Sprintf("%s (the %s order) and %s (the %s order) cannot be given together: use one of them", first.flag, orderName(first.order), n.flag, orderName(n.order)))
+		}
+	}
+	if explicit != 0 || first == nil {
+		return explicit, nil
+	}
+	return first.order, nil
+}
+
+// read turns the shared flags into the contract's order and time bounds. The
+// needs are the filters the command itself holds, besides the label prefix and
+// the span of time.
+func (f *catalogFlags) read(a *app, needs ...catalogNeed) (order v1.CatalogOrder, from, to *timestamppb.Timestamp, err error) {
 	if err = f.l.check(); err != nil {
 		return 0, nil, nil, err
 	}
 	if f.order != "" {
-		if order, err = parseEnum[v1.CatalogOrder]("order", f.order, v1.CatalogOrder_name, catalogOrderPrefix); err != nil {
+		if order, err = parseEnum[v1.CatalogOrder]("order", f.order, f.orders, catalogOrderPrefix); err != nil {
 			return 0, nil, nil, err
 		}
+	}
+	if f.prefix != "" {
+		needs = append(needs, catalogNeed{"--label-prefix", v1.CatalogOrder_CATALOG_ORDER_LABEL})
+	}
+	if f.from != "" {
+		needs = append(needs, catalogNeed{"--since", v1.CatalogOrder_CATALOG_ORDER_NEWEST})
+	}
+	if f.to != "" {
+		needs = append(needs, catalogNeed{"--until", v1.CatalogOrder_CATALOG_ORDER_NEWEST})
+	}
+	if order, err = chooseOrder(order, needs); err != nil {
+		return 0, nil, nil, err
 	}
 	now := a.env.Now()
 	if f.from != "" {
@@ -116,7 +180,14 @@ func catalogOut[T proto.Message](a *app, field, one string, items []T, more bool
 	if a.opts.json {
 		return a.write(func(w io.Writer) error { return output.JSONListTotal(w, field, items, more, total) })
 	}
-	if err := table(); err != nil {
+	if len(items) == 0 {
+		if err := a.write(func(w io.Writer) error {
+			_, err := fmt.Fprintln(w, emptyLine(field))
+			return err
+		}); err != nil {
+			return err
+		}
+	} else if err := table(); err != nil {
 		return err
 	}
 	if more {
@@ -134,8 +205,9 @@ func (a *app) newCatalogPatients() *cobra.Command {
 		Short: "List a tenant's patients, newest first or by label",
 		Long: `List a tenant's patients with their study and instance counts and their
 size. A page of 100 is shown by default; --limit N shows N and --all follows
-every page. A label prefix needs the label order and a time span the newest
-order, which is the default.`,
+every page. A label prefix is served in the label order and a time span in the
+newest order; the command chooses the order the filters need, and --order
+names one when no filter does.`,
 		Example: `  nopacs catalog patients lab1
   nopacs catalog patients lab1 --order label --label-prefix pat-a --all --json`,
 		Args: exactArgs(1),
@@ -176,8 +248,16 @@ order, which is the default.`,
 			})
 		}),
 	}
-	f.add(a, cmd, "patients")
+	f.add(a, cmd, "patients", 0)
 	return cmd
+}
+
+// needIf adds a filter and its order to needs when the filter was given.
+func needIf(needs []catalogNeed, given bool, flag string, order v1.CatalogOrder) []catalogNeed {
+	if given {
+		needs = append(needs, catalogNeed{flag, order})
+	}
+	return needs
 }
 
 // count writes a count in decimal.
@@ -192,16 +272,29 @@ func (a *app) newCatalogStudies() *cobra.Command {
 		Short: "List a tenant's studies, or one patient's",
 		Long: `List the studies of a tenant, or of one patient when it is named, with the
 study date, the modalities, the series and instance counts and the size. A study
-date range (YYYYMMDD, both ends inclusive) comes with --order study-date; a
-modality or a receiver comes with the newest order, and the server refuses a
-combination it does not serve.`,
+date range (2024-01-31 or DICOM's 20240131, both ends inclusive) is served in the study-date order; a
+modality or a receiver in the newest order. The command chooses the order the
+filters need, refuses filters that need different orders, and the server
+refuses a combination it does not serve.`,
 		Example: `  nopacs catalog studies lab1 pat-3f9a
   nopacs catalog studies lab1 --modality MR --since 7d
-  nopacs catalog studies lab1 --order study-date --study-date-from 20240101 --study-date-to 20241231`,
+  nopacs catalog studies lab1 --study-date-from 2024-01-01 --study-date-to 2024-12-31`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			order, from, to, err := f.read(a)
+			newest, byDate := v1.CatalogOrder_CATALOG_ORDER_NEWEST, v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE
+			var needs []catalogNeed
+			needs = needIf(needs, dateFrom != "", "--study-date-from", byDate)
+			needs = needIf(needs, dateTo != "", "--study-date-to", byDate)
+			needs = needIf(needs, modality != "", "--modality", newest)
+			needs = needIf(needs, receiver != "", "--receiver", newest)
+			order, from, to, err := f.read(a, needs...)
 			if err != nil {
+				return err
+			}
+			if dateFrom, err = parseStudyDate("study-date-from", dateFrom); err != nil {
+				return err
+			}
+			if dateTo, err = parseStudyDate("study-date-to", dateTo); err != nil {
 				return err
 			}
 			patient, patientID := "", ""
@@ -251,9 +344,9 @@ combination it does not serve.`,
 			})
 		}),
 	}
-	f.add(a, cmd, "studies")
-	cmd.Flags().StringVar(&dateFrom, "study-date-from", "", "only studies whose study date is on or after this date, YYYYMMDD (order study-date)")
-	cmd.Flags().StringVar(&dateTo, "study-date-to", "", "only studies whose study date is on or before this date, YYYYMMDD (order study-date)")
+	f.add(a, cmd, "studies", v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE)
+	cmd.Flags().StringVar(&dateFrom, "study-date-from", "", "only studies whose study date is on or after this date: 2024-01-31 or DICOM's 20240131 (order study-date)")
+	cmd.Flags().StringVar(&dateTo, "study-date-to", "", "only studies whose study date is on or before this date, written like --study-date-from (order study-date)")
 	cmd.Flags().StringVar(&modality, "modality", "", "only studies with a series of this modality, such as MR (order newest)")
 	cmd.Flags().StringVar(&receiver, "receiver", "", "only studies first archived through the receiver of this name (order newest)")
 	return cmd
@@ -264,26 +357,40 @@ func (a *app) newCatalogSeries() *cobra.Command {
 	var f catalogFlags
 	var modality, description, receiver string
 	cmd := &cobra.Command{
-		Use:   "series <tenant> [<patient> [<study>] | <id>] [--modality M] [--description-prefix P] [--receiver R] [--order O] [--limit N | --all]",
+		Use:   "series <tenant> [<patient>[/<study>] | <id>] [--modality M] [--description-prefix P] [--receiver R] [--order O] [--limit N | --all]",
 		Short: "List a tenant's series, a patient's, or a study's",
 		Long: `List series with their modality, series number and description, instance count
 and size. Name a patient to list its series, by label unless --order says
 otherwise, and a study of it to list that study's, newest first. A
-description prefix comes with --order series-description; a modality or a
-receiver with the newest order, and the server refuses a combination it does
-not serve.`,
-		Example: `  nopacs catalog series lab1 pat-3f9a stu-81c2
+description prefix is served in the series-description order; a modality or a
+receiver in the newest order. The command chooses the order the filters need,
+and the server refuses a combination it does not serve.`,
+		Example: `  nopacs catalog series lab1 pat-3f9a/stu-81c2
   nopacs catalog series lab1 pat-3f9a
   nopacs catalog series lab1 --modality CT --json`,
 		Args: rangeArgs(1, 3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			order, from, to, err := f.read(a)
+			newest, byDescription := v1.CatalogOrder_CATALOG_ORDER_NEWEST, v1.CatalogOrder_CATALOG_ORDER_SERIES_DESCRIPTION
+			var needs []catalogNeed
+			needs = needIf(needs, description != "", "--description-prefix", byDescription)
+			needs = needIf(needs, modality != "", "--modality", newest)
+			needs = needIf(needs, receiver != "", "--receiver", newest)
+			order, from, to, err := f.read(a, needs...)
 			if err != nil {
 				return err
 			}
 			patient, study := "", ""
 			if len(args) > 1 {
 				patient = args[1]
+				// A study is named as every other command names one, by the
+				// path <patient>/<study>; the two separate arguments of
+				// earlier versions are still read.
+				if p, s, ok := strings.Cut(patient, "/"); ok {
+					patient, study = p, s
+					if study == "" || patient == "" || strings.Contains(study, "/") || len(args) > 2 {
+						return fault.New(fault.Invalid, fmt.Sprintf("%q is not <patient> or <patient>/<study>", output.Clean(args[1])))
+					}
+				}
 			}
 			if len(args) > 2 {
 				study = args[2]
@@ -299,7 +406,7 @@ not serve.`,
 					studyID, patient = patient, ""
 				}
 			}
-			if f.order == "" {
+			if order == 0 {
 				orderPatient, orderStudy := patient, study
 				if patientID != "" || studyID != "" {
 					orderPatient = "id"
@@ -347,7 +454,7 @@ not serve.`,
 			})
 		}),
 	}
-	f.add(a, cmd, "series")
+	f.add(a, cmd, "series", v1.CatalogOrder_CATALOG_ORDER_SERIES_DESCRIPTION)
 	cmd.Flags().StringVar(&modality, "modality", "", "only series of this modality, such as MR (order newest)")
 	cmd.Flags().StringVar(&description, "description-prefix", "", "only series whose series description starts with this, ignoring case (order series-description)")
 	cmd.Flags().StringVar(&receiver, "receiver", "", "only series first archived through the receiver of this name (order newest)")

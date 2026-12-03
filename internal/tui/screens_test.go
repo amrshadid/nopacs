@@ -115,12 +115,12 @@ func TestTenantDetailAndItsScreens(t *testing.T) {
 				Object: "t000", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE, RequestId: "req-abc", KeyId: "k00000000001"})
 		})
 		r.key("enter", "enter")
-		r.expect("Tenant t000", "● ready · sqlite database · created 2026-11-17 15:00:00 +03:00", "g grants", "s settings", "a audit")
+		r.expect("Tenant t000", "● ready · sqlite database · created 2026-11-17 15:00:00 +03:00", "g grants", "s settings", "A audit")
 		r.key("g")
 		r.expect("Grants on tenant t000", "no grant")
 		r.key("esc", "s")
 		r.expect("Settings of tenant t000", "Receiving", "receiver.ports", "setting 1 of ")
-		r.key("esc", "a")
+		r.key("esc", "A")
 		// A read is left out of the first view; s shows everything.
 		r.expect("Audit log of tenant t000 · changes and refusals", "no change or refusal")
 		r.key("s")
@@ -142,7 +142,7 @@ func TestKeyListAndDetail(t *testing.T) {
 			f.AddKey(&v1.Key{Id: "k00000000900", Holder: "old", CreateTime: timestamp(-100), ExpireTime: timestamp(-50), RevokeTime: timestamp(-60)})
 		})
 		r.key("2")
-		r.expect("Keys  [3 rows]", "ID", "HOLDER", "STATUS", "k00000000100", "holder 0", "active", "k00000000900", "revoked", "n new key", "r revoke")
+		r.expect("Keys  [3 rows]", "ID", "HOLDER", "STATUS", "k00000000100", "holder 0", "active", "k00000000900", "revoked", "a make a key", "r revoke")
 		if w >= 120 {
 			r.expect("LAST USED", "never")
 		}
@@ -160,13 +160,19 @@ func TestGrantsOfAKeySetAndRemove(t *testing.T) {
 	r := newRig(t, 80, 24, func(f *fakeserver.Server) { addKeys(f, 1); addTenants(f, 1) })
 	r.key("2", "enter", "g")
 	r.expect("Grants of key k00000000100", "no grant")
-	r.key("s")
+	r.key("a")
 	r.expect("Set a role for key k00000000100", "Scope", "Role", "[reader]", " writer ", " operator ", "admin")
 	r.key("tab", "right", "right")
 	r.expect("[operator]")
 	r.key("shift+tab", "ctrl+u")
 	r.typeText("t000")
 	r.key("enter", "enter")
+	// The summary comes first: nothing is set until it is chosen.
+	r.expect("Nothing is changed yet", "Set the role")
+	if got := r.calls("SetGrant"); got != 0 {
+		t.Fatalf("SetGrant was called %d times before the summary was chosen", got)
+	}
+	r.key("enter")
 	r.expect("Grants of key k00000000100", "k00000000100", "tenant t000", "operator", "key k00000000100 now holds operator on tenant t000")
 	if got := r.calls("SetGrant"); got != 1 {
 		t.Errorf("SetGrant calls = %d, want 1", got)
@@ -191,22 +197,27 @@ func TestGrantsOfAKeySetAndRemove(t *testing.T) {
 }
 
 // TestGrantsOfATenantSetByKeyID guards the other direction: from a tenant's
-// grants the key is asked for, and a whole key typed there is refused without
-// being drawn back or sent.
+// grants the key is picked from the keys with their holders, and a whole key
+// typed into the picker is drawn as stars, refused and wiped, never sent.
 func TestGrantsOfATenantSetByKeyID(t *testing.T) {
 	r := newRig(t, 80, 24, func(f *fakeserver.Server) { addKeys(f, 1); addTenants(f, 1) })
-	r.key("1", "enter", "g", "s")
-	r.expect("Set a role on tenant t000", "Key id")
+	r.key("1", "enter", "g", "a")
+	r.expect("Set a role on tenant t000", "Key", "k00000000100", "holder 0")
+	r.key("enter")
 	r.typeText(testSecret)
-	r.key("enter", "enter")
+	r.expect("that is a whole key")
+	r.refuse(testSecret, "SSSSSSSS")
+	r.key("enter")
 	r.expect("that is a whole key")
 	if got := r.calls("SetGrant"); got != 0 {
 		t.Errorf("SetGrant was called with a whole key")
 	}
 	// The whole key that was typed is not left on the screen.
-	r.refuse(testSecret)
-	r.typeText("k00000000100")
+	r.refuse(testSecret, "SSSSSSSS")
+	r.typeText("holder 0")
 	r.key("enter", "enter")
+	r.expect("Set the role")
+	r.key("enter")
 	r.expect("k00000000100", "reader", "tenant t000")
 	r.key("enter")
 	r.expect("Key k00000000100", "holder 0")
@@ -220,33 +231,44 @@ func TestGrantsOfATenantSetByKeyID(t *testing.T) {
 func TestSettingsSetAndUnset(t *testing.T) {
 	r := newRig(t, 100, 32, func(f *fakeserver.Server) { addTenants(f, 1) })
 	r.key("3")
-	// The installation's settings open in areas too; a opens the plain list.
+	// The installation's settings open in areas too; l opens the plain list.
 	r.expect("Settings of the installation", "Receiving", "receiver.header-limit")
-	r.key("a")
+	r.key("l")
 	for _, row := range [][]string{{"key.default-lifetime", "90d"}, {"test.retention", "365d"}} {
 		r.key("/")
 		r.typeText(row[0])
 		r.expect(row[0], row[1], "built-in default")
 		r.key("enter", "esc")
 	}
-	// A tenant's settings open in areas; a opens the plain list.
+	// A tenant's settings open in areas; l opens the plain list.
 	r.key("esc", "esc", "1", "enter", "s")
 	r.expect("Settings of tenant t000", "Receiving")
-	r.key("a")
+	r.key("l")
 	r.expect("Settings of tenant t000  [")
-	r.key("s")
+	r.key("a")
+	// The setting is picked by typing part of its name; the value field then
+	// holds what applies now.
 	r.typeText("test.retention")
 	r.key("enter")
+	r.expect("Value", "365d")
+	r.key("ctrl+u")
 	r.typeText("30d")
 	r.key("enter")
-	r.expect("test.retention", "30d", "set test.retention on tenant t000")
-	r.key("u")
-	r.expect("Unset test.retention", "what applies on the installation applies again")
+	// The summary says what changes and how it is put back; nothing is set
+	// until it is chosen.
+	r.expect("Nothing is changed yet", "test.retention", "now 365d", "then 30d", "Undone by: nopacs setting unset test.retention --tenant t000")
+	if got := r.calls("SetSetting"); got != 0 {
+		t.Fatalf("SetSetting was called %d times before the summary was chosen", got)
+	}
+	r.key("enter")
+	r.expect("test.retention", "30d", "set test.retention on tenant t000; undo: nopacs setting unset test.retention --tenant t000")
+	r.key("d")
+	r.expect("Remove the value of test.retention", "what applies on the installation applies again", "Undone by: nopacs setting set test.retention 30d --tenant t000")
 	r.key("enter")
 	r.expect("not done: type test.retention exactly")
 	r.typeText("test.retention")
 	r.key("enter")
-	r.expect("nothing is set here", "test.retention unset on tenant t000")
+	r.expect("nothing is set here", "test.retention unset on tenant t000; undo: nopacs setting set test.retention 30d --tenant t000")
 }
 
 // TestAuditFilter guards the audit screens: newest first as the server answers,
@@ -279,9 +301,12 @@ func TestAuditFilter(t *testing.T) {
 			t.Errorf("entries are not in the order the server answered: CreateKey at %d, RevokeKey at %d", first, second)
 		}
 		r.key("f", "right", "right")
-		r.expect("Filter the audit log", "Outcome", "[refused]", "Key id")
+		r.expect("Filter the audit log", "Outcome", "[refused]", "Key", "every key")
 		r.key("enter")
 		r.typeText("k00000000002")
+		r.expect("use this as typed")
+		r.key("enter")
+		r.expect("k00000000002  (typed)")
 		r.key("enter")
 		// The heading is cut on 80 columns; its start and the count are matched.
 		r.expect("Audit log of the installation · changes and refusals, refused", "revoked a key")
@@ -300,7 +325,7 @@ func TestAuditFilter(t *testing.T) {
 func TestHelpListsTheKeysOfTheScreen(t *testing.T) {
 	r := newRig(t, 80, 24, func(f *fakeserver.Server) { addKeys(f, 1) })
 	r.key("2", "?")
-	r.expect("Help: Keys", "up/down", "new key", "revoke", "this help", "quit")
+	r.expect("Help: Keys", "up/down", "make a key", "revoke", "this help", "quit")
 	r.key("x")
 	r.expect("Keys  [1 row]")
 	r.key("/", "?")

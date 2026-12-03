@@ -185,7 +185,7 @@ func (a *app) findingDetails(f *v1.ScrubFinding) []output.Pair {
 		if !present {
 			return "-"
 		}
-		return fmt.Sprintf("%d bytes", n)
+		return output.Human(n)
 	}
 	pairs := []output.Pair{
 		{Label: "ID", Value: f.GetId()},

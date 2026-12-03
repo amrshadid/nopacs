@@ -193,7 +193,11 @@ of the version: changing a term makes a new version, as changing a rule does.
   such files with a profile without lists. Everything else is searched: a
   standard text element sent as OB (the dictionary says it is text), a
   value sent as UN, a private value whatever its VR, and a value of a tag
-  the dictionary does not know.
+  the dictionary does not know. A private value of
+  unknown type is read in the character set the file declares as well as in
+  UTF-8 and ISO 8859-1, so a name written in GB 18030, Shift_JIS or another
+  declared set in a private element is recognized as a name, removed and
+  searched for.
   A label a naming rule made from a value as received is searched too. A term
   found again, in a value the profile kept or anywhere else, holds the file as
   `residual_value` with the kind `list_term` and the element's path, never the term. So a

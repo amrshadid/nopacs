@@ -1,0 +1,176 @@
+package tui
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+)
+
+// path splits the catalog path a place was opened with, "patient/study" or
+// "patient/study/series", into its labels, always three.
+func path(a placeArgs) []string {
+	p := strings.SplitN(a.name, "/", 3)
+	for len(p) < 3 {
+		p = append(p, "")
+	}
+	return p
+}
+
+// pathOf is the labels of the path that are given, for a form that takes as
+// much of a path as is known.
+func pathOf(a placeArgs) []string {
+	if a.name == "" {
+		return nil
+	}
+	return strings.Split(a.name, "/")
+}
+
+// dataPlaces are the places of what a tenant holds and of moving it: the
+// catalog from patient to instance, search, sending, downloading, the jobs
+// that do the work and the transfers between tenants.
+func dataPlaces() []Place {
+	adminPlain := need{role: v1.Role_ROLE_ADMIN, plain: true}
+	operatorPlain := need{role: v1.Role_ROLE_OPERATOR, plain: true}
+	return []Place{
+		{ID: "tenant/catalog", Parent: "tenant", Words: "catalog", Title: "Patients of {tenant}", Group: "Explore", Key: "c", Command: "nopacs catalog patients {tenant}",
+			Topic: string(topicCatalog), need: readerNeed, jump: true, rows: "patient", Methods: []string{"CatalogService.ListPatients"},
+			open: byTenant(newPatientList)},
+		{ID: "tenant/patient", Parent: "tenant/catalog", Words: "patient studies", Title: "Studies of {name}", Command: "nopacs catalog studies {tenant} {name}",
+			Topic: string(topicCatalog), need: readerNeed, jump: true, thing: "patient", Methods: []string{"CatalogService.ListStudies"},
+			open: rowOf(newPatientList)},
+		{ID: "tenant/study", Parent: "tenant/patient", Words: "study series", Title: "Series of {name}", Command: "nopacs catalog series {tenant} {name}",
+			Topic: string(topicCatalog), need: readerNeed, Methods: []string{"CatalogService.ListSeries"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				p := path(a)
+				return newSeriesList(c, a.tenant, p[0], p[1])
+			}},
+		{ID: "tenant/series", Parent: "tenant/study", Words: "series", Title: "Series {name}", Command: "nopacs series show {tenant} {name}",
+			Topic: string(topicCatalog), need: readerNeed, Methods: []string{"CatalogService.GetSeries"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				p := path(a)
+				return fetched(newSeriesDetail(c, a.tenant, &v1.Series{PatientLabel: p[0], StudyLabel: p[1], Label: p[2]}), nil)
+			}},
+		{ID: "tenant/series/instances", Parent: "tenant/series", Words: "instances headers", Title: "Instances of {name}", Command: "nopacs series show {tenant} {name} --instances",
+			Topic: string(topicCatalog), need: readerNeed, Methods: []string{"MetadataService.GetSeriesMetadata"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				p := path(a)
+				return newHeaderList(c, a.tenant, &v1.Series{PatientLabel: p[0], StudyLabel: p[1], Label: p[2]})
+			}},
+		{ID: "tenant/series/header", Parent: "tenant/series/instances", Words: "instance header", Title: "Header of {other}", Command: "nopacs series show {tenant} {name} --metadata",
+			Topic: string(topicCatalog), need: readerNeed, Methods: []string{"MetadataService.GetInstanceMetadata"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				p := path(a)
+				return newInstanceHeader(c, a.tenant, &v1.Series{PatientLabel: p[0], StudyLabel: p[1], Label: p[2]}, a.other)
+			}},
+		{ID: "tenant/series/links", Parent: "tenant/series", Words: "download links", Title: "Links of {name}", Command: "nopacs series link {tenant} {name}",
+			Topic: string(topicLinks), need: readerNeed, Undo: "cannot be undone: a link works until it expires", Methods: []string{"DataService.MakeLinks"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				p := path(a)
+				return newLinks(c, a.tenant, &v1.Series{PatientLabel: p[0], StudyLabel: p[1], Label: p[2]}, a.other)
+			}},
+		{ID: "tenant/ingest", Parent: "tenant/patient", Words: "how it arrived", Title: "How {name} arrived", Command: "nopacs study ingest {tenant} {name}",
+			Topic: string(topicReceptions), need: readerNeed, Methods: []string{"ReceptionService.GetStudyIngest"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				p := path(a)
+				return newStudyIngest(c, a.tenant, p[0], p[1])
+			}},
+		{ID: "tenant/selection", Parent: "tenant/catalog", Words: "selection", Title: "Selection of {tenant}", Command: "nopacs dataset download {tenant} --plan",
+			Topic: string(topicCatalog), need: readerNeed, jump: true, open: func(c *ctx, a placeArgs) (screen, tea.Cmd) { return newSelectionScreen(c, a.tenant) }},
+		{ID: "tenant/download", Parent: "tenant/catalog", Words: "download", Title: "Download {name}", Command: "nopacs dataset download {tenant}",
+			Topic: string(topicDownload), need: readerNeed, Methods: []string{"DataService.ReadFiles"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				if len(pathOf(a)) == 0 {
+					return newSelectionDownloadForm(c, a.tenant), nil
+				}
+				return newDownloadForm(c, a.tenant, pathOf(a)), nil
+			}},
+		{ID: "tenant/send", Parent: "tenant/catalog", Words: "send", Title: "Send {name}", Command: "nopacs job create {tenant} --sender SENDER",
+			Topic: string(topicJobs), need: operatorPlain, Undo: "nopacs job cancel TENANT ID while it runs",
+			Methods: with(choiceMethods, "AccessService.WhoAmI", "JobService.CreateJob"),
+			open:    func(c *ctx, a placeArgs) (screen, tea.Cmd) { return nil, newSendFlow(c, a.tenant, pathOf(a)) }},
+		{ID: "tenant/edit", Parent: "tenant/catalog", Words: "edit headers", Title: "Edit headers in {tenant}", Command: "nopacs correction edit {tenant}",
+			Topic: string(topicCorrections), need: adminPlain, Undo: "nopacs correction undo TENANT ID", Methods: []string{"CorrectionService.Edit", "CorrectionService.GetCorrection"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) { return newEditForm(c, a.tenant, a.name, a.other), nil }},
+		{ID: "tenant/move", Parent: "tenant/catalog", Words: "move study", Title: "Move a study in {tenant}", Command: "nopacs correction move {tenant} {name}",
+			Topic: string(topicCorrections), need: adminPlain, Undo: "nopacs correction undo TENANT ID", Methods: []string{"CorrectionService.Merge", "CorrectionService.Move"},
+			open: formByName(newMoveForm)},
+		{ID: "tenant/merge", Parent: "tenant/catalog", Words: "merge patient", Title: "Merge a patient in {tenant}", Command: "nopacs correction merge {tenant} {name}",
+			Topic: string(topicCorrections), need: adminPlain, Undo: "nopacs correction undo TENANT ID", Methods: []string{"CorrectionService.Merge", "CorrectionService.Move"},
+			open: formByName(newMergeForm)},
+		{ID: "tenant/batch", Parent: "tenant/catalog", Words: "batch delete", Title: "Delete a batch in {tenant}", Command: "nopacs correction delete-batch {tenant}",
+			Topic: string(topicBatch), need: adminPlain, Undo: "cannot be undone once purged: nopacs correction undo TENANT ID before",
+			Methods: []string{"CatalogService.ListSeries", "CorrectionService.DeleteBatch"},
+			open:    formOf(newBatchForm)},
+
+		{ID: "tenant/search", Parent: "tenant", Words: "search", Title: "Search attributes of {tenant}", Group: "Explore", Key: "m", Command: "nopacs search {tenant}",
+			Topic: string(topicSearchAttrs), need: readerNeed, jump: true,
+			Methods: []string{"MonitorService.Watch", "SearchService.ListSearchAttributes", "SearchService.Search"},
+			open:    byTenant(newSearchAttributes)},
+		{ID: "tenant/search/form", Parent: "tenant/search", Words: "search form", Title: "Search {tenant}", Command: "nopacs search {tenant}",
+			Topic: string(topicSearch), need: readerNeed, jump: true, Methods: []string{"MonitorService.Watch", "SearchService.Search"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return newSearchForm(c, a.tenant, searchParams{}, ""), nil
+			}},
+		{ID: "tenant/search/results", Parent: "tenant/search", Words: "search results", Title: "Search of {tenant}", Command: "nopacs search {tenant}",
+			Topic: string(topicSearch), need: readerNeed, Methods: []string{"MonitorService.Watch", "SearchService.Search"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				l := newSearchResults(c, a.tenant, searchParams{})
+				return fetched(l, nil)
+			}},
+		{ID: "tenant/search/export", Parent: "tenant/search/results", Words: "export search", Title: "Export the rows of the search of {tenant}", Command: "nopacs search export {tenant}",
+			Topic: string(topicSearch), need: readerNeed, Undo: "cannot be undone: remove the file it wrote",
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return newSearchExportForm(c, a.tenant, searchParams{}), nil
+			}},
+		{ID: "tenant/search/backfill", Parent: "tenant/search", Words: "backfill attribute", Title: "Backfill {name}", Command: "nopacs search backfill {tenant} {name}",
+			Topic: string(topicSearchAttrs), need: adminNeed, Undo: "cannot be undone: the values found stay indexed", Methods: []string{"SearchService.BackfillAttribute"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return newBackfillForm(c, a.tenant, &v1.SearchAttribute{Field: a.name}), nil
+			}},
+
+		{ID: "tenant/jobs", Parent: "tenant", Words: "jobs", Title: "Jobs of {tenant}", Group: "Data out", Key: "w", Command: "nopacs job list {tenant}",
+			Topic: string(topicJobs), need: readerNeed, jump: true, rows: "job", Methods: []string{"JobService.ListJobs"},
+			open: byTenant(newJobList)},
+		{ID: "tenant/jobs/of", Parent: "tenant/sender", Words: "jobs of sender", Title: "Jobs of {tenant} to {name}", Command: "nopacs job list {tenant} --sender {name}",
+			Topic: string(topicJobs), need: readerNeed, Methods: []string{"JobService.ListJobs"},
+			open: listByName(newJobListOf)},
+		{ID: "tenant/job", Parent: "tenant/jobs", Words: "job", Title: "Job {name}", Command: "nopacs job show {tenant} {name}",
+			Topic: string(topicJobs), need: readerNeed, thing: "job",
+			Methods: []string{"JobService.GetJob", "JobService.PauseJob", "JobService.ResumeJob", "MonitorService.GetStatus"},
+			open:    listByName(newJobDetail)},
+		{ID: "tenant/job/failures", Parent: "tenant/job", Words: "job failures", Title: "Failures of job {name}", Command: "nopacs job failures {tenant} {name}",
+			Topic: string(topicJobs), need: readerNeed, Methods: []string{"JobService.ListJobFailures"},
+			open: listByName(newJobFailureList)},
+		{ID: "tenant/job/cancel", Parent: "tenant/job", Words: "cancel job", Title: "Cancel job {name}", Command: "nopacs job cancel {tenant} {name}",
+			Topic: string(topicJobs), need: operatorNeed, Undo: "nopacs job retry TENANT ID runs what was left", Methods: []string{"JobService.CancelJob"},
+			open: formByName(newCancelJob)},
+		{ID: "tenant/job/retry", Parent: "tenant/job", Words: "retry job", Title: "Retry job {name}", Command: "nopacs job retry {tenant} {name}",
+			Topic: string(topicJobs), need: operatorNeed, Undo: "nopacs job cancel TENANT ID", Methods: []string{"JobService.RetryJob"},
+			open: formByName(newRetryJob)},
+		{ID: "tenant/job/units", Parent: "tenant/job", Words: "import units", Title: "Units of import {name}", Command: "nopacs job units {tenant} {name}",
+			Topic: string(topicJobs), need: operatorPlain, Methods: []string{"JobService.ListImportUnits"},
+			open: listByName(newImportUnits)},
+		{ID: "tenant/job/files", Parent: "tenant/job", Words: "import files of job", Title: "Files of import {name}", Command: "nopacs job files {tenant} {name}",
+			Topic: string(topicJobs), need: operatorPlain, Methods: []string{"JobService.ListImportFiles"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) { return newImportFiles(c, a.tenant, a.name, a.other) }},
+		{ID: "tenant/job/report", Parent: "tenant/job", Words: "retrieve report", Title: "Report of retrieve {name}", Command: "nopacs job report {tenant} {name}",
+			Topic: string(topicRetrieve), need: readerNeed, Methods: []string{"JobService.GetJobReport"},
+			open: listByName(newRetrieveReport)},
+		{ID: "tenant/job/targets", Parent: "tenant/job", Words: "batch targets", Title: "Targets of job {name}", Command: "nopacs correction batch-targets {tenant} {name}",
+			Topic: string(topicBatch), need: operatorNeed, Methods: []string{"CorrectionService.ListDeleteBatchTargets"},
+			open: listByName(newBatchTargets)},
+
+		{ID: "tenant/transfers", Parent: "tenant", Words: "transfers", Title: "Transfers of {tenant}", Group: "Data out", Key: "y", Command: "nopacs transfer list {tenant}",
+			Topic: string(topicTransfers), need: operatorNeed, jump: true, rows: "transfer", Methods: []string{"TransferService.ListTransfers"},
+			open: byTenant(newTransferList)},
+		{ID: "tenant/transfer", Parent: "tenant/transfers", Words: "transfer", Title: "Transfer {name}", Command: "nopacs transfer show {tenant} {name}",
+			Topic: string(topicTransfers), need: operatorNeed, thing: "transfer", Methods: []string{"TransferService.GetTransfer"},
+			open: rowOf(newTransferList)},
+		{ID: "tenant/transfer/new", Parent: "tenant/transfers", Words: "new transfer", Title: "Transfer data out of {tenant}", Command: "nopacs transfer create {tenant}",
+			Topic: string(topicTransfers), need: operatorPlain, jump: true, Undo: "cannot be undone: the copy in the other tenant stays; remove it there",
+			Methods: []string{"AccessService.WhoAmI", "ReceiverService.ListReceivers", "TenantService.ListTenants", "TransferService.CreateTransfer"},
+			open:    func(c *ctx, a placeArgs) (screen, tea.Cmd) { return nil, newTransferFlow(c, a.tenant, a.name) }},
+	}
+}

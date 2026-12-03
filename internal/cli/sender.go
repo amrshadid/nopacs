@@ -111,14 +111,14 @@ The answer says whether the sender is up, down or not yet connected to.`,
 		}),
 	}
 	f.add(cmd, false)
-	addTestOnly(cmd, &testOnly, "try the peer as \"sender test\" does (a DICOM echo, or a stow sender's search of its studies)")
+	addTestOnly(cmd, &testOnly, "try the peer as \"sender test\" does (a DICOM echo, or a stow sender's search of its studies)", true)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
-	addExistsOK(cmd, &existsOk)
+	addExistsOK(cmd, &existsOk, "the credential")
 	return cmd
 }
 
 // senderTestOnlyOut prints the answer of an add or a change asked with
-// --test-only: the sender as it would be and its test's steps, and exits 1
+// --test-only: the sender as it would be and its test's steps, and exits 9 or 1
 // when a step failed.
 func (a *app) senderTestOnlyOut(res proto.Message, s *v1.Sender, test *v1.TestSenderResponse, tenantName string) error {
 	what := fmt.Sprintf("sender %s of tenant %s", output.Clean(s.GetName()), output.Clean(tenantName))
@@ -126,14 +126,14 @@ func (a *app) senderTestOnlyOut(res proto.Message, s *v1.Sender, test *v1.TestSe
 		if err := testOnlyHeader(w, what); err != nil {
 			return err
 		}
-		if err := a.senderDetails(w, s); err != nil {
+		if err := a.senderDetails(w, unsaved(s)); err != nil {
 			return err
 		}
 		return a.senderTestTable(w, test, s.GetDimse() != nil)
 	}); err != nil {
 		return err
 	}
-	return testOnlyFailed(test.GetPassed(), what)
+	return testOnlyFailed(test.GetPassed(), senderCause(test), what)
 }
 
 // yesNo is a bool as a word.
@@ -219,8 +219,8 @@ func (a *app) senderDetails(w io.Writer, s *v1.Sender) error {
 		output.Pair{Label: "Connect timeout", Value: spanText(s.GetConnectTimeout())},
 		output.Pair{Label: "Response timeout", Value: spanText(s.GetResponseTimeout())},
 		output.Pair{Label: "Created", Value: a.when(s.GetCreateTime())},
-		output.Pair{Label: "Updated", Value: a.when(s.GetUpdateTime())},
-		output.Pair{Label: "Etag", Value: output.Dash(s.GetEtag())})
+		output.Pair{Label: "Updated", Value: a.when(s.GetUpdateTime())})
+	pairs = append(pairs, a.verboseOnly("Etag", s.GetEtag())...)
 	return output.Details(w, a.style(), pairs)
 }
 
@@ -389,7 +389,7 @@ installation, and a masked key is refused it (exit 3).`,
 		}),
 	}
 	f.add(cmd, true)
-	addTestOnly(cmd, &testOnly, "try the peer as the change would leave it")
+	addTestOnly(cmd, &testOnly, "try the peer as the change would leave it", true)
 	addIfMatchFlag(cmd, &ifMatch)
 	return cmd
 }
@@ -460,7 +460,9 @@ redirect (not followed), 404 (the URL does not name a DICOMweb service), 401,
 The last line says in plain words what was found: that the peer accepted the
 association and answered, or the step that failed, why, and the peer's own
 status. A peer that fails a step is a result, not an error: the table says
-which step failed, and the command exits 1 so a script sees it. A step after a
+which step failed, and the command exits 9 when the peer could not be reached (it
+refused the connection, or did not answer in time: the step's words say which),
+and 1 when it answered wrongly, so a script sees it. A step after a
 failed one is skipped, except the release. The test changes nothing, and works
 for a stopped sender too.`,
 		Example: `  nopacs sender test lab1 pacs`,
@@ -491,9 +493,27 @@ for a stopped sender too.`,
 				return err
 			}
 			if !res.GetPassed() {
-				return fault.New(fault.Internal, fmt.Sprintf("sender %s of tenant %s failed its test", output.Clean(args[1]), output.Clean(args[0])))
+				return senderTestFailure(args[0], args[1], res)
 			}
 			return nil
 		}),
 	}
+}
+
+// senderTestFailure returns the error of a sender test that did not pass. A
+// peer that could not be reached (it refused the connection, or did not
+// answer in time) is unavailable, exit 9, as every command that fails for
+// that reason is; the message names which, from the failed step's fixed
+// words. A destination the installation does not allow is a precondition,
+// exit 5; a peer that answered wrongly exits 1 as a failed test does.
+func senderTestFailure(tenantName, name string, res *v1.TestSenderResponse) error {
+	cause := senderCause(res)
+	why := ""
+	for _, r := range res.GetResults() {
+		if cause != causeFailed && r.GetOutcome() == v1.SenderTestOutcome_SENDER_TEST_OUTCOME_FAILED && r.GetDetail() != "" {
+			why = ": " + output.Clean(r.GetDetail())
+			break
+		}
+	}
+	return testFailure(cause, fmt.Sprintf("sender %s of tenant %s failed its test%s", output.Clean(name), output.Clean(tenantName), why))
 }

@@ -1,20 +1,15 @@
 package cli
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
-	"hash"
 	"io"
-	"os"
 
 	"github.com/spf13/cobra"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
-	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/cli/backupfile"
 	"github.com/amrshadid/nopacs/internal/cli/newfile"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -66,39 +61,15 @@ Needs the admin role on the installation.`,
 			if err := newfile.Absent(out, "backup"); err != nil {
 				return err
 			}
-			file, err := newfile.CreatePart(out, "backup")
-			if err != nil {
-				return err
-			}
-			part := file.Name()
-			defer func() {
-				if file != nil {
-					_ = file.Close()
-				}
-				if part != "" {
-					_ = os.Remove(part)
-				}
-			}()
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
 				return err
 			}
 			defer closeClient()
-			sum, err := backupTo(ctx, c, file)
+			sum, err := backupfile.ToFile(ctx, c, out)
 			if err != nil {
 				return err
 			}
-			if err := file.Sync(); err != nil {
-				return fault.Wrap(fault.Internal, err, "writing the backup: "+err.Error())
-			}
-			if err := file.Close(); err != nil {
-				return fault.Wrap(fault.Internal, err, "writing the backup: "+err.Error())
-			}
-			file = nil
-			if err := newfile.Publish(part, out, "backup"); err != nil {
-				return err
-			}
-			part = ""
 			if a.opts.json {
 				return a.write(func(w io.Writer) error { return output.JSONMessage(w, sum) })
 			}
@@ -110,67 +81,10 @@ Needs the admin role on the installation.`,
 	return cmd
 }
 
-// backupTo streams a backup to w and returns its summary, once the size and
-// SHA-256 of what was written are the summary's. The stream has no deadline
-// of its own: a large installation takes as long as it takes. A stream that
-// ends before its summary is an error, so a cut backup is never taken for a
-// whole one.
-func backupTo(ctx context.Context, c *client.Client, w io.Writer) (*v1.BackupSummary, error) {
-	st, err := c.Backups.CreateBackup(ctx, &v1.CreateBackupRequest{})
-	if err != nil {
-		return nil, c.StreamError(ctx, "backup create", err)
-	}
-	defer func() { _ = st.Close() }()
-	written := counted{h: sha256.New()}
-	dst := io.MultiWriter(w, &written)
-	var sum *v1.BackupSummary
-	for {
-		m, err := st.Receive()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, c.StreamError(ctx, "backup create", err)
-		}
-		switch k := m.GetKind().(type) {
-		case *v1.CreateBackupResponse_Data:
-			if sum != nil {
-				return nil, fault.New(fault.Internal, "the server sent bytes after the backup's summary")
-			}
-			if _, err := dst.Write(k.Data); err != nil {
-				return nil, fault.Wrap(fault.Internal, err, "writing the backup: "+err.Error())
-			}
-		case *v1.CreateBackupResponse_Summary:
-			sum = k.Summary
-		}
-	}
-	if sum == nil {
-		return nil, fault.New(fault.Unavailable, "the backup ended before its summary; nothing was kept: run it again")
-	}
-	if sum.GetSizeBytes() != written.n || !bytes.Equal(sum.GetSha256(), written.h.Sum(nil)) {
-		return nil, fault.New(fault.Internal, fmt.Sprintf("the backup written (%d bytes) is not the one the server's summary describes (%d bytes); nothing was kept",
-			written.n, sum.GetSizeBytes()))
-	}
-	return sum, nil
-}
-
-// counted counts and digests what is written to it.
-type counted struct {
-	n int64
-	h hash.Hash
-}
-
-// Write implements io.Writer.
-func (c *counted) Write(p []byte) (int, error) {
-	c.n += int64(len(p))
-	c.h.Write(p)
-	return len(p), nil
-}
-
 // backupDetails writes what a backup holds as labeled lines.
 func (a *app) backupDetails(w io.Writer, out string, sum *v1.BackupSummary) error {
 	pairs := []output.Pair{
-		{Label: "Backup", Value: fmt.Sprintf("%s: %d bytes, SHA-256 %s", out, sum.GetSizeBytes(), hex.EncodeToString(sum.GetSha256()))},
+		{Label: "Backup", Value: fmt.Sprintf("%s: %s, SHA-256 %s", out, output.Human(sum.GetSizeBytes()), hex.EncodeToString(sum.GetSha256()))},
 		{Label: "Installation", Value: sum.GetInstallationId()},
 		{Label: "Made", Value: a.when(sum.GetTime())},
 		{Label: "Key version", Value: fmt.Sprint(sum.GetKeyVersion())},
@@ -180,7 +94,7 @@ func (a *app) backupDetails(w io.Writer, out string, sum *v1.BackupSummary) erro
 		if s.GetTenant() != "" {
 			name = "Tenant " + s.GetTenant()
 		}
-		pairs = append(pairs, output.Pair{Label: name, Value: fmt.Sprintf("as of %s: %d tables, %d rows", a.when(s.GetSnapshotTime()), s.GetTables(), s.GetRows())})
+		pairs = append(pairs, output.Pair{Label: name, Value: fmt.Sprintf("as of %s: %s, %s", a.when(s.GetSnapshotTime()), nounCount(int64(s.GetTables()), "table", "tables"), nounCount(s.GetRows(), "row", "rows"))})
 	}
 	pairs = append(pairs, output.Pair{Label: "Opens with", Value: "the installation key file alone; check it with nopacs-server backup verify " + out})
 	return output.Details(w, a.style(), pairs)

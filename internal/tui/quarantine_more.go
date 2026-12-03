@@ -3,8 +3,8 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sort"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -21,12 +21,11 @@ import (
 
 // The words of a release's choices that keep what the routing would choose.
 const (
-	routingStorage  = "the one the routing chooses"
-	routingProfile  = "the one its route or receiver names"
 	originReceiver  = "the one it came to"
 	lblReason       = "Reason"
 	lblReleaseStore = "Storage"
 	lblReleaseProf  = "Profile"
+	lblReleaseVers  = "Version"
 	lblReleaseRecv  = "Receiver"
 )
 
@@ -46,31 +45,42 @@ func newReleaseFlow(c *ctx, tenant string, f *v1.QuarantinedFile) tea.Cmd {
 // asks.
 func newReleaseForm(c *ctx, tenant string, file *v1.QuarantinedFile, set choiceSet) screen {
 	id := file.GetId()
-	storages := append([]string{routingStorage}, set.storages...)
-	storeSel := 0
-	if file.GetReason() == v1.QuarantineReason_QUARANTINE_REASON_UNROUTED && len(set.storages) > 0 {
-		storeSel = 1
-	}
-	fields := []formField{
-		{label: lblReason, hint: "optional: why it is released, kept with its record"},
-		{label: lblReleaseStore, choices: storages, sel: storeSel},
-	}
-	if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
-		fields = append(fields, formField{label: lblReleaseProf, choices: append([]string{routingProfile}, set.profiles...)})
-	}
-	receivers := []string{originReceiver + " (" + orWords(file.GetReceiver(), "removed") + ")"}
-	for _, r := range set.receivers {
-		if r != file.GetReceiver() {
-			receivers = append(receivers, r)
+	// Only the online tier's primary storages may be named, and a file held as
+	// unrouted has no storage the routing would choose, so one starts picked.
+	var stores []pickItem
+	for _, it := range set.picks[pickStorage] {
+		if slices.Contains(set.storages, it.word) {
+			stores = append(stores, it)
 		}
 	}
-	fields = append(fields, formField{label: lblReleaseRecv, choices: receivers})
+	preset := ""
+	if file.GetReason() == v1.QuarantineReason_QUARANTINE_REASON_UNROUTED && len(stores) > 0 {
+		preset = stores[0].word
+	}
+	var recvs []pickItem
+	for _, it := range set.picks[pickReceiver] {
+		if it.word != file.GetReceiver() && slices.Contains(set.receivers, it.word) {
+			recvs = append(recvs, it)
+		}
+	}
+	// The reason is last: a text field sends on enter, where a picker opens.
+	fields := []formField{
+		unpicked(pickerField(lblReleaseStore, "empty: the one the routing chooses", "storage", stores, preset), preset),
+	}
+	if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
+		pf, vf := versionFields(tenant, set, lblReleaseProf, lblReleaseVers, "", 0)
+		pf = unpicked(pf, "")
+		pf.hint = "empty: the one its route or receiver names"
+		fields = append(fields, pf, vf)
+	}
+	fields = append(fields, unpicked(pickerField(lblReleaseRecv, "empty: the one it came to ("+orWords(clean(file.GetReceiver()), "removed")+")", "receiver", recvs, ""), ""),
+		formField{label: lblReason, hint: "optional: why it is released, kept with its record"})
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Release " + clean(id),
 		intro: []string{
 			"The file is received again and checked as it was the first time: " + quarantineWhy(file.GetReason()),
-			"A file held as unrouted is released naming a storage; one a profile could not process, through a fixed profile version (an admin's choice). Leave a choice at its first word to go as the routing says.",
+			"A file held as unrouted is released naming a storage; one a profile could not process, through a fixed profile version (an admin's choice). Leave a choice empty to go as the routing says.",
 		},
 		fields:  fields,
 		verb:    "release",
@@ -80,23 +90,40 @@ func newReleaseForm(c *ctx, tenant string, file *v1.QuarantinedFile, set choiceS
 		topic:   topicQuarantine,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		req := &v1.ReleaseQuarantinedFileRequest{Tenant: tenant, Id: id, Reason: f.valueOf(lblReason)}
-		if st := f.valueOf(lblReleaseStore); st != routingStorage {
-			req.Storage = st
-		}
-		if p := f.valueOf(lblReleaseProf); p != "" && p != routingProfile {
+		req := &v1.ReleaseQuarantinedFileRequest{Tenant: tenant, Id: id, Reason: f.valueOf(lblReason), Storage: f.valueOf(lblReleaseStore)}
+		if f.valueOf(lblReleaseProf) != "" {
+			ref, err := versionOf(f, lblReleaseProf, lblReleaseVers)
+			if err != nil {
+				return nil, err
+			}
+			p := ref.Name
+			if ref.Version > 0 {
+				p = versionWord(ref.Name, ref.Version)
+			} else if i := slices.IndexFunc(set.profiles, func(w string) bool { n, _ := splitProfile(w); return n == ref.Name }); i >= 0 {
+				p = set.profiles[i]
+			}
 			rc := &v1.Receiver{}
 			if err := setDeid(rc, p); err != nil {
 				return nil, err
 			}
 			req.Profile = rc.GetProfile()
 		}
-		if r := f.valueOf(lblReleaseRecv); !strings.HasPrefix(r, originReceiver) {
+		if r := f.valueOf(lblReleaseRecv); r != "" {
 			req.Receiver = r
 		} else if file.GetReceiver() == "" {
 			return nil, fault.New(fault.Invalid, "the receiver it came to was removed: choose one it runs by")
 		}
 		return releaseFile(c, f.id, req), nil
+	}
+	return f
+}
+
+// unpicked leaves a picker with nothing picked when no word was preset: a
+// release with one storage, profile or receiver to name must still go as the
+// routing says unless a person names it.
+func unpicked(f formField, preset string) formField {
+	if preset == "" {
+		f.sel = -1
 	}
 	return f
 }
@@ -115,8 +142,10 @@ func heldFileActions(tenant string) []action {
 		}},
 		{key: "T", help: "try a profile", group: "Look", need: v1.Role_ROLE_OPERATOR, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			f, _ := ref.(*v1.QuarantinedFile)
-			return withChoices(c, tenant, "Try a profile on "+clean(f.GetId()), "nopacs profile try "+clean(tenant)+" --profile P@N --record "+clean(f.GetId()),
-				choiceWant{profiles: true}, func(c *ctx, set choiceSet) screen { return newTryHeldForm(c, tenant, f.GetId(), set) })
+			return withChoicesThen(c, tenant, "Try a profile on "+clean(f.GetId()), "nopacs profile try "+clean(tenant)+" --profile P@N --record "+clean(f.GetId()),
+				choiceWant{profiles: true}, nil, func(c *ctx, set choiceSet) (screen, tea.Cmd) {
+					return newTryHeldForm(c, tenant, f.GetId(), set).startReads(c)
+				})
 		}},
 		{key: "R", help: "replace the archived one", group: "Decide", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			f, _ := ref.(*v1.QuarantinedFile)
@@ -157,7 +186,8 @@ func newReplaceHeld(c *ctx, tenant, id string) screen {
 
 // newTryHeldForm asks which profile version to try over a held file; the
 // file never leaves the server, and nothing is stored.
-func newTryHeldForm(c *ctx, tenant, id string, set choiceSet) screen {
+func newTryHeldForm(c *ctx, tenant, id string, set choiceSet) formScreen {
+	pf, vf := versionFields(tenant, set, "Profile", "Version", "", 0)
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Try a profile on " + clean(id),
@@ -165,24 +195,21 @@ func newTryHeldForm(c *ctx, tenant, id string, set choiceSet) screen {
 			"The held file is de-identified in memory exactly as a receiver naming the version would, then checked for every value the version removed. Nothing is stored, and the file stays held.",
 			"A version that passes here is the one to release it through (r, then Profile).",
 		},
-		fields: []formField{
-			choiceOr("Profile", set.profiles, 0, "the tenant has no profile: make one first (p on the tenant)"),
-			{label: "Show values", choices: valuesChoices(c), hint: "yes: the values before and after; recorded in the audit log, refused to a masked key"},
-		},
+		fields:  []formField{pf, vf, {label: "Show values", choices: valuesChoices(c), hint: "yes: the values before and after; recorded in the audit log, refused to a masked key"}},
 		verb:    "try",
 		refusal: true,
 		cmd:     "nopacs profile try " + clean(tenant) + " --profile P@N --record " + clean(id),
 	}
 	cl := c.client
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		if len(set.profiles) == 0 {
+		if len(set.picks[pickProfile]) == 0 {
 			return nil, fault.New(fault.Precondition, "the tenant has no profile to try")
 		}
-		ref, err := profileRef(f.value(0))
+		ref, err := versionOf(f, "Profile", "Version")
 		if err != nil {
 			return nil, err
 		}
-		show := f.value(1) == "yes"
+		show := f.valueOf("Show values") == "yes"
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
 			res, err := client.Call(ctx, cl, "profile try", func(ctx context.Context) (*v1.TryProfileResponse, error) {
 				return cl.Profiles.TryProfile(ctx, &v1.TryProfileRequest{Tenant: tenant, Profile: trialProfileOf(ref), QuarantineRecords: []string{id}, ShowValues: show})
@@ -195,7 +222,7 @@ func newTryHeldForm(c *ctx, tenant, id string, set choiceSet) screen {
 		if !ok {
 			return nil, nil, false
 		}
-		d := detailScreen{base: base{c.newID()}, heading: "Trial of " + clean(f.value(0)) + " on " + clean(id), ref: m, panels: trialPanels}
+		d := detailScreen{base: base{c.newID()}, heading: "Trial of " + clean(f.valueOf("Profile")) + " on " + clean(id), ref: m, panels: trialPanels}
 		return d, nil, true
 	}
 	return f

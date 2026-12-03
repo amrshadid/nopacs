@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -31,6 +33,15 @@ const (
 
 var queryLevels = []string{"study", "series", "image"}
 
+// maxConditionRunes is how long a condition typed into the query form may be:
+// a long list of identifiers or a range of several keys is more than the 256
+// characters an ordinary field takes.
+const maxConditionRunes = 4096
+
+// queryShowEvery is how often the table of a query that is still streaming
+// takes the rows that arrived since it last did.
+const queryShowEvery = 250 * time.Millisecond
+
 // queryCommand is the command that asks the same.
 func queryCommand(tenant, node string) string {
 	return "nopacs node query " + clean(tenant) + " " + orWords(clean(node), "NODE") + " '<condition>' [--level study|series|image] [--fields K,...] [--limit N]"
@@ -54,16 +65,24 @@ func queryLevelOf(word string) v1.QueryLevel {
 	return v1.QueryLevel_QUERY_LEVEL_STUDY
 }
 
-// nodeWords are the names of the tenant's nodes as a form offers them, and the
-// index of first among them.
-func nodeWords(set choiceSet, first string) (words []string, sel int) {
-	for i, n := range set.nodes {
-		words = append(words, n.name)
-		if n.name == first {
-			sel = i
-		}
+// nodePickField is the picker of the tenant's nodes for a query or a
+// retrieve, the node the person came from picked; with no node, a field that
+// says so.
+func nodePickField(label string, set choiceSet, first string) formField {
+	items := set.picks[pickNode]
+	if len(items) == 0 {
+		return emptyChoice(label, "the tenant has no node: add one first (a on the nodes screen)")
 	}
-	return words, sel
+	return pickerField(label, "the node to ask", "node", items, first)
+}
+
+// pickedNode is the node a form's picker holds, refusing a form with none
+// picked.
+func pickedNode(f formScreen, label string) (string, error) {
+	if n := f.valueOf(label); n != "" {
+		return n, nil
+	}
+	return "", fault.New(fault.Invalid, "pick the node: enter on the Node field opens the tenant's nodes")
 }
 
 // missingNode is the line a form says when the node it was opened from is
@@ -95,7 +114,6 @@ type queryOpenMsg struct {
 // query can say (PS3.4 C.2.2.2); the server refuses the rest with the leaf
 // named, and its words show on the form.
 func newQueryForm(c *ctx, tenant, first string, set choiceSet) screen {
-	words, sel := nodeWords(set, first)
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Ask a node of " + clean(tenant),
@@ -104,9 +122,9 @@ func newQueryForm(c *ctx, tenant, first string, set choiceSet) screen {
 			"The condition is an \"and\" of attributes, each by keyword: PatientID == \"P-0042\" and StudyDate >= 2024-01-01. Allowed: == (one value), in (\"CT\", \"MR\"), >= and <= or between X and Y on dates and times, like with * and ?, present. Not allowed: or, not, catalog fields. A series query names its study (StudyInstanceUID == \"...\"), an image query its series too. Empty asks for every study, which a node may refuse or bound.",
 		}, missingNode(set, first)...),
 		fields: []formField{
-			choiceOr(lblQNode, words, sel, "the tenant has no node: add one first (N on the tenant, then a)"),
+			nodePickField(lblQNode, set, first),
 			{label: lblQLevel, choices: queryLevels},
-			{label: lblQCondition, hint: "such as PatientID == \"P-0042\"; empty asks for every study"},
+			{label: lblQCondition, hint: "such as PatientID == \"P-0042\"; empty asks for every study; up to 4096 characters", in: field{limit: maxConditionRunes}},
 			{label: lblQFields, hint: "optional: more attributes to ask for, by keyword, separated by commas, such as StudyDescription,ModalitiesInStudy"},
 			{label: lblQLimit, hint: "optional: the most matches, 1 to 10000 (default 1000)"},
 		},
@@ -120,7 +138,11 @@ func newQueryForm(c *ctx, tenant, first string, set choiceSet) screen {
 		if len(set.nodes) == 0 {
 			return nil, fault.New(fault.Precondition, "the tenant has no node: add one first")
 		}
-		req := &v1.QueryRequest{Tenant: tenant, Node: f.valueOf(lblQNode), Condition: f.valueOf(lblQCondition),
+		node, err := pickedNode(f, lblQNode)
+		if err != nil {
+			return nil, err
+		}
+		req := &v1.QueryRequest{Tenant: tenant, Node: node, Condition: f.valueOf(lblQCondition),
 			Level: queryLevelOf(f.valueOf(lblQLevel))}
 		for _, k := range strings.Split(f.valueOf(lblQFields), ",") {
 			if k = strings.TrimSpace(k); k != "" {
@@ -180,9 +202,80 @@ type queryResult struct {
 type queryState struct {
 	tenant, node string
 	level        v1.QueryLevel
-	res          *queryResult
-	marked       map[string]bool
-	order        []string
+	// res is what the node has answered so far, and done says it has ended:
+	// rows are shown as they arrive, from the stream that collects them.
+	res     *queryResult
+	done    bool
+	started bool
+	stream  *queryStream
+	marked  map[string]bool
+	order   []string
+}
+
+// queryStream collects a node's answer as it streams, so the table can show
+// the rows that arrived while the node is still answering. The values stay in
+// memory for as long as the screen lives, as the table's own do.
+type queryStream struct {
+	mu    sync.Mutex
+	res   queryResult
+	seen  map[string]bool
+	level v1.QueryLevel
+}
+
+// add takes the matches of one message of the stream.
+func (s *queryStream) add(m *v1.QueryResponse) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.seen == nil {
+		s.seen = map[string]bool{}
+	}
+	for _, match := range m.GetMatches() {
+		r := queryRow{}
+		for _, at := range match.GetAttributes() {
+			name := at.GetKeyword()
+			if name == "" {
+				name = at.GetTag()
+			}
+			if !s.seen[at.GetTag()] {
+				s.seen[at.GetTag()] = true
+				s.res.tags = append(s.res.tags, tagName{at.GetTag(), name})
+			}
+			r.attrs = append(r.attrs, pair{name, at.GetValue()})
+			if at.GetTag() == "0020000D" && s.level <= v1.QueryLevel_QUERY_LEVEL_STUDY {
+				r.uid = at.GetValue()
+			}
+		}
+		s.res.rows = append(s.res.rows, r)
+	}
+	if m.GetLast() {
+		s.res.total, s.res.truncated, s.res.unsupports = m.GetTotal(), m.GetTruncated(), m.GetKeysNotSupported()
+	}
+}
+
+// snapshot is what has arrived so far, with its columns in tag order.
+func (s *queryStream) snapshot() *queryResult {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := &queryResult{rows: slices.Clone(s.res.rows), tags: slices.Clone(s.res.tags),
+		total: s.res.total, truncated: s.res.truncated, unsupports: s.res.unsupports}
+	r.settle()
+	return r
+}
+
+// queryTickMsg asks the table to take the rows that arrived since the last;
+// queryShowMsg asks it to draw what it has, with no timer behind it.
+type (
+	queryTickMsg struct{}
+	queryShowMsg struct{}
+)
+
+// queryTick is the timer that makes the table take what has arrived; it is
+// armed only for a program that refreshes its screens.
+func queryTick(c *ctx, to int) tea.Cmd {
+	if c.refresh <= 0 {
+		return nil
+	}
+	return tea.Tick(queryShowEvery, func(time.Time) tea.Msg { return deliverMsg{to: to, msg: queryTickMsg{}} })
 }
 
 // queryResultMsg is the answer of a query, for the table it was asked for.
@@ -244,42 +337,20 @@ func (q *queryState) rows() []row {
 	return out
 }
 
-// runQuery asks the node and collects what it streams. The values stay in the
-// message that carries them to the screen.
-func runQuery(c *ctx, owner, gen int, req *v1.QueryRequest) tea.Cmd {
+// runQuery asks the node and collects what it streams into the stream the
+// table reads as it goes. The values stay in memory and in the message that
+// carries the end of the answer to the screen.
+func runQuery(c *ctx, owner, gen int, req *v1.QueryRequest, stream *queryStream) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res := &queryResult{}
-		seen := map[string]bool{}
 		err := cl.Query(ctx, req, func(m *v1.QueryResponse) error {
-			for _, match := range m.GetMatches() {
-				r := queryRow{}
-				for _, at := range match.GetAttributes() {
-					name := at.GetKeyword()
-					if name == "" {
-						name = at.GetTag()
-					}
-					if !seen[at.GetTag()] {
-						seen[at.GetTag()] = true
-						res.tags = append(res.tags, tagName{at.GetTag(), name})
-					}
-					r.attrs = append(r.attrs, pair{name, at.GetValue()})
-					if at.GetTag() == "0020000D" && req.GetLevel() <= v1.QueryLevel_QUERY_LEVEL_STUDY {
-						r.uid = at.GetValue()
-					}
-				}
-				res.rows = append(res.rows, r)
-			}
-			if m.GetLast() {
-				res.total, res.truncated, res.unsupports = m.GetTotal(), m.GetTruncated(), m.GetKeysNotSupported()
-			}
+			stream.add(m)
 			return nil
 		})
 		if err != nil {
 			return failMsg{err}
 		}
-		res.settle()
-		return queryResultMsg{gen: gen, res: res}
+		return queryResultMsg{gen: gen, res: stream.snapshot()}
 	})
 }
 
@@ -291,7 +362,7 @@ func newQueryResults(c *ctx, req *v1.QueryRequest) (screen, tea.Cmd) {
 	if level == v1.QueryLevel_QUERY_LEVEL_UNSPECIFIED {
 		level = v1.QueryLevel_QUERY_LEVEL_STUDY
 	}
-	q := &queryState{tenant: req.GetTenant(), node: req.GetNode(), level: level, marked: map[string]bool{}}
+	q := &queryState{tenant: req.GetTenant(), node: req.GetNode(), level: level, marked: map[string]bool{}, stream: &queryStream{level: level}}
 	levelWord := queryLevels[level-1]
 	l := newList(c, topicQuery, "ORIGINAL values from node "+clean(q.node)+" ("+levelWord+")", []column{{"MARK", 4, 4}}, "the node matched nothing: esc goes back to the form to widen the condition")
 	l.crumbText = "query"
@@ -312,7 +383,10 @@ func newQueryResults(c *ctx, req *v1.QueryRequest) (screen, tea.Cmd) {
 			count = "1 match"
 		}
 		s := count + "; the node's own values, kept nowhere, gone when you leave this screen"
-		if q.res.truncated {
+		switch {
+		case !q.done:
+			s = count + " so far, the node is still answering (esc stops it); the node's own values, kept nowhere"
+		case q.res.truncated:
 			s = count + ", cut at the limit; gone when you leave this screen"
 		}
 		if q.res.unsupports {
@@ -321,25 +395,38 @@ func newQueryResults(c *ctx, req *v1.QueryRequest) (screen, tea.Cmd) {
 		return s
 	}
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd {
-		if q.res != nil {
+		if q.started {
 			// Read again after a screen above it closed: what the node said
-			// is shown as it is, not asked a second time.
-			res := q.res
-			return c.call(l.id, func(context.Context) tea.Msg { return queryResultMsg{gen: l.gen, res: res} })
+			// so far is shown as it is, never asked a second time.
+			return c.call(l.id, func(context.Context) tea.Msg { return queryShowMsg{} })
 		}
-		return runQuery(c, l.id, l.gen, req)
+		q.started = true
+		return tea.Batch(runQuery(c, l.id, l.gen, req, q.stream), queryTick(c, l.id))
 	}
 	l.openWhat = "match"
+	show := func(c *ctx, l listScreen) listScreen {
+		l.cols = q.columns()
+		nl, _ := l.page(c, pageMsg{gen: l.gen, rows: q.rows(), whole: true})
+		return nl.(listScreen)
+	}
 	l.onMsg = func(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
 		switch m := msg.(type) {
 		case queryResultMsg:
-			if m.gen != l.gen {
+			q.res, q.done = m.res, true
+			return show(c, l), nil, true
+		case queryTickMsg:
+			// The rows that arrived since the last tick, while the node is
+			// still answering; a tick after the end shows nothing more.
+			if q.done {
 				return l, nil, true
 			}
-			q.res = m.res
-			l.cols = q.columns()
-			nl, cmd := l.page(c, pageMsg{gen: m.gen, rows: q.rows(), whole: true})
-			return nl.(listScreen), cmd, true
+			q.res = q.stream.snapshot()
+			return show(c, l), queryTick(c, l.id), true
+		case queryShowMsg:
+			if !q.done {
+				q.res = q.stream.snapshot()
+			}
+			return show(c, l), nil, true
 		case queryMarkMsg:
 			if q.res == nil || m.uid == "" {
 				return l, nil, true
@@ -354,7 +441,15 @@ func newQueryResults(c *ctx, req *v1.QueryRequest) (screen, tea.Cmd) {
 			q.toggleAll()
 			l.rows = q.rows()
 			return l, say(q.markedWords()), true
-		case failMsg:
+		case failMsg, canceledMsg:
+			// What arrived before the node refused or esc stopped it stays on
+			// the table, as the answer so far.
+			q.done = true
+			if q.res = q.stream.snapshot(); len(q.res.rows) > 0 {
+				l = show(c, l)
+			} else {
+				q.res = nil
+			}
 			l.loading = false
 			return l, nil, false
 		}

@@ -77,14 +77,14 @@ new manifest of its series without it is written.
 ```
 nopacs correction delete-batch lab1 --file withdrawn.txt --reason "consent withdrawn" --preview
 nopacs correction delete-batch lab1 --file withdrawn.txt --reason "consent withdrawn"
-nopacs correction delete-batch lab1 --from-search "modality=SR receiver=old-gateway" --reason "test data sent by mistake"
+nopacs correction delete-batch lab1 --from-search "modality=SR until=2024-01-01" --reason "test data sent by mistake"
 ```
 
 A batch deletes many patients, studies or series with one reason. `--file`
 names them one `<patient>[/<study>[/<series>]]` per line (blank lines and lines
 starting with `#` ignored; `-` reads standard input); `--from-search` takes the
 filters of `nopacs catalog series` as `key=value` pairs (`modality`,
-`description-prefix`, `receiver`, `archived-since`, `archived-until`) and makes
+`description-prefix`, `receiver`, `since`, `until`) and makes
 each series found a target. A batch names at most the tenant's
 `correction.batch-max` targets (10000, the most; an admin on the installation
 may set a tenant's lower), each once, none inside another, and never one
@@ -282,7 +282,7 @@ file.
 
 ```
 nopacs correction edit lab1 pat-3f9a/stu-81c2/ser-7 --set SeriesDescription="T1 axial" --reason "series named wrongly at the scanner" --preview
-nopacs correction edit lab1 pat-3f9a/stu-81c2 --remove StationName --reason "station named by the site"
+nopacs correction edit lab1 pat-3f9a/stu-81c2 --set BodyPartExamined=HEAD --reason "body part typed wrongly at the scanner"
 ```
 
 An edit sets, changes or removes named attributes (by keyword, or as
@@ -324,17 +324,29 @@ archive's files say is a person's choice.
 
 Each new revision is judged before it is written by the tenant's profile: the
 version that de-identified the instance, or, for one archived as received, its
-receiver's profile now. The file is de-identified in memory and the check after
-runs over what that writes. An attribute the profile changes, removes or
-replaces (a lookup's code among them) is refused, since an edit never puts back
-what de-identification takes out; so is the removal of an attribute the profile
-writes; and so is a value in which the check after
-finds an identifier the profile removed (a Patient ID typed into a description).
-Either abandons the edit, anything it wrote removed. A profile whose lookup
-table would decide is judged as if every value had a code, and a judge that
-cannot decide refuses the edit.
+receiver's profile now. The file is de-identified in memory and the
+de-identification check runs over what that writes. An attribute the profile
+changes, removes or replaces (a lookup's code among them) is refused, since an
+edit never puts back what de-identification takes out; so is the removal of an
+attribute the profile writes; and so is a value in which the check finds an
+identifier the profile removed (a Patient ID typed into a description). Either
+abandons the edit, anything it wrote removed. A profile whose lookup table
+would decide is judged as if every value had a code, and a judge that cannot
+decide refuses the edit.
 
-**What the check after cannot catch.** The check after searches a new revision
+The preview says so before anything is written: it judges the first instance
+of each profile version among the target's, and a refusal is a `Warning:` line
+(the API's `warnings`) naming the attribute, the profile version and its rule,
+never the value. `nopacs correction edit` then stops with exit 5 and makes no
+edit; an edit the server abandons anyway (the target changed after the preview,
+a storage failed) is printed with its `Why` and ends with exit 5, and the
+correction's `state_reason` holds the server's sentence, which for an edit the
+de-identification check refused begins "the de-identification check refused a
+new revision" and goes on with the attribute and the rule. `BodyPartExamined`,
+which the basic profile keeps, is edited; `InstitutionName`, which it removes,
+is refused.
+
+**What the de-identification check cannot catch.** The check searches a new revision
 for the values the profile removes from that same file. A name or another
 identifier typed by a person into an attribute the profile keeps (a series
 description, a comment) is not a value the file held, so in a de-identified
@@ -391,7 +403,7 @@ identity its files hold now, so a restart part way edits only the studies left.
 It stays owed, and is tried again at each pass of the server's corrections (and
 at a start), while a storage or the database does not answer or a hold covers
 the destination or a study; it is made once the hold is released. An edit the
-profile or its check after refuses for good (or whose character set would not be
+profile or its de-identification check refuses for good (or whose character set would not be
 kept), or a destination whose files hold no Patient ID, ends the rewrite: the
 move stands, and `nopacs correction show` and the API's correction answer it
 with `Identity rewrite: refused` and the reason (a fixed phrase, never a value).

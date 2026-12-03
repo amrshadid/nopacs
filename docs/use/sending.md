@@ -109,6 +109,16 @@ for a marked sender.
    nopacs sender test lab1 pacs
    ```
 
+   When a step fails the test names why, from a fixed list: the peer could not
+   be reached in time (`unreachable`), it refused the connection
+   (`connection_refused`: the service is stopped or the port is wrong), the
+   host resolved to an address `sender.destinations` does not allow, the TLS
+   handshake failed, the association was rejected or none of its contexts
+   accepted, or the peer answered something the protocol does not allow. A
+   peer that cannot be reached, refused or timed out, exits 9; a peer that
+   answers wrongly exits 1; a destination the installation does not allow
+   exits 5. The same holds for `node echo`, `webhook test` and `storage test`.
+
    For a stow sender, `--credential-file` or `--credential-stdin` gives the
    credential: `printf '%s' "$TOKEN" | nopacs sender create lab1 archive2 --type stow
    --url https://pacs2.lab.example/dicom-web --authentication bearer

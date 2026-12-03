@@ -26,14 +26,14 @@ func TestTenantStatusFollowsItsEvents(t *testing.T) {
 			f.SetStatusCounts("t000", &v1.TenantCounts{Patients: 1, Studies: 2, Series: 3, Instances: 40})
 		})
 		r.key("enter", "enter")
-		r.expect("t status")
+		r.expect("S status")
 		// An event of the tenant is waiting when the status opens: the
 		// stream the screen follows hands it over, and the screen asks for
 		// the status again, then follows on.
 		r.fake.QueueEvent("t000", &v1.Event{Cursor: "c1", Type: v1.EventType_EVENT_TYPE_RECEPTION_STEP})
 		status, watches := r.calls("GetStatus"), r.calls("Watch")
-		r.key("t")
-		r.expect("Status of t000", "Database  ● ready", "Patients    1", "Instances  40", "─ Space ", "main ", "─ Nodes ", "in  scanner1")
+		r.key("S")
+		r.expect("Status of t000", "Database  ● ready", "Patients   1", "Instances  40", "─ Space ", "main ", "─ Nodes ", "in  scanner1")
 		if got := r.calls("GetStatus") - status; got != 2 {
 			t.Errorf("the status was asked for %d times, want 2: on opening, and after the event", got)
 		}
@@ -65,24 +65,22 @@ func TestTenantListsAndAFileReleasedOrRejected(t *testing.T) {
 	r.expect("Storages of t000", "main")
 	r.key("esc", "r")
 	r.expect("Receivers of t000", "scanner1", "11112", "ARCHIVE")
-	r.key("esc", "e")
+	r.key("esc", "R")
 	r.expect("Receptions of t000", "rc1", "done")
 	r.key("esc", "h")
 	r.expect("Quarantine of t000", "q1", "q2", "not dicom")
 
-	// Release q1: the reason is optional, as the contract has it; enter
-	// moves through the fields and sends on the last.
+	// Release q1: the reason is optional, as the contract has it, and is the
+	// last field, a text one, so enter sends there; the choices before it
+	// are left empty, which goes as the routing says.
 	r.key("enter")
 	r.expect("Quarantined file q1", "r release", "d reject")
 	r.key("r")
 	r.expect("Release q1")
 	releases := r.calls("ReleaseQuarantinedFile")
+	r.key("shift+tab")
 	r.typeText("read again after the fix")
 	r.key("enter")
-	if r.calls("ReleaseQuarantinedFile") != releases {
-		t.Fatal("enter on the first field sent the release")
-	}
-	r.key("shift+tab", "shift+tab", "enter")
 	if r.calls("ReleaseQuarantinedFile") != releases+1 {
 		t.Fatal("the release was not sent")
 	}

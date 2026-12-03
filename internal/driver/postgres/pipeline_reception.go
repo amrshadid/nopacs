@@ -118,6 +118,9 @@ func openReceptionInTx(ctx context.Context, tx pgx.Tx, receiver, studyUID, id st
 // written, so the caller's next round reads it as the open reception, as
 // it would have had the two not overlapped.
 func insertReception(ctx context.Context, tx pgx.Tx, id, receiver, studyUID string, state reception.State, retryOf string, at time.Time) (bool, error) {
+	if err := shareReceivers(ctx, tx, receiver); err != nil {
+		return false, err
+	}
 	var arrival int
 	if err := tx.QueryRow(ctx, nextArrivalSQL, studyUID).Scan(&arrival); err != nil {
 		return false, err
@@ -150,6 +153,30 @@ func insertReception(ctx context.Context, tx pgx.Tx, id, receiver, studyUID stri
 		return false, nil
 	}
 	return false, fault.New(fault.Conflict, "a reception with this id exists")
+}
+
+// shareReceivers locks the rows of the named receivers FOR SHARE, in order of
+// name, before a record that names one is written. A change of a receiver's
+// namespace locks its row FOR NO KEY UPDATE and then asks whether any record
+// names it; under read committed that question cannot see a record whose
+// writer has not committed, so without this lock a first reception could
+// commit just after the answer "unused" and keep the old namespace. The two
+// locks conflict, so the writer is either seen by the question or waits for
+// the change. A receiver with no row (one removed) needs no lock, and the
+// share locks of writers do not conflict with each other.
+func shareReceivers(ctx context.Context, tx pgx.Tx, names ...string) error {
+	names = slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == "" })
+	slices.Sort(names)
+	names = slices.Compact(names)
+	if len(names) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT 1 FROM receivers WHERE name = ANY($1::text[]) ORDER BY name FOR SHARE`, names)
+	if err != nil {
+		return err
+	}
+	rows.Close()
+	return rows.Err()
 }
 
 // OpenReception implements tenant.Pipeline.

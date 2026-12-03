@@ -14,6 +14,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // senderHandler implements SenderService and jobHandler JobService, over the
@@ -123,10 +124,21 @@ func (s *Server) senderHealthOf(tenant string, sd *v1.Sender) *v1.SenderHealth {
 func (s *Server) senderAnswer(tenant string, sd *v1.Sender) *v1.Sender {
 	out := proto.Clone(sd).(*v1.Sender)
 	out.Health = s.senderHealthOf(tenant, out)
+	out.Etag = senderEtag(sd)
 	if st := out.GetStow(); st != nil {
 		st.Credential = ""
 	}
 	return out
+}
+
+// senderEtag is the etag of a sender: of its last change, and for one a test
+// put in the fake with no time, of the epoch, so it still has one to be read
+// and sent back.
+func senderEtag(sd *v1.Sender) string {
+	if sd.GetUpdateTime() == nil {
+		return tenant.ETag(time.Unix(0, 0))
+	}
+	return etagOf(sd.GetUpdateTime())
 }
 
 // checkSender applies the rules of a sender the fake knows: a type with its
@@ -180,6 +192,10 @@ func (h senderHandler) CreateSender(_ context.Context, req *v1.CreateSenderReque
 	if err := checkSender(in, credential); err != nil {
 		return nil, err
 	}
+	s.nds.ensure()
+	if s.nds.refusal != "" {
+		return nil, fault.New(fault.Precondition, s.nds.refusal)
+	}
 	k := key(req.GetTenant(), in.GetName())
 	if _, ok := s.arch.senders[k]; ok {
 		return nil, fault.New(fault.Conflict, "the tenant has a sender with that name")
@@ -204,6 +220,11 @@ func (h senderHandler) CreateSender(_ context.Context, req *v1.CreateSenderReque
 	}
 	if sd.GetResponseTimeout() == nil {
 		sd.ResponseTimeout = durationpb.New(5 * time.Minute)
+	}
+	if req.GetValidateOnly() {
+		// Tried and not saved: the sender as it would be stored, without a
+		// health or times.
+		return &v1.CreateSenderResponse{Sender: sd, Test: s.senderTestOf(k, sd)}, nil
 	}
 	sd.CreateTime, sd.UpdateTime = timestamppb.New(s.now()), timestamppb.New(s.now())
 	s.arch.senders[k] = sd
@@ -260,10 +281,17 @@ func (h senderHandler) UpdateSender(_ context.Context, req *v1.UpdateSenderReque
 	if len(paths) == 0 {
 		return nil, fault.New(fault.Invalid, "update_mask: is required and not empty")
 	}
+	s.nds.ensure()
+	if s.nds.refusal != "" {
+		return nil, fault.New(fault.Precondition, s.nds.refusal)
+	}
 	k := key(req.GetTenant(), req.GetSender().GetName())
 	cur, ok := s.arch.senders[k]
 	if !ok {
 		return nil, fault.New(fault.NotFound, "the tenant has no sender with that name")
+	}
+	if e := req.GetEtag(); e != "" && e != senderEtag(cur) {
+		return nil, tenant.StaleETag("sender")
 	}
 	in := req.GetSender()
 	next := proto.Clone(cur).(*v1.Sender)
@@ -335,10 +363,18 @@ func (h senderHandler) UpdateSender(_ context.Context, req *v1.UpdateSenderReque
 	if err := checkSender(next, secret); err != nil {
 		return nil, err
 	}
-	next.UpdateTime = timestamppb.New(s.now())
 	if next.GetStow() != nil {
 		next.GetStow().CredentialSet = secret != ""
 	}
+	if req.GetValidateOnly() {
+		out := proto.Clone(next).(*v1.Sender)
+		if out.GetStow() != nil {
+			out.GetStow().Credential = ""
+		}
+		out.Health, out.Etag = nil, ""
+		return &v1.UpdateSenderResponse{Sender: out, Test: s.senderTestOf(k, next)}, nil
+	}
+	next.UpdateTime = timestamppb.New(s.now())
 	s.arch.senders[k] = next
 	if secret != "" {
 		s.arch.senderSecrets[k] = secret
@@ -414,6 +450,12 @@ func (h senderHandler) TestSender(_ context.Context, req *v1.TestSenderRequest) 
 	if !ok {
 		return nil, fault.New(fault.NotFound, "the tenant has no sender with that name")
 	}
+	return s.senderTestOf(k, sd), nil
+}
+
+// senderTestOf is the test of a sender: the results a test set for its key, or
+// a pass of each step of its type.
+func (s *Server) senderTestOf(k string, sd *v1.Sender) *v1.TestSenderResponse {
 	results := s.arch.senderTests[k]
 	if results == nil {
 		took := durationpb.New(3 * time.Millisecond)
@@ -431,7 +473,7 @@ func (h senderHandler) TestSender(_ context.Context, req *v1.TestSenderRequest) 
 	for _, r := range results {
 		passed = passed && r.GetOutcome() != v1.SenderTestOutcome_SENDER_TEST_OUTCOME_FAILED
 	}
-	return &v1.TestSenderResponse{Passed: passed, Results: results}, nil
+	return &v1.TestSenderResponse{Passed: passed, Results: results}
 }
 
 // jobEnded says whether a state is one a job never leaves.

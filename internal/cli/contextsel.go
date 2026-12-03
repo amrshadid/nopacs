@@ -114,14 +114,29 @@ func shown(s string) string {
 	return s
 }
 
+// addInstallationFlag registers --installation beside a command's optional
+// --tenant: the one way to say the installation, which a context's default
+// tenant would otherwise replace.
+func addInstallationFlag(cmd *cobra.Command) {
+	cmd.Flags().Bool("installation", false, "act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant)")
+	cmd.MarkFlagsMutuallyExclusive("tenant", "installation")
+}
+
 // defaultTenant is what a command's optional --tenant means: the flag when it
-// was given (an empty one says the installation), else the default tenant of
-// the selected context, else nothing. A selected context always brings the
+// was given, else nothing when --installation was, else the default tenant of
+// the selected context, else nothing. An empty --tenant is refused, naming the
+// flag that does say the installation. A selected context always brings the
 // server, so its tenant is never applied to another server. When it fills the
 // tenant it says so on standard error, because the command then acts on a
 // tenant where it would otherwise act on the installation.
 func (a *app) defaultTenant(cmd *cobra.Command, tenant string) (string, error) {
+	if f := cmd.Flags().Lookup("installation"); f != nil && f.Value.Type() == "bool" && f.Changed && f.Value.String() == "true" {
+		return "", nil
+	}
 	if cmd.Flags().Changed("tenant") {
+		if tenant == "" {
+			return "", fault.New(fault.Invalid, "--tenant needs a tenant's name; for the installation itself give --installation")
+		}
 		return tenant, nil
 	}
 	sel, err := a.selectContext(cmd)

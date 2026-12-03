@@ -30,11 +30,11 @@ func TestStorageCommands(t *testing.T) {
 	expect(t, r.run("storage", "add", "lab1", "main", "--type", "dir", "--root", "fast", "--path", "main"), 0,
 		"Name:              main\nType:              directory\nRoot:              fast\nPath:              main\nEncrypted at rest: not declared\n"+
 			"Tier:              online\nReplica of:        -\nSwitch generation: 0\nCapacity:          no limit\n"+
-			"Created:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\nEtag:              -\n", "")
+			"Created:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\n", "")
 	expect(t, r.run(s3Args...), 0,
 		"Name:              cold\nType:              s3\nEndpoint:          https://s3.example\nRegion:            eu-central-1\n"+
 			"Bucket:            lab1-archive\nPrefix:            nopacs/\nAddressing:        host name\nOlder versions:    deleted by a purge\nAccess key id:     AKIAEXAMPLE\n"+
-			"Secret access key: set\nTier:              online\nReplica of:        -\nSwitch generation: 0\nCapacity:          2TiB\nCreated:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\nEtag:              -\n", "")
+			"Secret access key: set\nTier:              online\nReplica of:        -\nSwitch generation: 0\nCapacity:          2TiB\nCreated:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\n", "")
 
 	expect(t, r.run("storage", "list", "lab1"), 0,
 		"NAME  TYPE       TIER    REPLICA OF  LOCATION                                               CAPACITY  CREATED\n"+
@@ -109,13 +109,14 @@ func TestStorageCommands(t *testing.T) {
 	}
 }
 
-// TestStorageTestFailureIsExitOne guards what a script relies on: a storage
-// that fails a step still answers the steps, and the command exits 1 with one
-// line, since the contract calls a failed step a result and not an error.
-func TestStorageTestFailureIsExitOne(t *testing.T) {
+// TestStorageTestFailureExitCode guards what a script relies on: a storage
+// that fails a step still answers the steps, and the command exits 9 (the storage
+// could not be reached) with one line, since the contract calls a failed step a
+// result and not an error.
+func TestStorageTestFailureExitCode(t *testing.T) {
 	r := newArchiveRig(t)
 	r.fake.FailStorageTest("lab1", "main", v1.StorageTestStep_STORAGE_TEST_STEP_WRITE)
-	expect(t, r.run("storage", "test", "lab1", "main"), 1,
+	expect(t, r.run("storage", "test", "lab1", "main"), 9,
 		"STEP     OUTCOME  TOOK  FAULT\nwrite    failed   12ms  unreachable\nread     skipped  -     -\ncompare  skipped  -     -\nremove   passed   12ms  -\n",
 		"nopacs: storage main of tenant lab1 failed its test\n")
 }
@@ -260,8 +261,8 @@ func TestStorageErrorsKeepTheirExitCodes(t *testing.T) {
 		code int
 		line string
 	}{
-		{[]string{"storage", "show", "lab1", "nope"}, 4, "nopacs: storage show: the tenant has no storage with this name (request id "},
-		{[]string{"storage", "list", "nope"}, 4, "nopacs: storage list: no tenant has that name (request id "},
+		{[]string{"storage", "show", "lab1", "nope"}, 4, "nopacs: storage show: no storage named \"nope\" in tenant \"lab1\" (request id "},
+		{[]string{"storage", "list", "nope"}, 4, "nopacs: storage list: no tenant named \"nope\" (request id "},
 		{[]string{"storage", "add", "lab1", "main", "--type", "dir", "--root", "fast"}, 8, "nopacs: storage create: the tenant has a storage with that name (request id "},
 		{[]string{"storage", "remove", "lab1", "main", "--yes"}, 5, "nopacs: storage delete: a receiver names the storage (request id "},
 		{[]string{"storage", "remove", "lab1", "old", "--yes"}, 5, "nopacs: storage delete: the storage holds archived files (request id "},

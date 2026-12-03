@@ -86,7 +86,7 @@ func TestTestSender(t *testing.T) {
 		detail string
 	}{
 		{up, "resolve=passed connect=passed tls=skipped associate=passed request=passed release=passed", ""},
-		{down, "resolve=passed connect=failed(unreachable) tls=skipped associate=skipped request=skipped release=skipped", ""},
+		{down, "resolve=passed connect=failed(connection_refused) tls=skipped associate=skipped request=skipped release=skipped", ""},
 		{stow, "resolve=passed connect=passed tls=skipped associate=skipped request=passed release=skipped", "HTTP 200"},
 		{wrong, "resolve=passed connect=passed tls=skipped associate=skipped request=failed(rejected) release=skipped",
 			"HTTP 401: " + phraseCredential},
@@ -161,7 +161,7 @@ func TestTestCandidate(t *testing.T) {
 	}{
 		{dimse("good", "PEER", int(addr.Port())), "resolve=passed connect=passed tls=skipped associate=passed request=passed release=passed", ""},
 		{dimse("wrong-ae", "WRONG", int(addr.Port())), "resolve=passed connect=passed tls=skipped associate=failed(rejected) request=skipped release=skipped", "called"},
-		{dimse("unreachable", "PEER", int(down.Port())), "resolve=passed connect=failed(unreachable) tls=skipped associate=skipped request=skipped release=skipped", ""},
+		{dimse("refused", "PEER", int(down.Port())), "resolve=passed connect=failed(connection_refused) tls=skipped associate=skipped request=skipped release=skipped", ""},
 		{stow("stow-good", "token-new"), "resolve=passed connect=passed tls=skipped associate=skipped request=passed release=skipped", "HTTP 200"},
 		{stow("stow-wrong", "token-old"), "resolve=passed connect=passed tls=skipped associate=skipped request=failed(rejected) release=skipped", "HTTP 401"},
 	} {

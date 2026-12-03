@@ -176,7 +176,8 @@ func TestPercentBarNeverRoundsToNothingOrAll(t *testing.T) {
 func TestKeysFitAShortTerminal(t *testing.T) {
 	r := newRig(t, 80, 24, addLab)
 	r.key("enter", "enter")
-	r.expect("Admin        g grants", "Explore      c catalog   N nodes   m search")
+	// The selected place stands behind the marker; the others keep its room.
+	r.expect("Admin          g grants", "Explore      › c catalog   N nodes   m search")
 	r = newRig(t, 140, 40, addLab)
 	r.key("enter", "enter")
 	if lineWith(r.screen(), "Explore", "Data in", "Admin") == "" {
@@ -206,7 +207,7 @@ func TestWaitingPanelColorsWhatWaits(t *testing.T) {
 func TestStatusIsADashboard(t *testing.T) {
 	forDashSizes(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, addPeers)
-		r.key("1", "enter", "t")
+		r.key("1", "enter", "S")
 		r.expect("Status of lab1", "Database  ● ready", "─ Holds ", "─ Flow ", "Received", "─ Space ", "online tier")
 		r.key("end")
 		r.expect("─ Waiting ")

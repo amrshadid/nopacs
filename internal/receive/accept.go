@@ -132,21 +132,53 @@ func (p *Pipeline) Accept(ctx context.Context, a Arrival) Outcome {
 		return out
 	}
 	l.quota, batched = ticket, true
-	p.intake(ctx, l)
-	return Outcome{Status: Received}
+	return Outcome{Status: Received, Conflict: p.intake(ctx, l)}
 }
 
 // intake checks a landed file and hands it to the batcher; a file whose check
 // could not decide (its header unreadable for now, the database down) waits
-// on the retry list. Either way the file is durable and owed.
-func (p *Pipeline) intake(ctx context.Context, l landed) {
+// on the retry list. Either way the file is durable and owed. It returns
+// what the file's source asked to be told about it (Arrival.ReportConflict).
+func (p *Pipeline) intake(ctx context.Context, l landed) Conflict {
 	d, err := p.check(ctx, l)
 	if err != nil {
 		p.log.Warn("a received file could not be checked yet; it is kept and checked again", "reason", safe(err))
 		p.batch.later(l)
-		return
+		return ConflictNone
+	}
+	conflict := ConflictNone
+	if l.told.ReportConflict {
+		conflict = p.conflictOf(ctx, d)
 	}
 	p.batch.submit(ctx, batchItem{l: l, d: d})
+	return conflict
+}
+
+// conflictOf asks the catalog whether the tenant holds the SOP Instance UID
+// of a file decided received under another study, series or bytes. A file
+// of a receiver that de-identifies is not asked about: an answer would tell
+// its sender which UIDs the archive holds, and its row is protected for
+// that reason. A lookup that fails answers none; the archive step's claim
+// decides the file all the same. The answer is best effort: it is made from
+// a read before the claim, so an undo or a delete between the two can make it
+// disagree with what the file's outcome turns out to be.
+func (p *Pipeline) conflictOf(ctx context.Context, d decision) Conflict {
+	f := d.received
+	if f == nil || f.Deidentified {
+		return ConflictNone
+	}
+	got, err := p.store.CheckDuplicates(ctx, []tenant.DuplicateQuery{{
+		SOPInstanceUID: f.SOPInstanceUID, StudyUID: f.StudyUID, SeriesUID: f.SeriesUID, SHA256: f.SHA256}})
+	if err != nil || len(got) != 1 {
+		return ConflictNone
+	}
+	switch got[0].Kind {
+	case tenant.DifferentFile:
+		return ConflictDifferentFile
+	case tenant.UIDElsewhere:
+		return ConflictUIDElsewhere
+	}
+	return ConflictNone
 }
 
 // holdTooLarge records a file refused for its size, without its bytes,

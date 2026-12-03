@@ -61,7 +61,7 @@ nopacs profile create lab1 research --document research.json --note "basic profi
 nopacs storage create lab1 main --type dir --root fast --path main
 nopacs storage test lab1 main
 nopacs receiver create lab1 scanner1 --storage main --port 11112 --aet NOPACS \
-    --allow-aet SCANNER --allow-from 127.0.0.1/32 --profile research@1 \
+    --allow-aet-from SCANNER@127.0.0.1/32 --profile research@1 \
     --quiet-period 5s --enabled
 ```
 

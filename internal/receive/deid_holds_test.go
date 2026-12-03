@@ -151,3 +151,42 @@ func TestTheSOPClassIsTheSameInRowsAndFile(t *testing.T) {
 		t.Errorf("the archived file holds the class %s, want %s as the rows do", got, private)
 	}
 }
+
+// TestAFileHeldForAValueOfThePatientKeepsNoDevice guards the record of a
+// file held as residual_value: its Manufacturer's Model Name and Station
+// Name are free text where a patient's name can sit, so the record keeps no
+// device value, while a hold for another reason keeps them (the search for a
+// pixel template reads them).
+func TestAFileHeldForAValueOfThePatientKeepsNoDevice(t *testing.T) {
+	body := rewrite(t, corpus(t, studyFiles[0]), "", func(ds *dataset.Dataset) {
+		for _, c := range []struct {
+			t  tag.Tag
+			vr string
+			v  string
+		}{{tag.New(0x0008, 0x0070), "LO", "Maker"}, {tag.New(0x0008, 0x1090), "LO", "Residua Namesake 3000"}, {tag.New(0x0008, 0x1010), "SH", "Room 7"}} {
+			ds.Remove(c.t)
+			if err := ds.Add(dataelem.NewDataElement(c.t, dataelem.VR(c.vr), []byte(c.v))); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	e := newEnv(t, envOptions{deid: &deidOptions{}, db: func(p tenant.Pipeline) tenant.Pipeline {
+		return plainLabels{Pipeline: p}
+	}})
+	e.sendBytes(body, Received)
+	e.waitFor("the hold", 2*time.Second, func() bool { return len(e.held()) == 1 })
+	q := e.held()[0]
+	if q.Reason != tenant.QuarantineResidualValue {
+		t.Fatalf("held %s %v, want residual_value", q.Reason, q.Details)
+	}
+	if q.Device != (tenant.Device{}) {
+		t.Errorf("the record keeps the device %+v", q.Device)
+	}
+	h, err := header.Read(bytes.NewReader(body), int64(len(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := deviceOf(h, tenant.QuarantineDeidFailed); got.Model != "residua namesake 3000" {
+		t.Errorf("a hold for another reason keeps the device: %+v", got)
+	}
+}

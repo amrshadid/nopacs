@@ -105,7 +105,7 @@ func (a *app) jobDetails(j *v1.Job) []output.Pair {
 		output.Pair{Label: "Warned", Value: fmt.Sprintf("%d, %s", cn.GetInstancesWarned(), output.Human(cn.GetBytesWarned()))},
 		output.Pair{Label: refusedLabel, Value: fmt.Sprintf("%d, %s", cn.GetInstancesRefused(), output.Human(cn.GetBytesRefused()))},
 		output.Pair{Label: "Remaining", Value: fmt.Sprintf("%d, %s", cn.GetInstancesRemaining(), output.Human(cn.GetBytesRemaining()))},
-		output.Pair{Label: "Created by", Value: output.Dash(j.GetCreatedByKeyId())},
+		output.Pair{Label: "Created by", Value: output.Maker(j.GetCreatedByKeyId())},
 		output.Pair{Label: "Created", Value: a.when(j.GetCreateTime())},
 		output.Pair{Label: "Started", Value: a.whenOr(j.GetStartTime(), "-")},
 		output.Pair{Label: "State since", Value: a.whenOr(j.GetStateTime(), "-")},
@@ -139,8 +139,8 @@ hold, is refused.
 
 The answer is the job as queued. "job watch" follows it to its end; with --wait
 this command follows it itself, writing what "job watch" writes, and its exit
-code is that of "job watch": 0 when the job ended done, 1 when it ended partial,
-failed or canceled. Interrupting the wait stops only the watching, never the
+code is that of "job watch": 0 when the job ended done, 11 when it ended partial,
+1 when it ended failed or canceled. Interrupting the wait stops only the watching, never the
 job.
 
 Many targets at once: --file names a file of targets, one
@@ -322,7 +322,7 @@ is inclusive and --until is exclusive.`,
 	cmd.Flags().StringVar(&sender, "sender", "", "only the jobs that send to the sender of this name")
 	cmd.Flags().StringArrayVar(&states, "state", nil, "only the jobs in this state; repeat to include more states")
 	cmd.Flags().BoolVar(&inProgress, "in-progress", false, "only the jobs that have not ended (queued or running)")
-	cmd.Flags().StringVar(&since, "since", "", "only jobs made at or after this time: a date, a time with its offset, or an age such as 24h")
+	cmd.Flags().StringVar(&since, "since", "", "only jobs made at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 24h")
 	cmd.Flags().StringVar(&until, "until", "", "only jobs made before this time, written like --since")
 	enumCompletion(cmd, "state", v1.JobState_name, jobStatePrefix)
 	l.add(cmd)
@@ -515,7 +515,8 @@ the job runs.
 With --json each line is replaced by one JSON document of the job as the event
 reports it (state and counts), the last being the job as read at the end.
 
-Exit codes: 0 when the job ended done, 1 when it ended partial, failed or
+Exit codes: 0 when the job ended done, 11 when it ended partial (some was done
+and the rest refused or failed: read "job failures"), 1 when it ended failed or
 canceled (so a script sees that something was not sent), and the codes of any
 call for a job or tenant that is not there. Interrupting the command stops only
 the watching, never the job.`,

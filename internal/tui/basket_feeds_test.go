@@ -25,7 +25,7 @@ func basketSetup(f *fakeserver.Server) {
 func markPatient(r *rig) {
 	r.key("enter", "enter", "c")
 	r.expect("Patients of t000")
-	r.key("x")
+	r.key("space")
 	r.expect("marked (1 marked)")
 }
 
@@ -39,18 +39,20 @@ func TestMarkedRowsGoAlongWithADownload(t *testing.T) {
 		markPatient(r)
 		r.key("enter", "enter")
 		r.expect("Series of pat-a/stu-1", "ser-1")
-		r.key("d")
+		r.key("D")
 		r.expect("Download pat-a/stu-1/ser-1", lblMarkedToo, "1 marked row more")
 		r.focus("Directory")
 		for range len("./nopacs-download") {
 			r.key("backspace")
 		}
 		r.typeText(dir)
-		r.pick(lblMarkedToo, "yes: 1 marked row more, downloaded one after the other")
+		r.pick(lblMarkedToo, "yes: 1 marked row more, downloaded in the same run, a file named twice fetched once")
 		r.submit()
+		r.expect("Download plan for t000", "Files")
+		r.key("D")
 		r.expect("and 1 more target", "done")
-		// ser-1 is fetched first; pat-a, which holds it, finds both files whole.
-		r.expect("2 files fetched, 2 already complete")
+		// One listing covers both references: the files they share are named once.
+		r.expect("2 files fetched, 0 already complete")
 		if _, err := os.Stat(filepath.Join(dir, "pat-a", "stu-1", "ser-1", "1.2.3.1.dcm")); err != nil {
 			t.Errorf("the first target was not written: %v", err)
 		}
@@ -73,6 +75,11 @@ func TestMarkedRowsGoAlongWithAHold(t *testing.T) {
 		r.put("Reason", "audit in progress")
 		r.pick(lblMarkedToo, "yes: 1 marked row more, one hold each")
 		r.submit()
+		r.expect("Hold: what it would cover", "Holds placed       2")
+		if r.calls("PlaceHold") != 0 {
+			t.Fatalf("a hold was placed before the summary was confirmed")
+		}
+		r.key("s")
 		r.expect("2 holds placed")
 		if got := r.calls("PlaceHold"); got != 2 {
 			t.Fatalf("%d holds were placed, want 2", got)
@@ -93,13 +100,13 @@ func TestMarkedRowsGoAlongWithATransfer(t *testing.T) {
 		r := newRig(t, w, h, basketSetup)
 		r.key("enter", "enter", "c")
 		r.expect("Patients of t000", "pat-b")
-		r.key("down", "x")
+		r.key("down", "space")
 		r.expect("pat-b marked (1 marked)")
 		r.key("up", "enter")
 		r.expect("Studies of pat-a", "stu-1")
-		r.key("t")
+		r.key("T")
 		r.expect("Transfer data out of t000", lblMarkedToo, "Source", "pat-a/stu-1")
-		r.put("To tenant", "t001")
+		r.choose("To tenant", "t001")
 		r.put("Reason", "moved to the study's tenant")
 		r.pick(lblMarkedToo, "yes: 1 marked row more, one transfer each, patients and studies only")
 		r.submit()
@@ -125,10 +132,10 @@ func TestMarkedRowsGoAlongWithATransfer(t *testing.T) {
 // refused row stays marked.
 func TestTransferOfMarkedRowsStopsAtARefusalAndSaysWhich(t *testing.T) {
 	r := newRig(t, 120, 40, basketSetup)
-	r.key("enter", "enter", "c", "x", "enter")
+	r.key("enter", "enter", "c", "space", "enter")
 	r.expect("Studies of pat-a")
-	r.key("t")
-	r.put("To tenant", "t001")
+	r.key("T")
+	r.choose("To tenant", "t001")
 	r.put("Reason", "x")
 	r.pick(lblMarkedToo, "yes: 1 marked row more, one transfer each, patients and studies only")
 	r.submit()
@@ -151,8 +158,8 @@ func TestTransferOfMarkedRowsStopsAtARefusalAndSaysWhich(t *testing.T) {
 	// A series cannot be transferred: refused before any call.
 	r.key("esc")
 	r.expect("Studies of pat-a")
-	r.key("t")
-	r.put("To tenant", "t001")
+	r.key("T")
+	r.choose("To tenant", "t001")
 	r.put("Reason", "x")
 	r.put("Source", "/ser-1")
 	n := r.calls("CreateTransfer")

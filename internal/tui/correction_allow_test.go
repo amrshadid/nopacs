@@ -27,7 +27,7 @@ func TestAllowArrivalsLiftsOneValueAfterTheIdIsTyped(t *testing.T) {
 		r.key("enter", "enter", "x")
 		r.key("enter")
 		r.expect("Correction cor_3", "Arrivals held", "patient pat-7", "study 2.25.1234", "allow arrivals")
-		r.key("a")
+		r.key("w")
 		r.expect("Allow arrivals of cor_3", "$ nopacs correction allow t000 cor_3")
 		r.submit()
 		r.expect("type cor_3 exactly")
@@ -52,9 +52,9 @@ func TestAllowArrivalsLiftsOneValueAfterTheIdIsTyped(t *testing.T) {
 // any call: an unpurged delete and a relabel are told why, in words.
 func TestAllowArrivalsExplainsWhenItCannotApply(t *testing.T) {
 	r := newRig(t, 100, 30, purgedDelete)
-	r.key("enter", "enter", "x", "down", "enter", "a")
+	r.key("enter", "enter", "x", "down", "enter", "w")
 	r.expect("only a delete holds arrivals")
-	r.key("esc", "down", "enter", "a")
+	r.key("esc", "down", "enter", "w")
 	r.expect("allowed once it is purged")
 	if got := r.calls("AllowArrivals"); got != 0 {
 		t.Errorf("a refusal made %d calls", got)

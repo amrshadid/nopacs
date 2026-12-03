@@ -16,6 +16,15 @@ func trialPeers(f *fakeserver.Server) {
 		Type:             &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11199, AeTitle: "NOPACS"}}})
 }
 
+// submitPicker sends a form whose last field is a picker: enter opens its
+// list, enter in the list keeps what is picked, and the next enter sends.
+func (r *rig) submitPicker() {
+	r.t.Helper()
+	f := r.formOnTop()
+	r.focus(f.fields[len(f.fields)-1].label)
+	r.key("enter", "enter", "enter")
+}
+
 // TestReceiverTrialShowsWhatTheVersionWouldDo guards the trial from a
 // receiver's screen at three sizes: the version chosen is sent with the
 // receiver's name, and the answer is drawn as the counts, the elements it
@@ -25,9 +34,9 @@ func TestReceiverTrialShowsWhatTheVersionWouldDo(t *testing.T) {
 		r := newRig(t, w, h, trialPeers)
 		r.key("1", "enter", "N", "enter")
 		r.expect("Receiver scanner1")
-		r.key("T")
-		r.expect("Try a profile on scanner1", "research@1", "$ nopacs receiver try-profile lab1 scanner1")
-		r.key("enter", "enter")
+		r.key("t")
+		r.expect("Try a profile on scanner1", "research", "$ nopacs receiver try-profile lab1 scanner1")
+		r.submitPicker()
 		r.expect("Trial of research@1 on scanner1", "Would change", "Would hold", "no file would be held", "00100010 replace")
 		var req v1.TryReceiverProfileRequest
 		lastRequest(t, r, "TryReceiverProfile", &req)
@@ -39,16 +48,31 @@ func TestReceiverTrialShowsWhatTheVersionWouldDo(t *testing.T) {
 	})
 }
 
-// TestReceiverTrialRefusesUnknownVersionInTheServersWords guards a version
-// number typed past the profile's versions: the server's refusal is shown on
-// the form, nothing is drawn as a result.
-func TestReceiverTrialRefusesUnknownVersionInTheServersWords(t *testing.T) {
-	r := newRig(t, 100, 30, trialPeers)
-	r.key("1", "enter", "N", "enter", "T", "tab")
-	r.typeText("9")
-	r.key("enter")
-	r.expect("the tenant has no such profile version", "Try a profile on scanner1")
-	r.refuse("Would hold")
+// TestReceiverTrialOffersTheProfilesVersionsNewestFirst guards the version of
+// a trial: it is picked from the versions the profile has, newest first,
+// never typed, and the one picked is the one tried.
+func TestReceiverTrialOffersTheProfilesVersionsNewestFirst(t *testing.T) {
+	r := newRig(t, 100, 30, func(f *fakeserver.Server) {
+		trialPeers(f)
+		addProfile(f, "lab1", "research")
+	})
+	r.key("1", "enter", "N", "enter", "t")
+	f := r.formOnTop()
+	if got := f.fields[f.index(lblTrialVersion)].choices; len(got) != 2 || got[0] != "2" || got[1] != "1" {
+		t.Fatalf("the versions offered are %v, want 2 then 1", got)
+	}
+	r.focus(lblTrialVersion)
+	r.key("right", "right")
+	if got := r.formOnTop().valueOf(lblTrialVersion); got != "1" {
+		t.Fatalf("the version after the newest is %q, want 1", got)
+	}
+	r.submitPicker()
+	r.expect("Trial of research@1 on scanner1")
+	var req v1.TryReceiverProfileRequest
+	lastRequest(t, r, "TryReceiverProfile", &req)
+	if req.GetProfileVersion() != 1 {
+		t.Errorf("the version tried is %d, want the one picked", req.GetProfileVersion())
+	}
 }
 
 // TestReceiverChangePointsToTheTrial guards the path a change of a receiver's
@@ -62,18 +86,21 @@ func TestReceiverChangePointsToTheTrial(t *testing.T) {
 			addProfile(f, "lab1", "research")
 			f.RequireProfileTrial()
 		})
-		r.key("1", "enter", "N", "enter", "c")
+		r.key("1", "enter", "N", "enter", "e")
 		// Enabled, Storage, then De-identify: research@2 is offered beside @1.
 		r.key("tab", "tab", "right")
 		r.submit()
-		r.expect("Try the version first (open the receiver's screen, then T)", "was not tried")
-		r.key("esc", "T")
+		r.expect("Try the version first (open the receiver's screen, then t)", "was not tried")
+		r.key("esc")
+		r.expect("Receiver scanner1")
+		r.key("t")
 		r.expect("Try a profile on scanner1")
-		r.key("enter", "enter")
+		r.submitPicker()
 		r.expect("Trial of research@2 on scanner1")
-		r.key("esc", "c", "tab", "tab", "right")
+		r.key("esc", "e", "tab", "tab", "right")
 		r.submit()
-		r.expect("receiver scanner1 changed: deidentification")
+		r.saveChange()
+		r.expect("receiver scanner1 saved")
 	})
 }
 
@@ -86,9 +113,9 @@ func TestReceiverChangeFromTheNodesListPointsToTheReceiversScreen(t *testing.T) 
 		addProfile(f, "lab1", "research")
 		f.RequireProfileTrial()
 	})
-	r.key("1", "enter", "N", "c")
+	r.key("1", "enter", "N", "enter", "e")
 	r.key("tab", "tab", "right")
 	r.submit()
-	r.expect("open the receiver's screen, then T", "was not tried")
-	r.refuse("esc, then T")
+	r.expect("open the receiver's screen, then t", "was not tried")
+	r.refuse("esc, then t")
 }

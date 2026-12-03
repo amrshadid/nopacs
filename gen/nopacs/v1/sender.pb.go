@@ -232,7 +232,8 @@ const (
 	// No fault. Answered for a step or a connection that did not fail.
 	SenderFault_SENDER_FAULT_UNSPECIFIED SenderFault = 0
 	// The peer could not be reached in time: the name did not resolve, no
-	// connection, or no answer within the sender's timeouts.
+	// route to it, or no answer within the sender's timeouts. A host that
+	// answered with a refusal is SENDER_FAULT_CONNECTION_REFUSED instead.
 	SenderFault_SENDER_FAULT_UNREACHABLE SenderFault = 1
 	// The host resolved to an address the installation's sender.destinations
 	// does not allow; nothing was sent to it.
@@ -255,6 +256,13 @@ const (
 	// 5xx, a redirect, 404 (the URL names no DICOMweb service) or a body that
 	// is not what PS3.18 10.5.3 describes.
 	SenderFault_SENDER_FAULT_WRONG_ANSWER SenderFault = 6
+	// The host is up and refused the connection (a TCP reset): nothing
+	// accepts connections at that address and port, as when the peer's
+	// service is stopped or the port is wrong. It is told from
+	// SENDER_FAULT_UNREACHABLE, a host that did not answer at all, since a
+	// refusal is mended at the peer and an unreachable host by looking at the
+	// network.
+	SenderFault_SENDER_FAULT_CONNECTION_REFUSED SenderFault = 7
 )
 
 // Enum value maps for SenderFault.
@@ -267,6 +275,7 @@ var (
 		4: "SENDER_FAULT_REJECTED",
 		5: "SENDER_FAULT_NOT_ACCEPTED",
 		6: "SENDER_FAULT_WRONG_ANSWER",
+		7: "SENDER_FAULT_CONNECTION_REFUSED",
 	}
 	SenderFault_value = map[string]int32{
 		"SENDER_FAULT_UNSPECIFIED":         0,
@@ -276,6 +285,7 @@ var (
 		"SENDER_FAULT_REJECTED":            4,
 		"SENDER_FAULT_NOT_ACCEPTED":        5,
 		"SENDER_FAULT_WRONG_ANSWER":        6,
+		"SENDER_FAULT_CONNECTION_REFUSED":  7,
 	}
 )
 
@@ -2141,7 +2151,7 @@ const file_nopacs_v1_sender_proto_rawDesc = "" +
 	"\x1fSENDER_DOWN_REASON_PEER_FAILING\x10\x02\x12'\n" +
 	"#SENDER_DOWN_REASON_TENANT_NOT_READY\x10\x03\x12\x1f\n" +
 	"\x1bSENDER_DOWN_REASON_STOPPING\x10\x04\x12\x1c\n" +
-	"\x18SENDER_DOWN_REASON_OTHER\x10\x05*\xe5\x01\n" +
+	"\x18SENDER_DOWN_REASON_OTHER\x10\x05*\x8a\x02\n" +
 	"\vSenderFault\x12\x1c\n" +
 	"\x18SENDER_FAULT_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18SENDER_FAULT_UNREACHABLE\x10\x01\x12$\n" +
@@ -2149,7 +2159,8 @@ const file_nopacs_v1_sender_proto_rawDesc = "" +
 	"\x17SENDER_FAULT_TLS_FAILED\x10\x03\x12\x19\n" +
 	"\x15SENDER_FAULT_REJECTED\x10\x04\x12\x1d\n" +
 	"\x19SENDER_FAULT_NOT_ACCEPTED\x10\x05\x12\x1d\n" +
-	"\x19SENDER_FAULT_WRONG_ANSWER\x10\x06*\xe4\x01\n" +
+	"\x19SENDER_FAULT_WRONG_ANSWER\x10\x06\x12#\n" +
+	"\x1fSENDER_FAULT_CONNECTION_REFUSED\x10\a*\xe4\x01\n" +
 	"\x0eSenderTestStep\x12 \n" +
 	"\x1cSENDER_TEST_STEP_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18SENDER_TEST_STEP_RESOLVE\x10\x01\x12\x1c\n" +

@@ -24,7 +24,7 @@ func TestAddRowsKeepsToTheStorageBeingBuilt(t *testing.T) {
 		t.Fatalf("its own storage applied %d rows and hid %v; want one", n, own.seriesList)
 	}
 	// A record already applied on the storage is not applied again.
-	own.add(c)
+	own.add(c, false)
 	if n := own.addRows(rows, "a"); n != 0 {
 		t.Fatalf("a row whose record was applied was applied again: %d", n)
 	}

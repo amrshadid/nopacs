@@ -1,0 +1,18 @@
+# What scripts/prove/kinds.py and scripts/tools/fetch-corpus.py need: the
+# Python packages that judge each kind of imaging (pydicom, pynetdicom, the
+# DICOMweb client, highdicom for the objects built from public files, Pillow,
+# numpy, and pylibjpeg with its coders), each at the exact version the proof
+# was run with. Not hashed: unlike the packages the other proofs install in CI,
+# these are installed by hand on a developer's machine.
+#
+#   python3 -m venv ~/nopacs-venvs/kinds && ~/nopacs-venvs/kinds/bin/pip install -r scripts/requirements/prove-kinds.txt
+pydicom==3.0.2
+pynetdicom==3.0.4
+dicomweb-client==0.61.2
+highdicom==0.29.0
+numpy==2.4.6
+pillow==13.0.0
+pylibjpeg==2.1.0
+pylibjpeg-libjpeg==2.5.0
+pylibjpeg-openjpeg==2.6.0
+pylibjpeg-rle==2.2.0

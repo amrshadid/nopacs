@@ -23,6 +23,8 @@ func TestSettingOfSeveralLinesKeepsItsLines(t *testing.T) {
 	r.key("ctrl+j")
 	r.typeText("https://c.example")
 	r.key("enter")
+	r.expect("Nothing is changed yet", "Set it")
+	r.key("enter")
 	var req v1.SetSettingRequest
 	lastRequest(t, r, "SetSetting", &req)
 	if got := req.GetSetting().GetValue(); got != "https://a.example\nhttps://b.example\nhttps://c.example" {
@@ -121,6 +123,7 @@ func TestInstallationWebhookOffersTheFeedsTypes(t *testing.T) {
 	r := newRig(t, 200, 40, addLab)
 	r.key("8", "a")
 	r.focus(lblHookTypes)
+	r.key("enter")
 	r.expect("key-changed", "grant-changed", "tenant-changed", "config-changed")
 	r.refuse("study-settled", "job-step")
 }

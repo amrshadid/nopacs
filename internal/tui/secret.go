@@ -29,6 +29,11 @@ type secretScreen struct {
 	asking bool
 	// thenQuit says the question was asked by a key that quits the program.
 	thenQuit bool
+	// land, when set, opens the screen of the thing the secret belongs to once
+	// the secret is left; pop is how many screens (this one included) are left
+	// first.
+	land func(c *ctx) tea.Cmd
+	pop  int
 }
 
 // guarded says this screen handles the quit keys itself.
@@ -70,7 +75,11 @@ func (s secretScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		if s.thenQuit {
 			return s, tea.Quit
 		}
-		return s, back(true, "the "+s.what()+" was shown once and is gone from this screen")
+		note := "the " + s.what() + " was shown once and is gone from this screen"
+		if s.land != nil {
+			return s, backThen(max(s.pop, 1), note, s.land(c))
+		}
+		return s, back(true, note)
 	}
 	switch name {
 	case "enter", "esc":

@@ -24,6 +24,10 @@ var sendingDialect = sqlkit.SendingDialect{
 	Time:     func(t time.Time) any { return micros(t) },
 	Bool:     func(b bool) any { return boolInt(b) },
 	NotEnded: "ended = 0",
+	// A retrieve's sealed selection is written over before it is set to
+	// NULL, so the freed page holds zeros (PRAGMA secure_delete does the
+	// same for what the pragma reaches; this does not depend on it).
+	Overwrite: `UPDATE retrieve_jobs SET selection = zeroblob(length(selection)) WHERE job_id = ? AND selection IS NOT NULL`,
 }
 
 // sending returns the senders' and jobs' implementation on t.

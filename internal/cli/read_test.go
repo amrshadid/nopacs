@@ -74,7 +74,7 @@ func TestCatalogCommands(t *testing.T) {
 	if _, has := doc["totalCount"]; has || doc["more"] != false || len(doc["patients"].([]any)) != 2 {
 		t.Errorf("a filtered list has no total: %v", doc)
 	}
-	if got := r.run("catalog", "patients", "lab1", "--order", "alphabetical"); got.code != 2 || !strings.Contains(got.stderr, "--order \"alphabetical\" is not one of: newest, label, study-date, series-description") {
+	if got := r.run("catalog", "patients", "lab1", "--order", "alphabetical"); got.code != 2 || !strings.Contains(got.stderr, "--order \"alphabetical\" is not one of: newest, label") {
 		t.Errorf("a bad order: %d %q", got.code, got.stderr)
 	}
 	if got := r.run("catalog", "patients", "lab1", "--since", "2026-11-17", "--until", "2026-11-16"); got.code != 2 || !strings.Contains(got.stderr, "--until must be after --since") {
@@ -132,7 +132,6 @@ func TestCatalogCommands(t *testing.T) {
 		{"catalog", "series", "lab1", "pat-a", "--modality", "MR"},
 		{"catalog", "series", "lab1", "pat-a", "stu-1", "--modality", "MR"},
 		{"catalog", "studies", "lab1", "pat-a", "--modality", "CT"},
-		{"catalog", "patients", "lab1", "--label-prefix", "pat"},
 	} {
 		if got := r.run(args...); got.code == 0 || !strings.Contains(got.stderr, "filters:") {
 			t.Errorf("%v: exit %d, standard error %q, want a refused filter combination", args, got.code, got.stderr)
@@ -164,8 +163,9 @@ func TestSeriesShow(t *testing.T) {
 			"Description:          T1 axial\nInstances:            2\nSize:                 2.0 KiB\nStorage:              main\nManifest SHA-256:     "+strings.Repeat("ab", 32)+"\n"+
 			"Receiver:             scanner1\nArchived:             2026-11-17 05:00:00 +03:00\nUpdated:              2026-11-17 06:00:00 +03:00\n", "")
 	res := r.run("series", "show", "lab1", "pat-a/stu-1/ser-1", "--metadata")
-	want := "\nInstance 1.2.3.1.1 (transfer syntax 1.2.840.10008.1.2.1)\n{\"00080060\":{\"vr\":\"CS\",\"Value\":[\"MR\"]}}\n" +
-		"\nInstance 1.2.3.1.2 (transfer syntax 1.2.840.10008.1.2.1)\n{\"00080060\":{\"vr\":\"CS\",\"Value\":[\"MR\"]}}\n"
+	table := "KEYWORD   TAG          VR  VALUE\nModality  (0008,0060)  CS  MR\n"
+	want := "\nInstance 1.2.3.1.1 (transfer syntax Explicit VR Little Endian (1.2.840.10008.1.2.1))\n" + table +
+		"\nInstance 1.2.3.1.2 (transfer syntax Explicit VR Little Endian (1.2.840.10008.1.2.1))\n" + table
 	if res.code != 0 || !strings.HasSuffix(res.stdout, want) {
 		t.Errorf("--metadata: %d\n%s", res.code, res.stdout)
 	}
@@ -269,7 +269,7 @@ func TestDownload(t *testing.T) {
 	}
 
 	one := filepath.Join(t.TempDir(), "one")
-	expect(t, r.run("dataset", "download", "lab1", "pat-b/stu-1/ser-1", "--out", one, "--quiet"), 0, "downloaded 1 files (100 B) to "+one+"; 0 already complete; 0 failed\n", "")
+	expect(t, r.run("dataset", "download", "lab1", "pat-b/stu-1/ser-1", "--out", one, "--quiet"), 0, "downloaded 1 file (100 B) to "+one+"; 0 already complete; 0 failed\n", "")
 	if got := readTree(t, one); len(got) != 1 || !bytes.Equal(got["pat-b/stu-1/ser-1/1.2.3.4.1.dcm"], inst("1.2.3.4.1", 100).Data) {
 		t.Errorf("a series: %v", got)
 	}

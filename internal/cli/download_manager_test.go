@@ -53,7 +53,7 @@ func TestDownloadSetFromAFileAndFilters(t *testing.T) {
 		t.Errorf("the MR series are %v, the CT series must not be there", keysOf(got))
 	}
 	two := filepath.Join(dir, "since")
-	doc = document(t, r.run("dataset", "download", "lab1", "--receiver", "scanner2", "--archived-since", "30d", "--out", two, "--json"))
+	doc = document(t, r.run("dataset", "download", "lab1", "--receiver", "scanner2", "--since", "30d", "--out", two, "--json"))
 	if doc["files"] != float64(1) {
 		t.Errorf("a receiver filter with a time bound: %v", doc)
 	}

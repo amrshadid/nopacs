@@ -98,6 +98,7 @@ func newModel(ctxt context.Context, o Options) model {
 		w:       defaultWidth,
 		h:       defaultHeight,
 		pending: map[int]*pendingCall{},
+		places:  map[int]placeRef{},
 	}
 	c.current, c.getenv, c.timeout, c.dial, c.onClose = o.Context, o.Getenv, o.Timeout, o.dial, o.onClose
 	if c.getenv == nil {

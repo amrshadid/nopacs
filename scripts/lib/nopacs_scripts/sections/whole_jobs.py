@@ -31,6 +31,7 @@ def group_jobs(p):
     n, out = storescu(p, p.raw_port, files)
     if n != len(files) or p.wait_held(len(files), timeout=150) != len(files):
         raise Failure("the scene: %d of %d answered success, %d held: %s" % (n, len(files), len(p.held()), out[-300:]))
+    p.wait_receptions_ended()
     rows = {r["uid"]: r for r in p.held()}
     patient = next(iter(rows.values()))["patient"]
     by_file = dict(zip(sop_uids(files), files))
@@ -82,13 +83,24 @@ def group_jobs(p):
              % (len(received), len(rows) - len(gone_uids), copies, len(gone_uids & received) or len(gone_uids), len(wrong)),
              ["deleted and received: %s" % sorted(gone_uids & received)[:3], "missing: %s" % sorted(set(rows) - gone_uids - received)[:3]])
     name = "15 the instance replaced in the unit being sent reached the peer as its new revision"
-    if before_commit:
-        # The unit sent the instance before the replace committed: the old
-        # revision was the current one when it was read, so sending it was
-        # right, and this run cannot show the new revision going out. Said as
-        # not shown rather than passed or failed; a strict run counts it.
-        p.skip(name, "the unit sent the instance before the replace committed (%d copy), so this run shows the old revision going out, which is right then"
-               % len(peer.bytes.get(target, [])))
+    during = t.get("superseded_during_send", 0)
+    got = peer.bytes.get(target, [])
+    # Skipped only when the old revision did reach the peer and the new one
+    # did not: that is what the unit reading the instance before the replace
+    # leaves. A peer with no copy of the instance, or one with the new
+    # revision among its copies, is decided below, so a server that never
+    # sends the new revision (and tallies superseded_during_send each time)
+    # fails here instead of skipping.
+    if (before_commit or during) and got and not r2:
+        # The unit read the instance before the replace committed: the old
+        # revision was the current one when its transfer started, so sending
+        # it was right, whether the transfer had finished at the replace
+        # (the peer's record already holds it) or was still going (the job
+        # tallies superseded_during_send). This run cannot show the new
+        # revision going out, so it is said as not shown rather than passed
+        # or failed; a strict run counts it.
+        p.skip(name, "the unit read the instance before the replace committed (%d copy at the peer, %d tallied superseded_during_send), so this run shows "
+               "the old revision going out, which is right then" % (len(got), during))
     else:
         p.result(name, len(r2) == 1,
                  "copies equal to the .r2 data set: %d of %d (replace %s)"

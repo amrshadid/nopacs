@@ -28,9 +28,11 @@ import (
 //     senders were answered and whose rows are not written yet, queued or
 //     on its retry list after a failed write (batcher.awaiting): closing it
 //     first would split the study. A file whose check could not decide yet
-//     has no reception and is not waited for; when it is decided, a
-//     reception closed meanwhile refuses it and it opens the next arrival.
-//     The wait is kept in memory only: Start runs Recover before the
+//     has no reception, so the receptions of its receiver wait for it too
+//     (those of another study its source named, not). Neither wait lasts
+//     past Config.RetryGrace from the file's first failure: a reception
+//     closed after that refuses the file when it is decided, and it opens
+//     the next arrival. The wait is kept in memory only: Start runs Recover before the
 //     batcher and the workers, and Recover writes the row of every file a
 //     crash left without one that it can decide, so those rows are there
 //     before any quiet step runs; the restart rule of 2 gives senders still
@@ -97,7 +99,7 @@ func (p *Pipeline) quiet(ctx context.Context, w tenant.Work) error {
 		// database) make a reception whose sender never stops look quiet,
 		// and a fresh mark at each run would then hold it for ever.
 		timedOut := !now.Before(d.Opened.Add(maxOpen))
-		if p.batch.awaiting(r.ID, timedOut) {
+		if p.batch.awaiting(r.ID, r.Receiver, r.StudyUID, timedOut) {
 			waiting = timedOut
 			next := unitFor(kindQuiet, r.ID, now.Add(p.cfg.BatchInterval))
 			return p.complete(ctx, w, &next)

@@ -23,15 +23,14 @@ func getNode(c *ctx, owner int, tenant, name string) tea.Cmd {
 	})
 }
 
-// nodeActions are the keys that act on a node, on its screen or on its row of
-// the nodes list: try it (operator), ask it and pull from it (operator, and
-// never a masked key, since what it answers are original values), change it
-// and remove it (admin, never a masked key, since where data comes from and
-// lands is a person's choice). leave is how many screens a change leaves when
-// the server warns about it.
+// nodeActions are the keys that act on a node, on its screen: try it
+// (operator), ask it and pull from it (operator, and never a masked key, since
+// what it answers are original values), change it and remove it (admin, never
+// a masked key, since where data comes from and lands is a person's choice).
+// leave is how many screens a removal leaves.
 func nodeActions(c *ctx, tenant string, node func(ref any) *v1.Node, leave int) []action {
 	return allowed(c, tenant, []action{
-		{key: "t", help: "try", group: "Check", need: v1.Role_ROLE_OPERATOR, needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "t", help: "try", group: "Test", need: v1.Role_ROLE_OPERATOR, needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			s, cmd := newNodeEcho(c, tenant, node(ref))
 			return push(s, cmd)
 		}},
@@ -41,10 +40,10 @@ func nodeActions(c *ctx, tenant string, node func(ref any) *v1.Node, leave int) 
 		{key: "R", help: "retrieve", group: "Pull", need: v1.Role_ROLE_OPERATOR, plain: true, needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			return newRetrieveFlow(c, tenant, node(ref).GetName(), nil)
 		}},
-		{key: "c", help: "change", group: "Change", need: v1.Role_ROLE_ADMIN, plain: true, needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			return newEditNodeFlow(c, tenant, node(ref), leave)
+		{key: "e", help: "change", group: "Change", need: v1.Role_ROLE_ADMIN, plain: true, needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			return newEditNodeFlow(c, tenant, node(ref).GetName())
 		}},
-		{key: "d", help: "remove", group: "Change", need: v1.Role_ROLE_ADMIN, plain: true, needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "d", help: "remove", group: "Remove", need: v1.Role_ROLE_ADMIN, plain: true, needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			return push(newRemoveNode(c, tenant, node(ref).GetName(), leave), nil)
 		}},
 	})

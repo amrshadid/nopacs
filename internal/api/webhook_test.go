@@ -509,6 +509,14 @@ func testTestWebhook(t *testing.T) {
 				}
 			}},
 	})
+	// A delivery the installation's rules do not allow is a state that
+	// forbids the test, not an endpoint that did not answer.
+	f.hooks.result = api.WebhookTestResult{Phrase: "the host resolves to no address webhook.destinations allows", Refused: true}
+	f.run(t, []tcase{{name: "not allowed", as: f.lab1Admin, call: test("platform"), code: connect.CodeFailedPrecondition}})
+	// A setting the server cannot read is its own fault: unavailable, not a
+	// precondition the caller could change.
+	f.hooks.result = api.WebhookTestResult{Phrase: "webhook.destinations cannot be read", Unreadable: true}
+	f.run(t, []tcase{{name: "destinations unreadable", as: f.lab1Admin, call: test("platform"), code: connect.CodeUnavailable}})
 	api.SetWebhooks(f.handlers, nil)
 	f.hooks.err = fault.New(fault.Unavailable, "the server delivers no webhooks yet")
 	api.SetWebhooks(f.handlers, f.hooks)

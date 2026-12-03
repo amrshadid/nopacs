@@ -143,7 +143,7 @@ func (s *Supervisor) test(ctx context.Context, tenantName string, row tenant.Sen
 				return nil
 			}
 		}
-		return &connectError{fault: tenant.SenderFaultUnreachable, detail: phraseUnreachable, err: last}
+		return noConnection(last)
 	})
 	tlsOf := row.DIMSE.TLS
 	wantTLS := row.Type == tenant.SenderDIMSE && tlsOf != nil

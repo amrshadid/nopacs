@@ -9,10 +9,10 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/localsock"
 )
 
 // SocketName is the local socket's file name inside <data-dir>/run.
@@ -30,12 +30,6 @@ func TLSDir(dataDir, tenantName string) string { return filepath.Join(dataDir, "
 
 // SocketPath returns the local socket's path for a data directory.
 func SocketPath(dataDir string) string { return filepath.Join(RunDir(dataDir), SocketName) }
-
-// maxSocketPath is the longest socket path every system accepts: sun_path
-// holds 104 bytes on macOS and 108 on Linux, with the terminating NUL. A
-// longer path fails with a message that does not name the cause, so it is
-// refused here first.
-const maxSocketPath = 103
 
 // staleDialTimeout bounds the probe of a socket file left in place: a
 // server that answers does so at once on the same machine.
@@ -116,9 +110,8 @@ func listenSocket(dataDir string) (net.Listener, error) {
 		return nil, err
 	}
 	path := SocketPath(dataDir)
-	if len(path) > maxSocketPath {
-		return nil, fault.New(fault.Invalid, "server: the local socket's path "+path+" is "+strconv.Itoa(len(path))+
-			" bytes, longer than the "+strconv.Itoa(maxSocketPath)+" a system accepts; use a data directory with a shorter path")
+	if err := localsock.CheckPath(path); err != nil {
+		return nil, err
 	}
 	if err := removeStale(path); err != nil {
 		return nil, err

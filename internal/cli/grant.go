@@ -9,6 +9,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // newGrant builds the grant noun.
@@ -95,20 +96,40 @@ func (a *app) newGrantList() *cobra.Command {
 	var sc scopeFlags
 	var l listFlags
 	cmd := &cobra.Command{
-		Use:   "list (--key-id ID | --tenant NAME | --installation)",
+		Use:   "list (<key-id> | --tenant NAME | --installation)",
 		Short: "List the grants of one key, or the grants on one scope",
-		Long: `List the grants of one key on every scope (--key-id, which takes the key's public
-id and never the key itself), or the grants of every key on one scope. Exactly
-one of the three is required: there is no list of every grant at once.`,
-		Example: `  nopacs grant list --key-id k8Zp2QvXn5Rt
+		Long: `List the grants of one key on every scope (the key's public id, never the key
+itself), or the grants of every key on one scope (--tenant or --installation).
+Exactly one of the three is required: there is no list of every grant at once.`,
+		Example: `  nopacs grant list k8Zp2QvXn5Rt
   nopacs grant list --tenant lab1
   nopacs grant list --installation`,
-		Args: exactArgs(0),
-		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, _ []string) error {
+		Args: rangeArgs(0, 1),
+		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := l.check(); err != nil {
 				return err
 			}
+			// The key is an argument, as everywhere a key is the subject;
+			// --key-id is the earlier spelling.
+			byKey := len(args) == 1
 			if cmd.Flags().Changed("key-id") {
+				if byKey {
+					return fault.New(fault.Invalid, "name the key once: as the argument, not also with --key-id")
+				}
+				byKey = true
+			} else if byKey {
+				keyID = args[0]
+			}
+			named := 0
+			for _, on := range []bool{byKey, cmd.Flags().Changed("tenant"), cmd.Flags().Changed("installation")} {
+				if on {
+					named++
+				}
+			}
+			if named != 1 {
+				return fault.New(fault.Invalid, "give one of a key's id, --tenant and --installation")
+			}
+			if byKey {
 				if err := checkKeyID(keyID); err != nil {
 					return err
 				}
@@ -120,7 +141,7 @@ one of the three is required: there is no list of every grant at once.`,
 			defer closeClient()
 			grants, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]*v1.Grant, string, error) {
 				req := &v1.ListGrantsRequest{PageSize: size, PageToken: token}
-				if cmd.Flags().Changed("key-id") {
+				if byKey {
 					req.Filter = &v1.ListGrantsRequest_KeyId{KeyId: keyID}
 				} else {
 					req.Filter = &v1.ListGrantsRequest_Scope{Scope: sc.scope()}
@@ -147,10 +168,10 @@ one of the three is required: there is no list of every grant at once.`,
 			})
 		}),
 	}
-	cmd.Flags().StringVar(&keyID, "key-id", "", "list the grants of the key with this id (the key's public id, never the key itself)")
+	cmd.Flags().StringVar(&keyID, "key-id", "", "the key's id, as the argument names it")
+	_ = cmd.Flags().MarkHidden("key-id")
 	sc.add(cmd, "whose grants to list")
 	cmd.MarkFlagsMutuallyExclusive("key-id", "tenant", "installation")
-	cmd.MarkFlagsOneRequired("key-id", "tenant", "installation")
 	l.add(cmd)
 	return cmd
 }

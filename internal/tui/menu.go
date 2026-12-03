@@ -27,6 +27,8 @@ type menuScreen struct {
 	all    []menuItem
 	items  []menuItem
 	cursor int
+	// backup says the caller may back the installation up, so the keys say b.
+	backup bool
 
 	// The summary of the archive the home screen shows: its call's generation,
 	// whether it is on its way, whether its timer is armed, the status of each
@@ -56,44 +58,21 @@ func visible(all []menuItem, a *access) []menuItem {
 	return out
 }
 
-// newMenu makes the menu, with the screens this version has.
+// newMenu makes the menu from the places reached from home, in their order.
 func newMenu(c *ctx) menuScreen {
-	all := []menuItem{
-		{"Tenants", "the independent archives; open one for what it holds and what may be done to it", nil, func(c *ctx) tea.Cmd {
-			s, cmd := newTenantList(c)
-			return push(s, cmd)
-		}},
-		{"Keys", "who may call the API; make one, revoke one, see its grants", func(a *access) bool { return a.onInstallation(v1.Role_ROLE_ADMIN) }, func(c *ctx) tea.Cmd {
-			s, cmd := newKeyList(c)
-			return push(s, cmd)
-		}},
-		{"Settings", "the installation's defaults", func(a *access) bool { return a.onInstallation(v1.Role_ROLE_ADMIN) }, func(c *ctx) tea.Cmd {
-			s, cmd := newInstallationSettings(c)
-			return push(s, cmd)
-		}},
-		{"Audit log", "what was done, by which key, newest first; v verifies its seal", func(a *access) bool { return a.onInstallation(v1.Role_ROLE_ADMIN) }, func(c *ctx) tea.Cmd {
-			s, cmd := newAuditList(c, installationScope())
-			return push(s, cmd)
-		}},
-		{"Retention", "every tenant's retention clock: which are paused for a clock jump; c confirms the time for all", func(a *access) bool { return a.onInstallation(v1.Role_ROLE_ADMIN) }, func(c *ctx) tea.Cmd {
-			s, cmd := newClockList(c)
-			return push(s, cmd)
-		}},
-		// Switching needs no grant: a key with none may want another context.
-		{"Contexts", "the servers this command line knows; switch to one without leaving", func(*access) bool { return true }, func(c *ctx) tea.Cmd {
-			s, cmd := newContextList(c)
-			return push(s, cmd)
-		}},
-		{"Events", "the installation's own events as they happen: keys, grants, tenants, configuration", instAdmin, func(c *ctx) tea.Cmd {
-			s, cmd := newInstallationEvents(c)
-			return push(s, cmd)
-		}},
-		{"Webhooks", "the installation's webhooks, which deliver its own events to a platform", instAdmin, func(c *ctx) tea.Cmd {
-			s, cmd := newInstallationWebhooks(c)
-			return push(s, cmd)
-		}},
+	var all []menuItem
+	for _, p := range children("home") {
+		if p.offMenu {
+			continue
+		}
+		need := p.need
+		all = append(all, menuItem{label: p.Title, about: p.about,
+			allow: func(a *access) bool { return need.allows(a, "") },
+			open:  func(c *ctx) tea.Cmd { return openPlace(c, p, placeArgs{}) }})
 	}
-	return menuScreen{base: base{c.newID()}, all: all, items: visible(all, c.acc)}
+	m := menuScreen{base: base{c.newID()}, all: all, items: visible(all, c.acc)}
+	m.backup = m.mayBackUp(c)
+	return m
 }
 
 // update applies a message: keys move the cursor, and enter or a number opens
@@ -104,6 +83,7 @@ func (m menuScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		// The caller is known now: leave out what its grants do not allow, and
 		// read what the archive holds.
 		m.items = visible(m.all, c.acc)
+		m.backup = m.mayBackUp(c)
 		m.cursor = max(min(m.cursor, len(m.items)-1), 0)
 		m.who, m.caller = msg.principal, callerText(msg.principal)
 		return m.start(c)
@@ -113,6 +93,11 @@ func (m menuScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		}
 		m.loading = false
 		m.tenants, m.more, m.sumErr = msg.tenants, msg.more, msg.err
+		names := make([]string, 0, len(msg.tenants))
+		for _, t := range msg.tenants {
+			names = append(names, t.GetTenant())
+		}
+		c.names.remember("tenant", "", names)
 		m.updated = c.now()
 		return m, nil
 	case reloadMsg:
@@ -135,6 +120,9 @@ func (m menuScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	}
 	if len(m.items) == 0 {
 		return m, nil
+	}
+	if name == "b" && m.mayBackUp(c) {
+		return m, openPlaceByID(c, "backup")
 	}
 	switch name {
 	case "up", "k":
@@ -173,7 +161,28 @@ func (m menuScreen) refreshedAt() time.Time { return m.updated }
 // editing is false: the menu takes no text.
 func (menuScreen) editing() bool { return false }
 
-// keys lists the keys of the menu.
+// keys lists the keys of the menu; b backs the installation up, for an admin
+// of the installation.
 func (m menuScreen) keys() []keyHelp {
-	return []keyHelp{{"up/down", "move"}, {"enter", "open"}, {"1-" + strconv.Itoa(max(len(m.items), 1)), "open"}, {"ctrl+r", "refresh"}}
+	keys := []keyHelp{{"up/down", "move"}, {"enter", "open"}, {"1-" + strconv.Itoa(max(len(m.items), 1)), "open"}, {"ctrl+r", "refresh"}}
+	if m.backup {
+		keys = append(keys, keyHelp{"b", "back up"})
+	}
+	return keys
+}
+
+// mayBackUp says whether the caller may back the installation up: the place's
+// own rule, as every place has it.
+func (m menuScreen) mayBackUp(c *ctx) bool {
+	p, ok := placeByID("backup")
+	return ok && p.need.allows(c.acc, "")
+}
+
+// openPlaceByID opens the place with the id, from nowhere in particular.
+func openPlaceByID(c *ctx, id string) tea.Cmd {
+	p, ok := placeByID(id)
+	if !ok {
+		return nil
+	}
+	return openPlace(c, p, placeArgs{})
 }

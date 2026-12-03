@@ -25,8 +25,8 @@ import (
 //   - a record with no row is applied as it reads, by the rule a restore
 //     adopts it by (record.Correction.Alone): a delete committed, purging,
 //     purged or still prepared hides what it names (the last the
-//     fail-closed side, counted unresolved), one abandoned or undone shows
-//     it; a relabel or a move published hides its old tree, one prepared
+//     fail-closed side; each such delete is counted unresolved, no row
+//     confirming it), one abandoned or undone shows it; a relabel or a move published hides its old tree, one prepared
 //     or abandoned (or a move undone) its new tree; a replace hides
 //     nothing.
 //

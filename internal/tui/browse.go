@@ -130,7 +130,7 @@ func newPatientList(c *ctx, tenant string) (screen, tea.Cmd) {
 			{"ID", s.GetId()},
 			{"Holds", num(s.GetStudyCount()) + " studies, " + num(s.GetInstanceCount()) + " instance(s), " + output.Human(s.GetSizeBytes())},
 			{"Archived", "first " + listTime(s.GetArchiveTime(), c.loc) + ", last " + listTime(s.GetUpdateTime(), c.loc)},
-			{"Next", "enter lists its studies; d downloads everything it holds"},
+			{"Next", "enter lists its studies; D downloads everything it holds; space marks it"},
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
@@ -142,7 +142,8 @@ func newPatientList(c *ctx, tenant string) (screen, tea.Cmd) {
 		return push(ns, cmd)
 	}
 	patient := func(r any) []string { s, _ := r.(*v1.Patient); return []string{s.GetLabel()} }
-	l.actions = append([]action{downloadAction(tenant, patient), markAction(tenant, patient), sortAction()}, changeActions(c, tenant, patient,
+	l.mark = markOf(tenant, patient)
+	l.actions = append([]action{downloadAction(tenant, patient), markAction(tenant, patient), selectionAction(tenant), sortAction()}, changeActions(c, tenant, patient,
 		action{key: "g", help: "merge", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 			return push(newMergeForm(c, tenant, patient(r)[0]), nil)
 		}}, transferAction(tenant, patient))...)
@@ -186,7 +187,8 @@ func newStudyList(c *ctx, tenant, patient string) (screen, tea.Cmd) {
 		return push(ns, cmd)
 	}
 	study := func(r any) []string { s, _ := r.(*v1.Study); return []string{patient, s.GetLabel()} }
-	l.actions = append([]action{downloadAction(tenant, study), markAction(tenant, study), sortAction()}, changeActions(c, tenant, study,
+	l.mark = markOf(tenant, study)
+	l.actions = append([]action{downloadAction(tenant, study), markAction(tenant, study), selectionAction(tenant), sortAction()}, changeActions(c, tenant, study,
 		action{key: "o", help: "move", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 			return push(newMoveForm(c, tenant, strings.Join(study(r), "/")), nil)
 		}}, transferAction(tenant, study))...)
@@ -218,7 +220,7 @@ func newSeriesList(c *ctx, tenant, patient, study string) (screen, tea.Cmd) {
 			{"Series", output.Value(w, s.GetModality()) + " series " + seriesText(s) + ", " + quoted(w, s.GetSeriesDescription())},
 			{"Holds", num(s.GetInstanceCount()) + " instance(s), " + output.Human(s.GetSizeBytes())},
 			{"Kept on", "storage " + output.Dash(s.GetStorage()) + ", received by " + output.Dash(s.GetReceiver())},
-			{"Archived", listTime(s.GetArchiveTime(), c.loc) + "; enter lists its instances, i shows its record and checksum"},
+			{"Archived", listTime(s.GetArchiveTime(), c.loc) + "; enter lists its instances, i shows its record and checksum, space marks it"},
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
@@ -237,7 +239,9 @@ func newSeriesList(c *ctx, tenant, patient, study string) (screen, tea.Cmd) {
 		}},
 		downloadAction(tenant, series),
 		markAction(tenant, series),
+		selectionAction(tenant),
 	}, changeActions(c, tenant, series)...)
+	l.mark = markOf(tenant, series)
 	l.actions = append(l.actions, sendActions(c, tenant, series)...)
 	if linksOffered(c) {
 		l.actions = append(l.actions, linkAction(tenant, func(r any) (*v1.Series, string) { s, _ := r.(*v1.Series); return s, "" })...)
@@ -262,7 +266,7 @@ func newHeaderList(c *ctx, tenant string, s *v1.Series) (screen, tea.Cmd) {
 		return paneCard(c, l.paneRoom(c), "instance "+in.GetInstanceId(), []pair{
 			{"Revision", itoa(int64(in.GetRevision()))},
 			{"SOP instance UID", output.Dash(in.GetSopInstanceUid())},
-			{"Header", headerState(in) + "; enter shows every attribute; d downloads the series"},
+			{"Header", headerState(in) + "; enter shows every attribute; D downloads this instance; space marks it"},
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
@@ -270,10 +274,15 @@ func newHeaderList(c *ctx, tenant string, s *v1.Series) (screen, tea.Cmd) {
 	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		in, _ := r.ref.(*v1.InstanceMetadata)
-		return push(newInstanceHeader(c, in), nil)
+		ns, cmd := newInstanceHeader(c, tenant, s, in.GetInstanceId())
+		return push(ns, cmd)
 	}
-	series := func(any) []string { return []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel()} }
-	l.actions = []action{downloadAction(tenant, series)}
+	instance := func(r any) []string {
+		in, _ := r.(*v1.InstanceMetadata)
+		return []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel(), in.GetInstanceId()}
+	}
+	l.mark = markOf(tenant, instance)
+	l.actions = []action{downloadAction(tenant, instance), markAction(tenant, instance), selectionAction(tenant)}
 	if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
 		l.actions = append(l.actions, action{key: "e", help: "edit headers", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 			in, _ := r.(*v1.InstanceMetadata)
@@ -363,4 +372,23 @@ func sortSeries(rows []row) {
 		return int(s.GetSeriesNumber())
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return key(rows[i]) < key(rows[j]) })
+}
+
+// seriesPanels are the panels of a series: the series it is, its size, where it
+// is kept and when, and its identifiers, which take the whole width.
+func seriesPanels(c *ctx, s *v1.Series) []panelSpec {
+	w := s.GetValuesWithheld()
+	// The stable id first: what a platform keeps, since a label may change;
+	// a masked key is shown it too, as it is never a value of the data.
+	ids := rowsPanel(c, "Identifiers", []pair{{"ID", s.GetId()}, {"Series UID", output.Value(w, s.GetSeriesInstanceUid())},
+		{"Manifest", s.GetManifestSha256()}})
+	ids.wide = true
+	return []panelSpec{
+		rowsPanel(c, "Series", []pair{{"Description", output.Value(w, s.GetSeriesDescription())}, {"Modality", output.Value(w, s.GetModality())},
+			{"Number", seriesText(s)}}),
+		rowsPanel(c, "Size", []pair{{"Instances", num(s.GetInstanceCount())}, {"Size", output.Human(s.GetSizeBytes())}}),
+		rowsPanel(c, "Kept", []pair{{"Storage", s.GetStorage()}, {"Receiver", s.GetReceiver()}}),
+		rowsPanel(c, "Dates", madePairsAs(c, "Archived", s.GetArchiveTime(), s.GetUpdateTime())),
+		ids,
+	}
 }

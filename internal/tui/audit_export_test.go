@@ -92,7 +92,7 @@ func TestAuditExportIsNotOfferedToAMaskedKey(t *testing.T) {
 	r := newKeyRig(t, 120, 40, []keyGrant{{role: v1.Role_ROLE_ADMIN}}, maskedKeySetup(addLab))
 	r.key("enter", "enter")
 	r.expect("Tenant lab1")
-	r.key("a")
+	r.key("A")
 	r.expect("Audit log of tenant lab1")
 	r.key("x")
 	r.refuse("Export the audit log")

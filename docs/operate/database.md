@@ -31,8 +31,21 @@ connections that stand unused for a minute are closed and opened again when the
 tenant is next used. A served tenant keeps its write connection (its reception
 pipeline looks at the database every second), so it is the extra read connections of
 a burst that are given back; at start the server warns when every
-tenant busy at once would pass the limit. A Postgres tenant holds sockets in a pool
-that gives its connections back when idle.
+tenant busy at once would pass the limit.
+
+A Postgres tenant holds a pool of at most four connections, and gives them back when
+they stand unused for a minute, down to one that it keeps. So a server with 30
+Postgres tenants that nobody is using holds about 30 connections (measured: 31 after
+a minute and a half, 61 right after all 30 were migrated), and one that all of them
+use at once holds up to 120, plus the master's pool. Postgres allows 100
+connections by default (`max_connections`), and a server that is told "too many
+clients" is past it. Two ways to stay under it: raise `max_connections` on the
+Postgres server (each connection is a process there, so a connection pooler such
+as PgBouncer in front is the answer past a few hundred), or give the busy tenants
+a smaller pool in their address, for example `?pool_max_conns=2` (never below 2:
+a migration needs two). An address that expects more says so the same way
+(`?pool_max_conns=16`); `pool_min_conns` and `pool_max_conn_idle_time` in the
+address change the one kept and the minute.
 
 SQLite is the default so that a first trial needs nothing. Anything that holds data
 others depend on uses Postgres. Both pass the same contract tests on every change,

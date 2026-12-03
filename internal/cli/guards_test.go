@@ -348,7 +348,7 @@ func TestUsageErrors(t *testing.T) {
 		want string
 	}{
 		"no command":     {nil, "nopacs: no command (usage: nopacs <noun> <verb> [flags], for example nopacs tenant list); try \"nopacs --help\"\n"},
-		"unknown":        {[]string{"nope"}, "nopacs: unknown command \"nope\" for \"nopacs\"; try \"nopacs --help\"\n"},
+		"unknown":        {[]string{"nope"}, "nopacs: unknown command \"nope\" for \"nopacs\"; did you mean node?; try \"nopacs --help\"\n"},
 		"terminal codes": {[]string{"\x1b[2J"}, "nopacs: unknown command \"\\x1b[2J\" for \"nopacs\"; try \"nopacs --help\"\n"},
 		"no verb":        {[]string{"tenant"}, "nopacs: tenant needs a verb: create, delete, export, import, list, reclaim, show, status, watch; try \"nopacs tenant --help\"\n"},
 		"wrong verb":     {[]string{"tenant", "nope"}, "nopacs: unknown command \"nope\" for \"nopacs tenant\"; try \"nopacs tenant --help\"\n"},
@@ -428,7 +428,7 @@ func TestGrammar(t *testing.T) {
 		"tenant export": true, "tenant reclaim": true,
 		"key create": true, "key list": true, "key show": true, "key revoke": true, "key rotate": true, "key extend": true, "key set": true, "key reinstate": true,
 		"grant set": true, "grant list": true, "grant unset": true,
-		"setting get": true, "setting set": true, "setting unset": true, "setting list": true,
+		"setting get": true, "setting set": true, "setting add": true, "setting remove": true, "setting unset": true, "setting list": true,
 		"audit list": true, "audit verify": true, "audit checkpoints": true, "audit export": true, "audit public-key": true,
 		"storage create": true, "storage list": true, "storage show": true, "storage update": true, "storage delete": true, "storage test": true,
 		"receiver create": true, "receiver list": true, "receiver show": true, "receiver update": true, "receiver delete": true,
@@ -443,7 +443,7 @@ func TestGrammar(t *testing.T) {
 		"job scrub": true, "job rebuild": true, "job findings": true, "job finding": true,
 		"deid check": true, "deid dry-run": true, "deid code": true, "deid rerun": true, "deid coverage": true, "receiver try-profile": true,
 		"deid template create": true, "deid template update": true, "deid template import": true, "deid template list": true, "deid template delete": true,
-		"profile create": true, "profile edit": true, "profile get": true, "profile list": true, "profile versions": true, "profile export": true,
+		"profile create": true, "profile edit": true, "profile show": true, "profile list": true, "profile versions": true, "profile export": true,
 		"profile validate": true, "profile describe": true, "profile try": true, "profile explain": true, "profile diff": true,
 		"profile lookup import": true, "profile lookup list": true,
 		"reception list": true, "reception show": true, "reception retry": true, "reception discard": true, "study ingest": true,

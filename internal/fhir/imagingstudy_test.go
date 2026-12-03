@@ -3,9 +3,11 @@ package fhir
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -100,28 +102,101 @@ func TestBodyLeavesInstancesOutPastTheBound(t *testing.T) {
 	}
 }
 
-// TestStudyOf guards the events a study is written for: a settled
-// reception's and a completed MPPS's study, never one without labels or
-// another event.
-func TestStudyOf(t *testing.T) {
-	cases := []struct {
-		ev   tenant.Event
-		ok   bool
-		want string
-	}{
-		{tenant.Event{Payload: &tenant.StudySettled{PatientLabel: "a", StudyLabel: "b"}}, true, "a/b"},
-		{tenant.Event{Payload: &tenant.StudyCompleted{PatientLabel: "c", StudyLabel: "d"}}, true, "c/d"},
-		{tenant.Event{Payload: &tenant.StudyCompleted{}}, false, "/"},
-		{tenant.Event{Payload: &tenant.StorageSpaceChanged{}}, false, "/"},
+// TestRefOf guards the events a study is sent for and the labels it is sent
+// at: a completion's study; a correction's study at the labels it has after
+// the correction (a relabel's new study label, a move's new patient, the
+// old labels after an undo); a published delete as removable; never an event
+// without labels, a correction of a whole patient, one not published or
+// undone, or another event; and a study_settled whatever its MPPS says (a
+// series that arrives after the completion is mirrored only by it).
+func TestRefOf(t *testing.T) {
+	changed := func(kind record.Kind, state record.State, study, series, to string) tenant.Event {
+		return tenant.Event{Payload: &tenant.CatalogChanged{Kind: kind, State: state, PatientLabel: "p", StudyLabel: study, SeriesLabel: series,
+			ToLabel: to, StudyID: "std_1"}}
 	}
-	for i, c := range cases {
-		s, ss, ok := StudyOf(c.ev)
-		if ok != c.ok || (ok && s+"/"+ss != c.want) {
-			t.Errorf("case %d: %q %q %v", i, s, ss, ok)
+	settled := func(mpps string) tenant.Event {
+		return tenant.Event{Payload: &tenant.StudySettled{PatientLabel: "a", StudyLabel: "b", IngestSummary: tenant.IngestSummary{MPPS: tenant.MPPSSummary{State: mpps}}}}
+	}
+	cases := []struct {
+		name    string
+		ev      tenant.Event
+		want    string
+		ok      bool
+		removed bool
+	}{
+		{"settled", settled("none"), "a/b", true, false},
+		{"settled, MPPS in progress", settled("in_progress"), "a/b", true, false},
+		{"settled, MPPS completed", settled("completed"), "a/b", true, false},
+		{"completed", tenant.Event{Payload: &tenant.StudyCompleted{PatientLabel: "c", StudyLabel: "d"}}, "c/d", true, false},
+		{"completed without labels", tenant.Event{Payload: &tenant.StudyCompleted{}}, "", false, false},
+		{"another event", tenant.Event{Payload: &tenant.StorageSpaceChanged{}}, "", false, false},
+		{"delete", changed(record.KindDelete, record.StateCommitted, "s", "", ""), "p/s", true, true},
+		{"delete of a series", changed(record.KindDelete, record.StateCommitted, "s", "x", ""), "p/s", true, true},
+		{"delete undone", changed(record.KindDelete, record.StateUndone, "s", "", ""), "p/s", true, false},
+		{"study relabel", changed(record.KindRelabel, record.StateCommitted, "s", "", "t"), "p/t", true, false},
+		{"study relabel undone", changed(record.KindRelabel, record.StateUndone, "s", "", "t"), "p/s", true, false},
+		{"series relabel", changed(record.KindRelabel, record.StateCommitted, "s", "x", "y"), "p/s", true, false},
+		{"move", changed(record.KindMove, record.StateCommitted, "s", "", "q"), "q/s", true, false},
+		{"move undone", changed(record.KindMove, record.StateUndone, "s", "", "q"), "p/s", true, false},
+		{"replace", changed(record.KindReplace, record.StateCommitted, "s", "x", ""), "p/s", true, false},
+		{"edit", changed(record.KindEdit, record.StateCommitted, "s", "x", ""), "p/s", true, false},
+		{"patient relabel", changed(record.KindRelabel, record.StateCommitted, "", "", "q"), "", false, false},
+		{"prepared", changed(record.KindDelete, record.StatePrepared, "s", "", ""), "", false, false},
+		{"purged", changed(record.KindDelete, record.StatePurged, "s", "", ""), "", false, false},
+	}
+	for _, c := range cases {
+		r, ok := RefOf(c.ev)
+		if ok != c.ok || (ok && r.PatientLabel+"/"+r.StudyLabel != c.want) || r.Removable != c.removed {
+			t.Errorf("%s: %+v %v", c.name, r, ok)
 		}
+	}
+	if r, _ := RefOf(changed(record.KindDelete, record.StateCommitted, "s", "", "")); r.StudyID != "std_1" {
+		t.Errorf("the study's id is not carried: %+v", r)
 	}
 	if StudyUIDCondition("1.2.3") != "urn:dicom:uid|urn:oid:1.2.3" {
 		t.Error(StudyUIDCondition("1.2.3"))
+	}
+}
+
+// TestRemovedIsEnteredInError guards the notification of a study the archive
+// no longer holds: status entered-in-error, the study's identifiers, and no
+// series or UID.
+func TestRemovedIsEnteredInError(t *testing.T) {
+	b, err := Removed(Study{Tenant: "lab", PatientLabel: "p", StudyLabel: "s", StudyID: "std_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r struct {
+		Status     string `json:"status"`
+		Identifier []struct{ System, Value string }
+		Series     []any `json:"series"`
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.Status != "entered-in-error" || len(r.Identifier) != 2 || r.Identifier[0].System != "urn:nopacs:lab:study-id" || len(r.Series) != 0 {
+		t.Errorf("resource %s", b)
+	}
+	if _, err := Removed(Study{Tenant: "lab"}); err == nil {
+		t.Error("a study without labels was written")
+	}
+}
+
+// TestConditionsSurviveARelabel guards the conditional update of a study
+// that has its stable id: the condition names the id and the Study Instance
+// UID, never the labels, so a relabeled or moved study updates its resource
+// instead of making a second one.
+func TestConditionsSurviveARelabel(t *testing.T) {
+	a := Study{Tenant: "lab", PatientLabel: "p1", StudyLabel: "s1", StudyID: "std_1", UID: "2.25.1"}
+	b := a
+	b.PatientLabel, b.StudyLabel = "p2", "s2"
+	if !slices.Equal(Conditions(a), Conditions(b)) {
+		t.Errorf("a relabel changed the conditions: %v, %v", Conditions(a), Conditions(b))
+	}
+	for _, c := range Conditions(a) {
+		if strings.Contains(c, "p1") || strings.Contains(c, "s1") {
+			t.Errorf("condition %q names a label", c)
+		}
 	}
 }
 

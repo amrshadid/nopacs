@@ -135,7 +135,7 @@ a letter. It is used in paths on the server, so nothing else is accepted.`,
 	cmd.Flags().StringVar(&dbFile, "db-file", "", "path of a file that holds the Postgres address of the tenant's database")
 	cmd.MarkFlagsMutuallyExclusive("db-env", "db-file")
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
-	addExistsOK(cmd, &existsOk)
+	addExistsOK(cmd, &existsOk, "the database address")
 	return cmd
 }
 

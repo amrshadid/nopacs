@@ -483,8 +483,15 @@ func (k Sending) EndRetrieve(ctx context.Context, id string, state tenant.JobSta
 // dropRetrieveSelection deletes a retrieve job's sealed originals, in the
 // transaction that ends the job: once it has ended nothing asks the node
 // for them again, and an original kept past its use is one more place it
-// could be read from.
+// could be read from. Where the database allows (SendingDialect.Overwrite)
+// the bytes are first overwritten in the same transaction, so the page that
+// held them does not keep them once the value is NULL.
 func (k Sending) dropRetrieveSelection(ctx context.Context, tx SendingTx, id string) error {
+	if k.D.Overwrite != "" {
+		if _, err := tx.Exec(ctx, k.D.Overwrite, id); err != nil {
+			return err
+		}
+	}
 	_, err := tx.Exec(ctx, `UPDATE retrieve_jobs SET selection = NULL WHERE job_id = ?`, id)
 	return err
 }

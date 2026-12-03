@@ -214,6 +214,7 @@ func (h quarantineHandler) ListQuarantinedFiles(_ context.Context, req *v1.ListQ
 			req.GetReception() != "" && f.GetReception() != req.GetReception(),
 			req.GetStudyInstanceUid() != "" && f.GetStudyInstanceUid() != req.GetStudyInstanceUid(),
 			req.GetSopInstanceUid() != "" && f.GetSopInstanceUid() != req.GetSopInstanceUid(),
+			!deviceMatches(f, req),
 			req.GetStartTime() != nil && f.GetQuarantineTime().AsTime().Before(req.GetStartTime().AsTime()),
 			req.GetEndTime() != nil && !f.GetQuarantineTime().AsTime().Before(req.GetEndTime().AsTime()):
 			continue
@@ -228,6 +229,22 @@ func (h quarantineHandler) ListQuarantinedFiles(_ context.Context, req *v1.ListQ
 		return nil, err
 	}
 	return &v1.ListQuarantinedFilesResponse{Files: all[from:to], NextPageToken: next}, nil
+}
+
+// deviceMatches reports whether a record passes the filter's cause and device
+// fields: the cause is the record's fixed cause (its details' "cause"), the
+// device names compare in lower case, and a file with no device never
+// matches a device filter.
+func deviceMatches(f *v1.QuarantinedFile, req *v1.ListQuarantinedFilesRequest) bool {
+	if c := req.GetCause(); c != "" && f.GetDetails()["cause"] != c {
+		return false
+	}
+	for _, p := range [][2]string{{req.GetDeviceManufacturer(), f.GetDeviceManufacturer()}, {req.GetDeviceModel(), f.GetDeviceModel()}, {req.GetDeviceStation(), f.GetDeviceStation()}} {
+		if p[0] != "" && !strings.EqualFold(strings.TrimSpace(p[0]), strings.TrimSpace(p[1])) {
+			return false
+		}
+	}
+	return true
 }
 
 // findFile returns a tenant's quarantined file or the contract's NOT_FOUND.
@@ -365,7 +382,9 @@ func (h quarantineHandler) DecideQuarantinedFiles(_ context.Context, req *v1.Dec
 		return nil, err
 	}
 	reject := req.GetDecision() == v1.QuarantineDecision_QUARANTINE_DECISION_REJECT
-	switch {
+	switch f := req.GetFilter(); {
+	case f.GetTenant() != "" || f.GetState() != v1.QuarantineState_QUARANTINE_STATE_UNSPECIFIED || f.GetPageSize() != 0 || f.GetPageToken() != "":
+		return nil, fault.New(fault.Invalid, "filter: leaves tenant, state, page_size and page_token empty: only held files are decided, and the server pages itself")
 	case req.GetDecision() == v1.QuarantineDecision_QUARANTINE_DECISION_UNSPECIFIED:
 		return nil, fault.New(fault.Invalid, "decision: is required")
 	case reject && strings.TrimSpace(req.GetReason()) == "":
@@ -386,6 +405,9 @@ func (h quarantineHandler) DecideQuarantinedFiles(_ context.Context, req *v1.Dec
 			continue
 		}
 		if r := req.GetFilter().GetReception(); r != "" && f.GetReception() != r {
+			continue
+		}
+		if !deviceMatches(f, req.GetFilter()) {
 			continue
 		}
 		if st := req.GetFilter().GetStartTime(); st != nil && f.GetQuarantineTime().AsTime().Before(st.AsTime()) {

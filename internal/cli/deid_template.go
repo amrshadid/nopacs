@@ -211,7 +211,7 @@ exits 8. Needs the admin role on the tenant.`,
 	}
 	f.add(cmd)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
-	addExistsOK(cmd, &existsOk)
+	addExistsOK(cmd, &existsOk, "")
 	return cmd
 }
 

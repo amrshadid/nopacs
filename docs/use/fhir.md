@@ -13,23 +13,37 @@ server, where one study stays one resource however often it completes.
 
 ## When a resource is sent
 
-A FHIR webhook delivers two events, the two that say a study is complete:
+A FHIR webhook delivers three events, the two that say a study is complete and
+the one that says the catalog changed:
 
 - `study_settled`: a reception reached its end after the receiver's quiet
   period (see [knowing a study has arrived](study-complete.md));
 - `study_completed`: the modality's MPPS said it was done and every instance
-  it names has arrived (see [the worklist and MPPS](worklist.md)).
+  it names has arrived (see [the worklist and MPPS](worklist.md));
+- `catalog_changed`: a correction named a study. A study relabeled or moved
+  is sent again and updates the resource it made, found by the study's stable
+  id; a study deleted is removed from the FHIR server (a conditional `DELETE`)
+  or, for a notification, sent with the status `entered-in-error`.
 
-Both are delivered when the webhook names no `--type`; naming one keeps only
-it. A site with MPPS may keep only `study-completed`; one without keeps
+All three are delivered when the webhook names no `--type`; naming some keeps
+only those. A site with MPPS may keep only `study-completed`; one without keeps
 `study-settled`, which also comes when a sender pauses past the quiet period
-and sends more (a second arrival). Each delivery reads the study as the
-catalog holds it at that moment and sends the study whole, so the same study
-is sent once per completion; on a FHIR server the second is an update of the
-same resource, and a platform that receives notifications keeps the latest by
-the study's identifier. A completion of a study the catalog no longer holds
-(moved or purged since) is passed without a request. Any other event type is
-refused for this format: only these two name a study.
+and sends more (a second arrival). A `study_settled` is always sent, also for
+a study whose MPPS completed, so a series that arrives after the completion is
+mirrored. Each delivery reads the study as the catalog holds it at that moment
+and sends the study whole, so the same study is sent once per event; on a FHIR
+server each is an update of the same resource, and a platform that receives
+notifications keeps the latest by the study's identifier, and may be sent a
+whole ImagingStudy at settle and again at completion. A completion of a study
+the catalog no longer holds (moved or purged since) is passed without a
+request. Any other event type is refused for this format: only these three
+name a study.
+
+A correction of a whole patient (a patient relabel, a merge, a patient's
+delete) is not followed: only a correction that names a study is, so the
+studies of a corrected patient stay as last sent. A removal of a study that
+has no stable id in the event (a label could match a newer study's resource)
+sends no `DELETE` to a FHIR server.
 
 ## Making one
 
@@ -69,13 +83,24 @@ To a FHIR server, a conditional update
 ([FHIR 4.0.1 RESTful API](https://hl7.org/fhir/r4/http.html#cond-update)):
 
 ```http
-PUT /fhir/ImagingStudy?identifier=urn%3Adicom%3Auid%7Curn%3Aoid%3A2.25.2486...&identifier=urn%3Anopacs%3Alab1%3Asession-id%7Cses_t3n2ga37btqrofyp HTTP/1.1
+PUT /fhir/ImagingStudy?identifier=urn%3Adicom%3Auid%7Curn%3Aoid%3A2.25.2486...&identifier=urn%3Anopacs%3Alab1%3Astudy-id%7Cstu_t3n2ga37btqrofyp HTTP/1.1
 Content-Type: application/fhir+json
 Accept: application/fhir+json
 Prefer: return=minimal
 Authorization: Bearer <the token>
 webhook-id: evt_...
 ```
+
+A study deleted is removed by a conditional delete that names the same two
+identifiers:
+
+```http
+DELETE /fhir/ImagingStudy?identifier=urn%3Adicom%3Auid%7Curn%3Aoid%3A2.25.2486...&identifier=urn%3Anopacs%3Alab1%3Astudy-id%7Cstu_t3n2ga37btqrofyp HTTP/1.1
+Authorization: Bearer <the token>
+```
+
+and a notification of it is a `POST` of the study's last body with the status
+`entered-in-error`.
 
 The server creates the resource the first time (`201`) and updates it after
 (`200`). The condition names both identifiers, which the server joins with

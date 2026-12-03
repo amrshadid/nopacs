@@ -201,3 +201,47 @@ func (f field) render(avail int) (text string, cursorCol int) {
 	}
 	return string(f.val[start:end]), width(string(f.val[start:f.pos]))
 }
+
+// choiceLine joins the words of a choice into at most avail cells. When they
+// do not fit, it shows the run of them that holds the one picked, with an arrow
+// at the end where more are out of sight, so the line never runs past the
+// screen and the pick is always in view.
+func choiceLine(parts []string, sel, avail int) string {
+	all := strings.Join(parts, " ")
+	if width(all) <= avail {
+		return all
+	}
+	for start := 0; start <= sel; start++ {
+		var b strings.Builder
+		end := start
+		for end < len(parts) {
+			next := parts[end]
+			if end > start {
+				next = " " + next
+			}
+			arrows := 0
+			if start > 0 {
+				arrows += 2
+			}
+			if end+1 < len(parts) {
+				arrows += 2
+			}
+			if width(b.String())+width(next)+arrows > avail {
+				break
+			}
+			b.WriteString(next)
+			end++
+		}
+		if end > sel {
+			out := b.String()
+			if start > 0 {
+				out = "‹ " + out
+			}
+			if end < len(parts) {
+				out += " ›"
+			}
+			return out
+		}
+	}
+	return trunc(parts[sel], avail)
+}

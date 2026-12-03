@@ -52,7 +52,8 @@ func TestAnythingElseIsAUsageError(t *testing.T) {
 		args []string
 		want string
 	}{
-		"unknown word":   {[]string{"nope"}, `nopacs: unknown command "nope" for "nopacs"; try "nopacs --help"` + "\n"},
+		"unknown word":   {[]string{"zzqqxx"}, `nopacs: unknown command "zzqqxx" for "nopacs"; try "nopacs --help"` + "\n"},
+		"near a command": {[]string{"nope"}, `nopacs: unknown command "nope" for "nopacs"; did you mean node?; try "nopacs --help"` + "\n"},
 		"no word":        {nil, `nopacs: no command (usage: nopacs <noun> <verb> [flags], for example nopacs tenant list); try "nopacs --help"` + "\n"},
 		"extra words":    {[]string{"version", "now"}, `nopacs: unknown command "now" for "nopacs version"; try "nopacs version --help"` + "\n"},
 		"terminal codes": {[]string{"\x1b[2J"}, `nopacs: unknown command "\x1b[2J" for "nopacs"; try "nopacs --help"` + "\n"},
@@ -212,7 +213,7 @@ func TestBuiltBinary(t *testing.T) {
 		exit int
 		line string
 	}{
-		"usage":       {[]string{"nope"}, exitUsage, `nopacs: unknown command "nope" for "nopacs"; try "nopacs --help"`},
+		"usage":       {[]string{"nope"}, exitUsage, `nopacs: unknown command "nope" for "nopacs"; did you mean node?; try "nopacs --help"`},
 		"unavailable": {[]string{"--data-dir", t.TempDir(), "whoami"}, exitUnavailable, "nopacs: whoami: cannot reach the server at "},
 	} {
 		stdout.Reset()

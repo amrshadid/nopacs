@@ -30,7 +30,7 @@ func TestSenderCommands(t *testing.T) {
 			"Health since:     2026-11-17 15:00:00 +03:00\nHost:             pacs.lab.example\nPort:             104\n"+
 			"Called AE title:  ORTHANC\nCalling AE title: NOPACS\nTLS:              none (plain TCP)\n"+
 			"Max associations: 4\nRate bound:       no bound of its own\nConnect timeout:  30s\nResponse timeout: 5m\n"+
-			"Created:          2026-11-17 15:00:00 +03:00\nUpdated:          2026-11-17 15:00:00 +03:00\nEtag:             -\n", "")
+			"Created:          2026-11-17 15:00:00 +03:00\nUpdated:          2026-11-17 15:00:00 +03:00\n", "")
 
 	// The credential comes from standard input, as a person pipes it in.
 	add := typed(r.env, stowToken+"\n", "sender", "add", "lab1", "archive2", "--type", "stow", "--url", "https://pacs2.lab.example/dicom-web",
@@ -38,7 +38,7 @@ func TestSenderCommands(t *testing.T) {
 	if add.code != 0 || strings.Contains(add.stdout+add.stderr, stowToken) {
 		t.Fatalf("add stow: %+v", add)
 	}
-	for _, want := range []string{"Type:                      stow\n", "Enabled:                   no\n", "Health:                    down (disabled: the sender is disabled)\n",
+	for _, want := range []string{"Type:                      stow\n", "Enabled:                   no\n", "Health:                    down (disabled)\n",
 		"URL:                       https://pacs2.lab.example/dicom-web\n", "Authentication:            bearer\n", "Credential held:           yes\n",
 		"TLS:                       the system's roots\n", "Max instances per request: 64\n", "Max request size:          256MiB\n"} {
 		if !strings.Contains(add.stdout, want) {
@@ -51,7 +51,7 @@ func TestSenderCommands(t *testing.T) {
 
 	expect(t, r.run("sender", "list", "lab1"), 0,
 		"NAME      TYPE   TO                                       ENABLED  HEALTH\n"+
-			"archive2  stow   https://pacs2.lab.example/dicom-web      no       down (disabled: the sender is disabled)\n"+
+			"archive2  stow   https://pacs2.lab.example/dicom-web      no       down (disabled)\n"+
 			"pacs      dimse  pacs.lab.example:104 (AE title ORTHANC)  yes      unknown (not connected yet)\n", "")
 	list := document(t, r.run("sender", "list", "lab1", "--json"))
 	if ss, _ := list["senders"].([]any); len(ss) != 2 || list["more"] != false {
@@ -196,8 +196,8 @@ func TestSenderUsageErrors(t *testing.T) {
 		"set nothing":           {[]string{"sender", "set", "lab1", "x"}, 2, "nothing to change"},
 		"tls both":              {[]string{"sender", "set", "lab1", "x", "--no-tls", "--tls-ca-file", "ca.pem"}, 2, "none of the others can be"},
 		"remove no yes":         {[]string{"sender", "remove", "lab1", "x"}, 2, "nothing was removed: this would remove sender \"x\" of tenant \"lab1\" and its credential; its jobs stay; run it again with --yes to do it"},
-		"no sender":             {[]string{"sender", "show", "lab1", "ghost"}, 4, "the tenant has no sender with that name"},
-		"test no sender":        {[]string{"sender", "test", "lab1", "ghost"}, 4, "the tenant has no sender with that name"},
+		"no sender":             {[]string{"sender", "show", "lab1", "ghost"}, 4, "no sender named \"ghost\" in tenant \"lab1\""},
+		"test no sender":        {[]string{"sender", "test", "lab1", "ghost"}, 4, "no sender named \"ghost\" in tenant \"lab1\""},
 	}
 	for name, c := range cases {
 		res := r.run(c.args...)

@@ -122,16 +122,45 @@ func TestUnreachableNode(t *testing.T) {
 		DIMSE: tenant.DIMSENode{Host: "127.0.0.1", Port: 1, CalledAETitle: "X", CallingAETitle: "Y"}}.Normalize()
 	refused := errors.New("refused")
 	c, err := New(Config{Node: n, Dial: func(context.Context) (net.Conn, error) { return nil, refused },
-		Phrase: func(err error) (string, bool) {
-			return "the host resolves to no address sender.destinations allows", errors.Is(err, refused)
+		Phrase: func(err error) (string, tenant.SenderFault, bool) {
+			return "the host did not resolve", tenant.SenderFaultUnreachable, errors.Is(err, refused)
 		}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	err = c.Echo(context.Background())
 	var ne *NodeError
-	if !errors.As(err, &ne) || !ne.Unreachable || ne.Phrase != "the host resolves to no address sender.destinations allows" {
+	if !errors.As(err, &ne) || !ne.Unreachable || ne.Phrase != "the host did not resolve" {
 		t.Fatalf("Echo of a node not reached: %v", err)
+	}
+}
+
+// TestAnUnreachableNodeIsToldFromARefusedOne guards the class of a connection
+// that failed before anything was said: only one that was not made (no
+// answer, refused) is a node that could not be reached; a destination the
+// installation's rules do not allow is refused, and so is a failed TLS
+// handshake, neither of which a retry mends.
+func TestAnUnreachableNodeIsToldFromARefusedOne(t *testing.T) {
+	n := tenant.Node{Name: "gone", Type: tenant.NodeDIMSE, Receiver: "scanner",
+		DIMSE: tenant.DIMSENode{Host: "127.0.0.1", Port: 1, CalledAETitle: "X", CallingAETitle: "Y"}}.Normalize()
+	for _, tc := range []struct {
+		fault                tenant.SenderFault
+		unreachable, refused bool
+	}{
+		{tenant.SenderFaultUnreachable, true, false},
+		{tenant.SenderFaultConnectionRefused, true, false},
+		{tenant.SenderFaultAddressNotAllowed, false, true},
+		{tenant.SenderFaultTLSFailed, false, false},
+	} {
+		c, err := New(Config{Node: n, Dial: func(context.Context) (net.Conn, error) { return nil, errors.New("x") },
+			Phrase: func(error) (string, tenant.SenderFault, bool) { return "a phrase", tc.fault, true }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ne *NodeError
+		if err := c.Echo(context.Background()); !errors.As(err, &ne) || ne.Unreachable != tc.unreachable || ne.Refused != tc.refused {
+			t.Errorf("fault %s: %+v, want unreachable %v and refused %v", tc.fault, ne, tc.unreachable, tc.refused)
+		}
 	}
 }
 

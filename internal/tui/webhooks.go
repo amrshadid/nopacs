@@ -51,23 +51,6 @@ func webhookStateText(w *v1.Webhook) string {
 	return s
 }
 
-// allEventWords are the names of every event type the contract has, in the
-// order of its numbers, as the command line writes them.
-func allEventWords() []string {
-	nums := make([]int32, 0, len(v1.EventType_name))
-	for n := range v1.EventType_name {
-		if n != 0 {
-			nums = append(nums, n)
-		}
-	}
-	slices.Sort(nums)
-	out := make([]string, 0, len(nums))
-	for _, n := range nums {
-		out = append(out, eventWord(v1.EventType(n)))
-	}
-	return out
-}
-
 // webhookTypesText is a webhook's event types as one line.
 func webhookTypesText(w *v1.Webhook) string {
 	if len(w.GetEventTypes()) == 0 {
@@ -193,7 +176,7 @@ func newWebhookList(c *ctx, tenant string) (screen, tea.Cmd) {
 		return push(newWebhookDetail(c, tenant, w), nil)
 	}
 	l.actions = append([]action{{key: "a", help: "add", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, _ screen, _ any) tea.Cmd {
-		return push(newCreateWebhook(c, tenant), nil)
+		return newAddWebhookFlow(c, tenant)
 	}}, webhookDeliveriesAction(tenant, true)}, webhookActions(tenant, true)...)
 	l.actions = allowed(c, tenant, l.actions)
 	if !c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
@@ -219,11 +202,11 @@ func webhookActions(tenant string, onRow bool) []action {
 		}}
 	}
 	return []action{
-		act("c", "change", "Change", func(c *ctx, _ screen, w *v1.Webhook) tea.Cmd {
-			// A change from the webhook's screen comes back to it, read again.
-			return push(newEditWebhook(c, tenant, w), nil)
+		act("e", "change", "Change", func(c *ctx, _ screen, w *v1.Webhook) tea.Cmd {
+			// The flow reads the webhook as it is now, with its etag.
+			return newEditWebhookFlow(c, tenant, w.GetName())
 		}),
-		act("t", "test", "Check", func(c *ctx, _ screen, w *v1.Webhook) tea.Cmd {
+		act("t", "test delivery", "Check", func(c *ctx, _ screen, w *v1.Webhook) tea.Cmd {
 			s, cmd := newWebhookTest(c, tenant, w.GetName())
 			return push(s, cmd)
 		}),

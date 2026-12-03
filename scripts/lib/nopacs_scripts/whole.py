@@ -43,7 +43,7 @@ def listing(root):
 
 # Each held instance with its labels and the key of its object on the storage:
 # a row keeps its key only when it is not the layout's key of its series and UID.
-HELD = """SELECT i.sop_instance_uid AS uid, s.study_uid AS study, s.patient_label AS patient, s.study_label AS study,
+HELD = """SELECT i.sop_instance_uid AS uid, s.study_uid AS study_uid, s.patient_label AS patient, s.study_label AS study,
     s.label AS series, lower(hex(coalesce(i.archived_sha256, i.sha256))) AS sha256,
     CASE WHEN i.storage_key = '' THEN 'data/' || s.patient_label || '/' || s.study_label || '/' || s.label || '/'
         || i.sop_instance_uid || '.dcm' ELSE i.storage_key END AS storage_key
@@ -213,6 +213,42 @@ class Proof(Reporting, Programs):
                 return len(self.held(tenant))
             time.sleep(0.3)
         return got
+
+    def wait_receivers(self, receivers=("raw", "deid"), tenant="lab", timeout=60):
+        """Waits until each receiver listens (its health is UP). The API
+        answers before the receivers are bound, so a study sent right after a
+        start can find no one listening; a receiver that never comes up
+        fails the proof at the deadline instead of hanging it."""
+        deadline = time.time() + timeout
+        for name in receivers:
+            while True:
+                r = self.run("receiver", "show", tenant, name, "--json")
+                state = ""
+                if r.returncode == 0:
+                    doc = json.loads(r.stdout or "{}")
+                    state = doc.get("receiver", doc).get("health", {}).get("state", "")
+                if state == "RECEIVER_STATE_UP":
+                    break
+                if time.time() > deadline:
+                    raise Failure("receiver %s of %s is not up after %d s (state %r)" % (name, tenant, timeout, state))
+                time.sleep(0.2)
+
+    def wait_receptions_ended(self, tenant="lab", timeout=120, expected=1):
+        """Waits until at least expected receptions of the tenant exist (none
+        yet is not "all ended") and every one has ended (done or
+        quarantined); `reception list --all` follows every page. A correction is refused while a reception of its target
+        is open, which under load outlasts the arrival of the last file by
+        more than the quiet period."""
+        deadline = time.time() + timeout
+        done = ("RECEPTION_STEP_DONE", "RECEPTION_STEP_QUARANTINED")
+        while True:
+            rs = self.mj("reception", "list", tenant, "--all").get("receptions", [])
+            if len(rs) >= expected and all(r["step"] in done for r in rs):
+                return len(rs)
+            if time.time() > deadline:
+                raise Failure("%d receptions of %s (at least %d expected) have not ended after %d s"
+                              % (sum(1 for r in rs if r["step"] not in done), tenant, expected, timeout))
+            time.sleep(0.5)
 
     # ---- jobs, by the API ----
 

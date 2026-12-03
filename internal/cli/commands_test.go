@@ -232,7 +232,7 @@ func TestTenantCreateSecretsComeFromEnvOrFile(t *testing.T) {
 }
 
 // TestKeyCreateWithRoles guards "key create --role": each --role goes with
-// the --tenant at its place ("" for the installation) in the request, so
+// the --tenant at its place (--installation-role for the installation) in the request, so
 // the key is listed with its grants; a grant the server refuses (a tenant
 // it does not have) makes no key; a --tenant count that does not match the
 // --role count, and a --role with no tenant and no context, are usage
@@ -240,11 +240,11 @@ func TestTenantCreateSecretsComeFromEnvOrFile(t *testing.T) {
 func TestKeyCreateWithRoles(t *testing.T) {
 	r := newRig(t)
 	r.must("tenant", "create", "lab1")
-	res := r.run("key", "create", "--holder", "ops", "--role", "reader", "--tenant", "lab1", "--role", "operator", "--tenant", "")
+	res := r.run("key", "create", "--holder", "ops", "--role", "reader", "--tenant", "lab1", "--installation-role", "operator")
 	if res.code != 0 {
 		t.Fatalf("exit %d: %q", res.code, res.stderr)
 	}
-	got := r.run("grant", "list", "--key-id", "k00000000001")
+	got := r.run("grant", "list", "k00000000001")
 	if !strings.Contains(got.stdout, "reader") || !strings.Contains(got.stdout, "lab1") || !strings.Contains(got.stdout, "operator") {
 		t.Errorf("the key's grants: %q", got.stdout)
 	}
@@ -253,6 +253,9 @@ func TestKeyCreateWithRoles(t *testing.T) {
 	}
 	if list := r.run("key", "list"); strings.Contains(list.stdout, "lost") {
 		t.Errorf("a key whose grant was refused is listed: %q", list.stdout)
+	}
+	if res := r.run("key", "create", "--holder", "x", "--role", "reader", "--tenant", ""); res.code != 2 || !strings.Contains(res.stderr, "--tenant needs a tenant's name") || !strings.Contains(res.stderr, "--installation-role") {
+		t.Errorf("an empty --tenant: exit %d %q, want 2 naming the flag", res.code, res.stderr)
 	}
 	sent := r.fake.Requests()
 	if res := r.run("key", "create", "--holder", "x", "--role", "reader", "--role", "admin", "--tenant", "lab1"); res.code != 2 {
@@ -308,7 +311,7 @@ func TestKeyCommands(t *testing.T) {
 	}
 	expect(t, r.run("key", "show", "k00000000001"), 0,
 		"ID:        k00000000001\nHolder:    ci\nStatus:    active\nCreated:   2026-11-17 15:00:00 +03:00\n"+
-			"Expires:   2027-02-15 15:00:00 +03:00\nLast used: never\nRevoked:   -\n", "")
+			"Expires:   2027-02-15 15:00:00 +03:00\nLast used: never\nRevoked:   -\nNetworks:  any (no network rule)\nGrants:    -\n", "")
 	// Without a terminal and without --yes a revoke sends nothing (exit 2);
 	// --dry-run says what it would do and sends nothing either.
 	before := r.fake.Requests()
@@ -409,13 +412,13 @@ func TestGrantCommands(t *testing.T) {
 		t.Errorf("set --json: %v", doc)
 	}
 
-	expect(t, r.run("grant", "list", "--key-id", "k00000000001"), 0,
+	expect(t, r.run("grant", "list", "k00000000001"), 0,
 		"KEY           SCOPE         ROLE\nk00000000001  installation  admin\nk00000000001  tenant lab1   operator\n", "")
 	expect(t, r.run("grant", "list", "--tenant", "lab1"), 0,
 		"KEY           SCOPE        ROLE\nk00000000001  tenant lab1  operator\n", "")
 	expect(t, r.run("grant", "list", "--installation"), 0,
 		"KEY           SCOPE         ROLE\nk00000000001  installation  admin\n", "")
-	if gs := document(t, r.run("grant", "list", "--key-id", "k00000000001", "--json"))["grants"].([]any); len(gs) != 2 {
+	if gs := document(t, r.run("grant", "list", "k00000000001", "--json"))["grants"].([]any); len(gs) != 2 {
 		t.Errorf("list --json: %v", gs)
 	}
 
@@ -434,18 +437,20 @@ func TestGrantCommands(t *testing.T) {
 	res := r.run("grant", "set", "k00000000001", "--role", "writer", "--installation")
 	expect(t, res, 2, "", "nopacs: grant set: the writer role is not given on the installation (request id req-000013)\n")
 	res = r.run("grant", "set", "knosuchkey01", "--role", "reader", "--tenant", "lab1")
-	expect(t, res, 4, "", "nopacs: grant set: no key has that id (request id req-000014)\n")
+	expect(t, res, 4, "", "nopacs: grant set: no key with id \"knosuchkey01\" (request id req-000014)\n")
 	r.must("key", "revoke", "k00000000001", "--yes")
 	res = r.run("grant", "set", "k00000000001", "--role", "reader", "--tenant", "lab1")
 	expect(t, res, 5, "", "nopacs: grant set: the key is revoked (request id req-000016)\n")
 
 	for name, args := range map[string][]string{
-		"no scope":    {"grant", "set", "k1", "--role", "reader"},
-		"two scopes":  {"grant", "set", "k1", "--role", "reader", "--tenant", "a", "--installation"},
-		"no role":     {"grant", "set", "k1", "--installation"},
-		"bad role":    {"grant", "set", "k1", "--role", "god", "--installation"},
-		"list no arg": {"grant", "list"},
-		"list two":    {"grant", "list", "--key-id", "k1", "--installation"},
+		"no scope":           {"grant", "set", "k1", "--role", "reader"},
+		"two scopes":         {"grant", "set", "k1", "--role", "reader", "--tenant", "a", "--installation"},
+		"no role":            {"grant", "set", "k1", "--installation"},
+		"bad role":           {"grant", "set", "k1", "--role", "god", "--installation"},
+		"list no arg":        {"grant", "list"},
+		"list two":           {"grant", "list", "--key-id", "k1", "--installation"},
+		"list key twice":     {"grant", "list", "k1", "--key-id", "k1"},
+		"list key and scope": {"grant", "list", "k1", "--installation"},
 	} {
 		if res := r.run(args...); res.code != 2 || res.stdout != "" || strings.Count(res.stderr, "\n") != 1 {
 			t.Errorf("%s: %+v, want exit 2 and one line", name, res)
@@ -569,7 +574,7 @@ func TestSettingCommands(t *testing.T) {
 			"worklist.max-matches            500              built-in default\n", "")
 	expect(t, r.run("setting", "unset", "test.retention", "--tenant", "lab1"), 0,
 		"tenant lab1 has no override of test.retention; now applies: 400d (installation)\n", "")
-	expect(t, r.run("setting", "list", "--tenant", "lab1"), 0, "NAME  VALUE  FROM\n", "")
+	expect(t, r.run("setting", "list", "--tenant", "lab1"), 0, "no settings are overridden here\n", "")
 	expect(t, r.run("setting", "unset", "test.retention"), 0,
 		"the installation has no value of test.retention; now applies: 365d (built-in default)\n", "")
 
@@ -663,5 +668,20 @@ func TestAuditCommands(t *testing.T) {
 			t.Errorf("%s: %+v, want exit 2 and one line", name, res)
 		}
 	}
-	expect(t, r.run("audit", "list", "--tenant", "nope"), 4, "", fmt.Sprintf("nopacs: audit list: no tenant has that name (request id req-%06d)\n", r.fake.Requests()))
+	expect(t, r.run("audit", "list", "--tenant", "nope"), 4, "", fmt.Sprintf("nopacs: audit list: no tenant named \"nope\" (request id req-%06d)\n", r.fake.Requests()))
+}
+
+// TestKeyShowSaysWhatTheKeyMayDo guards "key show": the roles the key holds
+// with their scopes, and the networks it may be used from or that it has no
+// network rule.
+func TestKeyShowSaysWhatTheKeyMayDo(t *testing.T) {
+	r := newRig(t)
+	r.must("tenant", "create", "lab1")
+	r.must("key", "create", "--holder", "ops", "--role", "reader", "--tenant", "lab1", "--installation-role", "operator", "--network", "10.20.0.0/16")
+	show := r.run("key", "show", "k00000000001")
+	for _, want := range []string{"Networks:  10.20.0.0/16\n", "Grants:    operator on installation; reader on tenant lab1\n"} {
+		if !strings.Contains(show.stdout, want) {
+			t.Errorf("key show lacks %q:\n%s", want, show.stdout)
+		}
+	}
 }

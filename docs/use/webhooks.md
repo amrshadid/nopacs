@@ -110,7 +110,8 @@ redirect included.
 A webhook may carry an HL7 FHIR 4.0.1 ImagingStudy of each completed study in
 place of the event (`--format fhir-imagingstudy`), posted as above or put on a
 FHIR server by a conditional update (`--fhir-server`): see
-[FHIR ImagingStudy](fhir.md).
+[FHIR ImagingStudy](fhir.md). For that format `--type` accepts `study-settled`,
+`study-completed` and `catalog-changed`, and no other.
 
 ## Verifying a delivery
 

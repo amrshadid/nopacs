@@ -77,6 +77,7 @@ These are for people who change the code. A test that needs an outside tool or a
 | `NOPACS_INCOMING_CRASH_ROOT` | The area's root, the step to stop at and on which hit |
 | `NOPACS_KILL_CHILD_DB` | The database the child makes changes to until it is killed |
 | `NOPACS_KILL_RECEIVED_DB` | The tenant database the child records received files into, from many receptions at once, until it is killed |
+| `NOPACS_KINDS_CORPUS` | The directory of public files the proof of each kind of imaging reads, put there by `make fetch-corpus` (each file checked against the SHA-256 in `scripts/lib/nopacs_scripts/corpus_manifest.json`). |
 | `NOPACS_LEAKTEST_DUMP` | A directory that receives every surface the seeded-identifier test saw, in one file, to read what a run found. |
 | `NOPACS_LEAKTEST_TREE` | A module root the seeded-identifier test builds the server and the command line from, in place of the checkout, for a run against a changed copy. |
 | `NOPACS_MEASURE` | When set, runs the measurement of the gap between the two denial paths; it is a measurement, not a check. Run it without the race detector. |
@@ -119,6 +120,7 @@ These are for people who change the code. A test that needs an outside tool or a
 | `NOPACS_TEST_POSTGRES` | The address of a scratch Postgres database (`postgres://...`) the tests may make schemas in; each test that makes a tenant there gets a schema of its own (`testkit.PostgresSchema`). |
 | `NOPACS_TEST_S3` | How to reach a scratch S3 server, as `http://KEY:SECRET@host:port/bucket`, with `region=NAME` and `pathstyle=0` in the query when needed. |
 | `NOPACS_TEST_SCALE` | When set, runs the scale tests (`TestScale*`, and the tests of the SQLite and Postgres drivers and the registry that work at millions of rows or 1,000 tenants); without it they skip, so a plain `go test` stays quick. |
+| `NOPACS_WHVENV` | A Python virtual environment holding the webhook-signature verifier (the `standardwebhooks` package) that the interactive program's access scenario uses to check a test delivery's signature. |
 
 ## Set by a test or a script for a process it starts
 

@@ -76,12 +76,3 @@ func newPartialScreen(c *ctx, m partialMsg) screen {
 	}
 	return d
 }
-
-// unmark removes references from a tenant's marks; one not marked is
-// passed over.
-func (b *basket) unmark(tenant string, refs ...string) {
-	if b.tenant != tenant {
-		return
-	}
-	b.refs = slices.DeleteFunc(b.refs, func(r string) bool { return slices.Contains(refs, r) })
-}

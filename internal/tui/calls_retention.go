@@ -12,7 +12,6 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
-	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // This file holds the calls of the retention and hold screens.
@@ -52,28 +51,104 @@ func rulesPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 	})
 }
 
-// addRule adds a retention rule.
-func addRule(c *ctx, owner int, tenant string, rule *v1.RetentionRule) tea.Cmd {
+// ruleAsk is a rule as a flow holds it before it is saved: the rule as it
+// should stand and, for a change, the etag it was read with and the fields
+// the change names, so only those are sent. idemKey is made once for the
+// flow, so a save sent again after a lost answer makes one rule.
+type ruleAsk struct {
+	tenant  string
+	rule    *v1.RetentionRule
+	change  bool
+	etag    string
+	paths   []string
+	idemKey string
+}
+
+// rulePreviewMsg is the answer of a check of a rule: the rule as it would be
+// stored and what it would make due.
+type rulePreviewMsg struct {
+	ask  ruleAsk
+	rule *v1.RetentionRule
+	prev *v1.RetentionRulePreview
+}
+
+// ruleSavedMsg is the answer of a save of a rule: the rule as stored.
+type ruleSavedMsg struct {
+	rule   *v1.RetentionRule
+	change bool
+}
+
+// previewRule asks the server what a new rule, or a change of one, would make
+// due, saving nothing (validate_only).
+func previewRule(c *ctx, owner int, ask ruleAsk) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
+		if ask.change {
+			res, err := client.Call(ctx, cl, "retention rule update", func(ctx context.Context) (*v1.UpdateRetentionRuleResponse, error) {
+				return cl.Retention.UpdateRetentionRule(ctx, &v1.UpdateRetentionRuleRequest{Tenant: ask.tenant, Rule: ask.rule,
+					UpdateMask: &fieldmaskpb.FieldMask{Paths: ask.paths}, ValidateOnly: true})
+			})
+			return answer(res, err, func(r *v1.UpdateRetentionRuleResponse) tea.Msg {
+				return rulePreviewMsg{ask: ask, rule: r.GetRule(), prev: r.GetPreview()}
+			})
+		}
 		res, err := client.Call(ctx, cl, "retention rule create", func(ctx context.Context) (*v1.CreateRetentionRuleResponse, error) {
-			return cl.Retention.CreateRetentionRule(ctx, &v1.CreateRetentionRuleRequest{Tenant: tenant, Rule: rule})
+			return cl.Retention.CreateRetentionRule(ctx, &v1.CreateRetentionRuleRequest{Tenant: ask.tenant, Rule: ask.rule, ValidateOnly: true})
 		})
 		return answer(res, err, func(r *v1.CreateRetentionRuleResponse) tea.Msg {
-			return actionDoneMsg{note: "retention rule " + r.GetRule().GetName() + " added"}
+			return rulePreviewMsg{ask: ask, rule: r.GetRule(), prev: r.GetPreview()}
 		})
 	})
 }
 
-// setRule changes the fields of a retention rule the mask names.
-func setRule(c *ctx, owner int, tenant string, rule *v1.RetentionRule, paths []string) tea.Cmd {
+// saveRule makes the rule, or the change of it, for real. A change carries
+// the etag the rule was read with, and is refused if the rule changed since.
+func saveRule(c *ctx, owner int, ask ruleAsk) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "retention rule update", func(ctx context.Context) (*v1.UpdateRetentionRuleResponse, error) {
-			return cl.Retention.UpdateRetentionRule(ctx, &v1.UpdateRetentionRuleRequest{Tenant: tenant, Rule: rule, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
+		if ask.change {
+			res, err := client.Call(ctx, cl, "retention rule update", func(ctx context.Context) (*v1.UpdateRetentionRuleResponse, error) {
+				return cl.Retention.UpdateRetentionRule(ctx, &v1.UpdateRetentionRuleRequest{Tenant: ask.tenant, Rule: ask.rule,
+					UpdateMask: &fieldmaskpb.FieldMask{Paths: ask.paths}, Etag: ask.etag})
+			})
+			return answer(res, err, func(r *v1.UpdateRetentionRuleResponse) tea.Msg { return ruleSavedMsg{rule: r.GetRule(), change: true} })
+		}
+		res, err := client.Call(ctx, cl, "retention rule create", func(ctx context.Context) (*v1.CreateRetentionRuleResponse, error) {
+			return cl.Retention.CreateRetentionRule(ctx, &v1.CreateRetentionRuleRequest{Tenant: ask.tenant, Rule: ask.rule, IdempotencyKey: ask.idemKey})
 		})
-		return answer(res, err, func(r *v1.UpdateRetentionRuleResponse) tea.Msg {
-			return actionDoneMsg{note: "retention rule " + r.GetRule().GetName() + " changed"}
+		return answer(res, err, func(r *v1.CreateRetentionRuleResponse) tea.Msg { return ruleSavedMsg{rule: r.GetRule()} })
+	})
+}
+
+// getRule reads one rule whole, with the etag a change is made against.
+func getRule(c *ctx, owner int, tenant, name string) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		res, err := client.Call(ctx, cl, "retention rule show", func(ctx context.Context) (*v1.GetRetentionRuleResponse, error) {
+			return cl.Retention.GetRetentionRule(ctx, &v1.GetRetentionRuleRequest{Tenant: tenant, Name: name})
+		})
+		return answer(res, err, func(r *v1.GetRetentionRuleResponse) tea.Msg { return detailMsg{ref: r.GetRule()} })
+	})
+}
+
+// removePreviewMsg is the answer of a check of a removal: the rule and what
+// the removal would change.
+type removePreviewMsg struct {
+	rule *v1.RetentionRule
+	prev *v1.RetentionRulePreview
+}
+
+// previewRemoveRule asks what removing a rule would change, removing nothing:
+// the studies that stop being due under it and those that become due once the
+// tenant's notice ends.
+func previewRemoveRule(c *ctx, owner int, tenant, name string) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		res, err := client.Call(ctx, cl, "retention rule delete", func(ctx context.Context) (*v1.DeleteRetentionRuleResponse, error) {
+			return cl.Retention.DeleteRetentionRule(ctx, &v1.DeleteRetentionRuleRequest{Tenant: tenant, Name: name, ValidateOnly: true})
+		})
+		return answer(res, err, func(r *v1.DeleteRetentionRuleResponse) tea.Msg {
+			return detailMsg{ref: removePreviewMsg{rule: r.GetRule(), prev: r.GetPreview()}}
 		})
 	})
 }
@@ -86,7 +161,7 @@ func removeRule(c *ctx, owner int, tenant, name string) tea.Cmd {
 			return cl.Retention.DeleteRetentionRule(ctx, &v1.DeleteRetentionRuleRequest{Tenant: tenant, Name: name})
 		})
 		return answer(res, err, func(r *v1.DeleteRetentionRuleResponse) tea.Msg {
-			return actionDoneMsg{note: "retention rule " + r.GetRule().GetName() + " removed"}
+			return actionDoneMsg{note: "retention rule " + r.GetRule().GetName() + " removed; undo: nopacs retention rule create " + clean(tenant) + " " + clean(r.GetRule().GetName()) + " with the values it had"}
 		})
 	})
 }
@@ -104,12 +179,18 @@ func dueRow(s *v1.DueStudy, loc *time.Location) row {
 		listDate(s.GetDueTime(), loc, "-"), itoa(s.GetInstances()), output.Human(s.GetBytes()), note}, ref: s}
 }
 
-// duePage asks for one page of a tenant's due studies, oldest due first.
-func duePage(c *ctx, owner, gen int, token, tenant, rule string) tea.Cmd {
+// duePage asks for one page of a tenant's due studies, oldest due first; with
+// days above zero, of those due within that many days of now, those due
+// already among them.
+func duePage(c *ctx, owner, gen int, token, tenant, rule string, days int) tea.Cmd {
 	cl, loc := c.client, c.loc
+	req := &v1.ListDueStudiesRequest{Tenant: tenant, Rule: rule, IncludeHeld: true, PageSize: pageSize, PageToken: token}
+	if days > 0 {
+		req.DueBefore = dueBefore(c.now(), days)
+	}
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "retention due", func(ctx context.Context) (*v1.ListDueStudiesResponse, error) {
-			return cl.Retention.ListDueStudies(ctx, &v1.ListDueStudiesRequest{Tenant: tenant, Rule: rule, IncludeHeld: true, PageSize: pageSize, PageToken: token})
+			return cl.Retention.ListDueStudies(ctx, req)
 		})
 		return answer(res, err, func(r *v1.ListDueStudiesResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetStudies()))
@@ -145,27 +226,6 @@ func dispose(c *ctx, owner int, tenant, rule, reason, token string, chosen []*v1
 		})
 		return answer(res, err, func(r *v1.DisposeResponse) tea.Msg {
 			return actionDoneMsg{note: "disposal queued as job " + r.GetJob().GetId()}
-		})
-	})
-}
-
-// getRetention asks for a tenant's retention state, from its status. The
-// answer is searched for the tenant asked for, as the command searches it, and a
-// status that holds none is an error and not an empty state: a screen that
-// showed nothing would read as a retention with no rules.
-func getRetention(c *ctx, owner int, tenant string) tea.Cmd {
-	cl := c.client
-	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "retention clock", func(ctx context.Context) (*v1.GetStatusResponse, error) {
-			return cl.Monitor.GetStatus(ctx, &v1.GetStatusRequest{Scope: tenantScope(tenant)})
-		})
-		return answer(res, err, func(r *v1.GetStatusResponse) tea.Msg {
-			for _, t := range r.GetTenants() {
-				if t.GetTenant() == tenant && t.GetRetention() != nil {
-					return detailMsg{ref: t.GetRetention()}
-				}
-			}
-			return failMsg{fault.New(fault.NotFound, "the server answered no retention state for tenant "+clean(tenant))}
 		})
 	})
 }
@@ -240,21 +300,6 @@ func holdsPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
-	})
-}
-
-// placeHold places a hold. A server that does not serve it yet says so in one
-// plain line, and nothing is held.
-func placeHold(c *ctx, owner int, tenant string, target *v1.HoldTarget, reason string) tea.Cmd {
-	cl := c.client
-	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "hold place", func(ctx context.Context) (*v1.PlaceHoldResponse, error) {
-			return cl.Retention.PlaceHold(ctx, &v1.PlaceHoldRequest{Tenant: tenant, Target: target, Reason: reason})
-		})
-		if err != nil {
-			return failMsg{client.OrNotServed("hold place", err)}
-		}
-		return actionDoneMsg{note: "hold " + res.GetHold().GetId() + " placed on " + output.HoldTarget(res.GetHold().GetTarget())}
 	})
 }
 

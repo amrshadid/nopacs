@@ -94,8 +94,8 @@ type Moves interface {
 // value of the data.
 const (
 	// IdentityRefusedProfile is a rewrite whose new revisions the
-	// profile's hold or its check after refused.
-	IdentityRefusedProfile = "the profile or its check after refused the rewritten files"
+	// profile's hold or its de-identification check refused.
+	IdentityRefusedProfile = "the profile or the de-identification check refused the rewritten files"
 	// IdentityRefusedCharset is a rewrite of files whose character set
 	// would not be kept.
 	IdentityRefusedCharset = "a file's character set would not be kept"

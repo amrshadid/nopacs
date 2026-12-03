@@ -2,19 +2,17 @@ package tui
 
 import (
 	"context"
-	"strconv"
 
 	tea "charm.land/bubbletea/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
-	"github.com/amrshadid/nopacs/internal/cli/pixeltemplate"
 )
 
-// This file holds the calls of the de-identification screens: the coverage
-// report, the pixel templates and the re-run of a profile version. The names
-// given to client.Call are the commands' own.
+// This file holds the calls of the coverage report and the re-run of a
+// profile version; the pixel templates' calls are in calls_templates.go. The
+// names given to client.Call are the commands' own.
 
 // coveragePageMsg is a page of the coverage report. The first page also carries
 // the report's summary and the refresh job running, if any; the pages after it
@@ -126,85 +124,6 @@ func coveragePairs(c *ctx, m coveragePageMsg) []pair {
 		pair{"Series", seriesList},
 		pair{"Instances", num(rep.GetInstances()) + " (" + num(rep.GetInstancesRecorded()) + " with a record)"},
 		pair{"Elements", elements})
-}
-
-// templateRow is a pixel template as the cells of a row.
-func templateRow(t *v1.PixelTemplate) row {
-	class := t.GetSopClass()
-	if class == "" {
-		class = "any"
-	}
-	return row{cells: []string{t.GetManufacturer(), t.GetModel(), strconv.Itoa(int(t.GetRows())) + "x" + strconv.Itoa(int(t.GetColumns())), class,
-		rectsText(t.GetRectangles())}, ref: t}
-}
-
-// rectsText writes rectangles as "deid template create --rect" takes them, joined
-// by spaces.
-func rectsText(rs []*v1.PixelRectangle) string {
-	out := ""
-	for i, r := range rs {
-		if i > 0 {
-			out += " "
-		}
-		out += itoa(int64(r.GetX())) + "," + itoa(int64(r.GetY())) + "," + itoa(int64(r.GetWidth())) + "," + itoa(int64(r.GetHeight()))
-		if r.GetFromRight() {
-			out += ",from-right"
-		}
-		if r.GetFromBottom() {
-			out += ",from-bottom"
-		}
-	}
-	return out
-}
-
-// templatesPage asks for one page of a tenant's pixel templates.
-func templatesPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
-	cl := c.client
-	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "deid template list", func(ctx context.Context) (*v1.ListPixelTemplatesResponse, error) {
-			return cl.Deid.ListPixelTemplates(ctx, &v1.ListPixelTemplatesRequest{Tenant: tenant, PageSize: pageSize, PageToken: token})
-		})
-		return answer(res, err, func(r *v1.ListPixelTemplatesResponse) tea.Msg {
-			rows := make([]row, 0, len(r.GetTemplates()))
-			for _, t := range r.GetTemplates() {
-				rows = append(rows, templateRow(t))
-			}
-			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
-		})
-	})
-}
-
-// addTemplates reads a file of templates, in the command and never in the
-// screen's update, and sends them all or none, as the command line does.
-func addTemplates(c *ctx, owner int, tenant, path string) tea.Cmd {
-	cl := c.client
-	return c.call(owner, func(ctx context.Context) tea.Msg {
-		templates, err := pixeltemplate.ReadFile(path)
-		if err != nil {
-			return failMsg{err}
-		}
-		res, err := client.Call(ctx, cl, "deid template import", func(ctx context.Context) (*v1.CreatePixelTemplatesResponse, error) {
-			return cl.Deid.CreatePixelTemplates(ctx, &v1.CreatePixelTemplatesRequest{Tenant: tenant, Templates: templates})
-		})
-		return answer(res, err, func(r *v1.CreatePixelTemplatesResponse) tea.Msg {
-			return actionDoneMsg{note: itoa(int64(r.GetAdded())) + " pixel templates added to tenant " + tenant}
-		})
-	})
-}
-
-// removeTemplate takes one device's template away, named as it was added.
-func removeTemplate(c *ctx, owner int, tenant string, t *v1.PixelTemplate) tea.Cmd {
-	cl := c.client
-	return c.call(owner, func(ctx context.Context) tea.Msg {
-		_, err := client.Call(ctx, cl, "deid template delete", func(ctx context.Context) (*v1.DeletePixelTemplateResponse, error) {
-			return cl.Deid.DeletePixelTemplate(ctx, &v1.DeletePixelTemplateRequest{Tenant: tenant, Manufacturer: t.GetManufacturer(), Model: t.GetModel(),
-				Rows: t.GetRows(), Columns: t.GetColumns(), SopClass: t.GetSopClass()})
-		})
-		if err != nil {
-			return failMsg{err}
-		}
-		return actionDoneMsg{note: "the pixel template of " + t.GetManufacturer() + " " + t.GetModel() + " removed from tenant " + tenant}
-	})
 }
 
 // rerunDeid makes the de-identification job that runs a newer profile version

@@ -97,6 +97,7 @@ type app struct {
 		clientCert, clientKey string
 		timeout               time.Duration
 		json                  bool
+		verbose               bool
 	}
 }
 
@@ -160,7 +161,7 @@ func (a *app) report(cmd *cobra.Command, err error) int {
 		}
 		// cobra may have refused the arguments before it read --json.
 		a.opts.json = a.opts.json || jsonAsked(a.args)
-		a.fail(fmt.Sprintf("%s; try \"%s\"", fault.Message(err), help), err)
+		a.fail(fmt.Sprintf("%s%s; try \"%s\"", fault.Message(err), suggestFlag(cmd, fault.Message(err)), help), err)
 		return fault.Invalid.ExitCode()
 	}
 	err = re.err
@@ -174,7 +175,14 @@ func (a *app) report(cmd *cobra.Command, err error) int {
 	var ce *client.CallError
 	switch {
 	case errors.As(err, &ce):
-		a.fail(ce.Error(), err)
+		line := ce.Error()
+		if kind == fault.NotFound {
+			line = notFoundLine(cmd, ce, line)
+		}
+		a.fail(line, err)
+		if hint := settingHint(cmd, ce); hint != "" && !a.opts.json {
+			a.line(hint)
+		}
 	case kind == fault.Invalid && cmd != nil:
 		a.fail(fmt.Sprintf("%s: %s", strings.TrimPrefix(cmd.CommandPath(), "nopacs "), fault.Message(err)), err)
 	case kind == fault.Internal:
@@ -184,7 +192,7 @@ func (a *app) report(cmd *cobra.Command, err error) int {
 	default:
 		a.fail(fault.Message(err), err)
 	}
-	return fault.ExitCodeOf(err)
+	return exitStatus(err)
 }
 
 // line writes one line to standard error, cleaned of anything that would act
@@ -345,6 +353,7 @@ with --json that line is a JSON object whose "reason" is a fixed word.
 			return fault.New(fault.Invalid, "no command (usage: nopacs <noun> <verb> [flags], for example nopacs tenant list)")
 		},
 	}
+	root.SuggestionsMinimumDistance = suggestDistance
 	root.SetOut(a.env.Stdout)
 	root.SetErr(a.env.Stderr)
 	// The version flag prints the same line as the version command.
@@ -358,8 +367,9 @@ with --json that line is a JSON object whose "reason" is a fixed word.
 	f.StringVar(&a.opts.caFile, "ca-file", "", "path of a PEM file of certificate authorities to trust for --server, instead of the system's, for a private authority (default: "+client.EnvCAFile+"); it has no effect on the local socket")
 	f.StringVar(&a.opts.clientCert, "tls-client-cert", "", "path of a PEM file of a TLS client certificate to present to --server, for a key that works only with it; needs --tls-client-key (default: "+client.EnvClientCert+")")
 	f.StringVar(&a.opts.clientKey, "tls-client-key", "", "path of the PEM file of that certificate's private key, private to you (default: "+client.EnvClientKey+")")
-	spanVar(f, &a.opts.timeout, "timeout", client.DefaultTimeout, true, "how long one call to the server may take: a whole number and s, m or h, such as 30s or 2m; 0s for the default")
+	spanVar(f, &a.opts.timeout, "timeout", client.DefaultTimeout, true, "how long one call to the server may take: a whole number and s, m, h, d or w, such as 30s or 2m; 0s for the default")
 	f.BoolVar(&a.opts.json, "json", false, "write one JSON document with schemaVersion instead of a table")
+	f.BoolVar(&a.opts.verbose, "verbose", false, "also show what a script uses and a person rarely needs: the etag a change can be guarded with (--if-match) and a feed's place (--json always has them)")
 
 	root.AddCommand(
 		a.newVersion(),
@@ -439,7 +449,7 @@ func noArgs(cmd *cobra.Command, args []string) error {
 	if len(args) == 0 {
 		return nil
 	}
-	return fault.New(fault.Invalid, fmt.Sprintf("unknown command %q for %q", args[0], cmd.CommandPath()))
+	return fault.New(fault.Invalid, fmt.Sprintf("unknown command %q for %q%s", args[0], cmd.CommandPath(), suggestCommand(cmd, args[0])))
 }
 
 // group makes the command of a noun, such as "tenant": it runs nothing by

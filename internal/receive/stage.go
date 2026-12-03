@@ -176,7 +176,7 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 	ref := rcv.Profile
 	hold := func(reason tenant.QuarantineReason, details map[string]string) (written, *tenant.QuarantinedFile, error) {
 		q := p.holdRecord(r, wr.f, reason, details)
-		q.Device = deviceOf(h)
+		q.Device = deviceOf(h, reason)
 		return wr, &q, nil
 	}
 	if p.cfg.Check == nil {

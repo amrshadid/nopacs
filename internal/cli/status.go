@@ -76,7 +76,7 @@ func (a *app) tenantStatusText(w io.Writer, st *v1.TenantStatus) error {
 				cn.GetPatients(), cn.GetStudies(), cn.GetSeries(), cn.GetInstances())},
 			output.Pair{Label: "Receptions", Value: orNone(receptions, "none in progress")},
 			output.Pair{Label: "Jobs", Value: orNone(jobs, "none in progress")},
-			output.Pair{Label: "Quarantined", Value: fmt.Sprintf("%d files, %s", cn.GetQuarantinedFiles(), output.Human(cn.GetQuarantinedBytes()))},
+			output.Pair{Label: "Quarantined", Value: nounCount(cn.GetQuarantinedFiles(), "file", "files") + ", " + output.Human(cn.GetQuarantinedBytes())},
 			output.Pair{Label: "Incoming", Value: incoming})
 	} else {
 		pairs = append(pairs, output.Pair{Label: "Counts", Value: "unknown: the tenant's database did not answer"})

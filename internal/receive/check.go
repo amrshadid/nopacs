@@ -257,7 +257,7 @@ func (p *Pipeline) holdAtReceive(l landed, reason tenant.QuarantineReason, detai
 		return ""
 	}
 	if h != nil {
-		q.Device = deviceOf(h)
+		q.Device = deviceOf(h, reason)
 		v, _ := h.UID(header.SOPClassUID)
 		q.SOPClassUID = valid(v)
 		v, _ = h.UID(header.SOPInstanceUID)

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -281,6 +282,33 @@ func itoa(n int) string {
 		n /= 10
 		if n == 0 {
 			return string(b[i:])
+		}
+	}
+}
+
+// TestServeRefusesAPartTheTenantHoldsOtherwise guards the answer for a part
+// whose SOP Instance UID the archive holds as another file: the pipeline
+// says so, and the part is listed failed with 0111H, Duplicate SOP Instance,
+// not stored, while the other parts are stored. Asking is part of the
+// arrival: the endpoint always does.
+func TestServeRefusesAPartTheTenantHoldsOtherwise(t *testing.T) {
+	r := newRig(t, 1<<20, 1<<24, nil)
+	held := corpus(t, "ct5n-2062.dcm")
+	_, heldInstance, _ := uidsOf(t, held)
+	r.sink.conflict = map[string]receive.Conflict{heldInstance: receive.ConflictDifferentFile}
+	body, ct := multipartBody(t, dicomParts(held, corpus(t, "ct5n-2392.dcm")))
+	w, res := r.serve(ctStudy, body, ct)
+	if w.Code != http.StatusAccepted || res.Stored != 1 || res.Refused != 1 {
+		t.Fatalf("answer %d %+v: %s", w.Code, res, w.Body)
+	}
+	a := readAnswer(t, w.Body.Bytes())
+	hc, hi, _ := uidsOf(t, held)
+	if len(a.stored) != 1 || len(a.failed) != 1 || a.failed[0] != (failedItem{hc, hi, ReasonDuplicateInstance}) {
+		t.Fatalf("answer %+v, want the held part failed with 0111H and one stored", a)
+	}
+	for _, told := range r.sink.told {
+		if !told.ReportConflict {
+			t.Error("a part was handed over without asking to be told of a conflict")
 		}
 	}
 }

@@ -282,7 +282,7 @@ A KIND is one of: ` + strings.Join(enumNames(v1.ImportFileKind_name, importFileK
 			if err != nil {
 				return err
 			}
-			return listOut(a, "files", files, more, func() error {
+			return listOutAs(a, "files", "no files match", files, more, func() error {
 				rows := make([][]string, 0, len(files))
 				for _, f := range files {
 					why := enumWordOf(f.GetKind().String(), importFileKindPrefix)

@@ -35,8 +35,8 @@ var tenantLists = lists{settings: "tenant-settings", audit: "tenant-audit", miss
 // a process on the server and a socket here. Four is the two Migrate needs
 // (the lock's connection and the runner's) and two for requests; an address
 // that expects more says so (?pool_max_conns=16). An idle connection is let go
-// after TenantIdleTime, so a tenant nobody uses holds one (the registry's
-// check) and not four.
+// after TenantIdleTime, down to the one the pool keeps (pool_min_conns, one by
+// default), so a tenant nobody uses holds one connection and not four.
 const DefaultTenantConnections = 4
 
 // TenantIdleTime is how long a tenant's idle connection is kept when the
@@ -95,7 +95,7 @@ func OpenTenant(ctx context.Context, address, tenantID string) (*Tenant, error) 
 	}
 	t := &Tenant{lists: tenantLists, id: tenantID}
 	t.lists.owner = tenantID
-	if err := t.connect(ctx, address, "tenant database", "tenant", poolOptions{maxConns: DefaultTenantConnections, idle: TenantIdleTime}); err != nil {
+	if err := t.connect(ctx, address, "tenant database", "tenant", poolOptions{maxConns: DefaultTenantConnections, minConns: 1, idle: TenantIdleTime}); err != nil {
 		return nil, err
 	}
 	if err := t.checkIdentity(ctx); err != nil {

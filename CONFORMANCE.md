@@ -72,7 +72,7 @@ DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
 
 | Document version | Date | Product version | Description |
 |---|---|---|---|
-| 1.0 | 2026-12-02 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
+| 1.0 | 2026-12-03 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
 
 A test of the repository (`internal/receive/dimse/conformance_test.go`) reads
 the tables of Storage SOP classes, of transfer syntaxes and of DIMSE statuses
@@ -149,8 +149,13 @@ These are known, and stated plainly:
   from a viewer that sends no role selection is served, but has been shown
   only against pynetdicom.
 - **Worklist and MPPS.** Each query opens and matches up to 20,000 candidate
-  steps in memory. At the final N-SET, PPS End Date and Time and the
-  Performed Series Sequence are not enforced as type 1. MPPS and images
+  steps in memory. At the final N-SET (COMPLETED or DISCONTINUED) the
+  state of the MPPS is checked as PS3.4 Table F.7.2-1 asks: for COMPLETED,
+  a Performed Series Sequence naming a series, sent in that N-SET or held
+  from an earlier one, else 0120. NoPACs chooses to accept DISCONTINUED
+  with no series (Note 2 asks for the sequence): a stopped exam may have
+  made none, and refusing it would leave the MPPS open for ever. PPS End
+  Date and Time are not required at the final N-SET. MPPS and images
   must come through receivers of the same kind (both de-identifying, or
   both as received).
 - **Receiving.** One object sent again in another transfer syntax counts as
@@ -1113,6 +1118,22 @@ Searches match as C-FIND does; instances and frames are answered as stored,
 never transcoded (406 for another syntax); rendered resources and thumbnails
 are not served. The resources, media types and limits are in
 [DICOMweb](docs/api/dicomweb.md).
+
+STOW-RS answers each part refused with a Failure Reason (0008,1197) in the
+Failed SOP Sequence (PS3.18 Annex I.2). PS3.18 I.2.2 allows codes beyond
+its own when the conformance statement defines them; 0111 is such a use.
+
+| Failure Reason | Meaning | When NoPACs sends it |
+|---|---|---|
+| A700 | Refused: out of resources | The archive cannot take the part now (for example a quota is reached), or the part is larger than the receiver's largest file; the client keeps its copy and may send it again |
+| A900 | Refused: the Study Instance UID does not match | The request stores into one study and the part belongs to another |
+| C000 | Cannot understand | The part is not a DICOM file, its media type is not `application/dicom`, or its four placing UIDs cannot be read or are not well formed |
+| 0110 | Processing failure | The part could not be kept for any other reason |
+| 0111 | Duplicate SOP Instance (PS3.7), used here as an implementation-specific STOW-RS code | The archive already holds the part's SOP Instance UID as another file or under another study or series. The part is held in quarantine for a person and is not archived. It is never sent by a receiver that de-identifies, so the archive's UIDs are not disclosed |
+
+The answer for 0111 is best effort: it is made from a read before the part
+is claimed, so an undo or a delete in between can make it differ from what
+becomes of the part.
 
 ## 5 Media interchange
 

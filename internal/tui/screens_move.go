@@ -19,6 +19,60 @@ func labelOf(text, what string) (string, error) {
 	return text, nil
 }
 
+// The labels of the move and merge forms' fields.
+const (
+	lblMoveStudy    = "Study"
+	lblToPatient    = "To patient"
+	lblMergePatient = "Patient"
+	lblIntoPatient  = "Into patient"
+	lblRewrite      = "Rewrite identity"
+)
+
+// moveCommand is the command that moves a study under another patient,
+// previewing it or, with confirmed, making the move.
+func moveCommand(tenant, study, to string, rewrite, confirmed bool) string {
+	if study == "" {
+		study = "PATIENT/STUDY"
+	}
+	if to == "" {
+		to = "PATIENT"
+	}
+	cmd := "nopacs correction move " + clean(tenant) + " " + clean(study) + " --to " + clean(to) + " --reason TEXT"
+	if rewrite {
+		cmd += " --rewrite-identity"
+	}
+	if confirmed {
+		return cmd
+	}
+	return cmd + " --preview"
+}
+
+// mergeCommand is the command that merges a patient into another.
+func mergeCommand(tenant, from, into string, rewrite, confirmed bool) string {
+	if from == "" {
+		from = "PATIENT"
+	}
+	if into == "" {
+		into = "PATIENT"
+	}
+	cmd := "nopacs correction merge " + clean(tenant) + " " + clean(from) + " --into " + clean(into) + " --reason TEXT"
+	if rewrite {
+		cmd += " --rewrite-identity"
+	}
+	if confirmed {
+		return cmd
+	}
+	return cmd + " --preview"
+}
+
+// askCommand is the command of a move's or a merge's ask.
+func askCommand(a moveAsk, confirmed bool) string {
+	if a.merge {
+		return mergeCommand(a.tenant, a.what, a.to, a.rewrite, confirmed)
+	}
+	return moveCommand(a.tenant, a.what, a.to, a.rewrite, confirmed)
+}
+
 // newMoveForm asks which study goes under which patient, and why. Its answer
 // is the preview of the move, which says what moves and what refuses it.
 func newMoveForm(c *ctx, tenant, study string) screen {
@@ -31,17 +85,21 @@ func newMoveForm(c *ctx, tenant, study string) screen {
 			"Refused: a study label the other patient holds, a hold, a correction not ended, a reception in progress, a patient's last study (merge it) and a masked key.",
 		},
 		fields: []formField{
-			filled("Study", "patient/study", study),
-			{label: "To patient", hint: "the label of the patient the study goes under"},
-			{label: "Reason", hint: "why, kept with the correction"},
-			{label: "Rewrite identity", choices: []string{"no", "yes"}, hint: "yes: give the moved instances the other patient's archived Patient ID and issuer"},
+			catalogField(lblMoveStudy, "the study that moves: enter walks the catalog", catalogSpec{tenant: tenant, shallowest: levelStudy, deepest: levelStudy}, study),
+			catalogField(lblToPatient, "the patient the study goes under", catalogSpec{tenant: tenant, shallowest: levelPatient, deepest: levelPatient}, ""),
+			{label: lblReason, hint: lblWhyCorrected},
+			{label: lblRewrite, choices: []string{"no", "yes"}, hint: "yes: give the moved instances the other patient's archived Patient ID and issuer"},
 		},
 		verb:    "preview",
 		pop:     1,
 		refusal: true,
+		topic:   topicCorrections,
+	}
+	f.cmdOf = func(f formScreen) string {
+		return moveCommand(tenant, f.valueOf(lblMoveStudy), f.valueOf(lblToPatient), f.valueOf(lblRewrite) == "yes", false)
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		parts := strings.Split(f.value(0), "/")
+		parts := strings.Split(f.valueOf(lblMoveStudy), "/")
 		if len(parts) != 2 {
 			return nil, fault.New(fault.Invalid, "a study is patient/study")
 		}
@@ -50,14 +108,14 @@ func newMoveForm(c *ctx, tenant, study string) screen {
 				return nil, err
 			}
 		}
-		to, err := labelOf(f.value(1), "the patient")
+		to, err := labelOf(f.valueOf(lblToPatient), "the patient")
 		if err != nil {
 			return nil, err
 		}
-		if f.value(2) == "" {
+		if f.valueOf(lblReason) == "" {
 			return nil, fault.New(fault.Invalid, "say why the study is moved")
 		}
-		return previewMove(c, f.id, moveAsk{tenant: tenant, what: f.value(0), to: to, reason: f.value(2), rewrite: f.value(3) == "yes"}), nil
+		return previewMove(c, f.id, moveAsk{tenant: tenant, what: f.valueOf(lblMoveStudy), to: to, reason: f.valueOf(lblReason), rewrite: f.valueOf(lblRewrite) == "yes"}), nil
 	}
 	f.result = moveResultHandler
 	return f
@@ -75,28 +133,32 @@ func newMergeForm(c *ctx, tenant, patient string) screen {
 			"Refused as a move is: a study label the other patient holds, a hold, a correction not ended, a reception in progress and a masked key.",
 		},
 		fields: []formField{
-			filled("Patient", "the patient that is merged", patient),
-			{label: "Into patient", hint: "the label of the patient it merges into"},
-			{label: "Reason", hint: "why, kept with the correction"},
-			{label: "Rewrite identity", choices: []string{"no", "yes"}, hint: "yes: give the moved instances the other patient's archived Patient ID and issuer"},
+			catalogField(lblMergePatient, "the patient that is merged: enter walks the catalog", catalogSpec{tenant: tenant, shallowest: levelPatient, deepest: levelPatient}, patient),
+			catalogField(lblIntoPatient, "the patient it merges into", catalogSpec{tenant: tenant, shallowest: levelPatient, deepest: levelPatient}, ""),
+			{label: lblReason, hint: lblWhyCorrected},
+			{label: lblRewrite, choices: []string{"no", "yes"}, hint: "yes: give the moved instances the other patient's archived Patient ID and issuer"},
 		},
 		verb:    "preview",
 		pop:     1,
 		refusal: true,
+		topic:   topicCorrections,
+	}
+	f.cmdOf = func(f formScreen) string {
+		return mergeCommand(tenant, f.valueOf(lblMergePatient), f.valueOf(lblIntoPatient), f.valueOf(lblRewrite) == "yes", false)
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		from, err := labelOf(f.value(0), "the patient")
+		from, err := labelOf(f.valueOf(lblMergePatient), "the patient")
 		if err != nil {
 			return nil, err
 		}
-		into, err := labelOf(f.value(1), "the patient")
+		into, err := labelOf(f.valueOf(lblIntoPatient), "the patient")
 		if err != nil {
 			return nil, err
 		}
-		if f.value(2) == "" {
+		if f.valueOf(lblReason) == "" {
 			return nil, fault.New(fault.Invalid, "say why the patient is merged")
 		}
-		return previewMove(c, f.id, moveAsk{tenant: tenant, what: from, to: into, reason: f.value(2), rewrite: f.value(3) == "yes", merge: true}), nil
+		return previewMove(c, f.id, moveAsk{tenant: tenant, what: from, to: into, reason: f.valueOf(lblReason), rewrite: f.valueOf(lblRewrite) == "yes", merge: true}), nil
 	}
 	f.result = moveResultHandler
 	return f
@@ -118,7 +180,7 @@ func newMovePreview(c *ctx, m movePreviewMsg) screen {
 	if m.ask.merge {
 		word = "Merge"
 	}
-	d := detailScreen{base: base{c.newID()}, heading: word + " " + clean(m.ask.what) + " under " + clean(m.ask.to), ref: m, panels: movePreviewPanels}
+	d := detailScreen{base: base{c.newID()}, heading: word + " " + clean(m.ask.what) + " under " + clean(m.ask.to), ref: m, panels: movePreviewPanels, topic: topicCorrections, cmd: askCommand(m.ask, false)}
 	d.actions = []action{{key: "c", help: "confirm", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 		if m.prev.GetConfirm() == "" {
 			return nil
@@ -145,6 +207,8 @@ func newMoveConfirm(c *ctx, m movePreviewMsg) screen {
 		verb:     "move",
 		pop:      2,
 		refusal:  true,
+		topic:    topicCorrections,
+		cmd:      askCommand(m.ask, true),
 	}
 	if m.ask.merge {
 		f.heading = "Merge " + clean(m.ask.what) + " into " + clean(m.ask.to)
@@ -156,7 +220,8 @@ func newMoveConfirm(c *ctx, m movePreviewMsg) screen {
 		if !ok {
 			return nil, nil, false
 		}
-		d := detailScreen{base: base{c.newID()}, heading: "Correction " + clean(done.cor.GetId()), ref: moveResult{cor: done.cor, rewrite: done.ask.rewrite}, panels: moveResultPanels}
+		d := detailScreen{base: base{c.newID()}, heading: "Correction " + clean(done.cor.GetId()), ref: moveResult{cor: done.cor, rewrite: done.ask.rewrite}, panels: moveResultPanels, topic: topicCorrections,
+			cmd: "nopacs correction show " + clean(done.ask.tenant) + " " + clean(done.cor.GetId())}
 		note := correctionWord(done.cor.GetKind().String(), correctionKindPrefix) + " " + done.cor.GetId() + " is " + correctionWord(done.cor.GetState().String(), correctionStatePrefix)
 		return f, backThen(f.pop, note, push(d, nil)), true
 	}

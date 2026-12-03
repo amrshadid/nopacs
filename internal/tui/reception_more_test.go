@@ -25,7 +25,7 @@ func receptionSetup(f *fakeserver.Server) {
 func TestFailedReceptionRetriedOnAnotherReceiver(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, receptionSetup)
-		r.key("1", "enter", "e", "/")
+		r.key("1", "enter", "R", "/")
 		r.typeText("rc-done")
 		r.key("enter", "r")
 		r.expect("only a failed reception")
@@ -47,7 +47,7 @@ func TestFailedReceptionRetriedOnAnotherReceiver(t *testing.T) {
 // typed and a reason, then the request, from the reception's own screen.
 func TestFailedReceptionDiscardedAfterItsIdIsTyped(t *testing.T) {
 	r := newRig(t, 100, 30, receptionSetup)
-	r.key("1", "enter", "e", "/")
+	r.key("1", "enter", "R", "/")
 	r.typeText("rc-fail")
 	r.key("enter", "enter")
 	r.expect("Reception rc-fail", "retry", "discard")

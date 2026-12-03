@@ -1715,7 +1715,12 @@ type TestWebhookResponse struct {
 	// How long the delivery took.
 	Duration *durationpb.Duration `protobuf:"bytes,4,opt,name=duration,proto3" json:"duration,omitempty"`
 	// The test delivery's webhook-id, made for it alone.
-	WebhookId     string `protobuf:"bytes,5,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
+	WebhookId string `protobuf:"bytes,5,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
+	// Whether the endpoint could not be reached: its name did not resolve, it
+	// refused the connection or it did not answer in time, so a try again
+	// later may succeed, and the phrase says which. False when it answered,
+	// whatever its status.
+	Unreachable   bool `protobuf:"varint,6,opt,name=unreachable,proto3" json:"unreachable,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1783,6 +1788,13 @@ func (x *TestWebhookResponse) GetWebhookId() string {
 		return x.WebhookId
 	}
 	return ""
+}
+
+func (x *TestWebhookResponse) GetUnreachable() bool {
+	if x != nil {
+		return x.Unreachable
+	}
+	return false
 }
 
 // WebhookDelivery is one attempt of a webhook's delivery log.
@@ -2113,14 +2125,15 @@ const file_nopacs_v1_webhook_proto_rawDesc = "" +
 	"\x0eskipped_cursor\x18\x03 \x01(\tR\rskippedCursor\"@\n" +
 	"\x12TestWebhookRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"\xb5\x01\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\xd7\x01\n" +
 	"\x13TestWebhookResponse\x12\x1c\n" +
 	"\tdelivered\x18\x01 \x01(\bR\tdelivered\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\x05R\x04code\x12\x16\n" +
 	"\x06phrase\x18\x03 \x01(\tR\x06phrase\x125\n" +
 	"\bduration\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\bduration\x12\x1d\n" +
 	"\n" +
-	"webhook_id\x18\x05 \x01(\tR\twebhookId\"\xd4\x01\n" +
+	"webhook_id\x18\x05 \x01(\tR\twebhookId\x12 \n" +
+	"\vunreachable\x18\x06 \x01(\bR\vunreachable\"\xd4\x01\n" +
 	"\x0fWebhookDelivery\x12=\n" +
 	"\fattempt_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\vattemptTime\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\x05R\x04code\x12\x16\n" +

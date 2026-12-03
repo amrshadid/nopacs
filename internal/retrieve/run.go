@@ -39,6 +39,9 @@ func New(cfg Config) (*Runner, error) {
 	if cfg.ArrivalWait == 0 {
 		cfg.ArrivalWait = DefaultArrivalWait
 	}
+	if cfg.RetryWaits == nil {
+		cfg.RetryWaits = DefaultRetryWaits
+	}
 	if cfg.MaxArriving == 0 {
 		cfg.MaxArriving = DefaultMaxArriving
 	}
@@ -274,6 +277,28 @@ type unitRun struct {
 	// noVerify says the node cannot be asked this pass: a study arriving
 	// is counted without its verification, said in its detail.
 	noVerify bool
+	// down is the node's answer once a study has used up its retries as
+	// unreachable (nil before): a study not yet started fails at once with
+	// it, so a node that is down is waited for once in a pass, not once per
+	// study. Guarded by mu.
+	down *remote.NodeError
+}
+
+// nodeDown returns the answer that marked the node unreachable this pass,
+// or nil.
+func (u *unitRun) nodeDown() *remote.NodeError {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.down
+}
+
+// markDown records that the node could not be reached after every retry.
+func (u *unitRun) markDown(ne *remote.NodeError) {
+	u.mu.Lock()
+	if u.down == nil {
+		u.down = ne
+	}
+	u.mu.Unlock()
 }
 
 // archivedOf returns the UID the job's receiver archives a unit's study
@@ -372,6 +397,12 @@ func (u *unitRun) retrieveOne(ctx context.Context, s tenant.RetrieveStudy, rcv t
 	if !receiverOK {
 		return fail(tenant.RetrieveDetailNoReceiver, 0)
 	}
+	if ne := u.nodeDown(); ne != nil {
+		// Another study of this pass has waited out the node's retries: this
+		// one is not asked, and fails with the same answer.
+		u.r.log.Info("retrieve: the node is unreachable; the study is not asked", "job", u.job.Job.ID, "unit", s.Unit)
+		return fail(tenant.RetrieveDetailUnreachable, ne.Status)
+	}
 	if err := cfg.Store.StartRetrieveStudy(ctx, u.job.Job.ID, s.Unit, u.r.now()); err != nil {
 		return err
 	}
@@ -382,26 +413,37 @@ func (u *unitRun) retrieveOne(ctx context.Context, s tenant.RetrieveStudy, rcv t
 	}
 	var out remote.Outcome
 	var err error
-	switch u.job.Method {
-	case tenant.NodeMove:
-		out, err = u.client.Move(ctx, original, rcv.DIMSE.AETitle)
-	case tenant.NodeGet:
-		// The study's classes, when the node says them, are proposed in
-		// every syntax, so its instances come in the syntax they are
-		// stored in; a node that does not say gets the common image classes
-		// in the compressed syntaxes archives hold too (remote.getContexts).
-		classes, _ := u.client.StudyClasses(ctx, original)
-		out, err = u.client.Get(ctx, original, classes, rcv.MaxFileBytes, land)
-	case tenant.NodeWADO:
-		var most int64
-		if cfg.MaxStudyBytes != nil {
-			if most, err = cfg.MaxStudyBytes(ctx); err != nil {
-				return err
-			}
+	for try := 0; ; try++ {
+		// A retry sends the whole study again, so the foreign files of the
+		// tries before it are counted again by this one, not added to it.
+		foreign.Store(0)
+		var hard error
+		if out, err, hard = u.ask(ctx, original, rcv, land); hard != nil {
+			return hard
 		}
-		out, err = u.client.WADO(ctx, original, rcv.MaxFileBytes, most, land)
-	default:
-		return fault.New(fault.Internal, "retrieve: a job's method is move, get or wado")
+		var ne *remote.NodeError
+		if ctx.Err() != nil || !errors.As(err, &ne) || !ne.Unreachable {
+			break
+		}
+		if try >= len(cfg.RetryWaits) {
+			u.markDown(ne)
+			break
+		}
+		if u.nodeDown() != nil {
+			// Another study has used up its retries: wait no more.
+			break
+		}
+		// A node that could not be reached (a restart, a network blip) is
+		// asked again after a wait before its study is failed. What it sent
+		// before it dropped is counted, and what comes again is counted
+		// duplicate.
+		u.r.log.Info("retrieve: the node could not be reached; the study is asked again", "job", u.job.Job.ID, "unit", s.Unit, "try", try+1)
+		wait := time.NewTimer(cfg.RetryWaits[try])
+		select {
+		case <-ctx.Done():
+		case <-wait.C:
+		}
+		wait.Stop()
 	}
 	if ctx.Err() != nil {
 		return nil
@@ -429,4 +471,33 @@ func (u *unitRun) retrieveOne(ctx context.Context, s tenant.RetrieveStudy, rcv t
 	}
 	answer.Now = u.r.now()
 	return cfg.Store.RecordRetrieveAnswer(ctx, answer)
+}
+
+// ask makes one request of the node for a study by the job's method. err
+// is the node's answer when it did not succeed; hard is a fault of the job
+// itself (a setting that cannot be read, a method that is none), which ends
+// the pass.
+func (u *unitRun) ask(ctx context.Context, original string, rcv tenant.Receiver, land func(context.Context, remote.Arrival) bool) (out remote.Outcome, err, hard error) {
+	switch u.job.Method {
+	case tenant.NodeMove:
+		out, err = u.client.Move(ctx, original, rcv.DIMSE.AETitle)
+	case tenant.NodeGet:
+		// The study's classes, when the node says them, are proposed in
+		// every syntax, so its instances come in the syntax they are
+		// stored in; a node that does not say gets the common image classes
+		// in the compressed syntaxes archives hold too (remote.getContexts).
+		classes, _ := u.client.StudyClasses(ctx, original)
+		out, err = u.client.Get(ctx, original, classes, rcv.MaxFileBytes, land)
+	case tenant.NodeWADO:
+		var most int64
+		if cfg := u.r.cfg; cfg.MaxStudyBytes != nil {
+			if most, hard = cfg.MaxStudyBytes(ctx); hard != nil {
+				return out, nil, hard
+			}
+		}
+		out, err = u.client.WADO(ctx, original, rcv.MaxFileBytes, most, land)
+	default:
+		hard = fault.New(fault.Internal, "retrieve: a job's method is move, get or wado")
+	}
+	return out, err, hard
 }

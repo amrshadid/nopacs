@@ -257,6 +257,13 @@ func (h profileHandler) TryProfile(_ context.Context, req *v1.TryProfileRequest)
 		return nil, err
 	}
 	s.prof.ensure()
+	if req.GetShowValues() || len(req.GetQuarantineRecords()) > 0 {
+		// Values, and held files a masked key never sent, answer what the
+		// archive was given before de-identification.
+		if err := s.refuseMasked(messageMaskedOriginals); err != nil {
+			return nil, err
+		}
+	}
 	s.prof.tries = append(s.prof.tries, req)
 	if s.prof.try == nil {
 		return nil, fault.New(fault.Unavailable, "the fake has no trial answer set")

@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/worklist.proto.
  */
 export const file_nopacs_v1_worklist: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvd29ya2xpc3QucHJvdG8SCW5vcGFjcy52MSKoAwoMV29ya2xpc3RTdGVwEgoKAmlkGAEgASgJEi0KBnN0YXR1cxgCIAEoDjIdLm5vcGFjcy52MS5Xb3JrbGlzdFN0ZXBTdGF0dXMSEAoIbW9kYWxpdHkYAyABKAkSGQoRc3RhdGlvbl9hZV90aXRsZXMYBCADKAkSLwoLY3JlYXRlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGA0gASgJEi8KC3JlbW92ZV90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdhcnJpdmVkGAggASgIEhcKCmF0dHJpYnV0ZXMYCSABKAlCA4ABARIfChJzdHVkeV9pbnN0YW5jZV91aWQYCiABKAlCA4ABARIhChRzY2hlZHVsZWRfc3RhcnRfZGF0ZRgLIAEoCUIDgAEBEiEKFHNjaGVkdWxlZF9zdGFydF90aW1lGAwgASgJQgOAAQEiVQoRQ3JlYXRlU3RlcFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhcKCmF0dHJpYnV0ZXMYAiABKAlCA4ABARIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiXAoSQ3JlYXRlU3RlcFJlc3BvbnNlEiUKBHN0ZXAYASABKAsyFy5ub3BhY3MudjEuV29ya2xpc3RTdGVwEh8KEnN0dWR5X2luc3RhbmNlX3VpZBgCIAEoCUIDgAEBIlYKEVVwZGF0ZVN0ZXBSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCRIXCgphdHRyaWJ1dGVzGAMgASgJQgOAAQESDAoEZXRhZxgEIAEoCSI7ChJVcGRhdGVTdGVwUmVzcG9uc2USJQoEc3RlcBgBIAEoCzIXLm5vcGFjcy52MS5Xb3JrbGlzdFN0ZXAiLwoRQ2FuY2VsU3RlcFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIjsKEkNhbmNlbFN0ZXBSZXNwb25zZRIlCgRzdGVwGAEgASgLMhcubm9wYWNzLnYxLldvcmtsaXN0U3RlcCIsCg5HZXRTdGVwUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkiOAoPR2V0U3RlcFJlc3BvbnNlEiUKBHN0ZXAYASABKAsyFy5ub3BhY3MudjEuV29ya2xpc3RTdGVwIngKEExpc3RTdGVwc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEi0KBnN0YXR1cxgCIAEoDjIdLm5vcGFjcy52MS5Xb3JrbGlzdFN0ZXBTdGF0dXMSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAkihAEKEUxpc3RTdGVwc1Jlc3BvbnNlEiYKBXN0ZXBzGAEgAygLMhcubm9wYWNzLnYxLldvcmtsaXN0U3RlcBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSLgoGY291bnRzGAMgAygLMh4ubm9wYWNzLnYxLldvcmtsaXN0U3RhdHVzQ291bnQiUwoTV29ya2xpc3RTdGF0dXNDb3VudBItCgZzdGF0dXMYASABKA4yHS5ub3BhY3MudjEuV29ya2xpc3RTdGVwU3RhdHVzEg0KBXN0ZXBzGAIgASgDKvIBChJXb3JrbGlzdFN0ZXBTdGF0dXMSJAogV09SS0xJU1RfU1RFUF9TVEFUVVNfVU5TUEVDSUZJRUQQABIiCh5XT1JLTElTVF9TVEVQX1NUQVRVU19TQ0hFRFVMRUQQARIkCiBXT1JLTElTVF9TVEVQX1NUQVRVU19JTl9QUk9HUkVTUxACEiIKHldPUktMSVNUX1NURVBfU1RBVFVTX0NPTVBMRVRFRBADEiUKIVdPUktMSVNUX1NURVBfU1RBVFVTX0RJU0NPTlRJTlVFRBAEEiEKHVdPUktMSVNUX1NURVBfU1RBVFVTX0NBTkNFTEVEEAUykAMKD1dvcmtsaXN0U2VydmljZRJJCgpDcmVhdGVTdGVwEhwubm9wYWNzLnYxLkNyZWF0ZVN0ZXBSZXF1ZXN0Gh0ubm9wYWNzLnYxLkNyZWF0ZVN0ZXBSZXNwb25zZRJOCgpVcGRhdGVTdGVwEhwubm9wYWNzLnYxLlVwZGF0ZVN0ZXBSZXF1ZXN0Gh0ubm9wYWNzLnYxLlVwZGF0ZVN0ZXBSZXNwb25zZSIDkAICEk4KCkNhbmNlbFN0ZXASHC5ub3BhY3MudjEuQ2FuY2VsU3RlcFJlcXVlc3QaHS5ub3BhY3MudjEuQ2FuY2VsU3RlcFJlc3BvbnNlIgOQAgISRQoHR2V0U3RlcBIZLm5vcGFjcy52MS5HZXRTdGVwUmVxdWVzdBoaLm5vcGFjcy52MS5HZXRTdGVwUmVzcG9uc2UiA5ACARJLCglMaXN0U3RlcHMSGy5ub3BhY3MudjEuTGlzdFN0ZXBzUmVxdWVzdBocLm5vcGFjcy52MS5MaXN0U3RlcHNSZXNwb25zZSIDkAIBYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("Chhub3BhY3MvdjEvd29ya2xpc3QucHJvdG8SCW5vcGFjcy52MSKoAwoMV29ya2xpc3RTdGVwEgoKAmlkGAEgASgJEi0KBnN0YXR1cxgCIAEoDjIdLm5vcGFjcy52MS5Xb3JrbGlzdFN0ZXBTdGF0dXMSEAoIbW9kYWxpdHkYAyABKAkSGQoRc3RhdGlvbl9hZV90aXRsZXMYBCADKAkSLwoLY3JlYXRlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGA0gASgJEi8KC3JlbW92ZV90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdhcnJpdmVkGAggASgIEhcKCmF0dHJpYnV0ZXMYCSABKAlCA4ABARIfChJzdHVkeV9pbnN0YW5jZV91aWQYCiABKAlCA4ABARIhChRzY2hlZHVsZWRfc3RhcnRfZGF0ZRgLIAEoCUIDgAEBEiEKFHNjaGVkdWxlZF9zdGFydF90aW1lGAwgASgJQgOAAQEiVQoRQ3JlYXRlU3RlcFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhcKCmF0dHJpYnV0ZXMYAiABKAlCA4ABARIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiXAoSQ3JlYXRlU3RlcFJlc3BvbnNlEiUKBHN0ZXAYASABKAsyFy5ub3BhY3MudjEuV29ya2xpc3RTdGVwEh8KEnN0dWR5X2luc3RhbmNlX3VpZBgCIAEoCUIDgAEBIlYKEVVwZGF0ZVN0ZXBSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCRIXCgphdHRyaWJ1dGVzGAMgASgJQgOAAQESDAoEZXRhZxgEIAEoCSI7ChJVcGRhdGVTdGVwUmVzcG9uc2USJQoEc3RlcBgBIAEoCzIXLm5vcGFjcy52MS5Xb3JrbGlzdFN0ZXAiLwoRQ2FuY2VsU3RlcFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIjsKEkNhbmNlbFN0ZXBSZXNwb25zZRIlCgRzdGVwGAEgASgLMhcubm9wYWNzLnYxLldvcmtsaXN0U3RlcCIsCg5HZXRTdGVwUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkiOAoPR2V0U3RlcFJlc3BvbnNlEiUKBHN0ZXAYASABKAsyFy5ub3BhY3MudjEuV29ya2xpc3RTdGVwIpQBChBMaXN0U3RlcHNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRItCgZzdGF0dXMYAiABKA4yHS5ub3BhY3MudjEuV29ya2xpc3RTdGVwU3RhdHVzEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJEhoKEnN0dWR5X2luc3RhbmNlX3VpZBgFIAEoCSKEAQoRTGlzdFN0ZXBzUmVzcG9uc2USJgoFc3RlcHMYASADKAsyFy5ub3BhY3MudjEuV29ya2xpc3RTdGVwEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRIuCgZjb3VudHMYAyADKAsyHi5ub3BhY3MudjEuV29ya2xpc3RTdGF0dXNDb3VudCJTChNXb3JrbGlzdFN0YXR1c0NvdW50Ei0KBnN0YXR1cxgBIAEoDjIdLm5vcGFjcy52MS5Xb3JrbGlzdFN0ZXBTdGF0dXMSDQoFc3RlcHMYAiABKAMq8gEKEldvcmtsaXN0U3RlcFN0YXR1cxIkCiBXT1JLTElTVF9TVEVQX1NUQVRVU19VTlNQRUNJRklFRBAAEiIKHldPUktMSVNUX1NURVBfU1RBVFVTX1NDSEVEVUxFRBABEiQKIFdPUktMSVNUX1NURVBfU1RBVFVTX0lOX1BST0dSRVNTEAISIgoeV09SS0xJU1RfU1RFUF9TVEFUVVNfQ09NUExFVEVEEAMSJQohV09SS0xJU1RfU1RFUF9TVEFUVVNfRElTQ09OVElOVUVEEAQSIQodV09SS0xJU1RfU1RFUF9TVEFUVVNfQ0FOQ0VMRUQQBTKQAwoPV29ya2xpc3RTZXJ2aWNlEkkKCkNyZWF0ZVN0ZXASHC5ub3BhY3MudjEuQ3JlYXRlU3RlcFJlcXVlc3QaHS5ub3BhY3MudjEuQ3JlYXRlU3RlcFJlc3BvbnNlEk4KClVwZGF0ZVN0ZXASHC5ub3BhY3MudjEuVXBkYXRlU3RlcFJlcXVlc3QaHS5ub3BhY3MudjEuVXBkYXRlU3RlcFJlc3BvbnNlIgOQAgISTgoKQ2FuY2VsU3RlcBIcLm5vcGFjcy52MS5DYW5jZWxTdGVwUmVxdWVzdBodLm5vcGFjcy52MS5DYW5jZWxTdGVwUmVzcG9uc2UiA5ACAhJFCgdHZXRTdGVwEhkubm9wYWNzLnYxLkdldFN0ZXBSZXF1ZXN0Ghoubm9wYWNzLnYxLkdldFN0ZXBSZXNwb25zZSIDkAIBEksKCUxpc3RTdGVwcxIbLm5vcGFjcy52MS5MaXN0U3RlcHNSZXF1ZXN0Ghwubm9wYWNzLnYxLkxpc3RTdGVwc1Jlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * WorklistStep is one scheduled procedure step.
@@ -403,6 +403,17 @@ export type ListStepsRequest = Message<"nopacs.v1.ListStepsRequest"> & {
    * @generated from field: string page_token = 4;
    */
   pageToken: string;
+
+  /**
+   * Only the steps not canceled whose Study Instance UID (0020,000D) is this
+   * one, as the order named it (PS3.5 9.1: digits and dots, 1 to 64
+   * characters); empty for every step. The answer is one page, whatever
+   * page_size says, and page_token is empty with it. Needs operator on the
+   * tenant, and is refused a masked key.
+   *
+   * @generated from field: string study_instance_uid = 5;
+   */
+  studyInstanceUid: string;
 };
 
 /**
@@ -670,16 +681,23 @@ export const WorklistService: GenService<{
    * ListSteps answers a page of the tenant's steps, ordered by id, without
    * their values or scheduled start (and, below operator or to a masked
    * key, without their create_time and remove_time), and how many steps
-   * are at each status.
+   * are at each status. With study_instance_uid it answers only the steps
+   * not canceled whose order has that Study Instance UID, in one page: a
+   * masked key (Key.masked) is refused the filter, since whether the
+   * archive holds an order for a UID is an original value.
    *
-   * Role: reader on the tenant.
-   * Audit: one entry in the tenant's log.
+   * Role: reader on the tenant; operator on the tenant to filter by Study
+   * Instance UID, since looking a study up by an identifier the caller
+   * already holds is a search for a person's data.
+   * Audit: one entry in the tenant's log; a Study Instance UID is not
+   * recorded.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
-   * does not exist, for a caller who may not list every tenant), invalid (a
-   * page size or a page token this list did not return), not found (a
-   * tenant that does not exist, for a caller who may list every tenant),
-   * unavailable (the tenant's database does not answer, or the tenant is not
-   * ready).
+   * does not exist, for a caller who may not list every tenant; also a UID
+   * filter from a caller without operator, or from a masked key), invalid (a
+   * page size or a page token this list did not return, a UID that is not a
+   * UID, a page token with a UID), not found (a tenant that does not exist,
+   * for a caller who may list every tenant), unavailable (the tenant's
+   * database does not answer, or the tenant is not ready).
    *
    * @generated from rpc nopacs.v1.WorklistService.ListSteps
    */

@@ -114,6 +114,8 @@ type model struct {
 	whoFailed bool
 	err       error
 	note      string
+	// bar is the line "/" opens at the bottom, while it is open.
+	bar barState
 }
 
 // top is the screen being shown.
@@ -162,12 +164,28 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case doneMsg:
 		return m.done(msg)
 	case pushMsg:
+		if next := m.c.nextPlace; next != nil {
+			// The screen a flow opened as a place, or the thing a jump
+			// opened from its list.
+			if _, tagged := m.c.placeOf(msg.s.sid()); !tagged {
+				m.c.tag(msg.s.sid(), *next)
+				m.c.nextPlace = nil
+			}
+		}
 		m.stack = append(m.stack, msg.s)
+		m = m.closeBarForGuard(msg.s)
 		return m.setTop(), msg.cmd
 	case replaceMsg:
 		old := m.top()
 		m.c.cancelOwner(old.sid())
+		if ref, ok := m.c.placeOf(old.sid()); ok {
+			// A step of a flow replaces the one before: it is still the
+			// same place.
+			delete(m.c.places, old.sid())
+			m.c.tag(msg.s.sid(), ref)
+		}
 		m.stack[len(m.stack)-1] = msg.s
+		m = m.closeBarForGuard(msg.s)
 		return m.setTop(), msg.cmd
 	case backMsg:
 		return m.leave(msg)
@@ -190,6 +208,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	return m, nil
+}
+
+// closeBarForGuard closes the bar when a screen that asks before it is left
+// (the one that shows a secret once) comes to the top: a bar opened while the
+// secret was on its way would otherwise jump away from it unasked, and the
+// secret would be gone unseen.
+func (m model) closeBarForGuard(s screen) model {
+	if _, guarded := s.(guard); guarded {
+		m.bar = barState{}
+	}
+	return m
 }
 
 // done finishes a call: it is forgotten, who-am-I goes to the header, an error
@@ -217,6 +246,9 @@ func (m model) done(d doneMsg) (tea.Model, tea.Cmd) {
 	switch inner := d.msg.(type) {
 	case failMsg:
 		m.err, m.note = inner.err, ""
+		// A flow that failed to read what it needs opens no screen: the
+		// place it was to open must not mark the next screen pushed.
+		m.c.nextPlace = nil
 	case canceledMsg:
 		if background {
 			// A stream stopped as its screen was left says nothing.
@@ -257,6 +289,7 @@ func (m model) leave(b backMsg) (tea.Model, tea.Cmd) {
 	n := max(b.n, 1)
 	for ; n > 0 && len(m.stack) > 1; n-- {
 		m.c.cancelOwner(m.top().sid())
+		delete(m.c.places, m.top().sid())
 		m.stack = m.stack[:len(m.stack)-1]
 	}
 	m = m.setTop()
@@ -299,6 +332,10 @@ func (m model) switchContext(sw switchedMsg) model {
 	c.owned = append(c.owned, sw.client)
 	c.acc, c.server = newAccess(sw.principal), sw.server
 	c.marked.clear()
+	// What the other server's lists named, and where the person went on it,
+	// say nothing of this one.
+	c.places, c.nextPlace, c.names, c.recent = map[int]placeRef{}, nil, nameCache{}, nil
+	m.bar = barState{}
 	m.who, m.whoFailed, m.err = sw.principal, false, nil
 	m.note = "switched to context " + clean(sw.name)
 	if w := versionWarning(c.server); w != "" {
@@ -336,15 +373,34 @@ func (m model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	top := m.top()
 	name := k.String()
 	if name == "esc" && m.c.cancelWaiting(top.sid()) {
-		m.note = "canceling"
+		// The bar closes too, keeping what it filtered: what the screen
+		// says of the canceled call is under it.
+		m.note, m.bar.open = "canceling", false
 		return m, nil
 	}
-	_, guarded := top.(guard)
+	// A screen with a guard under the help on top is as guarded: ctrl+c on the
+	// help closes it, and the guarded screen then asks.
+	guarded := false
+	for _, sc := range m.stack {
+		if _, ok := sc.(guard); ok {
+			guarded = true
+		}
+	}
 	// On the help screen every key, q and ? included, closes it.
 	_, isHelp := top.(helpScreen)
+	if m.bar.open {
+		if name == "ctrl+c" {
+			return m, m.quit()
+		}
+		return m.barKey(k)
+	}
 	switch {
 	case name == "ctrl+c" && !guarded:
 		return m, m.quit()
+	case name == "/" && !top.editing() && !guarded && !isHelp:
+		// The screen that shows a secret once is never left by a jump: it
+		// asks before it is left, and only its own keys leave it.
+		return m.openBar()
 	case name == "q" && !top.editing() && !guarded && !isHelp:
 		return m, m.quit()
 	case name == "?" && !top.editing() && !isHelp:
@@ -400,6 +456,16 @@ func (m model) View() tea.View {
 	for len(lines) < c.h-2 {
 		lines = append(lines, "")
 	}
+	if m.bar.open {
+		// The bar stands over the bottom of the body, above the hint line.
+		bar := m.barView()
+		end := c.h - 2
+		if c.hinted {
+			end--
+		}
+		start := max(end-len(bar), 2)
+		copy(lines[start:end], bar[len(bar)-(end-start):])
+	}
 	if c.hinted {
 		lines[c.h-3] = m.hintLine()
 	}
@@ -408,6 +474,15 @@ func (m model) View() tea.View {
 		lines[i] = strings.TrimRight(l, " ")
 	}
 	v.SetContent(strings.Join(lines, "\n"))
+	if m.bar.open {
+		_, col := m.bar.input.render(c.w - 2)
+		end := c.h - 2
+		if c.hinted {
+			end--
+		}
+		v.Cursor = tea.NewCursor(2+col, end-1)
+		return v
+	}
 	if cur, ok := m.top().(cursorer); ok {
 		if x, y, show := cur.cursorAt(c); show {
 			v.Cursor = tea.NewCursor(x, y+2)

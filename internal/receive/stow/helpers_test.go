@@ -43,6 +43,9 @@ type fakeSink struct {
 	refuse bool
 	got    [][]byte
 	told   []receive.Arrival
+	// conflict says, by SOP Instance UID, which files the catalog holds
+	// otherwise.
+	conflict map[string]receive.Conflict
 }
 
 // Accept implements receive.Sink.
@@ -62,7 +65,7 @@ func (s *fakeSink) Accept(_ context.Context, a receive.Arrival) receive.Outcome 
 	s.got = append(s.got, b)
 	a.Body = nil
 	s.told = append(s.told, a)
-	return receive.Outcome{Status: receive.Received}
+	return receive.Outcome{Status: receive.Received, Conflict: s.conflict[a.SOPInstanceUID]}
 }
 
 // stored returns the files kept.

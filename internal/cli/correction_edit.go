@@ -11,6 +11,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // editAttributeText writes what one change does to one instance.
@@ -30,23 +31,40 @@ func editAttributeText(a *v1.EditPreviewAttribute, show bool) string {
 	return now + " -> " + strconv.Quote(output.Clean(a.GetNewValue()))
 }
 
-// editPreviewDetails lists what an edit would change as labeled values:
-// its target, its storages, its token, then each instance and attribute.
-func editPreviewDetails(t *v1.CorrectionTarget, p *v1.EditPreview, show bool) []output.Pair {
-	pairs := []output.Pair{
+// writeEditPreview writes what an edit would change: its target, its storages
+// and its token as labeled values, then each instance with its attributes,
+// each attribute by its name and tag. The labels of the head and those of an
+// instance's attributes are aligned apart, so a long instance path never
+// widens the short labels above it.
+func writeEditPreview(w io.Writer, style output.Style, t *v1.CorrectionTarget, p *v1.EditPreview, show bool) error {
+	head := []output.Pair{
 		{Label: "Target", Value: targetText(t)},
 		{Label: "Instances", Value: strconv.Itoa(len(p.GetInstances()))},
 		{Label: "Storages", Value: output.Dash(output.Clean(strings.Join(p.GetStorages(), ", ")))},
 		{Label: "Confirm", Value: output.Clean(p.GetConfirm())},
 	}
-	for _, in := range p.GetInstances() {
-		where := output.Clean(in.GetPatientLabel()+"/"+in.GetStudyLabel()+"/"+in.GetSeriesLabel()) + " " + output.Clean(in.GetInstanceId())
-		pairs = append(pairs, output.Pair{Label: where, Value: "revision " + strconv.Itoa(int(in.GetRevision()))})
-		for _, a := range in.GetAttributes() {
-			pairs = append(pairs, output.Pair{Label: "  " + output.Clean(a.GetAttribute()), Value: editAttributeText(a, show)})
+	if err := output.Details(w, style, head); err != nil {
+		return err
+	}
+	for _, warn := range p.GetWarnings() {
+		if _, err := fmt.Fprintf(w, "\n%s %s\n", style.Bold("Warning:"), output.Clean(warn)); err != nil {
+			return err
 		}
 	}
-	return pairs
+	for _, in := range p.GetInstances() {
+		where := output.Clean(in.GetPatientLabel()+"/"+in.GetStudyLabel()+"/"+in.GetSeriesLabel()) + " " + output.Clean(in.GetInstanceId())
+		if _, err := fmt.Fprintf(w, "\n%s, revision %d\n", where, in.GetRevision()); err != nil {
+			return err
+		}
+		pairs := make([]output.Pair, 0, len(in.GetAttributes()))
+		for _, a := range in.GetAttributes() {
+			pairs = append(pairs, output.Pair{Label: output.Clean(attributeName(a.GetAttribute())), Value: editAttributeText(a, show)})
+		}
+		if err := output.Details(w, style, pairs); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // newCorrectionEdit builds "correction edit".
@@ -68,17 +86,22 @@ gggg,eeee; a value is printable ASCII, several values separated by a backslash.
 Refused: the Study, Series and SOP Instance UIDs, the SOP Class UID, the
 Specific Character Set, the Study Date, Pixel Data and what lays out its bytes,
 private attributes, binary VRs, and a value that does not fit its VR. Each new
-revision is judged by the tenant's profile and its check after before it is
-written: an attribute the profile takes out is refused, and so is a value that
-puts back one the profile removed. The check after cannot tell a real name typed
-into an attribute the profile keeps: type no identifier.
+revision is judged by the tenant's profile and its de-identification check
+before it is written: an attribute the profile takes out is refused, and so is a
+value that puts back one the profile removed. The check cannot tell a real name
+typed into an attribute the profile keeps: type no identifier.
 
 The command first asks the server for a preview: every instance and attribute,
-values hidden unless --show-values (recorded in the audit log). --preview shows
-it and stops; without it the command shows it and edits with its token, which
-holds only while the target is unchanged. A masked key is refused.`,
+values hidden unless --show-values (recorded in the audit log). When the
+de-identification check would refuse the edit, the preview says so in a Warning
+line that names the attribute and the profile's rule, and the command stops
+with exit 5 and changes nothing. --preview shows the preview and stops; without
+it the command shows it and edits with its token, which holds only while the
+target is unchanged. An edit the server abandons anyway (the target changed, a
+storage failed) is printed with its reason and ends with exit 5. A masked key is
+refused.`,
 		Example: `  nopacs correction edit lab1 pat-3f9a/stu-81c2/ser-7 --set SeriesDescription="T1 axial" --reason "series named wrongly at the scanner" --preview
-  nopacs correction edit lab1 pat-3f9a/stu-81c2 --remove StationName --reason "station named by the site"
+  nopacs correction edit lab1 pat-3f9a/stu-81c2 --set BodyPartExamined=HEAD --reason "body part typed wrongly at the scanner"
   nopacs correction edit lab1 pat-3f9a --set 0020,0011=12 --reason "series number typed wrongly" --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -104,7 +127,7 @@ holds only while the target is unchanged. A masked key is refused.`,
 				return err
 			}
 			showPreview := func(w io.Writer) error {
-				return output.Details(w, a.style(), editPreviewDetails(target, prev.GetPreview(), showValues))
+				return writeEditPreview(w, a.style(), target, prev.GetPreview(), showValues)
 			}
 			if preview {
 				return messageOut(a, prev, showPreview)
@@ -113,6 +136,11 @@ holds only while the target is unchanged. A masked key is refused.`,
 				if err := a.write(showPreview); err != nil {
 					return err
 				}
+			}
+			if w := prev.GetPreview().GetWarnings(); len(w) > 0 {
+				// The server would refuse the edit and record it abandoned: stop
+				// here, with its sentence, and change nothing.
+				return fault.New(fault.Precondition, "the de-identification check would refuse this edit, so nothing was changed: "+output.Clean(w[0]))
 			}
 			edit := &v1.EditRequest{Tenant: args[0], Target: target, Changes: changes, Reason: reason, Confirm: prev.GetPreview().GetConfirm()}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.EditResponse, error) { return c.Corrections.Edit(ctx, edit) })
@@ -124,7 +152,10 @@ holds only while the target is unchanged. A masked key is refused.`,
 			if cor.GetState() == v1.CorrectionState_CORRECTION_STATE_COMMITTED {
 				say += fmt.Sprintf("; undo with: nopacs correction undo %s %s --reason TEXT", output.Clean(args[0]), cor.GetId())
 			}
-			return a.correctionOut(res, cor, say)
+			if err := a.correctionOut(res, cor, say); err != nil {
+				return err
+			}
+			return abandonedError("edit "+cor.GetId(), cor)
 		}),
 	}
 	cmd.Flags().StringArrayVar(&set, "set", nil, "Tag=Value to set or change, by keyword or gggg,eeee (repeatable)")

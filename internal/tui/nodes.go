@@ -188,7 +188,7 @@ func nodePane(c *ctx, l listScreen, sel *row, tenant string) []string {
 		}
 		return paneCard(c, l.paneRoom(c), n.name(), []pair{{"State", "disabled: this " + kind + " is switched off"},
 			{"Where", output.Dash(nodeWhere(n))},
-			{"Next", "press e to switch it on, after which t tries it or enter shows its settings"}})
+			{"Next", "press s to switch it on, after which t tries it or enter shows its settings"}})
 	}
 	if n.receiver != nil {
 		return receiverPane(c, l, &inner)
@@ -238,7 +238,7 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 				return push(s, cmd)
 			}
 			if n.sender == nil {
-				return say("a receiver is tried by sending it a study: send one to its port, for example with storescu")
+				return say("a receiver is tried by sending it a study: send one to its port, for example with storescu; t on its own screen tries its profile on a file")
 			}
 			if !c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
 				return say("testing a sender is an admin's on the tenant; an operator tries a node")
@@ -246,7 +246,7 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 			s, cmd := newSenderTest(c, tenant, n.sender)
 			return push(s, cmd)
 		}},
-		{key: "e", help: "on/off", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "s", help: "switch on or off", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			n, _ := ref.(nodeRef)
 			if n.node != nil {
 				return say("a node has no switch: it is asked only when you press Q or R; remove it with d to stop using it")
@@ -290,19 +290,19 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 			}
 			return newRetrieveFlow(c, tenant, n.name(), nil)
 		}},
-		{key: "c", help: "change", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "e", help: "change", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			n, _ := ref.(nodeRef)
 			if n.node != nil {
 				if c.acc.maskedKey() {
 					return say("a masked key may not change a node: where data comes from is chosen by a person")
 				}
-				return newEditNodeFlow(c, tenant, n.node, 1)
+				return newEditNodeFlow(c, tenant, n.name())
 			}
 			if n.sender != nil {
 				if c.acc.maskedKey() {
 					return say("a masked key may not change a sender: where data is sent is chosen by a person")
 				}
-				return push(newEditSenderForm(c, tenant, n.sender), nil)
+				return newEditSenderFlow(c, tenant, n.name())
 			}
 			return newEditReceiverFlow(c, tenant, n.receiver)
 		}},
@@ -318,7 +318,7 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 				if c.acc.maskedKey() {
 					return say("a masked key may not change a sender: where data is sent is chosen by a person")
 				}
-				return push(newDeleteSender(c, tenant, n.name()), nil)
+				return newRemoveSenderFlow(c, tenant, n.name(), 1)
 			}
 			return push(newDeleteReceiver(c, tenant, n.name(), 1), nil)
 		}},
@@ -359,7 +359,7 @@ func newToggleNode(c *ctx, tenant string, n nodeRef) screen {
 	if n.sender != nil {
 		kind = "sender"
 	}
-	f.cmd = "nopacs " + kind + " set " + clean(tenant) + " " + clean(name) + " --enabled=" + yesNoBool(on)
+	f.cmd = "nopacs " + kind + " update " + clean(tenant) + " " + clean(name) + " --enabled=" + yesNoBool(on)
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) { return setNodeEnabled(c, f.id, tenant, n, on), nil }
 	return f
 }
@@ -401,24 +401,19 @@ func setNodeEnabled(c *ctx, owner int, tenant string, n nodeRef, on bool) tea.Cm
 	})
 }
 
-// directions are the kinds of node a person adds, in words of what they do;
-// the last is the sender.
+// directions are the kinds of node a person adds, in words of what they do:
+// the type of each (a DICOM peer or DICOMweb, a folder) is the next step's.
 var directions = []string{
-	"a receiver: it receives from a DICOM peer",
-	"a DICOMweb receiver: STOW-RS with a key",
-	"an import: files from a folder",
-	"a DICOMweb sender: it sends by STOW-RS",
-	"a sender: it sends to a DICOM peer",
-	"a node: a DICOM peer it queries and pulls studies from",
-	"a DICOMweb node: it queries and pulls studies by QIDO-RS and WADO-RS",
+	"a receiver: it lets a scanner or a PACS send studies in",
+	"a sender: a peer this tenant sends studies to",
+	"a node: another archive it queries and pulls studies from",
 }
 
-// The positions of the directions that are not receivers.
+// The positions of the directions.
 const (
-	dirStowSender = 3
-	dirSender     = 4
-	dirNode       = 5
-	dirWebNode    = 6
+	dirReceiver = iota
+	dirSender
+	dirNode
 )
 
 // directionsFor is the kinds of node the caller may add: a masked key may add
@@ -426,45 +421,43 @@ const (
 // comes from.
 func directionsFor(c *ctx) []string {
 	if c.acc.maskedKey() {
-		return directions[:3]
+		return directions[:1]
 	}
 	return directions
 }
 
-// newAddNode is the first step of adding a node: which kind, and its name.
-// The next step reads the tenant's storages and profile versions and asks for
-// what that kind needs.
+// newAddNode is the first step of adding a node: which kind. Each kind's flow
+// asks for its type and its values, tests them and saves only after the test.
 func newAddNode(c *ctx, tenant string) screen {
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Add a DICOM node to " + clean(tenant),
 		intro: []string{
 			"A receiver lets a scanner or a PACS send studies in: a DICOM listener on a port, a DICOMweb (STOW-RS) endpoint for a key, or an import from a folder. It admits only the callers you list.",
-			"A sender is a peer this tenant sends studies to. Either is added switched off: press e on it to switch it on.",
+			"A sender is a peer this tenant sends studies to: a DICOM peer or a DICOMweb service. Either is tested before it is saved, and added switched off unless you say otherwise.",
 			"A node is another archive this tenant asks which studies it holds (a query) and pulls whole studies in from (a retrieve); it has no switch.",
 		},
-		fields: []formField{{label: "It is", choices: directionsFor(c)}, {label: "Name", hint: "1 to 63 lowercase letters, digits and hyphens, such as scanner-1"}},
+		fields: []formField{{label: "It is", choices: directionsFor(c)}},
 		verb:   "next",
-		cmd:    "nopacs receiver create " + clean(tenant) + " NAME   (senders: nopacs sender create " + clean(tenant) + " NAME)",
+		cmd:    "nopacs receiver create " + clean(tenant) + " NAME   (senders: nopacs sender create " + clean(tenant) + " NAME, nodes: nopacs node create " + clean(tenant) + " NAME)",
 	}
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		name := f.value(1)
-		if name == "" {
-			return nil, fault.New(fault.Invalid, "give the node a name")
-		}
+	f.cmdOf = func(f formScreen) string {
 		switch f.fields[0].sel {
 		case dirSender:
-			next := newCreateSender(c, tenant, name)
-			return func() tea.Msg { return replaceMsg{s: next} }, nil
-		case dirStowSender:
-			next := newAddStowSender(c, tenant, name)
-			return func() tea.Msg { return replaceMsg{s: next} }, nil
-		case dirNode, dirWebNode:
-			return backThen(1, "", newAddNodeFlow(c, tenant, name, f.fields[0].sel == dirWebNode)), nil
+			return senderCreateCommand(tenant, "NAME", senderDimse, nil, false)
+		case dirNode:
+			return nodeCreateCommand(tenant, "NAME", nodeDimse, nil, false)
 		}
-		// The form of the receiver opens over the nodes list once its
-		// choices are read; this step is left first.
-		return backThen(1, "", newCreateReceiverFlow(c, tenant, name, receiverKind(f.fields[0].sel))), nil
+		return receiverCommand(tenant, "NAME", kindDimse, nil, false)
+	}
+	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
+		switch f.fields[0].sel {
+		case dirSender:
+			return backThen(1, "", newAddSenderFlow(c, tenant)), nil
+		case dirNode:
+			return backThen(1, "", newAddNodeFlow(c, tenant)), nil
+		}
+		return backThen(1, "", newAddReceiverFlow(c, tenant)), nil
 	}
 	return f
 }
@@ -476,55 +469,4 @@ func parsePort(s string) (int32, error) {
 		return 0, fault.New(fault.Invalid, "the port is a number from 1 to 65535")
 	}
 	return int32(n), nil
-}
-
-// newCreateSender asks for what a DICOM sender needs: the peer's host, port and AE
-// title, and the AE title this server calls with.
-func newCreateSender(c *ctx, tenant, name string) screen {
-	f := formScreen{
-		base:    base{c.newID()},
-		heading: "Create sender " + clean(name),
-		intro:   []string{"The peer must be reachable from the server and allowed by the installation's list of destinations. The sender starts switched off."},
-		fields: []formField{{label: "Host", hint: "the peer's name or address"}, {label: "Port", hint: "the peer's port, such as 104"},
-			{label: "Its AE title", hint: "the peer's AE title"}, {label: "Our AE title", hint: "the title this server calls with"}},
-		verb:    "add",
-		refusal: true,
-	}
-	f.cmd = "nopacs sender create " + clean(tenant) + " " + clean(name) + " --type dimse --host H --port N --called-aet T --calling-aet T"
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		port, err := parsePort(f.value(1))
-		if err != nil {
-			return nil, err
-		}
-		if f.value(0) == "" || f.value(2) == "" || f.value(3) == "" {
-			return nil, fault.New(fault.Invalid, "the host and both AE titles are required")
-		}
-		sd := &v1.Sender{Name: name, Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{
-			Host: f.value(0), Port: port, CalledAeTitle: f.value(2), CallingAeTitle: f.value(3)}}}
-		return addNode(c, f.id, tenant, nodeRef{sender: sd}), nil
-	}
-	return f
-}
-
-// addNode makes a receiver or a sender, which the server stores switched off.
-func addNode(c *ctx, owner int, tenant string, n nodeRef) tea.Cmd {
-	cl := c.client
-	return c.call(owner, func(ctx context.Context) tea.Msg {
-		if n.receiver != nil {
-			_, err := client.Call(ctx, cl, "receiver create", func(ctx context.Context) (*v1.CreateReceiverResponse, error) {
-				return cl.Receivers.CreateReceiver(ctx, &v1.CreateReceiverRequest{Tenant: tenant, Receiver: n.receiver})
-			})
-			if err != nil {
-				return failMsg{err}
-			}
-			return actionDoneMsg{note: "receiver " + clean(n.name()) + " added, switched off; press e on it to switch it on", seek: n.name()}
-		}
-		_, err := client.Call(ctx, cl, "sender create", func(ctx context.Context) (*v1.CreateSenderResponse, error) {
-			return cl.Senders.CreateSender(ctx, &v1.CreateSenderRequest{Tenant: tenant, Sender: n.sender})
-		})
-		if err != nil {
-			return failMsg{err}
-		}
-		return actionDoneMsg{note: "sender " + clean(n.name()) + " added, switched off; press e on it to switch it on", seek: n.name()}
-	})
 }

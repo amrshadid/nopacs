@@ -16,11 +16,9 @@ import (
 
 // This file is the making of a profile version from a document file: the
 // document is checked by the server first, with every problem shown by its
-// rule, then stored as the profile's next version, which a try on a file can
-// follow at once. A new version runs nowhere until a receiver names it.
-
-// profileSteps are what the form does with the document.
-var profileSteps = []string{"check it only", "create the version"}
+// rule, then compared with the profile's latest version and stored with a
+// note as its next version, which a trial can follow at once. A new version
+// runs nowhere until a receiver names it.
 
 // readDocument reads a profile document's file form, within the bound of a
 // request.
@@ -50,69 +48,109 @@ type profileResult struct {
 	document string
 }
 
-// newProfileVersionForm asks for a profile's name, the document file and a
-// note, and whether to check it only or to create the version; name is the
-// profile selected, empty for a new one.
-func newProfileVersionForm(c *ctx, tenant, name string) screen {
+// docFileMsg is a document file read and checked, with the profile's latest
+// version it would follow (nil for a new profile).
+type docFileMsg struct {
+	name, path string
+	doc        *v1.ProfileDocument
+	res        *v1.ValidateProfileResponse
+	latest     *v1.ProfileVersion
+}
+
+// lblDocProfile and lblDocument label the document file form's fields.
+const (
+	lblDocProfile = "Profile"
+	lblDocument   = "Document"
+)
+
+// newProfileVersionFlow reads the tenant's profiles, then asks for the
+// profile and the document file.
+func newProfileVersionFlow(c *ctx, tenant, name string) tea.Cmd {
+	return withChoices(c, tenant, "New profile version in "+clean(tenant), "nopacs profile validate "+clean(tenant)+" --document FILE",
+		choiceWant{profiles: true}, func(c *ctx, set choiceSet) screen { return newProfileVersionForm(c, tenant, name, set) })
+}
+
+// newProfileVersionForm asks for a profile, picked or a new name typed, and
+// the document file. The server checks the document first, with every
+// problem shown by its rule; a document it takes goes to the comparison
+// with the latest version and a note before it is stored.
+func newProfileVersionForm(c *ctx, tenant, name string, set choiceSet) screen {
+	pf := pickerField(lblDocProfile, "a profile gets its next version; type a new name to start one at version 1", "profile", set.picks[pickProfile], name)
+	pf.pick.typed = func(text string) error {
+		if !profile.ValidName(text) {
+			return fault.New(fault.Invalid, "a profile's name is 1 to 63 of a-z, 0-9 and -, starting with a letter")
+		}
+		return nil
+	}
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "New profile version in " + clean(tenant),
 		intro: []string{
 			"A profile says what de-identification leaves of a file. Its document is a file in the profile language: its bases (such as annex-e/basic:2026d) and its own rules.",
-			"Check it first: the server lists every problem by its rule, and nothing is stored. A version created changes nothing until a receiver or a route names it.",
+			"The server checks it first and lists every problem by its rule; nothing is stored until you have read the comparison and written a note. A version changes nothing until a receiver or a route names it.",
 		},
 		fields: []formField{
-			filled("Profile", "the profile's name: an existing one gets its next version, a new name starts at 1", name),
-			{label: "Document", hint: "the path of the document file on this computer"},
-			{label: "Note", hint: "optional: what changed, kept with the version"},
-			{label: "Do", choices: profileSteps},
+			pf,
+			{label: lblDocument, hint: "the path of the document file on this computer"},
 		},
-		verb:    "go",
+		verb:    "check",
 		refusal: true,
 		cmd:     "nopacs profile validate " + clean(tenant) + " --document FILE   (then: nopacs profile create " + clean(tenant) + " NAME --document FILE)",
 		topic:   topicProfiles,
 	}
 	cl := c.client
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		pname, path := f.value(0), f.value(1)
-		if pname == "" || path == "" {
-			return nil, fault.New(fault.Invalid, "name the profile and the document file")
+		pname, path := f.valueOf(lblDocProfile), f.valueOf(lblDocument)
+		switch {
+		case pname == "":
+			return nil, errPick("a profile, or type a new name,")
+		case path == "":
+			return nil, fault.New(fault.Invalid, "give the path of the document file")
 		}
-		doc, err := readDocument(path)
-		if err != nil {
-			return nil, err
-		}
-		create := f.fields[3].sel == 1
-		note := f.value(2)
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
-			if !create {
-				res, err := client.Call(ctx, cl, "profile validate", func(ctx context.Context) (*v1.ValidateProfileResponse, error) {
-					return cl.Profiles.ValidateProfile(ctx, &v1.ValidateProfileRequest{Tenant: tenant, Document: doc})
-				})
-				return answer(res, err, func(r *v1.ValidateProfileResponse) tea.Msg {
-					return profileResultMsg{profileResult{name: pname, checked: r, document: path}}
-				})
+			doc, err := readDocument(path)
+			if err != nil {
+				return failMsg{err}
 			}
-			res, err := client.Call(ctx, cl, "profile create", func(ctx context.Context) (*v1.CreateProfileVersionResponse, error) {
-				return cl.Profiles.CreateProfileVersion(ctx, &v1.CreateProfileVersionRequest{Tenant: tenant, Name: pname, Document: doc, Note: note})
+			res, err := client.Call(ctx, cl, "profile validate", func(ctx context.Context) (*v1.ValidateProfileResponse, error) {
+				return cl.Profiles.ValidateProfile(ctx, &v1.ValidateProfileRequest{Tenant: tenant, Document: doc})
 			})
-			return answer(res, err, func(r *v1.CreateProfileVersionResponse) tea.Msg {
-				return profileResultMsg{profileResult{name: pname, created: r, document: path}}
+			if err != nil {
+				return failMsg{err}
+			}
+			m := docFileMsg{name: pname, path: path, doc: doc, res: res}
+			latest, err := client.Call(ctx, cl, "profile get", func(ctx context.Context) (*v1.GetProfileVersionResponse, error) {
+				return cl.Profiles.GetProfileVersion(ctx, &v1.GetProfileVersionRequest{Tenant: tenant, Name: pname, View: v1.ProfileView_PROFILE_VIEW_DOCUMENT})
 			})
+			switch {
+			case err == nil:
+				m.latest = latest.GetVersion()
+			case fault.KindOf(err) != fault.NotFound:
+				return failMsg{err}
+			}
+			return m
 		}), nil
 	}
 	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
-		m, ok := msg.(profileResultMsg)
+		m, ok := msg.(docFileMsg)
 		if !ok {
-			return f, nil, false
+			return nil, nil, false
 		}
-		// A check keeps the form under its answer, so esc comes back to
-		// create the version; a creation takes the form's place.
-		if m.res.checked != nil {
-			f.busy = false
-			return f, push(newProfileResult(c, tenant, m.res), nil), true
+		f.busy = false
+		if len(m.res.GetProblems()) > 0 || m.latest.GetTermsWithheld() {
+			// The form stays under the check, so esc comes back to fix the
+			// file and check again.
+			return f, push(newProfileResult(c, tenant, profileResult{name: m.name, checked: m.res, document: m.path}), nil), true
 		}
-		return f, func() tea.Msg { return replaceMsg{s: newProfileResult(c, tenant, m.res)} }, true
+		var before []byte
+		if m.latest != nil {
+			before, _ = profile.FormatDocument(m.latest.GetDocument())
+		}
+		after, _ := profile.FormatDocument(m.doc)
+		d := storeDraft{tenant: tenant, name: m.name, from: m.latest.GetVersion(), latest: m.latest.GetVersion(), doc: m.doc, before: before, after: after,
+			warnings: m.res.GetWarnings(), pop: 1, cmd: "nopacs profile create " + clean(tenant) + " " + clean(m.name) + " --document " + clean(m.path),
+			startOver: func(c *ctx) tea.Cmd { return newProfileVersionFlow(c, tenant, m.name) }}
+		return f, push(newStoreScreen(c, d), nil), true
 	}
 	return f
 }
@@ -135,10 +173,16 @@ func newProfileResult(c *ctx, tenant string, res profileResult) screen {
 	if res.created != nil {
 		ver := res.name + "@" + itoa(int64(res.created.GetVersion().GetVersion()))
 		d.cmd = "nopacs profile get " + clean(tenant) + " " + clean(ver)
+		name, version := res.name, res.created.GetVersion().GetVersion()
 		if c.acc.onTenant(tenant, v1.Role_ROLE_OPERATOR) {
-			d.actions = []action{{key: "t", help: "try it on a file", group: "Next", do: func(c *ctx, _ screen, _ any) tea.Cmd {
-				return push(newTryForm(c, tenant, ver), nil)
+			d.actions = []action{{key: "t", help: "try it on a sample", group: "Next", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+				return newTryFlow(c, tenant, name, version)
 			}}}
+		}
+		if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
+			d.actions = append(d.actions, action{key: "f", help: "put it in force on a receiver", group: "Next", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+				return newInForceFlow(c, tenant, ver)
+			}})
 		}
 	} else {
 		d.cmd = "nopacs profile validate " + clean(tenant) + " --document " + clean(res.document)
@@ -153,7 +197,7 @@ func profileResultPanels(c *ctx, r profileResult) []panelSpec {
 	switch {
 	case r.checked != nil:
 		problems, warnings = r.checked.GetProblems(), r.checked.GetWarnings()
-		verdict := "good: the server takes it as a version; set Do to create the version"
+		verdict := "good: the server takes it as a version"
 		if len(problems) > 0 {
 			verdict = "refused: " + plural(len(problems), "problem") + " to fix before it can be a version"
 		}
@@ -166,7 +210,7 @@ func profileResultPanels(c *ctx, r profileResult) []panelSpec {
 			made = "the same document as the latest version: nothing new was stored"
 		}
 		head = []pair{{"Outcome", made}, {"Version", r.name + "@" + itoa(int64(v.GetVersion()))}, {"Checksum", v.GetChecksum()},
-			{"Next", "a receiver or a route runs it once it names it; t tries it on a file now"}}
+			{"Next", "a receiver or a route runs it once it names it; t tries it on a sample now, f puts it in force"}}
 	}
 	panels := []panelSpec{rowsPanel(c, "Result", head)}
 	if len(problems) > 0 {

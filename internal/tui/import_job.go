@@ -32,9 +32,6 @@ func importJobCommand(tenant, receiver string) string {
 	return "nopacs job import " + clean(tenant) + " " + orWords(clean(receiver), "RECEIVER") + " [PATH] [--map-file PATH] [--retention-start DATE]"
 }
 
-// importWord names an import receiver and its root, the way the choice shows it.
-func importWord(ic importChoice) string { return ic.name + " (root " + ic.root + ")" }
-
 // newImportFlow reads the tenant's import receivers, then opens the form that
 // starts an import job. first, when not empty, is the receiver the person came
 // from.
@@ -49,16 +46,16 @@ func newImportFlow(c *ctx, tenant, first string) tea.Cmd {
 // without following a link, and a folder another queued or running job of the
 // receiver overlaps is refused; its words show on the form.
 func newImportForm(c *ctx, tenant, first string, set choiceSet) screen {
-	words := make([]string, 0, len(set.importReceivers))
-	sel := 0
-	for i, ic := range set.importReceivers {
-		words = append(words, importWord(ic))
-		if ic.name == first {
-			sel = i
-		}
+	items := make([]pickItem, 0, len(set.importReceivers))
+	for _, ic := range set.importReceivers {
+		items = append(items, pickItem{word: ic.name, desc: "root " + ic.root})
+	}
+	receiver := pickerField(lblImportReceiver, "the import receiver that reads the folder", "import receiver", items, first)
+	if len(items) == 0 {
+		receiver = emptyChoice(lblImportReceiver, "the tenant has no import receiver: add one first (a on the nodes, then an import)")
 	}
 	fields := []formField{
-		choiceOr(lblImportReceiver, words, sel, "the tenant has no import receiver: add one first (a on the nodes, then an import)"),
+		receiver,
 		{label: lblImportPath, hint: "the folder to read, under the receiver's root, such as proj1/sess-0017; empty: the whole root"},
 		{label: lblImportMap, hint: "optional: a CSV under the root that maps source labels, by its path under the root"},
 	}
@@ -84,7 +81,10 @@ func newImportForm(c *ctx, tenant, first string, set choiceSet) screen {
 		if len(set.importReceivers) == 0 {
 			return nil, fault.New(fault.Precondition, "the tenant has no import receiver: add one first")
 		}
-		ij := &v1.ImportJob{Receiver: set.importReceivers[f.fields[f.index(lblImportReceiver)].sel].name, Path: f.valueOf(lblImportPath), MapFile: f.valueOf(lblImportMap)}
+		if f.valueOf(lblImportReceiver) == "" {
+			return nil, fault.New(fault.Invalid, "pick the import receiver")
+		}
+		ij := &v1.ImportJob{Receiver: f.valueOf(lblImportReceiver), Path: f.valueOf(lblImportPath), MapFile: f.valueOf(lblImportMap)}
 		if v := f.valueOf(lblImportRetain); v != "" {
 			t, err := retentionStartTime(v, c.loc)
 			if err != nil {

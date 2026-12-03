@@ -22,7 +22,7 @@ func TestStudyIngest(t *testing.T) {
 	for _, want := range []string{
 		"ARRIVAL  RECEPTION  STEP  RECEIVED  ARCHIVED  DUPLICATE  QUARANTINED  SERIES  STARTED",
 		"1        rcp-done   done  3         3         0          0            1       2026-11-17 14:00:00 +03:00",
-		"Arrival 1 (rcp-done):\n  series ser-aaaa: 3 instances now, 300 bytes\n",
+		"Arrival 1 (rcp-done):\n  series ser-aaaa: 3 instances now, 300 B\n",
 		"Every arrival has ended.\n",
 	} {
 		if res.code != 0 || !strings.Contains(res.stdout, want) {

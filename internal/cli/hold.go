@@ -38,12 +38,12 @@ func (a *app) holdDetails(h *v1.Hold) []output.Pair {
 		{Label: "Covers", Value: output.Clean(output.HoldTarget(h.GetTarget()))},
 		{Label: "State", Value: output.HoldState(h.GetState())},
 		{Label: "Reason", Value: output.Dash(output.Clean(h.GetReason()))},
-		{Label: "Placed by", Value: output.Dash(output.Clean(h.GetPlacedByKeyId()))},
+		{Label: "Placed by", Value: output.Maker(output.Clean(h.GetPlacedByKeyId()))},
 		{Label: "Placed", Value: a.when(h.GetPlaceTime())},
 	}
 	if h.GetState() == v1.HoldState_HOLD_STATE_RELEASED {
 		pairs = append(pairs,
-			output.Pair{Label: "Released by", Value: output.Dash(output.Clean(h.GetReleasedByKeyId()))},
+			output.Pair{Label: "Released by", Value: output.Maker(output.Clean(h.GetReleasedByKeyId()))},
 			output.Pair{Label: "Released", Value: a.whenOr(h.GetReleaseTime(), "-")},
 			output.Pair{Label: "Release reason", Value: output.Dash(output.Clean(h.GetReleaseReason()))})
 	}

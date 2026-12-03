@@ -156,16 +156,23 @@ type WorklistServiceClient interface {
 	// ListSteps answers a page of the tenant's steps, ordered by id, without
 	// their values or scheduled start (and, below operator or to a masked
 	// key, without their create_time and remove_time), and how many steps
-	// are at each status.
+	// are at each status. With study_instance_uid it answers only the steps
+	// not canceled whose order has that Study Instance UID, in one page: a
+	// masked key (Key.masked) is refused the filter, since whether the
+	// archive holds an order for a UID is an original value.
 	//
-	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log.
+	// Role: reader on the tenant; operator on the tenant to filter by Study
+	// Instance UID, since looking a study up by an identifier the caller
+	// already holds is a search for a person's data.
+	// Audit: one entry in the tenant's log; a Study Instance UID is not
+	// recorded.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant), invalid (a
-	// page size or a page token this list did not return), not found (a
-	// tenant that does not exist, for a caller who may list every tenant),
-	// unavailable (the tenant's database does not answer, or the tenant is not
-	// ready).
+	// does not exist, for a caller who may not list every tenant; also a UID
+	// filter from a caller without operator, or from a masked key), invalid (a
+	// page size or a page token this list did not return, a UID that is not a
+	// UID, a page token with a UID), not found (a tenant that does not exist,
+	// for a caller who may list every tenant), unavailable (the tenant's
+	// database does not answer, or the tenant is not ready).
 	ListSteps(context.Context, *v1.ListStepsRequest) (*v1.ListStepsResponse, error)
 }
 
@@ -250,16 +257,23 @@ type WorklistServiceHandler interface {
 	// ListSteps answers a page of the tenant's steps, ordered by id, without
 	// their values or scheduled start (and, below operator or to a masked
 	// key, without their create_time and remove_time), and how many steps
-	// are at each status.
+	// are at each status. With study_instance_uid it answers only the steps
+	// not canceled whose order has that Study Instance UID, in one page: a
+	// masked key (Key.masked) is refused the filter, since whether the
+	// archive holds an order for a UID is an original value.
 	//
-	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log.
+	// Role: reader on the tenant; operator on the tenant to filter by Study
+	// Instance UID, since looking a study up by an identifier the caller
+	// already holds is a search for a person's data.
+	// Audit: one entry in the tenant's log; a Study Instance UID is not
+	// recorded.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant), invalid (a
-	// page size or a page token this list did not return), not found (a
-	// tenant that does not exist, for a caller who may list every tenant),
-	// unavailable (the tenant's database does not answer, or the tenant is not
-	// ready).
+	// does not exist, for a caller who may not list every tenant; also a UID
+	// filter from a caller without operator, or from a masked key), invalid (a
+	// page size or a page token this list did not return, a UID that is not a
+	// UID, a page token with a UID), not found (a tenant that does not exist,
+	// for a caller who may list every tenant), unavailable (the tenant's
+	// database does not answer, or the tenant is not ready).
 	ListSteps(context.Context, *v1.ListStepsRequest) (*v1.ListStepsResponse, error)
 }
 

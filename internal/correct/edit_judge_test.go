@@ -96,7 +96,7 @@ func TestEditJudgeRefusesWhatALookupLeavesUndecided(t *testing.T) {
 		t.Fatalf("a series description the profile keeps, judged with fixed codes, was refused: %v", err)
 	}
 	err = fixed.JudgeEdit(ctx, edited(0x00100020))
-	if fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), "PatientID (0010,0020) out (lookup)") {
+	if fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), `PatientID (0010,0020) out (lookup, rule "patient")`) {
 		t.Fatalf("a Patient ID the profile looks up answered %v, want it refused as taken out", err)
 	}
 }

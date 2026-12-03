@@ -38,8 +38,8 @@ func (s *downloadSet) add(cmd *cobra.Command) {
 	f.StringVar(&s.modality, "modality", "", "download every series of this modality in the tenant, such as MR (the filter of catalog series; names no reference)")
 	f.StringVar(&s.description, "description-prefix", "", "download every series whose series description starts with this, ignoring case (the filter of catalog series; names no reference)")
 	f.StringVar(&s.receiver, "receiver", "", "download every series first archived through the receiver of this name (the filter of catalog series; names no reference)")
-	f.StringVar(&s.archivedSince, "archived-since", "", "download only series first archived at or after this time: a date, a time with its offset, or an age such as 7d (with a series filter)")
-	f.StringVar(&s.archivedUntil, "archived-until", "", "download only series first archived before this time, written like --archived-since (with a series filter)")
+	f.StringVar(&s.archivedSince, "since", "", "download only series first archived at or after this time: a date such as 2026-12-01, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (with a series filter; the same as catalog series)")
+	f.StringVar(&s.archivedUntil, "until", "", "download only series first archived before this time, written like --since (with a series filter)")
 	f.StringVar(&s.selection, "selection", "", "the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again")
 }
 
@@ -131,21 +131,21 @@ func (a *app) filteredSeries(ctx context.Context, cmd *cobra.Command, c *client.
 	var from, to *timestamppb.Timestamp
 	now := a.env.Now()
 	if s.archivedSince != "" {
-		t, err := parseTime("archived-since", s.archivedSince, now, a.env.Location)
+		t, err := parseTime("since", s.archivedSince, now, a.env.Location)
 		if err != nil {
 			return nil, err
 		}
 		from = timestamppb.New(t)
 	}
 	if s.archivedUntil != "" {
-		t, err := parseTime("archived-until", s.archivedUntil, now, a.env.Location)
+		t, err := parseTime("until", s.archivedUntil, now, a.env.Location)
 		if err != nil {
 			return nil, err
 		}
 		to = timestamppb.New(t)
 	}
 	if from != nil && to != nil && !to.AsTime().After(from.AsTime()) {
-		return nil, fault.New(fault.Invalid, "--archived-until must be after --archived-since")
+		return nil, fault.New(fault.Invalid, "--until must be after --since")
 	}
 	order := seriesOrder("", "", s.modality, s.receiver, from != nil || to != nil)
 	if s.description != "" {

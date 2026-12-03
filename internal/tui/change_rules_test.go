@@ -1,0 +1,193 @@
+package tui
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// changeVerbs are the leading words of the API methods that change what the
+// archive holds or how it is set up: a place that calls one makes a change.
+var changeVerbs = []string{"Create", "Update", "Delete", "Set", "Unset", "Place", "Release", "Dispose"}
+
+// previewedBy names, for each place whose change is shown before it is made,
+// the test that drives it over the fake server and sees the preview (a
+// validate-only request, or a preview the confirmation names) before the
+// change itself.
+var previewedBy = map[string]string{
+	"tenant/correction/delete": "TestDeleteShowsItsPreviewAndNeedsTheTargetTyped",
+	"tenant/batch":             "TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob",
+	"tenant/retention/dispose": "TestDisposeShowsItsPreviewAndNeedsTheRuleNameTyped",
+	"tenant/retention/add":     "TestRuleIsSavedOnlyAfterItsPreview",
+	"tenant/retention/change":  "TestRuleChangeSendsOnlyWhatChangedWithItsEtag",
+	"tenant/retention/remove":  "TestRemovingARuleShowsWhatBecomesDue",
+	"tenant/hold/place":        "TestHoldIsPlacedAfterASummaryCountedFromTheCatalog",
+	"tenant/hold/release":      "TestHoldIsReleasedFromItsOwnScreen",
+	"tenant/jobs/deid":         "TestDeidJobStartsAfterASummaryOfWhatItReads",
+	"tenant/transfer/new":      "TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes",
+	"tenant/send":              "TestSendShowsWhatItSendsBeforeItSends",
+	"tenant/storage/add":       "TestStorageAddIsTestedThenSavedAndLandsOnItsScreen",
+	"tenant/storage/change":    "TestStorageChangeSendsTheEtagAndOnlyWhatChanged",
+	"tenant/receiver/add":      "TestCreateReceiverOffersTheTenantsChoices",
+	"tenant/receiver/change":   "TestEditReceiverSendsOnlyWhatChanged",
+	"tenant/receiver/answers":  "TestEditReceiverWorklistBlock",
+	"tenant/node/new":          "TestAddADicomNodeIsTriedThenSavedAndSaysWhatTheOtherSideMustSet",
+	"tenant/node/change":       "TestEditANodeNamesOnlyWhatChanged",
+	"tenant/sender/add":        "TestAddStowSenderIsTestedThenSavedWithTheCredentialFromAFile",
+	"tenant/sender/change":     "TestEditStowSenderAsksForTheCredentialAgain",
+	"tenant/profile/rerun":     "TestRerunIsPreviewedThenRunWithAReason",
+	"tenant/templates/add":     "TestTemplateAddPreviewsOnSamplesBeforeItSaves",
+	"tenant/template/change":   "TestTemplateChangePreviewsThenSendsOneUpdateWithTheEtag",
+	"tenant/template/remove":   "TestTemplateRemovePreviewSaysWhereItIsInForceAndAsksForTheModel",
+	"tenant/profile/new":       "TestProfileVersionCheckedThenCreated",
+	"tenant/profile/edit":      "TestRulesEditorAddsARuleFromTheDictionaryAndStoresItAfterThePreview",
+	"tenant/profile/document":  "TestDocumentEditorEditsAPrivateFileAndStoresAfterThePreview",
+	"keys/new":                 "TestKeyIsMadeFromItsSummaryInOneRequest",
+	"tenant/grants/set":        "TestGrantIsSetFromItsSummary",
+	"settings":                 "TestSettingIsSetFromItsSummaryAndPutBack",
+	"settings/list":            "TestSettingIsSetFromItsSummaryAndPutBack",
+	"tenant/settings":          "TestSettingIsSetFromItsSummaryAndPutBack",
+	"tenant/webhook/add":       "TestWebhookIsTestedBeforeItIsSaved",
+	"tenant/webhook/change":    "TestWebhookChangeIsTestedThenSavedWithTheEtag",
+}
+
+// changeWithoutPreview are the change places not yet shown before they are
+// made, each with the area of the program that adds its preview, or, for the
+// few that keep none, why a typed confirmation is the whole check.
+var changeWithoutPreview = map[string]string{
+	"tenant/held/release": "kept: the file is received again as the first time and its screen says why it was held; releasing many is previewed by the decision of the list",
+	"tenant/remove":       "kept: the tenant's name typed confirms it, and the server has no preview of a tenant's removal",
+
+	"tenants/new":               "kept: the server has no preview of a tenant's creation; the next steps that follow each test before they save",
+	"tenant/storage/remove":     "kept: the storage's name typed confirms it, after the screen lists the receivers and replicas that name it; the server has no preview of a removal",
+	"tenant/receiver/onoff":     "kept: the switch is one word the screen names and the same switch undoes",
+	"tenant/receiver/remove":    "kept: the receiver's name typed confirms it, after the screen says what stops with it; the server has no preview of a removal",
+	"tenant/receiver/import":    "retention, holds, corrections, jobs",
+	"tenant/node/remove":        "kept: the node's name typed confirms it; what it pulled in stays, and the server refuses it while a retrieve is not ended",
+	"tenant/sender/onoff":       "kept: the sender's name typed confirms it, and the same switch undoes it",
+	"tenant/sender/identified":  "kept: the sender's name typed confirms it, after the screen says what identified data leaves; the same switch undoes it",
+	"tenant/sender/remove":      "kept: the sender's name typed confirms it, after the screen lists the receivers that forward to it; the server has no preview of a removal",
+	"keys/key/rules":            "kept: the form starts at the rules the key holds and shows them; the key stays as it was and the rules are set back by the same form",
+	"tenant/grants/unset":       "kept: the key id typed confirms it, after the screen names the role and where; the undo is the command that sets the role again",
+	"tenant/webhook/remove":     "kept: the webhook's name typed confirms it, after the screen says what stops with it; the server has no preview of a removal",
+	"tenant/worklist/add":       "kept: the fields of the order are the preview, the step is made scheduled and cancel takes it back; the server has no preview of a step",
+	"tenant/worklist/json":      "kept: the document typed is the preview, the step is made scheduled and cancel takes it back; the server has no preview of a step",
+	"backup":                    "kept: the file named is new and the form says so before it asks; nothing in the installation changes",
+	"tenant/replica/attach":     "rule sets, replicas, scrub",
+	"tenant/receiver/route/new": "rule sets, replicas, scrub",
+	"tenant/findings/scrub":     "rule sets, replicas, scrub",
+	"tenant/findings/rebuild":   "rule sets, replicas, scrub",
+}
+
+// changeWithoutUndo are the change places whose Undo is still empty, each
+// with the area that writes it.
+var changeWithoutUndo = map[string]string{}
+
+// TestEveryChangeHasAPreviewAndUndo guards that a person sees what a change
+// will do before it is made and is told how to take it back: every place
+// whose methods change something says its undo, and its flow is either
+// proven, by a named test, to show a preview before the change, or listed
+// above with the area that adds one. An entry that no longer applies fails,
+// so the lists shrink as previews are added.
+func TestEveryChangeHasAPreviewAndUndo(t *testing.T) {
+	tests := testBodies(t)
+	changes := map[string]bool{}
+	for _, p := range Places() {
+		if !changesSomething(p.Methods) {
+			continue
+		}
+		changes[p.ID] = true
+		_, noUndo := changeWithoutUndo[p.ID]
+		switch {
+		case p.Undo == "" && !noUndo:
+			t.Errorf("%s changes something (%s) and does not say how it is undone", p.ID, strings.Join(p.Methods, ", "))
+		case p.Undo != "" && noUndo:
+			t.Errorf("%s says its undo now: take it out of changeWithoutUndo", p.ID)
+		}
+		test, previewed := previewedBy[p.ID]
+		_, gap := changeWithoutPreview[p.ID]
+		switch {
+		case previewed && gap:
+			t.Errorf("%s is both previewed and listed without a preview", p.ID)
+		case previewed:
+			body, ok := tests[test]
+			if !ok {
+				t.Errorf("%s is previewed by %s, which is not a test of this package", p.ID, test)
+			} else if !strings.Contains(strings.ToLower(body), "preview") && !strings.Contains(body, "ValidateOnly") {
+				t.Errorf("%s: %s does not look at a preview", p.ID, test)
+			}
+		case !gap:
+			t.Errorf("%s changes something (%s) and shows no preview before it: add a test, plan or server preview step and name its test in previewedBy",
+				p.ID, strings.Join(p.Methods, ", "))
+		}
+	}
+	for _, list := range []map[string]string{changeWithoutPreview, changeWithoutUndo} {
+		var stale []string
+		for id := range list {
+			if !changes[id] {
+				stale = append(stale, id)
+			}
+		}
+		sort.Strings(stale)
+		for _, id := range stale {
+			t.Errorf("%s is listed as a change but is no place that changes something", id)
+		}
+	}
+	for id := range previewedBy {
+		if !changes[id] {
+			t.Errorf("previewedBy names %s, which is no place that changes something", id)
+		}
+	}
+}
+
+// changesSomething says whether any method, "Service.Method", begins with a
+// verb of change.
+func changesSomething(methods []string) bool {
+	for _, m := range methods {
+		name := m[strings.LastIndex(m, ".")+1:]
+		for _, v := range changeVerbs {
+			if strings.HasPrefix(name, v) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// testBodies maps every test function of the package's test files to its
+// source text, so a test named as the proof of a preview is known to exist
+// and to look at one.
+func testBodies(t *testing.T) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	fset := token.NewFileSet()
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := parser.ParseFile(fset, e.Name(), src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Recv != nil || !strings.HasPrefix(fd.Name.Name, "Test") {
+				continue
+			}
+			out[fd.Name.Name] = string(src[fset.Position(fd.Pos()).Offset:fset.Position(fd.End()).Offset])
+		}
+	}
+	return out
+}

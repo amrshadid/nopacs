@@ -18,6 +18,9 @@ type batchItem struct {
 	// batcher (batcher.track), 0 for a hold, which belongs to no
 	// reception.
 	seq uint64
+	// since is when the file first went on the retry list, zero for a file
+	// that never did: its wait is counted from then (batcher.awaiting).
+	since time.Time
 }
 
 // batcher writes the rows of landed files in batches: received files with
@@ -50,28 +53,46 @@ type batcher struct {
 	// retry list: decided for it, their senders answered, their rows not
 	// written because the write failed. They are counted until checked
 	// again, so the reception does not close without them.
-	waiting map[string]map[uint64]struct{}
+	waiting map[string]map[uint64]heldMark
+	// undecided holds, by receiver, the seq of each file on the retry list
+	// that no reception was chosen for yet (its check could not decide). A
+	// reception of the receiver waits for them too, since one may be a file
+	// of its study.
+	undecided map[string]map[uint64]heldMark
 	// marks holds, by reception, the last seq handed out when the quiet
 	// step, closing the reception for its max open time, first had to wait
 	// for its rows (awaiting).
 	marks map[string]uint64
 }
 
+// heldMark is a file on the retry list as the quiet step sees it: when it
+// first failed, and the study it is known to belong to ("" when its source
+// did not say).
+type heldMark struct {
+	since time.Time
+	study string
+}
+
 // retryEntry is a file on the retry list. A file whose write failed keeps
 // the reception it was decided for and its seq, and is counted against that
 // reception (batcher.waiting) until it is checked again; one whose check
-// could not decide has neither, since no reception was chosen for it.
+// could not decide has no reception, and is counted against its receiver
+// (batcher.undecided) under a seq of its own. Either is counted for at most
+// Config.RetryGrace from its first failure, so a file that never gets
+// through cannot keep a reception receiving for ever.
 type retryEntry struct {
 	l         landed
 	reception string
 	seq       uint64
+	since     time.Time
+	undecided bool
 }
 
 func newBatcher(p *Pipeline) *batcher {
 	return &batcher{
 		p: p, in: make(chan batchItem, 4*p.cfg.BatchSize),
-		open: map[string]map[uint64]struct{}{}, waiting: map[string]map[uint64]struct{}{},
-		marks: map[string]uint64{},
+		open: map[string]map[uint64]struct{}{}, waiting: map[string]map[uint64]heldMark{},
+		undecided: map[string]map[uint64]heldMark{}, marks: map[string]uint64{},
 	}
 }
 
@@ -123,17 +144,22 @@ func (b *batcher) done(items []batchItem) {
 
 // addSeq adds seq to the set of reception id in m.
 func addSeq(m map[string]map[uint64]struct{}, id string, seq uint64) {
-	set := m[id]
-	if set == nil {
-		set = map[uint64]struct{}{}
-		m[id] = set
-	}
-	set[seq] = struct{}{}
+	addMark(m, id, seq, struct{}{})
 }
 
-// dropSeq takes seq out of the set of reception id in m, and the set with it
+// addMark adds seq, with its value, to the set of key in m.
+func addMark[V any](m map[string]map[uint64]V, key string, seq uint64, v V) {
+	set := m[key]
+	if set == nil {
+		set = map[uint64]V{}
+		m[key] = set
+	}
+	set[seq] = v
+}
+
+// dropSeq takes seq out of the set of key id in m, and the set with it
 // once empty.
-func dropSeq(m map[string]map[uint64]struct{}, id string, seq uint64) {
+func dropSeq[V any](m map[string]map[uint64]V, id string, seq uint64) {
 	if set := m[id]; set != nil {
 		delete(set, seq)
 		if len(set) == 0 {
@@ -166,9 +192,18 @@ func (b *batcher) idle() bool {
 // taken at the first call and kept until forget, so the wait covers only
 // the files handed over before then, and ends once the batches that write
 // them have run, or once those on the retry list are written.
-func (b *batcher) awaiting(id string, kept bool) bool {
+//
+// A file on the retry list holds the reception for at most Config.RetryGrace
+// from its first failure, however long the reception has been open: the
+// reception then closes without it, and the file opens the study's next
+// reception when it is written, nothing lost. receiver and study are the
+// reception's; a file of the retry list that no reception was chosen for
+// counts when it is of the same receiver and its source did not name
+// another study.
+func (b *batcher) awaiting(id, receiver, study string, kept bool) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	now, grace := b.p.now(), b.p.cfg.RetryGrace
 	mark := b.seq
 	if kept {
 		if m, ok := b.marks[id]; ok {
@@ -177,9 +212,14 @@ func (b *batcher) awaiting(id string, kept bool) bool {
 			b.marks[id] = mark
 		}
 	}
-	for _, set := range []map[uint64]struct{}{b.open[id], b.waiting[id]} {
-		for s := range set {
-			if s <= mark {
+	for s := range b.open[id] {
+		if s <= mark {
+			return true
+		}
+	}
+	for _, set := range []map[uint64]heldMark{b.waiting[id], b.undecided[receiver]} {
+		for s, m := range set {
+			if s <= mark && now.Sub(m.since) < grace && (m.study == "" || m.study == study) {
 				return true
 			}
 		}
@@ -199,10 +239,15 @@ func (b *batcher) forget(id string) {
 
 // later puts a landed file whose check could not decide on the retry list,
 // checked again after the retry interval. No reception was chosen for it,
-// so it holds none open.
+// so it is counted against its receiver: that receiver's receptions wait for
+// it (awaiting), up to the retry grace, since it may be a file of their
+// study.
 func (b *batcher) later(l landed) {
 	b.mu.Lock()
-	b.retry = append(b.retry, retryEntry{l: l})
+	b.seq++
+	e := retryEntry{l: l, seq: b.seq, since: b.p.now(), undecided: true}
+	addMark(b.undecided, l.receiver, e.seq, heldMark{since: e.since, study: l.told.StudyUID})
+	b.retry = append(b.retry, e)
 	b.mu.Unlock()
 }
 
@@ -212,11 +257,14 @@ func (b *batcher) later(l landed) {
 // called before the item's count in open ends (done), so the file is never
 // uncounted in between.
 func (b *batcher) retryItem(it batchItem) {
-	e := retryEntry{l: it.l}
+	e := retryEntry{l: it.l, since: it.since}
 	b.mu.Lock()
+	if e.since.IsZero() {
+		e.since = b.p.now()
+	}
 	if it.seq != 0 {
 		e.reception, e.seq = it.d.received.ReceptionID, it.seq
-		addSeq(b.waiting, e.reception, e.seq)
+		addMark(b.waiting, e.reception, e.seq, heldMark{since: e.since, study: it.d.received.StudyUID})
 	}
 	b.retry = append(b.retry, e)
 	b.mu.Unlock()
@@ -307,10 +355,10 @@ func (b *batcher) recheck(ctx context.Context) []batchItem {
 			b.mu.Unlock()
 			continue
 		}
-		it := batchItem{l: e.l, d: d}
+		it := batchItem{l: e.l, d: d, since: e.since}
 		b.mu.Lock()
 		if d.received != nil {
-			if e.seq != 0 && d.received.ReceptionID == e.reception {
+			if !e.undecided && e.seq != 0 && d.received.ReceptionID == e.reception {
 				it.seq = e.seq
 			} else {
 				b.seq++
@@ -318,7 +366,10 @@ func (b *batcher) recheck(ctx context.Context) []batchItem {
 			}
 			addSeq(b.open, d.received.ReceptionID, it.seq)
 		}
-		if e.seq != 0 {
+		switch {
+		case e.undecided:
+			dropSeq(b.undecided, e.l.receiver, e.seq)
+		case e.seq != 0:
 			dropSeq(b.waiting, e.reception, e.seq)
 		}
 		b.mu.Unlock()

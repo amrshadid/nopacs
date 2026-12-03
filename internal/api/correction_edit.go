@@ -114,7 +114,7 @@ func (s correctionService) Edit(ctx context.Context, req *v1.EditRequest) (*v1.E
 
 // editPreviewMessage returns an edit's preview as the contract writes it.
 func editPreviewMessage(p correct.EditPreview) *v1.EditPreview {
-	out := &v1.EditPreview{Storages: p.Storages, IssueTime: timestamppb.New(p.Issued), Confirm: p.Confirm}
+	out := &v1.EditPreview{Storages: p.Storages, IssueTime: timestamppb.New(p.Issued), Confirm: p.Confirm, Warnings: p.Warnings}
 	if out.Storages == nil {
 		out.Storages = []string{}
 	}

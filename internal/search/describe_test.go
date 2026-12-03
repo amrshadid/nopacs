@@ -101,3 +101,18 @@ func TestPatientAndStudyAttributesAreRegistered(t *testing.T) {
 		t.Errorf("%s is not an attribute", k)
 	}
 }
+
+// TestSeriesDescriptionIsDescribedAsTheFreeText guards the text of
+// SeriesDescription: it names the series' own free text, not the series' UID,
+// which a former wording said by mistake.
+func TestSeriesDescriptionIsDescribedAsTheFreeText(t *testing.T) {
+	for _, d := range Descriptions() {
+		if d.Field == "SeriesDescription" {
+			if strings.Contains(d.Text, "Instance UID") || !strings.Contains(d.Text, "Series Description") {
+				t.Errorf("SeriesDescription is described as %q", d.Text)
+			}
+			return
+		}
+	}
+	t.Fatal("SeriesDescription is not described")
+}

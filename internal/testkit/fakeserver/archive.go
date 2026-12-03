@@ -20,11 +20,14 @@ type archive struct {
 	secrets    map[string]string
 	holdsFiles map[string]bool
 	testFaults map[string]v1.StorageTestStep
-	receivers  map[string]*v1.Receiver
-	receptions map[string]*v1.Reception
-	files      map[string]*v1.QuarantinedFile
-	headers    map[string]string
-	health     map[string]*v1.ReceiverHealth
+	// testFaultKinds is the fault a failed step carries; unreachable when a
+	// storage has none here.
+	testFaultKinds map[string]v1.StorageFault
+	receivers      map[string]*v1.Receiver
+	receptions     map[string]*v1.Reception
+	files          map[string]*v1.QuarantinedFile
+	headers        map[string]string
+	health         map[string]*v1.ReceiverHealth
 	// events are the events queued for each tenant's next streams, and
 	// counts the counts its status answers (archive_monitor.go).
 	events map[string][]*v1.Event
@@ -72,6 +75,7 @@ func (a *archive) ensure() {
 		a.secrets = map[string]string{}
 		a.holdsFiles = map[string]bool{}
 		a.testFaults = map[string]v1.StorageTestStep{}
+		a.testFaultKinds = map[string]v1.StorageFault{}
 		a.receivers = map[string]*v1.Receiver{}
 		a.receptions = map[string]*v1.Reception{}
 		a.files = map[string]*v1.QuarantinedFile{}
@@ -115,6 +119,15 @@ func (s *Server) FailStorageTest(tenant, name string, step v1.StorageTestStep) {
 	defer s.mu.Unlock()
 	s.arch.ensure()
 	s.arch.testFaults[key(tenant, name)] = step
+}
+
+// FailStorageTestWith is FailStorageTest with the fault the failed step
+// carries, such as an address the installation does not allow.
+func (s *Server) FailStorageTestWith(tenant, name string, step v1.StorageTestStep, fault v1.StorageFault) {
+	s.FailStorageTest(tenant, name, step)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.arch.testFaultKinds[key(tenant, name)] = fault
 }
 
 // SetReceiverHealth makes a receiver answer the given health from now on, as

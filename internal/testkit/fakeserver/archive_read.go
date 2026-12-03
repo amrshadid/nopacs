@@ -379,7 +379,12 @@ func (h metadataHandler) GetInstanceMetadata(_ context.Context, req *v1.GetInsta
 	}
 	for _, in := range h.s.instancesOf(req.GetTenant(), req.GetPatientLabel()+"/"+req.GetStudyLabel()+"/"+req.GetSeriesLabel()) {
 		if in.ID == req.GetInstanceId() {
-			return &v1.GetInstanceMetadataResponse{Instance: &v1.InstanceMetadata{InstanceId: in.ID, SopInstanceUid: in.sop(), DicomJson: in.JSON, TransferSyntaxUid: in.TransferSyntax}}, nil
+			m := &v1.InstanceMetadata{InstanceId: in.ID, SopInstanceUid: in.sop(), DicomJson: in.JSON, JsonTooLarge: in.TooLarge, TransferSyntaxUid: in.TransferSyntax,
+				BulkDataOmitted: in.BulkOmitted, SizeBytes: int64(len(in.Data))}
+			if in.TooLarge {
+				m.DicomJson = ""
+			}
+			return &v1.GetInstanceMetadataResponse{Instance: m}, nil
 		}
 	}
 	return nil, fault.New(fault.NotFound, "the series has no such instance")

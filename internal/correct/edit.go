@@ -46,8 +46,10 @@ type EditRequest struct {
 	identityMove string
 }
 
-// reasonRefused is the state reason of an edit the check after refused.
-const reasonRefused = "the check after refused a new revision"
+// reasonRefused begins the state reason of an edit the de-identification
+// check refused; the judge's own sentence follows it (refusalReason), so the
+// reason names the attribute and the profile's rule.
+const reasonRefused = "the de-identification check refused a new revision"
 
 // reasonCharset is the state reason of an edit of a file whose character
 // set a rewrite would not keep (receive.CheckRewritable).
@@ -58,7 +60,7 @@ const reasonCharset = "a file's character set would not be kept"
 // records on every storage it touches, then for each instance its bytes
 // read and checked against the catalog, the changes made on its data set
 // by the DICOM library's writer, the new file judged (Config.Judge, the
-// check after) and put at its next revision key, read back; each series'
+// de-identification check) and put at its next revision key, read back; each series'
 // manifest and metadata written to name the new revisions; then the
 // publish, which keeps every superseded revision for the purge (or an
 // undo). A failure before the publish writes the manifests and metadata
@@ -238,7 +240,7 @@ func (e *Engine) editOne(ctx context.Context, st blob.Store, t tenant.EditTarget
 		}
 		if err := e.cfg.Judge.JudgeEdit(ctx, EditedFile{Target: t, File: nb, Set: setTags(w.changes), Removed: removedTags(w.changes),
 			FromArchive: w.fromArchive}); err != nil {
-			return none, manifest.File{}, tenant.EditWritten{}, reasonRefused, err
+			return none, manifest.File{}, tenant.EditWritten{}, refusalReason(err), err
 		}
 	}
 	sum := tenant.SHA256(sha256.Sum256(nb))

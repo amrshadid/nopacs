@@ -118,9 +118,14 @@ func attemptReason(message string) string {
 // errStorage marks a failure of a storage, as opposed to the database.
 var errStorage = errors.New("a storage did not answer")
 
-// storageErr marks err as a storage's.
+// errRowRead marks a failure to read a correction's row from the database
+// while a storage's records are read: not a storage's.
+var errRowRead = errors.New("the database did not answer")
+
+// storageErr marks err as a storage's, unless it is already known to be the
+// database's or a record's.
 func storageErr(err error) error {
-	if err == nil || errors.Is(err, errUnreadableRecord) {
+	if err == nil || errors.Is(err, errUnreadableRecord) || errors.Is(err, errRowRead) {
 		return err
 	}
 	return errors.Join(errStorage, err)
@@ -342,8 +347,26 @@ func (u *unitRun) build() error {
 		return err
 	}
 	var decide decider
+	var hasRow func(id string) (bool, error)
 	if d := u.sup.cfg.Decide; d != nil {
 		decide = func(c record.Correction) (record.Correction, bool, error) { return d(u.ctx, u.p, c) }
+		// A delete a row confirms is not left for a person to resolve. A row a
+		// restore adopted from the record itself (unresolved) confirms
+		// nothing: it holds the record's word, not the database's.
+		hasRow = func(id string) (bool, error) {
+			ctx, cancel := u.op()
+			defer cancel()
+			row, err := u.p.Correction(ctx, id)
+			if fault.KindOf(err) == fault.NotFound {
+				return false, nil
+			}
+			if err != nil {
+				// The database, not a storage, failed: said so, so the unit does
+				// not report a storage fault.
+				return false, fault.Wrap(fault.Unavailable, errors.Join(errRowRead, err), "the database's correction row cannot be read")
+			}
+			return !row.Unresolved, nil
+		}
 	}
 	rows, err := u.readRows(decide)
 	if err != nil {
@@ -376,7 +399,7 @@ func (u *unitRun) build() error {
 			return storageErr(err)
 		}
 		var st Storage = bs
-		h, err := readHides(u.ctx, st, auth, decide)
+		h, err := readHides(u.ctx, st, auth, decide, hasRow)
 		if err != nil {
 			return storageErr(err)
 		}

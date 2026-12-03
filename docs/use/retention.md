@@ -181,8 +181,8 @@ To dispose of some of a rule's due studies and not the rest, name each with `--s
 by `PATIENT/STUDY` or by the study's id, in the preview and again in the confirmation:
 
 ```
-nopacs retention dispose lab1 --rule trial7 --reason "consent withdrawn" --study P001/visit1 --preview
-nopacs retention dispose lab1 --rule trial7 --reason "consent withdrawn" --study P001/visit1 --confirm <token>
+nopacs retention dispose lab1 --rule trial7 --reason "consent withdrawn" --study pat-3f9a/stu-81c2 --preview
+nopacs retention dispose lab1 --rule trial7 --reason "consent withdrawn" --study pat-3f9a/stu-81c2 --confirm <token>
 ```
 
 The preview lists exactly those studies; the others due under the rule are counted as not
@@ -191,6 +191,19 @@ listed (or held). A study named that is not due under the rule now, or that a ho
 named without being told. The token binds the studies named: it is refused for a disposal
 of other studies, or of the rule's oldest due. In the interactive program, `x` on a row of
 the due list disposes of that study, and `X` of every study due under its rule.
+
+**In the interactive program**, the retention screen of a tenant shows whether retention is
+running, when it last ran and runs next, the studies due now, and a bar for each of the next
+twelve months of the studies the rules make due (calendar months in UTC, counted by the server
+from a check of the first rule that saves nothing; a reader sees the lists instead of the
+bars). `m`, `o` and `y` list the studies that come due within 30 days, 90 days and a year
+(`retention due --before 30d`); nothing is disposed of from those lists. A rule is added or
+changed in steps (what it matches, its periods and action) and then the server's own check, the
+same as `--test-only`: the save is a separate key, and a rule that deletes asks for its name
+typed. Leaving the steps saves nothing. Removing a rule shows what stops being due and what
+becomes due when the notice ends before it asks for the name. A hold is placed in two steps
+too: what it covers is picked from the catalog, and a summary counted from the catalog comes
+before the hold; release is a key of the hold's own screen.
 
 **The daily pass** handles rules whose action is `delete`: once a day, for each such rule
 with due studies and no dispose job already queued or running, it queues one that deletes up

@@ -123,10 +123,10 @@ func (a *app) webhookDetails(w io.Writer, h *v1.Webhook) error {
 	}
 	pairs = append(pairs,
 		output.Pair{Label: "Secret versions", Value: output.Dash(strings.Join(versions, ", "))},
-		output.Pair{Label: "Place in the feed", Value: output.Dash(h.GetCursor())},
 		output.Pair{Label: "Created", Value: a.when(h.GetCreateTime())},
-		output.Pair{Label: "Updated", Value: a.when(h.GetUpdateTime())},
-		output.Pair{Label: "Etag", Value: output.Dash(h.GetEtag())})
+		output.Pair{Label: "Updated", Value: a.when(h.GetUpdateTime())})
+	pairs = append(pairs, a.verboseOnly("Place in the feed", h.GetCursor())...)
+	pairs = append(pairs, a.verboseOnly("Etag", h.GetEtag())...)
 	return output.Details(w, a.style(), pairs)
 }
 
@@ -229,9 +229,9 @@ A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix)
 	cmd.Flags().StringArrayVar(&types, "type", nil, "deliver only events of this type; repeat for more types (default: every type)")
 	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
 	body.add(cmd, false)
-	addTestOnly(cmd, &testOnly, "make one test delivery to the URL, signed with a secret made for it alone (no secret is shown)")
+	addTestOnly(cmd, &testOnly, "make one test delivery to the URL, signed with a secret made for it alone (no secret is shown)", false)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
-	addExistsOK(cmd, &existsOk)
+	addExistsOK(cmd, &existsOk, "the webhook's credential")
 	return cmd
 }
 
@@ -385,7 +385,7 @@ token is never sent where it was not given.`,
 	cmd.Flags().BoolVar(&allTypes, "all-types", false, "deliver every type")
 	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
 	body.add(cmd, true)
-	addTestOnly(cmd, &testOnly, "make one test delivery to the webhook as the change would leave it")
+	addTestOnly(cmd, &testOnly, "make one test delivery to the webhook as the change would leave it", false)
 	addIfMatchFlag(cmd, &ifMatch)
 	return cmd
 }
@@ -427,7 +427,7 @@ an older secret stops at once.`,
 			return a.secretOut(res, res, func() error { return messageOut(a, res, nil) })
 		}),
 	}
-	cmd.Flags().StringVar(&overlap, "overlap", "", "how long the secret before keeps signing beside the new one, 0s to 7d (default 24h)")
+	cmd.Flags().StringVar(&overlap, "overlap", "", "how long the secret before keeps signing beside the new one, a number and s, m, h, d or w, 0s to 7d (default 24h)")
 	return cmd
 }
 
@@ -551,7 +551,9 @@ func (a *app) newWebhookTest() *cobra.Command {
 		Long: `Make one delivery to the webhook's URL as an event's delivery is made (checked
 against the installation's settings, signed, and bounded alike), of a body of
 type "nopacs.webhook_test". It records nothing on the webhook. A platform that
-does not answer 2xx is a result: the command shows the answer and exits 1, so a
+does not answer 2xx is a result: the command shows the answer and exits 9 when the
+endpoint could not be reached (the answer says whether it refused the connection
+or did not answer in time) and 1 for any other answer, so a
 script sees it.`,
 		Example: `  nopacs webhook test lab1 platform`,
 		Args:    exactArgs(2),
@@ -582,7 +584,7 @@ script sees it.`,
 				return err
 			}
 			if !res.GetDelivered() {
-				return fault.New(fault.Internal, fmt.Sprintf("webhook %s of tenant %s: the test delivery was not taken", output.Clean(args[1]), output.Clean(args[0])))
+				return testFailure(unreachableCause(res.GetUnreachable()), fmt.Sprintf("webhook %s of tenant %s: the test delivery was not taken: %s", output.Clean(args[1]), output.Clean(args[0]), output.Clean(res.GetPhrase())))
 			}
 			return nil
 		}),

@@ -19,8 +19,8 @@ func pagesFlows() map[topic]helpPage {
 			keys: []keyHelp{
 				{"enter", "the webhook whole: what it delivers, where its delivery stands, its secret versions (never a secret); changes nothing"},
 				{"l", "its recent delivery attempts, newest first: the platform's answer or why none came, and how long each took; changes nothing"},
-				{"a", "a form: name, URL, event types, body and, for who may set it, allow identified; the signing secret is shown once, after"},
-				{"c", "a form: the URL, event types, body or allow identified; only what you change is sent, and the webhook keeps its place"},
+				{"a", "a form: name, URL, event types (opened on their own screen, in groups and presets, at most 16 or every type, each with a line of what it reports), body and, for who may set it, allow identified; enter makes one test delivery to the URL and shows its status and time; only then can you add the webhook; its signing secret is shown once, after, and leaving it opens the webhook"},
+				{"e", "a form like a's: the URL, event types, body or allow identified; the test delivery comes first, then Save the change; only what you change is sent, and the webhook keeps its place"},
 				{"t", "delivers one test body now and says what the platform answered; records nothing on the webhook"},
 				{"p", "pauses an active webhook at once (it keeps its place), or asks where a stopped one resumes from: its place or now"},
 				{"R", "asks how long the old secret keeps signing, then shows the new secret once"},

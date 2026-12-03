@@ -160,8 +160,8 @@ const referencedStudyTag = "00081110"
 // 8). A step has no name of its own, only an id the server gives, so its
 // Study Instance UID, which the order fixes, is what a step made again is
 // known by; a file that names none cannot be found again and is refused.
-// Each step is read whole (its attributes are answered by GetStep alone),
-// so this reads every step of the tenant once.
+// The server filters the list by that UID; each open step it names is read
+// whole (its attributes are answered by GetStep alone).
 func sameStep(ctx context.Context, c *client.Client, cmd *cobra.Command, tenantName, attrs string) (*v1.WorklistStep, error) {
 	asked, uid, err := stepAttributes(attrs)
 	if err != nil {
@@ -170,46 +170,40 @@ func sameStep(ctx context.Context, c *client.Client, cmd *cobra.Command, tenantN
 	if uid == "" {
 		return nil, fault.New(fault.Invalid, "--exists-ok needs the step to name its Study Instance UID (0020000D), which is what finds it again")
 	}
-	token := ""
-	for {
-		page, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListStepsResponse, error) {
-			return c.Worklist.ListSteps(ctx, &v1.ListStepsRequest{Tenant: tenantName, PageSize: maxPageSize, PageToken: token})
+	// The server lists only the steps of this UID (one page); each open one
+	// is read whole and compared.
+	page, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListStepsResponse, error) {
+		return c.Worklist.ListSteps(ctx, &v1.ListStepsRequest{Tenant: tenantName, StudyInstanceUid: uid})
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range page.GetSteps() {
+		if !stepOpen(s.GetStatus()) {
+			// A step canceled, discontinued or completed is an order
+			// ended: the same order placed again is a new step.
+			continue
+		}
+		got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetStepResponse, error) {
+			return c.Worklist.GetStep(ctx, &v1.GetStepRequest{Tenant: tenantName, Id: s.GetId()})
 		})
 		if err != nil {
 			return nil, err
 		}
-		for _, s := range page.GetSteps() {
-			if !stepOpen(s.GetStatus()) {
-				// A step canceled, discontinued or completed is an order
-				// ended: the same order placed again is a new step.
-				continue
-			}
-			got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetStepResponse, error) {
-				return c.Worklist.GetStep(ctx, &v1.GetStepRequest{Tenant: tenantName, Id: s.GetId()})
-			})
-			if err != nil {
-				return nil, err
-			}
-			step := got.GetStep()
-			if step.GetStudyInstanceUid() != uid {
-				continue
-			}
-			have, _, err := stepAttributes(step.GetAttributes())
-			if err != nil {
-				return nil, err
-			}
-			if _, ok := asked[referencedStudyTag]; !ok {
-				delete(have, referencedStudyTag)
-			}
-			if !reflect.DeepEqual(asked, have) {
-				return nil, fault.New(fault.Conflict, fmt.Sprintf("%s: already exists with other values: attributes of step %s", what(cmd), output.Clean(step.GetId())))
-			}
-			return step, nil
+		step := got.GetStep()
+		have, _, err := stepAttributes(step.GetAttributes())
+		if err != nil {
+			return nil, err
 		}
-		if token = page.GetNextPageToken(); token == "" {
-			return nil, nil
+		if _, ok := asked[referencedStudyTag]; !ok {
+			delete(have, referencedStudyTag)
 		}
+		if !reflect.DeepEqual(asked, have) {
+			return nil, fault.New(fault.Conflict, fmt.Sprintf("%s: already exists with other values: attributes of step %s", what(cmd), output.Clean(step.GetId())))
+		}
+		return step, nil
 	}
+	return nil, nil
 }
 
 // stepOpen reports whether a step's order is still open: scheduled, or in
@@ -330,8 +324,8 @@ read is audited.`,
 					{Label: "Scheduled", Value: output.Clean(s.GetScheduledStartDate() + " " + s.GetScheduledStartTime())},
 					{Label: "Study Instance UID", Value: output.Clean(s.GetStudyInstanceUid())},
 					{Label: "Arrived", Value: strconv.FormatBool(s.GetArrived())},
-					{Label: "Etag", Value: output.Dash(s.GetEtag())},
 					{Label: "Removed at", Value: s.GetRemoveTime().AsTime().Format("2006-01-02 15:04:05Z07:00")}}
+				pairs = append(pairs, a.verboseOnly("Etag", s.GetEtag())...)
 				if err := output.Details(w, a.style(), pairs); err != nil {
 					return err
 				}

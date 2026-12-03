@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"google.golang.org/protobuf/proto"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
@@ -29,11 +31,18 @@ func (h deidHandler) UpdatePixelTemplate(_ context.Context, req *v1.UpdatePixelT
 	}
 	t := req.GetTemplate()
 	k := templateKey(req.GetTenant(), t.GetManufacturer(), t.GetModel(), t.GetRows(), t.GetColumns(), t.GetSopClass(), t.GetStation())
-	if _, ok := s.deid.templates[k]; !ok {
+	cur, ok := s.deid.templates[k]
+	if !ok {
 		return nil, fault.New(fault.NotFound, "the tenant has no such pixel template")
 	}
+	s.deid.updateTemplates = append(s.deid.updateTemplates, req)
+	if e := req.GetEtag(); e != "" && e != cur.GetEtag() {
+		return nil, fault.New(fault.Aborted, "the template changed since it was read: read it again")
+	}
+	t = proto.Clone(t).(*v1.PixelTemplate)
+	t.Etag = templateEtag(t)
 	s.deid.templates[k] = t
-	return &v1.UpdatePixelTemplateResponse{}, nil
+	return &v1.UpdatePixelTemplateResponse{Etag: t.GetEtag()}, nil
 }
 
 // CreatePixelTemplates stores the templates, all or none: one the tenant holds
@@ -64,6 +73,8 @@ func (h deidHandler) CreatePixelTemplates(_ context.Context, req *v1.CreatePixel
 		added[k] = t
 	}
 	for k, t := range added {
+		t = proto.Clone(t).(*v1.PixelTemplate)
+		t.Etag = templateEtag(t)
 		s.deid.templates[k] = t
 	}
 	return &v1.CreatePixelTemplatesResponse{Added: int32(len(added))}, nil //nolint:gosec // G115: a test's few templates.
@@ -115,4 +126,45 @@ func (s *Server) PixelTemplateRequests() []*v1.CreatePixelTemplatesRequest {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]*v1.CreatePixelTemplatesRequest(nil), s.deid.addTemplates...)
+}
+
+// templateEtag is a template's etag in the fake: it changes with the
+// rectangles, as the server's does.
+func templateEtag(t *v1.PixelTemplate) string {
+	var b strings.Builder
+	for _, r := range t.GetRectangles() {
+		b.WriteString(r.String())
+		b.WriteByte(';')
+	}
+	return "fake-etag-" + strconv.Itoa(len(b.String())) + "-" + strconv.FormatUint(uint64(fnv32(b.String())), 16)
+}
+
+// fnv32 is a small stable hash of s.
+func fnv32(s string) uint32 {
+	h := uint32(2166136261)
+	for i := 0; i < len(s); i++ {
+		h ^= uint32(s[i])
+		h *= 16777619
+	}
+	return h
+}
+
+// AddPixelTemplate seeds a template for a tenant, with its etag.
+func (s *Server) AddPixelTemplate(tenant string, t *v1.PixelTemplate) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.deid.templates == nil {
+		s.deid.templates = map[string]*v1.PixelTemplate{}
+	}
+	t = proto.Clone(t).(*v1.PixelTemplate)
+	t.Etag = templateEtag(t)
+	s.deid.templates[templateKey(tenant, t.GetManufacturer(), t.GetModel(), t.GetRows(), t.GetColumns(), t.GetSopClass(), t.GetStation())] = t
+}
+
+// PixelTemplateUpdates returns the UpdatePixelTemplate requests received so
+// far, refused ones included.
+func (s *Server) PixelTemplateUpdates() []*v1.UpdatePixelTemplateRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]*v1.UpdatePixelTemplateRequest(nil), s.deid.updateTemplates...)
 }

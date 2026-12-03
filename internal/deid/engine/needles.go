@@ -380,22 +380,28 @@ func needleKindOf(t uint32, nvr string, basis needleBasis) NeedleKind {
 // multi-valued one, and the whole. An identifier that begins or ends with
 // words is taken only as a whole word (IdentifierEdge), unless it is, or
 // is inside, an attribute that identifies the patient (wordEdgeAllowed).
-// vr is the VR the value is taken as. A
+// vr is the VR the value is taken as, fileVR the one it is held with, and
+// src what a value of VR UN was written in (unknownReadings). A
 // registered UID is not one: it names a kind of object, stays wherever
 // else it is, and is no trace of the patient. A value of VR UN is one only
 // when it reads as text (unknownText). A needle is kept in NFC
 // (profile.NFC), the form its edge is judged in: a name ending in a
 // combining accent ends in a letter once composed.
-func (r *run) needle(kind NeedleKind, vr, value, path string) {
-	if vr == "UN" {
-		var ok bool
-		if value, ok = unknownText(value); !ok {
-			return
-		}
-	}
+func (r *run) needle(kind NeedleKind, vr, fileVR, value, path string, src textSource) {
 	if kind == 0 || value == "" {
 		return
 	}
+	if fileVR == "UN" {
+		for _, v := range unknownReadings(value, src) {
+			r.addNeedle(kind, vr, v, path)
+		}
+		return
+	}
+	r.addNeedle(kind, vr, value, path)
+}
+
+// addNeedle keeps the text value as needles (needle).
+func (r *run) addNeedle(kind NeedleKind, vr, value, path string) {
 	add := func(v string) {
 		v = profile.NFC(strings.Trim(v, " \x00"))
 		if v == "" || (kind == NeedleUID && Registered(v)) || (temporalVRs[vr] && allZeros(v)) {

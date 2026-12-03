@@ -87,7 +87,7 @@ func profileRule(name string, sel *v1.ProfileSelector, act *v1.ProfileAction) *v
 func corpusProfile(clean bool) []*v1.ProfileRule {
 	rules := []*v1.ProfileRule{
 		profileRule("names", vrSelector("PN"), actRemove),
-		profileRule("patient-name", kwSel("PatientName"), actReplace("PATIENT")),
+		profileRule("patient-name", kwSel("PatientName"), actReplace("REDACTED")),
 		profileRule("uids", vrSelector("UI"), actUID),
 		profileRule("dates", vrSelector("DA"), actShift),
 		profileRule("datetimes", vrSelector("DT"), actShift),

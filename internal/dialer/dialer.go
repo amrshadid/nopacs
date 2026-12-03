@@ -15,8 +15,10 @@ package dialer
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
+	"syscall"
 
 	"github.com/amrshadid/nopacs/internal/core/settings"
 )
@@ -42,9 +44,26 @@ const (
 	// not allow, or that the list does not name.
 	NotAllowed
 	// Unreachable is a host none of whose allowed addresses took the
-	// connection in time.
+	// connection in time, or to which no route exists.
 	Unreachable
+	// Refused is a host that answered the last connection with a refusal (a
+	// TCP reset, RFC 9293 3.5.2): it is up, and nothing accepts connections
+	// at that address and port. A refusal is told from a host that did not
+	// answer at all, since the first is mended by starting the peer's
+	// service and the second by looking at the network.
+	Refused
 )
+
+// wsaConnRefused is Windows' code for a refused connection (WSAECONNREFUSED),
+// which the standard library's syscall.ECONNREFUSED does not equal there.
+const wsaConnRefused syscall.Errno = 10061
+
+// IsRefused reports whether err's chain holds a refused connection: the
+// system's ECONNREFUSED on Unix, WSAECONNREFUSED on Windows.
+func IsRefused(err error) bool {
+	var errno syscall.Errno
+	return errors.As(err, &errno) && (errno == syscall.ECONNREFUSED || errno == wsaConnRefused)
+}
 
 // Error is a connection that was not made: its kind, and the cause (the
 // resolver's error, the list's refusal such as
@@ -65,6 +84,8 @@ func (e *Error) Error() string {
 		s = "dialer: the host name did not resolve"
 	case NotAllowed:
 		s = "dialer: the host resolves to no address the list allows"
+	case Refused:
+		s = "dialer: the host refused the connection"
 	default:
 		s = "dialer: the host could not be reached"
 	}
@@ -112,7 +133,8 @@ func Resolve(ctx context.Context, dests settings.Destinations, lookup Lookup, ho
 
 // Dial connects with d to each of aps in turn, as Resolve answered them,
 // and returns the first connection made. None made is an *Error of kind
-// Unreachable holding the last dial's error; a context that ends stops the
+// Unreachable, or Refused when the last dial was refused, holding the last
+// dial's error; a context that ends stops the
 // tries.
 func Dial(ctx context.Context, d *net.Dialer, aps []netip.AddrPort) (net.Conn, error) {
 	var last error
@@ -126,5 +148,9 @@ func Dial(ctx context.Context, d *net.Dialer, aps []netip.AddrPort) (net.Conn, e
 			break
 		}
 	}
-	return nil, &Error{Kind: Unreachable, Err: last}
+	kind := Unreachable
+	if IsRefused(last) {
+		kind = Refused
+	}
+	return nil, &Error{Kind: kind, Err: last}
 }

@@ -51,7 +51,7 @@ var removedKeywords = []string{
 func corpusRules() []*v1.ProfileRule {
 	rules := []*v1.ProfileRule{
 		rule("names", vrSel("PN"), aRemove),
-		rule("patient-name", kw("PatientName"), aReplace("PATIENT")),
+		rule("patient-name", kw("PatientName"), aReplace("REDACTED")),
 		rule("patient-id", kw("PatientID"), aHash),
 		rule("accession", kw("AccessionNumber"), aHash),
 		rule("study-id", kw("StudyID"), aHash),

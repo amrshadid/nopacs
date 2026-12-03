@@ -68,12 +68,18 @@ func TestJobCreateWait(t *testing.T) {
 	}
 
 	finishLater(t, r, "job_2", v1.JobState_JOB_STATE_PARTIAL)
-	if res := r.run("job", "create", "lab1", "--sender", "pacs", "pat-0018", "--wait"); res.code != 1 ||
+	if res := r.run("job", "create", "lab1", "--sender", "pacs", "pat-0018", "--wait"); res.code != 11 ||
 		res.stderr != "nopacs: job job_2 ended partial\n" || field(res.stdout, "State") != "partial" {
 		t.Errorf("create --wait of a job that ends partial: %+v", res)
 	}
 
-	finishLater(t, r, "job_3", v1.JobState_JOB_STATE_DONE)
+	// A failed job is still 1: only a partial one has a status of its own.
+	finishLater(t, r, "job_3", v1.JobState_JOB_STATE_FAILED)
+	if res := r.run("job", "create", "lab1", "--sender", "pacs", "pat-0020", "--wait"); res.code != 1 || res.stderr != "nopacs: job job_3 ended failed\n" {
+		t.Errorf("create --wait of a job that ends failed: %+v", res)
+	}
+
+	finishLater(t, r, "job_4", v1.JobState_JOB_STATE_DONE)
 	js := r.run("job", "create", "lab1", "--sender", "pacs", "pat-0019", "--wait", "--json")
 	if js.code != 0 || strings.Count(js.stdout, "\"schemaVersion\": 2") < 2 || !strings.Contains(js.stdout, "\"state\": \"JOB_STATE_DONE\"") {
 		t.Errorf("create --wait --json: %+v", js)

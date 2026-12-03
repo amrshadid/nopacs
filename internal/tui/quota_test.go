@@ -50,6 +50,6 @@ func TestTenantScreenShowsItsQuotaAndItsWarning(t *testing.T) {
 // the tenant's events: the same use and the same warning.
 func TestStatusShowsTheQuota(t *testing.T) {
 	r := newRig(t, 120, 40, quotaTenant(v1.QuotaState_QUOTA_STATE_WARNED))
-	r.key("enter", "enter", "t")
+	r.key("enter", "enter", "S")
 	r.expect("Status of t000", "Quota  █████████░ 90%", "1000.0 MiB, warned", "past quota.warn (80%)")
 }

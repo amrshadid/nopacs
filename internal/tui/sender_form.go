@@ -1,19 +1,14 @@
 package tui
 
 import (
-	"context"
 	"io"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"google.golang.org/protobuf/types/known/durationpb"
-	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
-	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	private "github.com/amrshadid/nopacs/internal/secret"
@@ -155,47 +150,6 @@ func stowFields(auth int, url, user, header, perReq, maxReq string) []formField 
 	}
 }
 
-// newAddStowSender asks for what a DICOMweb sender needs: the peer's URL, how
-// requests sign in and the credential.
-func newAddStowSender(c *ctx, tenant, name string) screen {
-	f := formScreen{
-		base:    base{c.newID()},
-		heading: "Add DICOMweb sender " + clean(name),
-		intro: []string{
-			"Instances are sent to the peer's DICOMweb service by STOW-RS. The peer must be reachable from the server and allowed by the installation's list of destinations. The sender starts switched off.",
-			"Give the credential as a file only you can read, or type it in its field; it is never shown again.",
-		},
-		fields:  stowFields(0, "", "", "", "", ""),
-		verb:    "add",
-		refusal: true,
-		cmd:     "nopacs sender create " + clean(tenant) + " " + clean(name) + " --type stow --url U --authentication KIND --credential-file PATH",
-		topic:   topicSenders,
-	}
-	cl := c.client
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		st, err := stowFromForm(f)
-		if err != nil {
-			return nil, err
-		}
-		credFile, typed := f.valueOf(lblSFile), f.valueOf(lblSCred)
-		return c.call(f.id, func(ctx context.Context) tea.Msg {
-			cred, err := readStowCredential(credFile, typed)
-			if err != nil {
-				return failMsg{err}
-			}
-			st.Credential = cred
-			_, err = client.Call(ctx, cl, "sender create", func(ctx context.Context) (*v1.CreateSenderResponse, error) {
-				return cl.Senders.CreateSender(ctx, &v1.CreateSenderRequest{Tenant: tenant, Sender: &v1.Sender{Name: name, Type: &v1.Sender_Stow{Stow: st}}})
-			})
-			if err != nil {
-				return failMsg{err}
-			}
-			return actionDoneMsg{note: "sender " + clean(name) + " added, switched off; press e on it to switch it on", seek: name}
-		}), nil
-	}
-	return f
-}
-
 // stowFromForm builds the destination a form describes, the credential apart,
 // and checks what the contract asks before anything is sent: the user name only
 // with basic, the header only with header, a credential with every sign-in but
@@ -245,11 +199,10 @@ func stowFromForm(f formScreen) (*v1.StowSender, error) {
 	return st, nil
 }
 
-// newEditSenderForm is the form that changes a sender: each field starts at
-// what the sender holds and only the fields changed are sent, named in the
-// update mask. A DICOMweb sender's credential is never shown; a new one is
+// senderEditFields are the fields that change a sender, each starting at what
+// the sender holds. A DICOMweb sender's credential is never shown; a new one is
 // given again when the URL or the sign-in changes, as the server asks.
-func newEditSenderForm(c *ctx, tenant string, s *v1.Sender) screen {
+func senderEditFields(s *v1.Sender) []formField {
 	enabled := 0
 	if s.GetEnabled() {
 		enabled = 1
@@ -285,59 +238,28 @@ func newEditSenderForm(c *ctx, tenant string, s *v1.Sender) screen {
 			filled(lblSCalling, "the title this server calls with", d.GetCallingAeTitle()))
 		tls = d.GetTls()
 	}
-	tlsOn := 0
-	if tls != nil {
-		tlsOn = 1
-	}
 	fields = append(fields,
 		filled(lblSAssoc, "the most associations (requests, for DICOMweb) at once, 1 to 16", assoc),
 		filled(lblSRate, "the most bytes a second, such as 10MiB; 0 for no bound of its own", rate),
 		filled(lblSConnect, "how long to wait for a connection, such as 30s", spanText(s.GetConnectTimeout())),
-		filled(lblSAnswer, "how long to wait for the peer's answer, such as 5m", spanText(s.GetResponseTimeout())),
-		formField{label: lblSTLS, choices: []string{"off", "on"}, sel: tlsOn, hint: "the files below are names in the tenant's TLS directory on the server"},
-		filled(lblSTLSCA, "the PEM file of authorities the peer's certificate must chain to", tls.GetCaFile()),
+		filled(lblSAnswer, "how long to wait for the peer's answer, such as 5m", spanText(s.GetResponseTimeout())))
+	return append(fields, tlsFields(tls, "peer")...)
+}
+
+// tlsFields are the TLS fields of a sender's or a node's form, with what it
+// holds; who is the other side as the hints call it.
+func tlsFields(tls *v1.SenderTls, who string) []formField {
+	on := 0
+	if tls != nil {
+		on = 1
+	}
+	return []formField{
+		{label: lblSTLS, choices: []string{"off", "on"}, sel: on, hint: "the files below are names in the tenant's TLS directory on the server"},
+		filled(lblSTLSCA, "the PEM file of authorities the "+who+"'s certificate must chain to", tls.GetCaFile()),
 		filled(lblSTLSCert, "the PEM certificate chain this server shows; goes with the private key file", tls.GetCertificateFile()),
 		filled(lblSTLSKey, "the PEM private key file of that certificate: a file name, not the key", tls.GetPrivateKeyFile()),
-		filled(lblSTLSName, "the name the peer's certificate must be issued for, when it is not the host", tls.GetServerName()))
-	f := formScreen{
-		base:    base{c.newID()},
-		heading: "Change sender " + clean(s.GetName()),
-		intro: []string{
-			"Change what you need; only the fields you change are sent. A sender's type does not change. The credential of a DICOMweb sender is never shown: give it again, as a file or in its field, when you change the URL or the sign-in.",
-		},
-		fields:  fields,
-		verb:    "save",
-		refusal: true,
-		cmd:     "nopacs sender update " + clean(tenant) + " " + clean(s.GetName()) + " --FIELD VALUE",
-		topic:   topicSenders,
+		filled(lblSTLSName, "the name the "+who+"'s certificate must be issued for, when it is not the host", tls.GetServerName()),
 	}
-	start := f
-	cl := c.client
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		next, paths, credFile, typed, err := senderChanges(f, start, s)
-		if err != nil {
-			return nil, err
-		}
-		if len(paths) == 0 {
-			return nil, fault.New(fault.Invalid, "nothing changed: change a field, or esc to leave it as it is")
-		}
-		return c.call(f.id, func(ctx context.Context) tea.Msg {
-			if next.GetStow() != nil && slices.Contains(paths, "stow.credential") {
-				cred, err := readStowCredential(credFile, typed)
-				if err != nil {
-					return failMsg{err}
-				}
-				next.GetStow().Credential = cred
-			}
-			res, err := client.Call(ctx, cl, "sender update", func(ctx context.Context) (*v1.UpdateSenderResponse, error) {
-				return cl.Senders.UpdateSender(ctx, &v1.UpdateSenderRequest{Tenant: tenant, Sender: next, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
-			})
-			return answer(res, err, func(*v1.UpdateSenderResponse) tea.Msg {
-				return actionDoneMsg{note: "sender " + clean(next.GetName()) + " changed: " + strings.Join(paths, ", ")}
-			})
-		}), nil
-	}
-	return f
 }
 
 // senderChanges compares an edit form with the form as it was filled from the

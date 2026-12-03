@@ -908,7 +908,11 @@ type NodeTest struct {
 	// Whether every step that applies to the node passed.
 	Passed bool `protobuf:"varint,1,opt,name=passed,proto3" json:"passed,omitempty"`
 	// One result per step, in the order they ran: echo, find.
-	Results       []*NodeTestResult `protobuf:"bytes,2,rep,name=results,proto3" json:"results,omitempty"`
+	Results []*NodeTestResult `protobuf:"bytes,2,rep,name=results,proto3" json:"results,omitempty"`
+	// Whether the step that failed never reached the node: it refused the
+	// connection or did not answer in time (as EchoNodeResponse.unreachable).
+	// False when every step passed.
+	Unreachable   bool `protobuf:"varint,3,opt,name=unreachable,proto3" json:"unreachable,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -955,6 +959,13 @@ func (x *NodeTest) GetResults() []*NodeTestResult {
 		return x.Results
 	}
 	return nil
+}
+
+func (x *NodeTest) GetUnreachable() bool {
+	if x != nil {
+		return x.Unreachable
+	}
+	return false
 }
 
 // GetNodeRequest names a node.
@@ -1497,13 +1508,18 @@ type EchoNodeResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Whether the node answered with success.
 	Answered bool `protobuf:"varint,1,opt,name=answered,proto3" json:"answered,omitempty"`
-	// The server's fixed words for what failed, such as "the host resolves to
-	// no address sender.destinations allows" or "the peer did not answer
-	// C-ECHO with success"; empty when it answered. Never the node's own
+	// The server's fixed words for what failed, such as "the peer did not
+	// answer C-ECHO with success" or "the endpoint refused the connection";
+	// empty when it answered. Never the node's own
 	// words.
 	Phrase string `protobuf:"bytes,2,opt,name=phrase,proto3" json:"phrase,omitempty"`
 	// How long the try took, from the first connection to the answer.
-	Elapsed       *durationpb.Duration `protobuf:"bytes,3,opt,name=elapsed,proto3" json:"elapsed,omitempty"`
+	Elapsed *durationpb.Duration `protobuf:"bytes,3,opt,name=elapsed,proto3" json:"elapsed,omitempty"`
+	// Whether the node could not be reached: it refused the connection or did
+	// not answer in time, so a try again later may succeed, and the phrase
+	// says which. False when it answered, and for a node that answered
+	// something that is not success.
+	Unreachable   bool `protobuf:"varint,4,opt,name=unreachable,proto3" json:"unreachable,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1557,6 +1573,13 @@ func (x *EchoNodeResponse) GetElapsed() *durationpb.Duration {
 		return x.Elapsed
 	}
 	return nil
+}
+
+func (x *EchoNodeResponse) GetUnreachable() bool {
+	if x != nil {
+		return x.Unreachable
+	}
+	return false
 }
 
 // QueryRequest asks a node which studies, series or instances match.
@@ -2076,10 +2099,11 @@ const file_nopacs_v1_node_proto_rawDesc = "" +
 	"\x04step\x18\x01 \x01(\x0e2\x17.nopacs.v1.NodeTestStepR\x04step\x124\n" +
 	"\aoutcome\x18\x02 \x01(\x0e2\x1a.nopacs.v1.NodeTestOutcomeR\aoutcome\x12\x16\n" +
 	"\x06phrase\x18\x03 \x01(\tR\x06phrase\x123\n" +
-	"\aelapsed\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\aelapsed\"W\n" +
+	"\aelapsed\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\aelapsed\"y\n" +
 	"\bNodeTest\x12\x16\n" +
 	"\x06passed\x18\x01 \x01(\bR\x06passed\x123\n" +
-	"\aresults\x18\x02 \x03(\v2\x19.nopacs.v1.NodeTestResultR\aresults\"<\n" +
+	"\aresults\x18\x02 \x03(\v2\x19.nopacs.v1.NodeTestResultR\aresults\x12 \n" +
+	"\vunreachable\x18\x03 \x01(\bR\vunreachable\"<\n" +
 	"\x0eGetNodeRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"6\n" +
@@ -2111,11 +2135,12 @@ const file_nopacs_v1_node_proto_rawDesc = "" +
 	"\x04node\x18\x01 \x01(\v2\x0f.nopacs.v1.NodeR\x04node\"=\n" +
 	"\x0fEchoNodeRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"{\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\x9d\x01\n" +
 	"\x10EchoNodeResponse\x12\x1a\n" +
 	"\banswered\x18\x01 \x01(\bR\banswered\x12\x16\n" +
 	"\x06phrase\x18\x02 \x01(\tR\x06phrase\x123\n" +
-	"\aelapsed\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\aelapsed\"\xb8\x01\n" +
+	"\aelapsed\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\aelapsed\x12 \n" +
+	"\vunreachable\x18\x04 \x01(\bR\vunreachable\"\xb8\x01\n" +
 	"\fQueryRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04node\x18\x02 \x01(\tR\x04node\x12!\n" +

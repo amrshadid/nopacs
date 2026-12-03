@@ -45,10 +45,12 @@ func pagesGeneral() map[topic]helpPage {
 			},
 			keys: []keyHelp{
 				{"enter", "opens the screen on the cursor; the numbers open the numbered one; nothing changes by opening it"},
+				{"b", "for an admin on the installation whose key is not masked: backs the installation up to a new file you name, readable by you alone and never replacing a file; shows its size and SHA-256 when it is whole"},
 				{"ctrl+r", "reads the summary again; it also refreshes by itself while this screen is open"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs tenant list", "the tenants and their state"),
+				cmd("nopacs backup create --out FILE", "the same backup"),
 				cmd("nopacs tenant status <tenant>", "what one tenant holds and how its receivers stand"),
 			},
 			more: "docs/start/first-archive.md",
@@ -111,9 +113,9 @@ func pagesGeneral() map[topic]helpPage {
 				"Status says active, revoked or expired. Renew makes a new key and ends the old one; revoke ends one now.",
 			},
 			keys: []keyHelp{
-				{"n", "asks for its holder, its lifetime (the server's default unless you choose), whether it is masked, the networks it may come from and a client certificate, then shows the secret once"},
+				{"a", "makes a key: its holder, its lifetime chosen as 30 days, 90 days, a year, a date or never (each shown as a date and how far off, none longer than the installation allows), whether it is masked, its role and where, the networks and a client certificate; a summary says \"key for X, operator on lab1, expires DATE\" and nothing is made until you choose Make the key; one request then makes the key with its roles and shows the secret once"},
 				{"l", "the networks a key's requests may come from and the client certificate they must come with; empty lifts the rule"},
-				{"u", "the local operator only: lets a key a restore suspended work again, this one or every one; asks you to type reinstate"},
+				{"i", "the local operator only: reinstates the keys a restore suspended, this one or every one; asks you to type reinstate"},
 				{"w", "makes a new key with the same holder and roles, shown once; the old key keeps working for the overlap you pick, then stops; asks first"},
 				{"x", "moves the key's end later, in place: its secret, roles and rules stay, so its holder does nothing; asks how long"},
 				{"r", "the key stops working at once; asks first"},
@@ -136,7 +138,8 @@ func pagesGeneral() map[topic]helpPage {
 				"A grant gives a key a role on one tenant or on the whole installation. Roles in order: reader (look), operator (change data and run jobs), admin (change who may do what). The server checks every call; this screen only keeps you from offering what would be refused.",
 			},
 			keys: []keyHelp{
-				{"s", "replaces the key's role on that scope; asks for the key id and the role"},
+				{"a", "adds a role: replaces the key's role on that scope; asks for the scope or the key and the role, then says what it does, and sets it only when you choose Set the role; the note ends with the command that puts it back"},
+				{"m", "on a tenant's grants, for an admin on the installation: makes a key with a role on this tenant in one flow, then lands here with the new key selected"},
 				{"d", "removes the grant; asks first"},
 			},
 			cmds: []keyHelp{
@@ -154,9 +157,10 @@ func pagesGeneral() map[topic]helpPage {
 			},
 			keys: []keyHelp{
 				{"enter", "changes the selected setting; the server checks the value and refuses a wrong one"},
-				{"u", "goes back one level: the installation's value back to the built-in default; asks you to type the name"},
-				{"s", "in the plain list: asks for the name and the value"},
-				{"a", "the plain list of settings, as the command lists them"},
+				{"d", "removes the scope's own value so the value above applies again; asks you to type the name"},
+				{"u", "undo: puts the last setting you changed back to the value it had, or removes the value it had none of; says what it does first. A secret's earlier value is never kept, so it is not put back"},
+				{"a", "adds a value by name: picks the setting, fits the field, and says what changes before it is set"},
+				{"l", "the plain list of settings, as the command lists them"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs setting list --definitions [--tenant T]", "every setting with its form, default, range and meaning"),
@@ -170,12 +174,13 @@ func pagesGeneral() map[topic]helpPage {
 			name: "tenant settings",
 			what: []string{
 				"The tenant's settings are grouped into areas you recognize: receiving, de-identification, storage and space, retention, sending, quotas, Query/Retrieve, search, access and other. Each line shows the value, whether it is the tenant's own or inherited from the installation, and what it means; the line under the cursor shows the tenant's own, the installation's and the built-in value, and the range.",
-				"Press enter on a line to change it with a field fitted to it (true or false, a choice, or a value with its range shown); the server checks the value. A tenant's own value can be removed with u so the installation's applies again.",
+				"Press enter on a line to change it with a field fitted to it (true or false, a choice, or a value with its range shown); the server checks the value. A tenant's own value can be removed with d so the installation's applies again, and the last change put back with u.",
 			},
 			keys: []keyHelp{
 				{"enter", "changes the selected setting on this tenant; asks for the new value"},
-				{"u", "goes back to the installation's value; asks you to type the name first"},
-				{"a", "the plain list of settings, as the command lists them"},
+				{"d", "removes the tenant's own value so the installation's applies again; asks you to type the name first"},
+				{"u", "undo: puts the last setting you changed on this tenant back, after saying what it does"},
+				{"l", "the plain list of settings, as the command lists them"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs setting list --tenant T", "the values the tenant sets"),
@@ -193,9 +198,9 @@ func pagesGeneral() map[topic]helpPage {
 			},
 			keys: []keyHelp{
 				{"s", "on the list: shows the next view, changes and refusals, then everything, then refusals only; reads the log again, changes nothing"},
-				{"f", "on the list: narrows the entries by outcome and key; changes only what is shown"},
-				{"v", "on the list: reads the log page by page and says whether the seal is intact; shows how far it has come, and esc stops it between pages, with no verdict on a partial check; changes nothing"},
-				{"x", "on the list: writes the sealed entries and checkpoints to a file you name, as JSON lines, readable by you alone; a file already there is kept unless you type replace (an admin of the log)"},
+				{"f", "on the list: narrows the entries by outcome and by a key picked from the keys you may list, or every key; changes only what is shown"},
+				{"v", "on the list: reads the log page by page and says whether the seal is intact; shows how far it has come, and esc stops it between pages, with no verdict on a partial check; changes nothing. On the verification, c lists the checkpoints: the digest of each can be kept outside to check the log later"},
+				{"x", "on the list: writes the sealed entries and checkpoints to a file you name, as JSON lines, readable by you alone; a file already there is never replaced (an admin of the log)"},
 				{"p", "on the list: the public keys that check the signatures, each with its PEM"},
 				{"enter", "on the list: opens the entry, drawn as panels: what happened, who, where, the outcome with its reason, and every detail"},
 				{"o", "on an entry: opens the key that made the request (an admin of the installation)"},
@@ -211,6 +216,20 @@ func pagesGeneral() map[topic]helpPage {
 				cmd("nopacs audit public-key", "the public key that checks the signatures, as PEM"),
 			},
 			more: "docs/concepts/security.md",
+		},
+		topicBackup: {
+			name: "backup",
+			what: []string{
+				"A backup is a copy of what the archive cannot make again from its storages: the master database and each tenant's, without the catalog, which a restore rebuilds from the files. The server makes it while it goes on working and encrypts it with the installation key file before it leaves.",
+				"The program writes it to a new file you name, readable by you alone. It gives the file its name only when the server's summary has come and describes exactly the bytes written, so a backup cut short leaves nothing. A file already at the name is never replaced. Check a backup with nopacs-server backup verify, and restore it with nopacs-server backup restore, on the machine that holds the key file.",
+			},
+			keys: []keyHelp{
+				{"enter", "on the form: writes the backup to the file named, and shows its size and SHA-256 when it is whole; esc stops it and leaves no file"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs backup create --out FILE", "the same backup"),
+			},
+			more: "docs/operate/backup.md",
 		},
 		topicContexts: {
 			name: "contexts",

@@ -48,6 +48,43 @@ func plural(n int, noun string) string {
 	return strconv.Itoa(n) + " " + noun + "s"
 }
 
+// withArticle puts "a" or "an" before a noun by the sound its first letter
+// makes: a vowel sound takes "an" ("an element", "an instance", "an hour"),
+// a consonant sound "a" ("a series", "a UID", "a unit"); an acronym is read by
+// the name of its first letter ("an SOP class", "a CT").
+func withArticle(noun string) string {
+	if noun == "" {
+		return noun
+	}
+	lower := strings.ToLower(noun)
+	an := false
+	switch {
+	case isAcronym(strings.Fields(noun)[0]):
+		an = strings.ContainsRune("AEFHILMNORSX", rune(noun[0]))
+	case strings.HasPrefix(lower, "hour"), strings.HasPrefix(lower, "honest"), strings.HasPrefix(lower, "heir"):
+		an = true
+	case lower[0] == 'u':
+		an = true
+		for _, p := range []string{"uni", "use", "usu", "uri", "utf"} {
+			if strings.HasPrefix(lower, p) {
+				an = false
+			}
+		}
+	default:
+		an = strings.ContainsRune("aeio", rune(lower[0]))
+	}
+	if an {
+		return "an " + noun
+	}
+	return "a " + noun
+}
+
+// isAcronym reports whether a word is two or more capital letters, such as
+// UID or SOP.
+func isAcronym(word string) bool {
+	return len(word) > 1 && word == strings.ToUpper(word) && word[0] >= 'A' && word[0] <= 'Z'
+}
+
 // expiryText words when a key stops: the date and how far away that is, so an
 // expiry is read at a glance; an expired key says so.
 func expiryText(k *v1.Key, now time.Time, loc *time.Location) string {
@@ -76,7 +113,7 @@ func lastUseText(k *v1.Key, now time.Time, loc *time.Location) string {
 // with what the selected key is and what may be done to it under the table.
 func newKeyList(c *ctx) (screen, tea.Cmd) {
 	l := newList(c, topicKeys, "Keys", []column{{"ID", 12, 14}, {"HOLDER", 12, 40}, {"STATUS", 8, 8}, {"ROLES", 18, 40}, {"EXPIRES", 26, 34}, {"LAST USED", 10, 24}, {"CREATED", 10, 10}},
-		"no key yet: n makes one (a key has no rights until it is given a grant)")
+		"no key yet: a makes one (a key has no rights until it is given a grant)")
 	l.cmd = "nopacs key list"
 	l.openWhat = "details"
 	l.paneRows, l.pane = 9, func(c *ctx, l listScreen, sel *row) []string {
@@ -102,9 +139,8 @@ func newKeyList(c *ctx) (screen, tea.Cmd) {
 		return push(s, cmd)
 	}
 	l.actions = []action{
-		{key: "n", help: "new key", do: func(c *ctx, _ screen, _ any) tea.Cmd {
-			s, cmd := newNewKey(c)
-			return push(s, cmd)
+		{key: "a", help: "make a key", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+			return newKeyFlow(c, "")
 		}},
 		{key: "w", help: "renew", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			k, _ := ref.(*v1.Key)
@@ -423,4 +459,51 @@ func newExtendKey(c *ctx, k *v1.Key) screen {
 		return extendKey(c, f.id, id, ends), nil
 	}
 	return f
+}
+
+// keyPanels are the panels of a key: who holds it and what it may do, its
+// lifetime as a bar against its expiry, and the limits on where it is used.
+// roles is the words of its grants, or that they are being read.
+func keyPanels(c *ctx, k *v1.Key, roles string) []panelSpec {
+	now := c.now()
+	last := "never"
+	if k.GetLastUseTime() != nil {
+		last = whenText(c, k.GetLastUseTime())
+		if addr := k.GetLastUseAddress(); addr != "" {
+			last += " from " + addr
+		}
+	}
+	expires := "never: it works until it is revoked"
+	var meters []meter
+	if k.GetExpireTime() != nil {
+		expires = k.GetExpireTime().AsTime().In(c.loc).Format("2006-01-02 15:04") + " (" + expiryWords(k, now) + ")"
+		if k.GetCreateTime() != nil && k.GetRevokeTime() == nil {
+			made, end := k.GetCreateTime().AsTime(), k.GetExpireTime().AsTime()
+			t := toneNone
+			if _, soon := keyExpiresSoon(k, now); soon {
+				t = toneWarn
+			}
+			meters = append(meters, meter{"Lifetime", percentBar(int64(now.Sub(made)), int64(end.Sub(made)), barCells),
+				"used of its " + spanWords(end.Sub(made)), t})
+		}
+	}
+	warning := ""
+	if left, soon := keyExpiresSoon(k, now); soon {
+		warning = "expires in " + left + "; press w to renew it before then: a successor takes over and this key stops after an overlap"
+	}
+	cert := k.GetClientCertSha256()
+	if cert != "" {
+		cert = "sha256 " + cert
+	}
+	networks := strings.Join(k.GetNetworks(), ", ")
+	dates := []pair{{"Created", whenText(c, k.GetCreateTime())}, {"Expires", expires}, {"Last used", last}, {"Revoked", whenText(c, k.GetRevokeTime())},
+		{"Warning", warning}}
+	limits := rowsPanel(c, "Where it works", []pair{{"Networks", orWords(networks, "any address")}, {"Client cert", orWords(cert, "none asked")},
+		{"Successor", k.GetSuccessorId()}})
+	limits.wide = cert != ""
+	return []panelSpec{
+		rowsPanel(c, "Key", []pair{{"Holder", k.GetHolder()}, {"Status", output.KeyStatus(k, now)}, {"Roles", roles}}),
+		rowsPanel(c, "Lifetime", nil, func(inner int) []string { return measureRows(c, meters, dates, inner) }),
+		limits,
+	}
 }

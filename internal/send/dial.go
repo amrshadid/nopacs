@@ -41,6 +41,7 @@ func (e *connectError) Unwrap() error { return e.err }
 const (
 	phraseNoResolve       = "the host name did not resolve"
 	phraseUnreachable     = "the peer could not be reached in time"
+	phraseRefused         = "the peer refused the connection: nothing accepts connections at that address and port"
 	phraseNotAllowed      = "the host resolves to no address sender.destinations allows"
 	phraseNoDestinations  = "sender.destinations cannot be read"
 	phrasePlainHTTP       = "plain http is not allowed by sender.allow-plain-http"
@@ -123,7 +124,7 @@ func (s *Supervisor) dial(ctx context.Context, host string, port int, d *net.Dia
 	if err == nil {
 		return conn, nil
 	}
-	ce := &connectError{fault: tenant.SenderFaultUnreachable, detail: phraseUnreachable, err: errors.Unwrap(err)}
+	ce := noConnection(errors.Unwrap(err))
 	if rec != nil {
 		rec.set(ce)
 	}
@@ -245,4 +246,21 @@ func tlsFailure(err error) (string, bool) {
 		return phraseTLSHandshake, true
 	}
 	return "", false
+}
+
+// noConnection returns the connectError of a connection that was not made,
+// cause being the last dial's error: a refusal (the host is up and nothing
+// accepts connections there) is told from a host that did not answer in
+// time or has no route, which a person mends in different places.
+func noConnection(cause error) *connectError {
+	if dialer.IsRefused(cause) {
+		return &connectError{fault: tenant.SenderFaultConnectionRefused, detail: phraseRefused, err: cause}
+	}
+	return &connectError{fault: tenant.SenderFaultUnreachable, detail: phraseUnreachable, err: cause}
+}
+
+// noConnection reports whether the failure is a connection that was not
+// made, refused or unanswered: the faults a try again may mend.
+func (e *connectError) noConnection() bool {
+	return e.fault == tenant.SenderFaultUnreachable || e.fault == tenant.SenderFaultConnectionRefused
 }

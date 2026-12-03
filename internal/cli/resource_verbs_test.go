@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -116,17 +117,33 @@ func TestIdempotencyKeyAndIfMatch(t *testing.T) {
 		t.Errorf("both names of the key at once: exit %d, %s", res.code, res.stderr)
 	}
 
-	r.must("storage", "update", "lab1", "main", "--capacity", "2TiB", "--if-match", "tabc")
-	if got := r.fake.LastRequest(nopacsv1connect.StorageServiceUpdateStorageProcedure).(*v1.UpdateStorageRequest).GetEtag(); got != "tabc" {
-		t.Errorf("storage update sent etag %q", got)
+	// A resource is changed on the etag its read gave: the server compares
+	// it with the stored one, so a made-up etag is refused as stale.
+	storageEtag := shownEtag(t, r, "storage", "main")
+	r.must("storage", "update", "lab1", "main", "--capacity", "2TiB", "--if-match", storageEtag)
+	if got := r.fake.LastRequest(nopacsv1connect.StorageServiceUpdateStorageProcedure).(*v1.UpdateStorageRequest).GetEtag(); got != storageEtag {
+		t.Errorf("storage update sent etag %q, want %q", got, storageEtag)
 	}
-	r.must("sender", "update", "lab1", "pacs", "--max-associations", "3", "--if-match", "tdef")
-	if got := r.fake.LastRequest(nopacsv1connect.SenderServiceUpdateSenderProcedure).(*v1.UpdateSenderRequest).GetEtag(); got != "tdef" {
-		t.Errorf("sender update sent etag %q", got)
+	if res := r.run("storage", "update", "lab1", "main", "--capacity", "3TiB", "--if-match", storageEtag); res.code != 5 || !strings.Contains(res.stderr, "STALE_ETAG") {
+		t.Errorf("the etag of a storage already changed: exit %d, %q; want 5 and STALE_ETAG", res.code, res.stderr)
 	}
-	r.must(append(append([]string{"deid", "template", "update", "lab1", "--if-match", "c00"}, templateArgs...), "--rect", "0,0,9,9")...)
-	if got := r.fake.LastRequest(nopacsv1connect.DeidServiceUpdatePixelTemplateProcedure).(*v1.UpdatePixelTemplateRequest).GetEtag(); got != "c00" {
-		t.Errorf("deid template update sent etag %q", got)
+	senderEtag := shownEtag(t, r, "sender", "pacs")
+	r.must("sender", "update", "lab1", "pacs", "--max-associations", "3", "--if-match", senderEtag)
+	if got := r.fake.LastRequest(nopacsv1connect.SenderServiceUpdateSenderProcedure).(*v1.UpdateSenderRequest).GetEtag(); got != senderEtag {
+		t.Errorf("sender update sent etag %q, want %q", got, senderEtag)
+	}
+	var listed struct {
+		Templates []struct {
+			Etag string `json:"etag"`
+		} `json:"templates"`
+	}
+	if err := json.Unmarshal([]byte(r.must("deid", "template", "list", "lab1", "--json").stdout), &listed); err != nil || len(listed.Templates) != 1 || listed.Templates[0].Etag == "" {
+		t.Fatalf("deid template list --json gave no etag: %v %+v", err, listed)
+	}
+	templateEtag := listed.Templates[0].Etag
+	r.must(append(append([]string{"deid", "template", "update", "lab1", "--if-match", templateEtag}, templateArgs...), "--rect", "0,0,9,9")...)
+	if got := r.fake.LastRequest(nopacsv1connect.DeidServiceUpdatePixelTemplateProcedure).(*v1.UpdatePixelTemplateRequest).GetEtag(); got != templateEtag {
+		t.Errorf("deid template update sent etag %q, want %q", got, templateEtag)
 	}
 	// The fake holds a receiver's etag as the server does; one another
 	// change made stale is refused, and the command says so.
@@ -134,4 +151,22 @@ func TestIdempotencyKeyAndIfMatch(t *testing.T) {
 	if res.code != 5 || !strings.Contains(res.stderr, "STALE_ETAG") {
 		t.Errorf("a stale etag: exit %d, %q; want 5 and STALE_ETAG", res.code, res.stderr)
 	}
+}
+
+// shownEtag returns the etag a "show --json" of a resource of the tenant lab1
+// gives, the one an update must send back.
+func shownEtag(t *testing.T, r *rig, kind, name string) string {
+	t.Helper()
+	var shown map[string]json.RawMessage
+	out := r.must(kind, "show", "lab1", name, "--json").stdout
+	if err := json.Unmarshal([]byte(out), &shown); err != nil {
+		t.Fatalf("%s show --json: %v", kind, err)
+	}
+	var res struct {
+		Etag string `json:"etag"`
+	}
+	if err := json.Unmarshal(shown[kind], &res); err != nil || res.Etag == "" {
+		t.Fatalf("%s show --json gave no etag: %v\n%s", kind, err, out)
+	}
+	return res.Etag
 }

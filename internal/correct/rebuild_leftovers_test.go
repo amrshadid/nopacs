@@ -10,7 +10,6 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/core/record"
-	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/rebuild"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -69,9 +68,13 @@ func (r *rig) replaceOnRestart(t *testing.T, way leftoverWay) {
 // with the settle, the delete is abandoned and its records say so before
 // the build reads them.
 func TestReplaceKeepsADeleteAStopLeftPrepared(t *testing.T) {
+	onBoth(t, testReplaceKeepsADeleteAStopLeftPrepared)
+}
+
+func testReplaceKeepsADeleteAStopLeftPrepared(t *testing.T, pg bool) {
 	for _, way := range leftoverWays {
 		t.Run(way.name, func(t *testing.T) {
-			r := newRig(t, false)
+			r := newRig(t, pg)
 			r.archive(crashFiles...)
 			seriesList := r.seriesList()
 			s := seriesList[0]
@@ -103,9 +106,13 @@ func TestReplaceKeepsADeleteAStopLeftPrepared(t *testing.T) {
 // replace keeps its study in the catalog; with the settle, the records
 // say undone before the build reads them.
 func TestReplaceKeepsADeleteWhoseUndoRecordLags(t *testing.T) {
+	onBoth(t, testReplaceKeepsADeleteWhoseUndoRecordLags)
+}
+
+func testReplaceKeepsADeleteWhoseUndoRecordLags(t *testing.T, pg bool) {
 	for _, way := range leftoverWays {
 		t.Run(way.name, func(t *testing.T) {
-			r := newRig(t, false)
+			r := newRig(t, pg)
 			r.archive(crashFiles...)
 			seriesList := r.seriesList()
 			s := seriesList[0]
@@ -141,7 +148,11 @@ func TestReplaceKeepsADeleteWhoseUndoRecordLags(t *testing.T) {
 // build reading by row does not cover this: a replace's record hides
 // nothing, and the manifest is what names a revision.)
 func TestReplaceRollsBackAReplaceAStopLeft(t *testing.T) {
-	r := newRig(t, false)
+	onBoth(t, testReplaceRollsBackAReplaceAStopLeft)
+}
+
+func testReplaceRollsBackAReplaceAStopLeft(t *testing.T, pg bool) {
+	r := newRig(t, pg)
 	r.archive(crashFiles...)
 	req, newKey := r.replaceRequest()
 	e := r.engine()
@@ -178,7 +189,11 @@ func TestReplaceRollsBackAReplaceAStopLeft(t *testing.T) {
 // settles again before it (finding nothing more to do), and the study
 // never deleted is in the catalog after the activation.
 func TestReplaceStoppedMidBuildSettlesAgain(t *testing.T) {
-	r := newRig(t, false)
+	onBoth(t, testReplaceStoppedMidBuildSettlesAgain)
+}
+
+func testReplaceStoppedMidBuildSettlesAgain(t *testing.T, pg bool) {
+	r := newRig(t, pg)
 	r.archive(crashFiles...)
 	seriesList := r.seriesList()
 	s := seriesList[0]
@@ -244,8 +259,12 @@ func TestReplaceStoppedMidBuildSettlesAgain(t *testing.T) {
 // dropped rather than waiting for ever, so the replaced engine is let go
 // and the tenant is quiet again.
 func TestBackgroundWorkOnAReplacedEngineIsDropped(t *testing.T) {
-	r := newRig(t, false)
-	old, err := (driver.SQLiteTenants{DataDir: r.dataDir}).Open(r.ctx, rigTenantID, "lab", "")
+	onBoth(t, testBackgroundWorkOnAReplacedEngineIsDropped)
+}
+
+func testBackgroundWorkOnAReplacedEngineIsDropped(t *testing.T, pg bool) {
+	r := newRig(t, pg)
+	old, err := r.reopen()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +297,11 @@ func TestBackgroundWorkOnAReplacedEngineIsDropped(t *testing.T) {
 // rebuild, and the request is answered the precondition at once, not after
 // it waited out RecoverWait.
 func TestACorrectionRequestDuringARebuildIsRefusedAtOnce(t *testing.T) {
-	r := newRig(t, false)
+	onBoth(t, testACorrectionRequestDuringARebuildIsRefusedAtOnce)
+}
+
+func testACorrectionRequestDuringARebuildIsRefusedAtOnce(t *testing.T, pg bool) {
+	r := newRig(t, pg)
 	es, err := NewEngines(EnginesConfig{Tenants: oneTenant{r.p}, Interval: time.Hour, RecoverWait: 10 * time.Second,
 		Configure: func(context.Context, string, tenant.Corrections) (Config, func() error, error) {
 			return Config{TenantID: rigTenantID, Keys: r.keys, OpenStorage: func(context.Context, string) (blob.Store, error) { return r.storage, nil }}, nil, nil
@@ -312,7 +335,11 @@ func TestACorrectionRequestDuringARebuildIsRefusedAtOnce(t *testing.T) {
 // record as its row says, and the study whose delete was undone, though
 // its record still says committed, is in the catalog after the activation.
 func TestALaggingRecordAStorageCannotTakeDoesNotHoldAReplace(t *testing.T) {
-	r := newRig(t, false)
+	onBoth(t, testALaggingRecordAStorageCannotTakeDoesNotHoldAReplace)
+}
+
+func testALaggingRecordAStorageCannotTakeDoesNotHoldAReplace(t *testing.T, pg bool) {
+	r := newRig(t, pg)
 	r.archive(crashFiles...)
 	seriesList := r.seriesList()
 	s := seriesList[0]
@@ -375,8 +402,12 @@ func (s *switchTenant) Store(string) (tenant.Store, error) {
 // the old one has let it go, rather than wait for the old engine, no longer
 // the tenant's, until its bound.
 func TestQuiesceForRebuildFollowsAReplacedEngine(t *testing.T) {
-	r := newRig(t, false)
-	again, err := (driver.SQLiteTenants{DataDir: r.dataDir}).Open(r.ctx, rigTenantID, "lab", "")
+	onBoth(t, testQuiesceForRebuildFollowsAReplacedEngine)
+}
+
+func testQuiesceForRebuildFollowsAReplacedEngine(t *testing.T, pg bool) {
+	r := newRig(t, pg)
+	again, err := r.reopen()
 	if err != nil {
 		t.Fatal(err)
 	}

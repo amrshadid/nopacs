@@ -83,7 +83,7 @@ func TestMaskedKeyGrantsOnlyMaskedKeys(t *testing.T) {
 	openKey(r, "k00000000200")
 	r.key("g")
 	r.expect("Grants of key k00000000200")
-	r.key("s")
+	r.key("a")
 	r.expect("Set a role for key k00000000200", "operator")
 	r.refuse("admin")
 
@@ -122,13 +122,13 @@ func TestMaskedKeyNotOfferedArchivingAsReceived(t *testing.T) {
 	r.key("1", "enter", "s")
 	for _, name := range []string{"receiver.allow-as-received", "quota.bytes", "worklist.keep", "deid.base-profile"} {
 		selectSetting(t, r, name)
-		r.key("enter", "u")
-		r.refuse("Change "+name, "Unset "+name)
+		r.key("enter", "d")
+		r.refuse("Change "+name, "Remove the value of "+name)
 	}
 	selectSetting(t, r, "quota.warn")
 	r.key("enter")
 	r.expect("Change quota.warn")
-	r.key("esc", "a")
+	r.key("esc", "l")
 	r.expect("a masked key changes settings on the settings screen")
 	helpOf(r, "Settings of tenant lab1")
 	r.refuse("  s  ", "unset")

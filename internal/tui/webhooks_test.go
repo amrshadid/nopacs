@@ -17,13 +17,20 @@ func TestWebhookMadeShowsItsSecretOnce(t *testing.T) {
 		r.key("1", "enter", "W")
 		r.expect("Webhooks of lab1", "no webhook yet", "$ nopacs webhook list lab1")
 		r.key("a")
-		r.expect("New webhook in lab1")
+		r.expect("Add a webhook to lab1")
 		r.put("Name", "platform")
 		r.put("URL", "https://platform.example/in")
-		r.expect("Event types", "none chosen")
-		r.mark("Event types", "study-settled")
+		r.expect("Event types", "every type")
+		r.markTypes("study-settled")
 		r.expect("1 chosen: study-settled")
 		r.submit()
+		// The test delivery comes first and saves nothing: only after it is
+		// Add chosen.
+		r.expect("test delivery", "nothing is saved yet")
+		if n := r.calls("CreateWebhook"); n != 1 {
+			t.Fatalf("%d CreateWebhook calls before Add, want the one test", n)
+		}
+		r.key("enter")
 		r.expect("New webhook secret", "whsec_", "This is the only time the secret is shown", "platform")
 		var req v1.CreateWebhookRequest
 		lastRequest(t, r, "CreateWebhook", &req)
@@ -32,8 +39,10 @@ func TestWebhookMadeShowsItsSecretOnce(t *testing.T) {
 			t.Errorf("the webhook sent is not what was typed: %v", &req)
 		}
 		r.key("enter", "y")
-		r.expect("Webhooks of lab1  [1 row]", "● active", "platform")
+		r.expect("Webhook platform", "● active", "t test delivery")
 		r.refuse("whsec_")
+		r.key("esc")
+		r.expect("Webhooks of lab1  [1 row]", "● active", "platform")
 	})
 }
 

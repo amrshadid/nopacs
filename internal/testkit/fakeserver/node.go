@@ -13,6 +13,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // nodes is what the fake keeps for NodeService: the nodes made, by tenant
@@ -29,6 +30,18 @@ type nodes struct {
 	// set answered.
 	warnings []string
 	echoes   map[string]*v1.EchoNodeResponse
+	// tests are the results a validate-only add or change answers for a node,
+	// by tenant and name; a node with none set passes every step.
+	tests map[string][]*v1.NodeTestResult
+	// refusal, when set, makes every add or change of a node or a sender
+	// answer a precondition failure with these words, as the server refuses a
+	// destination the installation's list does not allow.
+	refusal string
+	// batches and gate make Query stream its matches a batch at a time, the
+	// stream waiting on gate between batches, so a test sees the first rows
+	// while the node is still answering.
+	batches [][]*v1.QueryMatch
+	gate    <-chan struct{}
 }
 
 // nodeHandler is the fake's NodeService.
@@ -77,6 +90,63 @@ func (s *Server) SetNodeEcho(tenant, name string, res *v1.EchoNodeResponse) {
 	s.nds.echoes[key(tenant, name)] = res
 }
 
+// SetNodeTest makes a validate-only add or change of the node of a tenant
+// answer these results, before the node exists as well as after.
+func (s *Server) SetNodeTest(tenant, name string, results []*v1.NodeTestResult) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nds.ensure()
+	if s.nds.tests == nil {
+		s.nds.tests = map[string][]*v1.NodeTestResult{}
+	}
+	s.nds.tests[key(tenant, name)] = results
+}
+
+// SetDestinationRefusal makes every add or change of a node or a sender be
+// refused with these words, as a destination the installation does not allow.
+func (s *Server) SetDestinationRefusal(words string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nds.refusal = words
+}
+
+// SetQueryBatches makes Query stream each batch as a message of its own, and
+// wait for a receive on gate (or the end of the call) between them.
+func (s *Server) SetQueryBatches(batches [][]*v1.QueryMatch, gate <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nds.batches, s.nds.gate = batches, gate
+}
+
+// nodeTestOf is the try a validate-only call answers: the results set for the
+// node, else a pass of the echo and, for a DICOM peer, of the find.
+func (s *Server) nodeTestOf(tenantName string, n *v1.Node) *v1.NodeTest {
+	results := s.nds.tests[key(tenantName, n.GetName())]
+	if results == nil {
+		took := durationpb.New(7 * time.Millisecond)
+		pass := func(st v1.NodeTestStep) *v1.NodeTestResult {
+			return &v1.NodeTestResult{Step: st, Outcome: v1.NodeTestOutcome_NODE_TEST_OUTCOME_PASSED, Elapsed: took}
+		}
+		results = []*v1.NodeTestResult{pass(v1.NodeTestStep_NODE_TEST_STEP_ECHO)}
+		if n.GetDimse() != nil {
+			results = append(results, pass(v1.NodeTestStep_NODE_TEST_STEP_FIND))
+		}
+	}
+	passed := true
+	for _, r := range results {
+		passed = passed && r.GetOutcome() != v1.NodeTestOutcome_NODE_TEST_OUTCOME_FAILED
+	}
+	return &v1.NodeTest{Passed: passed, Results: results}
+}
+
+// answerNode is a node as an answer carries it: its credential out, whether
+// one is held said apart, and the etag of its last change.
+func answerNode(n *v1.Node) *v1.Node {
+	out := storedNode(n)
+	out.Etag = etagOf(out.GetUpdateTime())
+	return out
+}
+
 // SetQueryMatches makes every Query stream these matches.
 func (s *Server) SetQueryMatches(matches []*v1.QueryMatch) {
 	s.mu.Lock()
@@ -107,7 +177,7 @@ func (s *Server) NodeCredential(tenant, name string) string {
 func storedNode(n *v1.Node) *v1.Node {
 	out := proto.Clone(n).(*v1.Node)
 	if w := out.GetDicomweb(); w != nil {
-		w.CredentialSet = w.GetCredential() != ""
+		w.CredentialSet = w.GetCredentialSet() || w.GetCredential() != ""
 		w.Credential = ""
 	}
 	return out
@@ -129,9 +199,16 @@ func (h nodeHandler) CreateNode(_ context.Context, req *v1.CreateNodeRequest) (*
 		return nil, err
 	}
 	s.nds.ensure()
+	if s.nds.refusal != "" {
+		return nil, fault.New(fault.Precondition, s.nds.refusal)
+	}
 	k := key(req.GetTenant(), n.GetName())
 	if _, taken := s.nds.made[k]; taken {
 		return nil, fault.New(fault.Conflict, "the tenant has a node named "+n.GetName())
+	}
+	if req.GetValidateOnly() {
+		// Tried and not saved: the node as it would be stored, without times.
+		return &v1.CreateNodeResponse{Node: storedNode(n), Warnings: s.nds.warnings, Test: s.nodeTestOf(req.GetTenant(), n)}, nil
 	}
 	if w := n.GetDicomweb(); w != nil {
 		s.nds.secrets[k] = w.GetCredential()
@@ -139,7 +216,7 @@ func (h nodeHandler) CreateNode(_ context.Context, req *v1.CreateNodeRequest) (*
 	stored := storedNode(n)
 	stored.CreateTime, stored.UpdateTime = timestamppb.New(s.now()), timestamppb.New(s.now())
 	s.nds.made[k] = stored
-	return &v1.CreateNodeResponse{Node: stored, Warnings: s.nds.warnings}, nil
+	return &v1.CreateNodeResponse{Node: answerNode(stored), Warnings: s.nds.warnings}, nil
 }
 
 // GetNode answers one node.
@@ -155,7 +232,7 @@ func (h nodeHandler) GetNode(_ context.Context, req *v1.GetNodeRequest) (*v1.Get
 	if !ok {
 		return nil, fault.New(fault.NotFound, "the tenant has no node with this name")
 	}
-	return &v1.GetNodeResponse{Node: n}, nil
+	return &v1.GetNodeResponse{Node: answerNode(n)}, nil
 }
 
 // ListNodes answers the tenant's nodes in order of name.
@@ -175,7 +252,7 @@ func (h nodeHandler) ListNodes(_ context.Context, req *v1.ListNodesRequest) (*v1
 	}
 	out := &v1.ListNodesResponse{NextPageToken: next}
 	for _, k := range page {
-		out.Nodes = append(out.Nodes, s.nds.made[k])
+		out.Nodes = append(out.Nodes, answerNode(s.nds.made[k]))
 	}
 	return out, nil
 }
@@ -200,6 +277,12 @@ func (h nodeHandler) UpdateNode(_ context.Context, req *v1.UpdateNodeRequest) (*
 	}
 	if len(req.GetUpdateMask().GetPaths()) == 0 {
 		return nil, fault.New(fault.Invalid, "update_mask: names at least one field")
+	}
+	if s.nds.refusal != "" {
+		return nil, fault.New(fault.Precondition, s.nds.refusal)
+	}
+	if e := req.GetEtag(); e != "" && e != etagOf(old.GetUpdateTime()) {
+		return nil, tenant.StaleETag("node")
 	}
 	n := proto.Clone(old).(*v1.Node)
 	for _, p := range req.GetUpdateMask().GetPaths() {
@@ -245,9 +328,15 @@ func (h nodeHandler) UpdateNode(_ context.Context, req *v1.UpdateNodeRequest) (*
 			n.GetDicomweb().CredentialSet = req.GetNode().GetDicomweb().GetCredential() != ""
 		}
 	}
+	if req.GetValidateOnly() {
+		// Tried as the change would leave it, and not saved.
+		out := answerNode(n)
+		out.Etag = ""
+		return &v1.UpdateNodeResponse{Node: out, Warnings: s.nds.warnings, Test: s.nodeTestOf(req.GetTenant(), n)}, nil
+	}
 	n.UpdateTime = timestamppb.New(s.now())
 	s.nds.made[k] = n
-	return &v1.UpdateNodeResponse{Node: n, Warnings: s.nds.warnings}, nil
+	return &v1.UpdateNodeResponse{Node: answerNode(n), Warnings: s.nds.warnings}, nil
 }
 
 // DeleteNode removes a node.
@@ -292,7 +381,7 @@ func (h nodeHandler) EchoNode(_ context.Context, req *v1.EchoNodeRequest) (*v1.E
 
 // Query streams the matches SetQueryMatches set, refusing a masked key as
 // the server does.
-func (h nodeHandler) Query(_ context.Context, req *v1.QueryRequest, stream nopacsv1connect.NodeServiceQueryServerStream) error {
+func (h nodeHandler) Query(ctx context.Context, req *v1.QueryRequest, stream nopacsv1connect.NodeServiceQueryServerStream) error {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	if err == nil {
@@ -300,13 +389,33 @@ func (h nodeHandler) Query(_ context.Context, req *v1.QueryRequest, stream nopac
 	}
 	s.nds.ensure()
 	_, ok := s.nds.made[key(req.GetTenant(), req.GetNode())]
-	matches := s.nds.matches
+	matches, batches, gate := s.nds.matches, s.nds.batches, s.nds.gate
 	s.mu.Unlock()
 	if err != nil {
 		return err
 	}
 	if !ok {
 		return fault.New(fault.NotFound, "the tenant has no node with this name")
+	}
+	if len(batches) > 0 {
+		var total int64
+		for _, b := range batches {
+			total += int64(len(b))
+		}
+		for i, b := range batches {
+			last := i == len(batches)-1
+			if err := stream.Send(&v1.QueryResponse{Matches: b, Last: last, Total: total}); err != nil {
+				return err
+			}
+			if !last && gate != nil {
+				select {
+				case <-gate:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+		}
+		return nil
 	}
 	return stream.Send(&v1.QueryResponse{Matches: matches, Last: true, Total: int64(len(matches))})
 }

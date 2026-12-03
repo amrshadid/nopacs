@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
@@ -47,50 +46,44 @@ func retrieveMethodWord(m v1.NodeRetrieveMethod) string {
 	return "move"
 }
 
-// nodeReceiverChoice is the receivers a node may land its files through, as
-// the words the form shows and, in the same order, their names: a DIMSE
-// receiver (its AE title is a C-MOVE's destination) or a receiver of type job
-// (a C-GET and DICOMweb node's); a DICOMweb node is offered the second kind
-// only.
-func nodeReceiverChoice(set choiceSet, web bool) (words, names []string) {
+// nodeReceiverItems are the receivers a node may land its files through, as
+// a picker offers them: a DIMSE receiver (its AE title is a C-MOVE's
+// destination) or a receiver of type job (a C-GET and DICOMweb node's); a
+// DICOMweb node is offered the second kind only.
+func nodeReceiverItems(set choiceSet, web bool) []pickItem {
+	var items []pickItem
 	if !web {
 		for _, r := range set.dimseReceivers {
-			words = append(words, r.name+" (DIMSE, AE "+r.aet+")")
-			names = append(names, r.name)
+			items = append(items, pickItem{word: r.name, desc: "DIMSE, AE " + r.aet + ", the C-MOVE destination"})
 		}
 	}
 	for _, r := range set.jobReceivers {
-		words = append(words, r+" (type job)")
-		names = append(names, r)
+		items = append(items, pickItem{word: r, desc: "type job, for C-GET and DICOMweb"})
 	}
-	return words, names
+	return items
 }
 
-// nodeReceiverField is the choice of the receiver a node lands through, with
-// the one it holds selected, or the words that say there is none to choose.
+// nodeReceiverField is the picker of the receiver a node lands through, with
+// the one it holds picked and, for an add, the tenant's first DICOM receiver
+// when a node pulled by move is the likelier kind; empty when the tenant has
+// none to pick.
 func nodeReceiverField(set choiceSet, web bool, current string) formField {
-	words, names := nodeReceiverChoice(set, web)
-	none := "the tenant has no DIMSE receiver or receiver of type job: add one first (N on the tenant, then a)"
-	if web {
-		none = "the tenant has no receiver of type job: add one first (N on the tenant, then a)"
+	items := nodeReceiverItems(set, web)
+	if len(items) == 0 {
+		none := "the tenant has no DIMSE receiver or receiver of type job: add one first (a on the nodes screen)"
+		if web {
+			none = "the tenant has no receiver of type job: add one first (a on the nodes screen)"
+		}
+		return emptyChoice(lblNReceiver, none)
 	}
-	return choiceOr(lblNReceiver, words, max(slices.Index(names, current), 0), none)
+	if current == "" {
+		current = items[0].word
+	}
+	return pickerField(lblNReceiver, "the receiver the node's files come in through; its routing, de-identification and quarantine apply", "receiver", items, current)
 }
 
 // nodeTLSFields are the TLS fields of a node's form, with what the node holds.
-func nodeTLSFields(tls *v1.SenderTls) []formField {
-	on := 0
-	if tls != nil {
-		on = 1
-	}
-	return []formField{
-		{label: lblSTLS, choices: []string{"off", "on"}, sel: on, hint: "the files below are names in the tenant's TLS directory on the server"},
-		filled(lblSTLSCA, "the PEM file of authorities the node's certificate must chain to", tls.GetCaFile()),
-		filled(lblSTLSCert, "the PEM certificate chain this server shows; goes with the private key file", tls.GetCertificateFile()),
-		filled(lblSTLSKey, "the PEM private key file of that certificate: a file name, not the key", tls.GetPrivateKeyFile()),
-		filled(lblSTLSName, "the name the node's certificate must be issued for, when it is not the host", tls.GetServerName()),
-	}
-}
+func nodeTLSFields(tls *v1.SenderTls) []formField { return tlsFields(tls, "node") }
 
 // nodeLimitFields are the bounds of a retrieve from a node.
 func nodeLimitFields(n *v1.Node) []formField {
@@ -145,95 +138,6 @@ func nodeFields(set choiceSet, n *v1.Node, web bool) []formField {
 	return append(fields, nodeTLSFields(tls)...)
 }
 
-// nodeAddCommand is the command that adds a node, for the hint line.
-func nodeAddCommand(tenant, name string, web bool) string {
-	if web {
-		return "nopacs node create " + clean(tenant) + " " + clean(name) + " --url U --authentication KIND --credential-file PATH --receiver R"
-	}
-	return "nopacs node create " + clean(tenant) + " " + clean(name) + " --host H --port N --called-aet T --calling-aet T --receiver R"
-}
-
-// nodeSavedMsg is the answer of a node added or changed: the node and the
-// warnings the server gave.
-type nodeSavedMsg struct {
-	node     *v1.Node
-	warnings []string
-	note     string
-}
-
-// newAddNodeFlow reads the tenant's receivers, then opens the form that adds
-// a node of the kind named.
-func newAddNodeFlow(c *ctx, tenant, name string, web bool) tea.Cmd {
-	return withChoices(c, tenant, "Add node "+clean(name), nodeAddCommand(tenant, name, web), choiceWant{receiverKinds: true},
-		func(c *ctx, set choiceSet) screen { return newNodeAddForm(c, tenant, name, web, set) })
-}
-
-// newNodeAddForm asks for what a node needs. The server checks the host and
-// port against the installation's list of destinations and says, as a warning,
-// when the receiver would refuse what the node sends.
-func newNodeAddForm(c *ctx, tenant, name string, web bool, set choiceSet) screen {
-	intro := []string{
-		"A node is another archive this tenant asks which studies it holds and pulls whole studies in from: a DICOM peer (C-FIND, then C-MOVE or C-GET) or a DICOMweb service (QIDO-RS, then WADO-RS). The server connects only to addresses the installation's list of destinations allows.",
-		"What a node sends comes in through one of the tenant's receivers, so its routing, de-identification and quarantine apply. A C-MOVE names a DIMSE receiver, and the node's own table must route that receiver's AE title to its host and port, which this server cannot check.",
-	}
-	if web {
-		intro[1] = "What a node sends comes in through a receiver of type job, so routing, de-identification and quarantine apply. Give the credential as a file only you can read, or type it in its field; it is never shown again."
-	}
-	f := formScreen{
-		base:    base{c.newID()},
-		heading: "Add node " + clean(name),
-		intro:   intro,
-		fields:  nodeFields(set, nil, web),
-		verb:    "add",
-		refusal: true,
-		cmd:     nodeAddCommand(tenant, name, web),
-		topic:   topicNodes,
-		pop:     1,
-	}
-	cl := c.client
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		n, _, credFile, typed, err := nodeFromForm(f, set, name, web, false, nil)
-		if err != nil {
-			return nil, err
-		}
-		return c.call(f.id, func(ctx context.Context) tea.Msg {
-			if web {
-				cred, err := readStowCredential(credFile, typed)
-				if err != nil {
-					return failMsg{err}
-				}
-				n.GetDicomweb().Credential = cred
-			}
-			res, err := client.Call(ctx, cl, "node create", func(ctx context.Context) (*v1.CreateNodeResponse, error) {
-				return cl.Nodes.CreateNode(ctx, &v1.CreateNodeRequest{Tenant: tenant, Node: n})
-			})
-			return answer(res, err, func(r *v1.CreateNodeResponse) tea.Msg {
-				return nodeSavedMsg{node: r.GetNode(), warnings: r.GetWarnings(), note: "node " + clean(name) + " added; t tries it, Q asks it which studies it holds"}
-			})
-		}), nil
-	}
-	f.result = nodeSavedResult(tenant, 1)
-	return f
-}
-
-// nodeSavedResult handles the answer of a node saved: with no warning the form
-// goes back to the screen under it, which reads the node again; with warnings
-// the screens the form was opened over are left and the node's own screen is
-// opened with them, since a warning (a receiver that would refuse the node's
-// files) is what the person must read before using it.
-func nodeSavedResult(tenant string, leave int) func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
-	return func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
-		m, ok := msg.(nodeSavedMsg)
-		if !ok {
-			return f, nil, false
-		}
-		if len(m.warnings) == 0 {
-			return f, func() tea.Msg { return backMsg{n: max(f.pop, 1), reload: true, note: m.note, seek: m.node.GetName()} }, true
-		}
-		return f, backThen(leave, m.note+" with "+plural(len(m.warnings), "warning")+": read them below", push(newNodeDetail(c, tenant, m.node, m.warnings), nil)), true
-	}
-}
-
 // nodeFromForm builds the node a form describes and, for a change, the mask
 // paths of the fields that changed (only those are sent). With edit false
 // every field is taken, an optional one left empty being left out; with edit
@@ -249,12 +153,10 @@ func nodeFromForm(f formScreen, set choiceSet, name string, web, edit bool, chan
 	}
 	add := func(p string) { paths = append(paths, p) }
 	if changed(lblNReceiver) || (edit && changed(lblNMethod)) {
-		_, names := nodeReceiverChoice(set, web)
-		i := f.index(lblNReceiver)
-		if i < 0 || len(names) == 0 {
-			return fail("the tenant has no receiver to land the files through: add one first")
+		if f.index(lblNReceiver) < 0 || len(nodeReceiverItems(set, web)) == 0 || f.valueOf(lblNReceiver) == "" {
+			return fail("pick the receiver the files land through; the tenant has none to pick when it has no DIMSE receiver or receiver of type job")
 		}
-		n.Receiver = names[f.fields[i].sel]
+		n.Receiver = f.valueOf(lblNReceiver)
 		if changed(lblNReceiver) {
 			add("receiver")
 		}
@@ -398,21 +300,16 @@ func nodeDimseFromForm(f formScreen, set choiceSet, edit bool, changed func(stri
 // DIMSE receiver and a get through a receiver of type job, which the server
 // also checks.
 func checkReceiverFor(f formScreen, set choiceSet) error {
-	i := f.index(lblNReceiver)
-	if i < 0 {
+	if f.index(lblNReceiver) < 0 || f.valueOf(lblNReceiver) == "" {
 		return nil
 	}
-	_, names := nodeReceiverChoice(set, false)
-	if len(names) == 0 || f.fields[i].sel >= len(names) {
-		return nil
-	}
-	chosen := names[f.fields[i].sel]
+	chosen := f.valueOf(lblNReceiver)
 	isDimse := slices.ContainsFunc(set.dimseReceivers, func(r receiverChoice) bool { return r.name == chosen })
 	switch {
 	case f.valueOf(lblNMethod) == "get" && isDimse:
-		return fault.New(fault.Invalid, "retrieve by get lands through a receiver of type job: choose one marked (type job), or retrieve by move")
+		return fault.New(fault.Invalid, "retrieve by get lands through a receiver of type job: pick one marked type job, or retrieve by move")
 	case f.valueOf(lblNMethod) != "get" && !isDimse:
-		return fault.New(fault.Invalid, "retrieve by move names a DIMSE receiver, whose AE title is the C-MOVE's destination: choose one marked DIMSE, or retrieve by get")
+		return fault.New(fault.Invalid, "retrieve by move names a DIMSE receiver, whose AE title is the C-MOVE's destination: pick one marked DIMSE, or retrieve by get")
 	}
 	return nil
 }
@@ -441,65 +338,6 @@ func nodeWebFromForm(f formScreen, edit bool, changed func(string) bool) (w *v1.
 		paths = append(paths, "dicomweb."+strings.TrimPrefix(p, "stow."))
 	}
 	return w, paths, credFile, typed, nil
-}
-
-// newEditNodeFlow reads the tenant's receivers, then opens the form that
-// changes a node. leave is how many screens the form leaves when the server
-// warns about the change: the form, and the node's screen under it when it was
-// opened from there.
-func newEditNodeFlow(c *ctx, tenant string, n *v1.Node, leave int) tea.Cmd {
-	return withChoices(c, tenant, "Change node "+clean(n.GetName()), "nopacs node update "+clean(tenant)+" "+clean(n.GetName())+" --FIELD VALUE",
-		choiceWant{receiverKinds: true}, func(c *ctx, set choiceSet) screen { return newNodeEditForm(c, tenant, n, set, leave) })
-}
-
-// newNodeEditForm is the form that changes a node: each field starts at what
-// the node holds and only the fields changed are sent, named in the update
-// mask. A DICOMweb node's credential is never shown; a new one is given again
-// when the URL or the sign-in changes, as the server asks.
-func newNodeEditForm(c *ctx, tenant string, n *v1.Node, set choiceSet, leave int) screen {
-	web := n.GetDicomweb() != nil
-	f := formScreen{
-		base:    base{c.newID()},
-		heading: "Change node " + clean(n.GetName()),
-		intro: []string{
-			"Change what you need; only the fields you change are sent. A node's type does not change. A retrieve already running keeps the node as it read it at its start. The credential of a DICOMweb node is never shown: give it again, as a file or in its field, when you change the URL or the sign-in.",
-		},
-		fields:  nodeFields(set, n, web),
-		verb:    "save",
-		refusal: true,
-		cmd:     "nopacs node update " + clean(tenant) + " " + clean(n.GetName()) + " --FIELD VALUE",
-		topic:   topicNodes,
-		pop:     1,
-	}
-	start := f
-	cl := c.client
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		changed := func(label string) bool { return f.index(label) >= 0 && f.valueOf(label) != start.valueOf(label) }
-		next, paths, credFile, typed, err := nodeFromForm(f, set, n.GetName(), web, true, changed)
-		if err != nil {
-			return nil, err
-		}
-		if len(paths) == 0 {
-			return nil, fault.New(fault.Invalid, "nothing changed: change a field, or esc to leave it as it is")
-		}
-		return c.call(f.id, func(ctx context.Context) tea.Msg {
-			if web && slices.Contains(paths, "dicomweb.credential") {
-				cred, err := readStowCredential(credFile, typed)
-				if err != nil {
-					return failMsg{err}
-				}
-				next.GetDicomweb().Credential = cred
-			}
-			res, err := client.Call(ctx, cl, "node update", func(ctx context.Context) (*v1.UpdateNodeResponse, error) {
-				return cl.Nodes.UpdateNode(ctx, &v1.UpdateNodeRequest{Tenant: tenant, Node: next, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths}})
-			})
-			return answer(res, err, func(r *v1.UpdateNodeResponse) tea.Msg {
-				return nodeSavedMsg{node: r.GetNode(), warnings: r.GetWarnings(), note: "node " + clean(n.GetName()) + " changed: " + strings.Join(paths, ", ")}
-			})
-		}), nil
-	}
-	f.result = nodeSavedResult(tenant, leave)
-	return f
 }
 
 // newRemoveNode asks for the node's name to be typed, then removes it with its

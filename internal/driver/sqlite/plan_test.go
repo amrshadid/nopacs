@@ -74,3 +74,45 @@ func TestRolesForPlan(t *testing.T) {
 		}
 	}
 }
+
+// TestHiddenSeriesByIDUsesAnIndex guards the read of a series a delete hid
+// whole by its id alone (a job's unit started after the delete): the table's
+// key leads with the correction, so without an index of its own on id the
+// read scans every hidden series. The statement is the one the shared SQL
+// runs.
+func TestHiddenSeriesByIDUsesAnIndex(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "tenant.db")
+	s, err := OpenTenant(ctx, path, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	rows, err := db.QueryContext(ctx, `EXPLAIN QUERY PLAN SELECT patient_label, study_label, label, storage, series_uid FROM hidden_series WHERE id = ?
+		ORDER BY correction_id DESC LIMIT 1`, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(detail, "SCAN hidden_series") {
+			t.Errorf("the read of a hidden series by id scans the table: %q", detail)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+}

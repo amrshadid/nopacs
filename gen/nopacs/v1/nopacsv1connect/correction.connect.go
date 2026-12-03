@@ -349,12 +349,12 @@ type CorrectionServiceClient interface {
 	// patient, study, series or instance, each instance given a later
 	// revision through the path a replace takes; the revisions it supersedes
 	// are kept until its purge, and UndoCorrection takes it back until then.
-	// Each new revision is judged by the tenant's profile and its check after
-	// before it is written. With validate_only it answers the preview: every
+	// Each new revision is judged by the tenant's profile and its
+	// de-identification check before it is written. With validate_only it answers the preview: every
 	// instance and attribute, the value now only with show_values, and the
 	// token to confirm it. It is answered in one of three ways, as a replace
 	// is: the correction committed; an error, with nothing recorded; or the
-	// correction abandoned with its state_reason (the check after refused a
+	// correction abandoned with its state_reason (the de-identification check refused a
 	// new revision, a file's character set would not be kept, a revision
 	// could not be put or read back whole, the target changed before the
 	// publish), anything it wrote removed.
@@ -764,12 +764,12 @@ type CorrectionServiceHandler interface {
 	// patient, study, series or instance, each instance given a later
 	// revision through the path a replace takes; the revisions it supersedes
 	// are kept until its purge, and UndoCorrection takes it back until then.
-	// Each new revision is judged by the tenant's profile and its check after
-	// before it is written. With validate_only it answers the preview: every
+	// Each new revision is judged by the tenant's profile and its
+	// de-identification check before it is written. With validate_only it answers the preview: every
 	// instance and attribute, the value now only with show_values, and the
 	// token to confirm it. It is answered in one of three ways, as a replace
 	// is: the correction committed; an error, with nothing recorded; or the
-	// correction abandoned with its state_reason (the check after refused a
+	// correction abandoned with its state_reason (the de-identification check refused a
 	// new revision, a file's character set would not be kept, a revision
 	// could not be put or read back whole, the target changed before the
 	// publish), anything it wrote removed.

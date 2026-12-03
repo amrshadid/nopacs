@@ -85,8 +85,8 @@ func (f *nodeFlags) add(cmd *cobra.Command, forUpdate bool) {
 	fl.StringVar(&f.receiver, "receiver", "", "the tenant's receiver the node's files come in through: a DIMSE receiver for --method move, a receiver of type job for --method get and a dicomweb node")
 	fl.BoolVar(&f.allowIdentified, "allow-identified", false, "let the node land its files through a receiver that archives as received, which keeps the node's original values; needs admin on the installation, never a masked key (--allow-identified=false clears it)")
 	fl.IntVar(&f.maxAssociations, "max-associations", 0, "the most associations or requests a retrieve holds open to the node at once, one study each, from 1 to 16 (default 2)")
-	fl.StringVar(&f.connectTimeout, "connect-timeout", "", "how long to wait for a connection, the TLS handshake and an association: from 1s to 5m (default 30s)")
-	fl.StringVar(&f.responseTimeout, "response-timeout", "", "how long to wait for one answer of the node: from 5s to 1h (default 5m)")
+	fl.StringVar(&f.connectTimeout, "connect-timeout", "", "how long to wait for a connection, the TLS handshake and an association: a number and s, m, h, d or w, from 1s to 5m (default 30s)")
+	fl.StringVar(&f.responseTimeout, "response-timeout", "", "how long to wait for one answer of the node: a number and s, m, h, d or w, from 5s to 1h (default 5m)")
 	fl.StringVar(&f.tlsCAFile, "tls-ca-file", "", "the name of the PEM file of authorities the node's certificate must chain to, in the tenant's TLS directory on the server; required for a dimse node with TLS")
 	fl.StringVar(&f.tlsCertificate, "tls-certificate-file", "", "the name of the PEM certificate chain the server shows the node, in the tenant's TLS directory")
 	fl.StringVar(&f.tlsPrivateKey, "tls-private-key-file", "", "the name of that certificate's private key file, in the tenant's TLS directory")
@@ -261,8 +261,8 @@ func (a *app) nodeDetails(n *v1.Node) []output.Pair {
 		}
 		pairs = append(pairs, output.Pair{Label: "Authentication", Value: auth}, output.Pair{Label: "TLS", Value: tlsText(w.GetTls())})
 	}
-	return append(pairs, output.Pair{Label: "Added", Value: a.when(n.GetCreateTime())}, output.Pair{Label: "Changed", Value: a.when(n.GetUpdateTime())},
-		output.Pair{Label: "Etag", Value: output.Dash(n.GetEtag())})
+	pairs = append(pairs, output.Pair{Label: "Added", Value: a.when(n.GetCreateTime())}, output.Pair{Label: "Changed", Value: a.when(n.GetUpdateTime())})
+	return append(pairs, a.verboseOnly("Etag", n.GetEtag())...)
 }
 
 // tlsText says a node's TLS settings in a few words.
@@ -355,9 +355,9 @@ check.`,
 	}
 	f.add(cmd, false)
 	_ = cmd.MarkFlagRequired("receiver")
-	addTestOnly(cmd, &testOnly, "try the node (an echo, then for a DICOM peer a C-FIND that matches nothing and asks for nothing naming a patient)")
+	addTestOnly(cmd, &testOnly, "try the node (an echo, then for a DICOM peer a C-FIND that matches nothing and asks for nothing naming a patient)", false)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
-	addExistsOK(cmd, &existsOk)
+	addExistsOK(cmd, &existsOk, "the credential")
 	return cmd
 }
 
@@ -370,14 +370,14 @@ func (a *app) nodeTestOnlyOut(res proto.Message, n *v1.Node, warnings []string, 
 		if err := testOnlyHeader(w, what); err != nil {
 			return err
 		}
-		if err := a.nodeOut(w, n, warnings); err != nil {
+		if err := a.nodeOut(w, unsaved(n), warnings); err != nil {
 			return err
 		}
 		return a.nodeTestTable(w, test)
 	}); err != nil {
 		return err
 	}
-	return testOnlyFailed(test.GetPassed(), what)
+	return testOnlyFailed(test.GetPassed(), unreachableCause(test.GetUnreachable()), what)
 }
 
 // newNodeList builds "node list".
@@ -507,7 +507,7 @@ off.`,
 		}),
 	}
 	f.add(cmd, true)
-	addTestOnly(cmd, &testOnly, "try the node as the change would leave it")
+	addTestOnly(cmd, &testOnly, "try the node as the change would leave it", false)
 	addIfMatchFlag(cmd, &ifMatch)
 	return cmd
 }
@@ -562,7 +562,9 @@ func (a *app) newNodeEcho() *cobra.Command {
 		Short: "Try a node: a C-ECHO, or a QIDO-RS search for one study",
 		Long: `Try a node through the server: a DICOM peer is sent a C-ECHO on an association
 of its own, a DICOMweb service is asked a QIDO-RS search for one study. A node
-that does not answer is a result, said in words, and the command exits 1.`,
+that does not answer is a result, said in words: the command exits 9 when the node
+could not be reached (the words say whether it refused the connection or did not
+answer in time) and 1 for any other failure.`,
 		Example: "  nopacs node echo lab1 pacs",
 		Args:    exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -588,7 +590,7 @@ that does not answer is a result, said in words, and the command exits 1.`,
 				return err
 			}
 			if !res.GetAnswered() {
-				return fault.New(fault.Internal, fmt.Sprintf("node %s of tenant %s did not answer", output.Clean(args[1]), output.Clean(args[0])))
+				return testFailure(unreachableCause(res.GetUnreachable()), fmt.Sprintf("node %s of tenant %s did not answer: %s", output.Clean(args[1]), output.Clean(args[0]), output.Clean(res.GetPhrase())))
 			}
 			return nil
 		}),

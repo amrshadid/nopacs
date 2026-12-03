@@ -155,12 +155,14 @@ class NodeTestResult(_message.Message):
     def __init__(self, step: _Optional[_Union[NodeTestStep, str]] = ..., outcome: _Optional[_Union[NodeTestOutcome, str]] = ..., phrase: _Optional[str] = ..., elapsed: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ...) -> None: ...
 
 class NodeTest(_message.Message):
-    __slots__ = ("passed", "results")
+    __slots__ = ("passed", "results", "unreachable")
     PASSED_FIELD_NUMBER: _ClassVar[int]
     RESULTS_FIELD_NUMBER: _ClassVar[int]
+    UNREACHABLE_FIELD_NUMBER: _ClassVar[int]
     passed: bool
     results: _containers.RepeatedCompositeFieldContainer[NodeTestResult]
-    def __init__(self, passed: _Optional[bool] = ..., results: _Optional[_Iterable[_Union[NodeTestResult, _Mapping]]] = ...) -> None: ...
+    unreachable: bool
+    def __init__(self, passed: _Optional[bool] = ..., results: _Optional[_Iterable[_Union[NodeTestResult, _Mapping]]] = ..., unreachable: _Optional[bool] = ...) -> None: ...
 
 class GetNodeRequest(_message.Message):
     __slots__ = ("tenant", "name")
@@ -241,14 +243,16 @@ class EchoNodeRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., name: _Optional[str] = ...) -> None: ...
 
 class EchoNodeResponse(_message.Message):
-    __slots__ = ("answered", "phrase", "elapsed")
+    __slots__ = ("answered", "phrase", "elapsed", "unreachable")
     ANSWERED_FIELD_NUMBER: _ClassVar[int]
     PHRASE_FIELD_NUMBER: _ClassVar[int]
     ELAPSED_FIELD_NUMBER: _ClassVar[int]
+    UNREACHABLE_FIELD_NUMBER: _ClassVar[int]
     answered: bool
     phrase: str
     elapsed: _duration_pb2.Duration
-    def __init__(self, answered: _Optional[bool] = ..., phrase: _Optional[str] = ..., elapsed: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ...) -> None: ...
+    unreachable: bool
+    def __init__(self, answered: _Optional[bool] = ..., phrase: _Optional[str] = ..., elapsed: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., unreachable: _Optional[bool] = ...) -> None: ...
 
 class QueryRequest(_message.Message):
     __slots__ = ("tenant", "node", "condition", "level", "fields", "limit")

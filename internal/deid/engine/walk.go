@@ -317,7 +317,7 @@ func (r *run) element(ds *dataset.Dataset, t tag.Tag, elem *dataelem.DataElement
 	}
 	e := Entry{Path: path, Tag: uint32(t), VR: vr, Action: dec.Action.Kind.String(), Rule: dec.Rule, RuleName: dec.Name, Origin: dec.Origin, Reason: dec.Reason, PatternMatches: len(dec.PatternMatches)}
 	raw, _ := elementText(ds, t)
-	nvr := needleVR(t, vr, raw)
+	nvr := needleVR(t, vr, raw, sc.source)
 	c := &target{ds: ds, tag: t, elem: elem, vr: vr, nvr: nvr, seqs: seqs, path: path, entry: len(r.record.Entries), sc: sc}
 	if dec.Rule >= 0 {
 		c.byRule = true
@@ -505,8 +505,8 @@ func (r *run) subtreeNeedles(seq *sequence.Sequence, seqs []uint32, path string,
 			}
 			value := naming.TrimValue(vr, raw)
 			if mode == subtreeAll {
-				nvr := needleVR(t, vr, raw)
-				r.needle(needleKindOf(uint32(t), nvr, basisWhole), nvr, value, p)
+				nvr := needleVR(t, vr, raw, r.sourceOf(item))
+				r.needle(needleKindOf(uint32(t), nvr, basisWhole), nvr, vr, value, p, r.sourceOf(item))
 				continue
 			}
 			loc := profile.Location{Sequences: seqs, Tag: uint32(t), Creator: creator, VR: vr}
@@ -521,7 +521,7 @@ func (r *run) subtreeNeedles(seq *sequence.Sequence, seqs []uint32, path string,
 			if err := patternFailure(dec, unread, p, ruleLabel(dec)); err != nil {
 				return err
 			}
-			act, nvr := dec.Action, needleVR(t, vr, raw)
+			act, nvr := dec.Action, needleVR(t, vr, raw, r.sourceOf(item))
 			floor := floorReason(uint32(t), vr, nvr) != ""
 			if floor {
 				act, _ = floorAction(act, t.Group()%2 == 1)
@@ -530,7 +530,7 @@ func (r *run) subtreeNeedles(seq *sequence.Sequence, seqs []uint32, path string,
 				act, _ = vocabularyRemap(uint32(t), act)
 			}
 			if (floor || dec.Rule >= 0) && changesValue(act, vr, value) {
-				r.needle(needleKindOf(uint32(t), nvr, basisOf(act)), nvr, value, p)
+				r.needle(needleKindOf(uint32(t), nvr, basisOf(act)), nvr, vr, value, p, r.sourceOf(item))
 			}
 			r.patternNeedles(dec, act, vr, loc.Value, p)
 			if err := r.redactNeedles(act, vr, value, p); err != nil {

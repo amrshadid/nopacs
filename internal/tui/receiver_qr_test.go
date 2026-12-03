@@ -77,7 +77,8 @@ func TestEditReceiverQueryRetrieveBlock(t *testing.T) {
 	r.mark(lblQRDest, "pacs2")
 	r.replace(lblQRCallers, "VIEWER@10.20.0.0/24,PACS+sha256:"+testDigest)
 	r.submit()
-	r.expect("receiver scanner1 changed: dimse.query_retrieve")
+	r.saveChange()
+	r.expect("receiver scanner1 saved")
 	var req v1.UpdateReceiverRequest
 	lastRequest(t, r, "UpdateReceiver", &req)
 	if got := strings.Join(req.GetUpdateMask().GetPaths(), ","); got != "dimse.query_retrieve" {
@@ -90,12 +91,13 @@ func TestEditReceiverQueryRetrieveBlock(t *testing.T) {
 		t.Errorf("the block sent is not what the form holds: %v", q)
 	}
 
-	r.key("c")
+	r.key("e")
 	r.expect("Change receiver scanner1")
 	r.refuseWhole(lblQRAnswers, lblWLAnswers, lblCMOn)
 	r.focus(lblEnabled)
 	r.key("left")
 	r.submit()
+	r.saveChange()
 	lastRequest(t, r, "UpdateReceiver", &req)
 	if got := strings.Join(req.GetUpdateMask().GetPaths(), ","); got != "enabled" {
 		t.Errorf("a change of another field named %q, want the block left out", got)
@@ -114,6 +116,7 @@ func TestEditReceiverQueryRetrieveBlock(t *testing.T) {
 		r.mark(lblQRAnswers, w)
 	}
 	r.submit()
+	r.saveChange()
 	lastRequest(t, r, "UpdateReceiver", &req)
 	if req.GetReceiver().GetDimse().GetQueryRetrieve() != nil || strings.Join(req.GetUpdateMask().GetPaths(), ",") != "dimse.query_retrieve" {
 		t.Errorf("no service marked did not remove the block: %v %v", req.GetUpdateMask().GetPaths(), req.GetReceiver().GetDimse())

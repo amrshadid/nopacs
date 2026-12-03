@@ -304,7 +304,9 @@ class WebhookServiceServicer:
         answers what the endpoint said in test. Nothing is saved and no secret
         is answered: the delivery is signed with a secret made for it alone
         and dropped, so an endpoint that verifies signatures answers it as one
-        it cannot verify. An endpoint that fails is a result, not an error.
+        it cannot verify. An endpoint that fails is a result, not an error, and
+        so is a destination webhook.destinations does not allow: the test shows
+        it as not delivered, with unreachable false, and the add is answered.
         Allowed to whoever the add itself is allowed to, and refused to a
         masked key as the add is.
         Audit, with validate_only: one entry in the tenant's log, with
@@ -389,8 +391,10 @@ class WebhookServiceServicer:
         With validate_only (AIP-163) it makes every check the change makes,
         then makes one test delivery to the webhook as the change would leave
         it (its URL, mode and credential), signed with its own secrets as
-        TestWebhook's is, and answers it in test, saving nothing. Allowed and
-        refused as the change itself.
+        TestWebhook's is, and answers it in test, saving nothing; a destination
+        webhook.destinations does not allow is a test that did not deliver, with
+        unreachable false, not an error. Allowed and refused as the change
+        itself.
         Audit, with validate_only: one entry in the tenant's log, with the
         mask's paths, validate_only "true" and whether the delivery was
         answered 2xx in details.
@@ -507,7 +511,10 @@ class WebhookServiceServicer:
         and bounded alike, of a body of type "nopacs.webhook_test" whose
         data.event is {"webhook": <its name>}, with an id of its own. It records
         nothing on the webhook (not its place, its attempts or its state) and
-        writes no event. An endpoint that fails is a result, not an error.
+        writes no event. An endpoint that fails is a result, not an error; a
+        destination webhook.destinations does not allow is not dialed, and is a
+        precondition error, and so is plain http when webhook.allow-plain-http
+        is off. A setting the server cannot read is unavailable.
 
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the webhook's name as its
@@ -515,8 +522,11 @@ class WebhookServiceServicer:
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant; also a
         masked key), invalid, not found (the tenant has no webhook with that
-        name), unavailable (the tenant's database does not answer, the tenant
-        is not ready, or the server delivers no webhooks yet).
+        name), failed precondition (webhook.destinations does not allow the
+        webhook's destination, or plain http is not allowed, so nothing was
+        sent), unavailable (the tenant's database does not answer, the tenant
+        is not ready, webhook.destinations cannot be read, or the server
+        delivers no webhooks yet).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

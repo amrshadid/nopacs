@@ -102,7 +102,7 @@ func (h *hookRun) outgoing(w tenant.Webhook, history string, ev tenant.Event, no
 		}
 		return outgoing{url: w.URL, body: body}, early, true
 	}
-	patient, study, named := fhir.StudyOf(ev)
+	ref, named := fhir.RefOf(ev)
 	if !named {
 		return out, pass, false
 	}
@@ -110,8 +110,25 @@ func (h *hookRun) outgoing(w tenant.Webhook, history string, ev tenant.Event, no
 	err := errors.New("webhook: this server writes no FHIR resource")
 	if s.cfg.Study != nil {
 		ctx, cancel := context.WithTimeout(s.hard, studyTimeout)
-		studyUID, err = s.cfg.Study(ctx, h.t.name, patient, study, w.AllowIdentified)
+		studyUID, err = s.cfg.Study(ctx, h.t.name, ref.PatientLabel, ref.StudyLabel, w.AllowIdentified)
 		cancel()
+	}
+	if errors.Is(err, fhir.ErrNoStudy) && ref.Removable {
+		// A published delete took the study out of the catalog: the
+		// platform's copy is removed, so it does not outlive the data.
+		if ref.StudyID == "" && w.Mode.OrDefault() == tenant.WebhookModeFHIRServer {
+			// A correction a restore made from its record names no study id,
+			// so a conditional delete could only match by label, and a label
+			// is reused: it could remove the resource of a newer study filed
+			// under it. Nothing is deleted on a guess; the event is passed.
+			return out, pass, false
+		}
+		gone := fhir.Study{Tenant: h.t.name, PatientLabel: ref.PatientLabel, StudyLabel: ref.StudyLabel, StudyID: ref.StudyID}
+		body, err := fhir.Removed(gone)
+		if err != nil {
+			return out, pass, false
+		}
+		return removalRequest(w, gone, body), early, true
 	}
 	if errors.Is(err, fhir.ErrNoStudy) || errors.Is(err, fhir.ErrAsReceived) {
 		// Moved, purged or never archived since the event, or holding only
@@ -154,6 +171,22 @@ func studyRequest(w tenant.Webhook, studyUID fhir.Study, body []byte) outgoing {
 	}
 	return outgoing{method: http.MethodPut, contentType: fhirJSON, body: body, bearer: true,
 		url: strings.TrimSuffix(w.URL, "/") + "/ImagingStudy?" + strings.Join(q, "&")}
+}
+
+// removalRequest returns the request that tells w a study is gone: to a
+// FHIR server, a conditional delete (DELETE <base>/ImagingStudy?identifier=...,
+// FHIR 4.0.1 RESTful API, conditional delete) by the study's stable id
+// (an event that names none is passed, never made a label delete); to a URL, a POST of the study's
+// ImagingStudy with the status entered-in-error, signed as every delivery.
+func removalRequest(w tenant.Webhook, gone fhir.Study, body []byte) outgoing {
+	if w.Mode.OrDefault() != tenant.WebhookModeFHIRServer {
+		return outgoing{url: w.URL, contentType: fhirJSON, body: body}
+	}
+	q := make([]string, 0, 1)
+	for _, c := range fhir.Conditions(gone) {
+		q = append(q, "identifier="+url.QueryEscape(c))
+	}
+	return outgoing{method: http.MethodDelete, bearer: true, url: strings.TrimSuffix(w.URL, "/") + "/ImagingStudy?" + strings.Join(q, "&")}
 }
 
 // testRequest returns a test delivery's request: for a FHIR server, a read

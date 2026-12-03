@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -13,8 +14,8 @@ import (
 // the row under the cursor; ref says the patient, then the study when it
 // applies.
 func transferAction(tenant string, ref func(any) []string) action {
-	return action{key: "t", help: "transfer", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
-		return push(newTransferForm(c, tenant, strings.Join(ref(r), "/")), nil)
+	return action{key: "T", help: "transfer", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
+		return newTransferFlow(c, tenant, strings.Join(ref(r), "/"))
 	}}
 }
 
@@ -33,7 +34,7 @@ func newTransferList(c *ctx, tenant string) (screen, tea.Cmd) {
 		return push(newTransferDetail(c, tenant, t), nil)
 	}
 	if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
-		l.actions = []action{{key: "n", help: "new", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newTransferForm(c, tenant, ""), nil) }}}
+		l.actions = []action{{key: "n", help: "new", do: func(c *ctx, _ screen, _ any) tea.Cmd { return newTransferFlow(c, tenant, "") }}}
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
@@ -66,18 +67,76 @@ func newTransferDetail(c *ctx, tenant string, t *v1.Transfer) screen {
 	return d
 }
 
+// The labels of the transfer form's fields.
+const (
+	lblTransferSource = "Source"
+	lblTransferTo     = "To tenant"
+	lblTransferVia    = "Via receiver"
+)
+
+// newTransferFlow reads the tenants the caller may transfer into, then opens
+// the form for the patient or study in source.
+func newTransferFlow(c *ctx, tenant, source string) tea.Cmd {
+	want := choiceWant{tenantsFor: v1.Role_ROLE_WRITER}
+	return withChoices(c, tenant, "Transfer data out of "+clean(tenant), "nopacs transfer create "+clean(tenant)+" SOURCE --to TENANT --reason TEXT [--move]", want, func(c *ctx, set choiceSet) screen {
+		return newTransferForm(c, tenant, source, set, false)
+	})
+}
+
+// newSelectionTransfer opens the transfer of the tenant's selection, one
+// transfer for each reference. A transfer names a patient or a study, so a
+// selection that names a series or an instance, or leaves a part out, is
+// refused here with what to do, rather than moved as something it is not.
+func newSelectionTransfer(c *ctx, tenant string) tea.Cmd {
+	refs := c.marked.marked(tenant)
+	switch {
+	case len(refs) == 0:
+		return say("nothing is selected: space marks a row of the catalog")
+	case len(c.marked.excludedRefs(tenant)) > 0:
+		return say("the selection leaves parts out, which a transfer cannot say: take them again (d on the selection), or mark what to transfer")
+	}
+	for _, r := range refs {
+		if strings.Count(r, "/") > 1 {
+			return say(clean(r) + " is a series or an instance: a transfer takes a patient or patient/study (d takes it out of the selection)")
+		}
+	}
+	want := choiceWant{tenantsFor: v1.Role_ROLE_WRITER}
+	return withChoices(c, tenant, "Transfer the selection of "+clean(tenant), "nopacs transfer create "+clean(tenant)+" SOURCE --to TENANT --reason TEXT [--move]", want, func(c *ctx, set choiceSet) screen {
+		return newTransferForm(c, tenant, "", set, true)
+	})
+}
+
+// transferTenants are the tenants the form offers to transfer into: those the
+// caller may write, never the source itself.
+func transferTenants(tenant string, set choiceSet) []pickItem {
+	var out []pickItem
+	for _, t := range set.picks[pickTenant] {
+		if t.word != tenant {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // newTransferForm asks which patient or study goes to which tenant, and
-// whether it is copied or moved. Its answer is the preview of the transfer.
-func newTransferForm(c *ctx, tenant, source string) screen {
-	fields := []formField{
-		filled("Source", "patient or patient/study", source),
-		{label: "To tenant", hint: "the tenant to transfer into"},
-		{label: "Via receiver", hint: "optional: the target's receiver of type job; its only enabled one when empty"},
+// whether it is copied or moved; the tenant is picked from those the caller
+// may write, and the receiver from the target's receivers of type job, read
+// again when the tenant changes. With fromSelection the sources are the
+// selection's. Its answer is the preview of the transfer.
+func newTransferForm(c *ctx, tenant, source string, set choiceSet, fromSelection bool) screen {
+	to := pickerField(lblTransferTo, "the tenant to transfer into: those you may write", "tenant", transferTenants(tenant, set), "")
+	to.pick.cut = set.cut[pickTenant]
+	via := pickerField(lblTransferVia, "optional: the target's receiver of type job; its only enabled one when none is picked", "receiver", nil, "")
+	via.pick.parent, via.pick.read = lblTransferTo, jobReceiversOf
+	fields := []formField{to, via,
 		{label: "Reason", hint: "why, kept with the job and with a move's delete"},
 		{label: "Move", choices: []string{"no", "yes"}, hint: "yes: delete the source once every instance is confirmed in the target"},
 	}
-	if others := othersMarked(c, tenant, source); others > 0 {
-		fields = append(fields, markedChoice(others, "one transfer each, patients and studies only"))
+	if !fromSelection {
+		fields = append([]formField{filled(lblTransferSource, "patient or patient/study", source)}, fields...)
+		if others := othersMarked(c, tenant, source); others > 0 {
+			fields = append(fields, markedChoice(others, "one transfer each, patients and studies only"))
+		}
 	}
 	f := formScreen{
 		base:    base{c.newID()},
@@ -91,27 +150,51 @@ func newTransferForm(c *ctx, tenant, source string) screen {
 		verb:    "preview",
 		pop:     1,
 		refusal: true,
-		cmd:     "nopacs transfer create " + clean(tenant) + " SOURCE --to TENANT --reason TEXT [--move]",
 		topic:   topicTransfers,
 	}
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		if f.value(1) == "" {
-			return nil, fault.New(fault.Invalid, "name the tenant to transfer into")
-		}
-		if f.value(3) == "" {
-			return nil, fault.New(fault.Invalid, "say why the data is transferred")
+	if fromSelection {
+		f.heading = "Transfer the selection of " + clean(tenant)
+	}
+	sourcesOf := func(f formScreen) []string {
+		if fromSelection {
+			return c.marked.marked(tenant)
 		}
 		var sources []string
-		if f.value(0) != "" {
-			sources = append(sources, f.value(0))
+		if v := f.valueOf(lblTransferSource); v != "" {
+			sources = append(sources, v)
 		}
-		if markedWanted(f) {
+		if f.index(lblMarkedToo) >= 0 && markedWanted(f) {
 			for _, m := range c.marked.marked(tenant) {
-				if m != f.value(0) {
+				if m != f.valueOf(lblTransferSource) {
 					sources = append(sources, m)
 				}
 			}
 		}
+		return sources
+	}
+	f.cmdOf = func(f formScreen) string {
+		cmd := "nopacs transfer create " + clean(tenant) + " " + clean(orWords(strings.Join(sourcesOf(f)[:min(len(sourcesOf(f)), 1)], ""), "SOURCE")) +
+			" --to " + clean(orWords(f.valueOf(lblTransferTo), "TENANT"))
+		if v := f.valueOf(lblTransferVia); v != "" {
+			cmd += " --receiver " + clean(v)
+		}
+		cmd += " --reason " + clean(orWords(f.valueOf("Reason"), "TEXT"))
+		if f.valueOf("Move") == "yes" {
+			cmd += " --move"
+		}
+		if n := len(sourcesOf(f)); n > 1 {
+			cmd += "   (once for each of " + plural(n, "source") + ")"
+		}
+		return cmd
+	}
+	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
+		if f.valueOf(lblTransferTo) == "" {
+			return nil, fault.New(fault.Invalid, "pick the tenant to transfer into: enter on it opens the list")
+		}
+		if f.valueOf("Reason") == "" {
+			return nil, fault.New(fault.Invalid, "say why the data is transferred")
+		}
+		sources := sourcesOf(f)
 		if len(sources) == 0 {
 			return nil, fault.New(fault.Invalid, "name a patient or study, or choose the marked rows")
 		}
@@ -126,7 +209,8 @@ func newTransferForm(c *ctx, tenant, source string) screen {
 					return nil, err
 				}
 			}
-			req := &v1.CreateTransferRequest{Tenant: tenant, PatientLabel: parts[0], TargetTenant: f.value(1), Receiver: f.value(2), Reason: f.value(3), Move: f.value(4) == "yes"}
+			req := &v1.CreateTransferRequest{Tenant: tenant, PatientLabel: parts[0], TargetTenant: f.valueOf(lblTransferTo), Receiver: f.valueOf(lblTransferVia),
+				Reason: f.valueOf("Reason"), Move: f.valueOf("Move") == "yes"}
 			if len(parts) > 1 {
 				req.StudyLabel = parts[1]
 			}
@@ -194,4 +278,29 @@ func newTransferConfirm(c *ctx, m transferPreviewMsg) screen {
 		return f, backThen(f.pop, note, push(newTransferDetail(c, tenant, started.t), nil)), true
 	}
 	return f
+}
+
+// transferPanels are the panels of a transfer: its instances confirmed in the
+// target as a bar, where it goes and the step it has reached, and its timing.
+func transferPanels(c *ctx, t *v1.Transfer) []panelSpec {
+	j, n, it := t.GetJob(), t.GetJob().GetCounts(), t.GetItems()
+	total := it.GetConfirmed() + it.GetCopied() + it.GetListed() + it.GetFailed()
+	progress := func(inner int) []string {
+		return measureRows(c, []meter{{"Confirmed", percentBar(it.GetConfirmed(), total, barCells),
+			num(it.GetConfirmed()) + " of " + num(total) + " instances found in the target", toneNone}},
+			[]pair{{"Copied", num(it.GetCopied()) + " not yet found"}, {"Waiting", num(it.GetListed()) + " not yet copied"}, {"Failed", num(it.GetFailed())},
+				{"Size", output.Human(n.GetBytes())}}, inner)
+	}
+	source := ""
+	if t.GetMove() {
+		source = orWords(t.GetDeleteCorrectionId(), "deleted once every instance is confirmed")
+	}
+	return []panelSpec{
+		{title: "Progress", lines: progress},
+		rowsPanel(c, "Transfer", []pair{{"What", transferWhat(t)}, {"As a", transferMode(t.GetMove())}, {"To tenant", t.GetTargetTenant()},
+			{"Through", t.GetReceiver()}, {"Source", source}}),
+		rowsPanel(c, "State", []pair{{"State", output.JobState(j.GetState())}, {"Step", transferWord(t.GetStep())}, {"Reason", t.GetReason()},
+			{"Ended because", j.GetReason()}}),
+		rowsPanel(c, "Timing", append(jobTimingPairs(c, j), pair{"Made by", keyWords(j.GetCreatedByKeyId())})),
+	}
 }

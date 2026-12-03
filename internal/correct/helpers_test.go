@@ -68,6 +68,11 @@ type rig struct {
 	// seriesLocks are the series' locks the pipeline and every engine take,
 	// as the server's share one tenant's.
 	seriesLocks receive.SeriesLocks
+	// postgres is set when the tenant is on Postgres, where each rebuild
+	// names a scratch schema for its shadow.
+	postgres bool
+	// addr is the Postgres schema's address when postgres is set.
+	addr string
 }
 
 // rigTenantID is the rig's tenant's id, which its records are written for.
@@ -78,6 +83,7 @@ const rigTenantID = "T0000000000001"
 func newRig(t testing.TB, postgres bool) *rig {
 	t.Helper()
 	r := &rig{t: t, ctx: context.Background(), dataDir: t.TempDir(), clock: fastClock{start: time.Now()}, keys: testkit.InstallationKeys(t)}
+	r.postgres = postgres
 	var st tenant.Store
 	var err error
 	if postgres {
@@ -85,6 +91,7 @@ func newRig(t testing.TB, postgres bool) *rig {
 		if !ok {
 			t.Skip("no Postgres to correct a tenant on")
 		}
+		r.addr = addr
 		st, err = (driver.PostgresTenants{}).Open(r.ctx, rigTenantID, "lab", addr)
 	} else {
 		st, err = (driver.SQLiteTenants{DataDir: r.dataDir}).Open(r.ctx, rigTenantID, "lab", "")
@@ -427,4 +434,27 @@ func (r *rig) receptionsByState() map[reception.State]int {
 		out[x.State]++
 	}
 	return out
+}
+
+// scratch returns the scratch schema a rebuild job of the rig names: a new
+// empty one on Postgres, none on SQLite, whose shadow is a file.
+func (r *rig) scratch() string {
+	r.t.Helper()
+	if !r.postgres {
+		return ""
+	}
+	s, ok := testkit.PostgresScratch(r.t)
+	if !ok {
+		r.t.Skip("no Postgres to rebuild a tenant on")
+	}
+	return s
+}
+
+// reopen opens the rig's tenant database a second time, as the tenant made
+// again under its name is, on the driver the rig runs on.
+func (r *rig) reopen() (tenant.Store, error) {
+	if r.postgres {
+		return (driver.PostgresTenants{}).Open(r.ctx, rigTenantID, "lab", r.addr)
+	}
+	return (driver.SQLiteTenants{DataDir: r.dataDir}).Open(r.ctx, rigTenantID, "lab", "")
 }

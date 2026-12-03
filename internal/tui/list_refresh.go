@@ -162,10 +162,10 @@ func (l listScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return l, tea.Batch(fallback, tea.Tick(followAgainAfter, func(time.Time) tea.Msg { return followMsg{to: id} }))
 	case followMsg:
 		return l.followEventsFrom(c)
-	case tea.PasteMsg:
-		if l.filtering {
-			l.input, _ = l.input.update(msg)
-			l.filter, l.cursor, l.top = l.input.value(), 0, 0
+	case filterMsg:
+		// The bar's text, as it is typed over the list.
+		if msg.text != l.filter {
+			l.filter, l.cursor, l.top = msg.text, 0, 0
 		}
 	case tea.KeyPressMsg:
 		return l.key(c, msg)
@@ -221,34 +221,44 @@ func (l listScreen) page(c *ctx, p pageMsg) (screen, tea.Cmd) {
 			}
 		}
 	}
+	c.rememberRows(l.id, l.rows)
+	found := false
+	openRow := l.seekOpen
+	l.seekOpen = false
 	if l.seek != "" {
-		l = l.seekRow()
+		l, found = l.seekRow()
 	}
 	l.cursor = max(min(l.cursor, len(l.visible())-1), 0)
 	l.top = l.window(c)
-	return l.followEventsFrom(c)
+	next, cmd := l.followEventsFrom(c)
+	if r, ok := l.selected(); found && openRow && ok && l.open != nil {
+		// A jump to one thing by its name: the row is opened as enter on it
+		// would, once the list has found it.
+		return next, tea.Batch(cmd, l.open(c, l, r))
+	}
+	return next, cmd
 }
 
 // seekRow puts the cursor on the first row a cell of which is the name sought,
 // or whose thing has it as its id (an audit entry, which no cell shows), and
 // forgets the name either way: a row made on another screen is selected once,
-// when the list comes back to it.
-func (l listScreen) seekRow() listScreen {
+// when the list comes back to it. It says whether the row was found.
+func (l listScreen) seekRow() (listScreen, bool) {
 	want := clean(l.seek)
 	l.seek = ""
 	for i, idx := range l.visible() {
 		for _, cell := range l.rows[idx].cells {
 			if cell == want {
 				l.cursor = i
-				return l
+				return l, true
 			}
 		}
 		if id, ok := l.rows[idx].ref.(interface{ GetId() string }); ok && clean(id.GetId()) == want {
 			l.cursor = i
-			return l
+			return l, true
 		}
 	}
-	return l
+	return l, false
 }
 
 // mergeFirstPage puts a fresh first page over the rows loaded: the loaded rows

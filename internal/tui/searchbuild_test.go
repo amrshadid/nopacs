@@ -67,7 +67,7 @@ func TestSearchIsBuiltInSteps(t *testing.T) {
 	// Remove the last condition, then take a ready example.
 	r.key("x")
 	r.expect("no condition yet")
-	r.key("e")
+	r.key("w")
 	r.expect("Search examples", "MR series", "Studies that hold a CT series", "Patients that have a PET series")
 	r.key("down", "down", "down", "enter")
 	r.expect(`studies where Modality is "CT" (in one of its series)`, "example taken")

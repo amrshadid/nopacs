@@ -27,9 +27,9 @@ func batchSetup(f *fakeserver.Server) {
 func markBoth(r *rig) {
 	r.key("enter", "enter", "c", "enter", "enter")
 	r.expect("Series of pat-a/stu-1", "ser-1", "ser-2")
-	r.key("x")
+	r.key("space")
 	r.expect("pat-a/stu-1/ser-1 marked (1 marked)")
-	r.key("down", "x")
+	r.key("down", "space")
 	r.expect("pat-a/stu-1/ser-2 marked (2 marked)")
 }
 
@@ -76,7 +76,8 @@ func TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob(t *testing.T) {
 	if r.calls("DeleteBatch") != batches+2 {
 		t.Fatalf("the batch was not started")
 	}
-	r.expect("Job job_1", "t targets", "p pause", "u resume")
+	r.expect("Job job_1", "t targets", "p pause")
+	r.refuse("p resume")
 	r.expectRow("Deletes", "2 targets, one at a time")
 	r.expectRow("Delete reason", "consent withdrawn")
 
@@ -96,7 +97,8 @@ func TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob(t *testing.T) {
 	if r.calls("PauseJob") != 1 {
 		t.Fatalf("the pause was not sent")
 	}
-	r.key("u")
+	r.expect("p resume")
+	r.key("p")
 	r.refuse("yes (job resume goes on)")
 	r.expectRow("Paused", "no")
 	r.expect("job job_1 is running again")
@@ -115,20 +117,28 @@ func TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob(t *testing.T) {
 	}
 }
 
-// TestBatchDeleteTakesATypedListOrAFilterAndNotBoth guards the targets of a
-// batch: typed references, or a catalog filter that selects the series, one of
-// the two; a filter that selects no series, or is not key=value, says so.
-func TestBatchDeleteTakesATypedListOrAFilterAndNotBoth(t *testing.T) {
+// markFirstPatient marks the first patient of the catalog (pat-a) and goes
+// back to the tenant's screen, with the mark kept for the corrections' batch.
+func markFirstPatient(r *rig) {
+	r.key("enter", "enter", "c", "space")
+	r.expect("pat-a marked (1 marked)")
+	r.key("esc")
+}
+
+// TestBatchDeleteTakesTheSelectionOrAFilterAndNotBoth guards the targets of a
+// batch: the selection, or a catalog filter that selects the series, one of
+// the two; nothing named, a selection that leaves a part out, a filter that
+// selects no series or is not key=value, each says so before anything is
+// asked of the server.
+func TestBatchDeleteTakesTheSelectionOrAFilterAndNotBoth(t *testing.T) {
 	r := newRig(t, 120, 40, batchSetup)
 	r.key("enter", "enter", "x", "b")
 	r.expect("Delete a batch in t000", "0 marked")
 	batches := r.calls("DeleteBatch")
-	r.fill("pat-a/stu-1", "modality=SR", "duplicates")
+	r.fill("", "duplicates")
 	r.key("enter")
-	r.expect("name the targets or give a filter, one of the two")
-	r.key("shift+tab", "shift+tab", "ctrl+u")
-	r.key("tab")
-	r.key("ctrl+u")
+	r.expect("mark rows in the catalog with space, or give a filter")
+	r.key("shift+tab")
 	r.typeText("color=red")
 	r.key("enter", "enter")
 	r.expect("is not a filter")
@@ -147,16 +157,36 @@ func TestBatchDeleteTakesATypedListOrAFilterAndNotBoth(t *testing.T) {
 	if r.calls("DeleteBatch") != batches+1 {
 		t.Fatalf("the filter's preview was not asked for")
 	}
+
+	// A selection and a filter together are refused.
+	r = newRig(t, 120, 40, batchSetup)
+	markFirstPatient(r)
+	r.key("x", "b")
+	r.expect("Delete a batch in t000", "1 marked")
+	r.fill("modality=SR", "duplicates")
+	r.key("enter")
+	r.expect("the selection is not empty: clear it")
+
+	// A part left out of a selected branch is something a delete cannot say.
+	r = newRig(t, 120, 40, batchSetup)
+	markFirstPatient(r)
+	r.key("c", "enter", "space")
+	r.expect("is left out of pat-a")
+	r.key("esc", "esc", "x", "b")
+	r.fill("", "duplicates")
+	r.key("enter")
+	r.expect("the selection leaves parts out, which a delete cannot say")
 }
 
 // TestBatchDeleteRefusedToAMaskedKeyShowsItsReason guards a masked key's batch:
-// the server refuses it and the form shows why; the mark and batch keys are not
-// offered to a key known to be masked.
+// the server refuses it and the form shows why; the batch key is not offered
+// to a key known to be masked.
 func TestBatchDeleteRefusedToAMaskedKeyShowsItsReason(t *testing.T) {
 	r := newRig(t, 120, 40, batchSetup)
+	markFirstPatient(r)
 	r.fake.SetCallerMasked(true)
-	r.key("enter", "enter", "x", "b")
-	r.fill("pat-a", "", "duplicates")
+	r.key("x", "b")
+	r.fill("", "duplicates")
 	r.key("enter")
 	r.expect("a masked key may not delete in bulk; a person does", "Delete a batch in t000")
 }
@@ -166,8 +196,9 @@ func TestBatchDeleteRefusedToAMaskedKeyShowsItsReason(t *testing.T) {
 // message show on the form.
 func TestBatchRefusalAtTheConfirmationShowsItsReasonCode(t *testing.T) {
 	r := newRig(t, 120, 40, batchSetup)
-	r.key("enter", "enter", "x", "b")
-	r.fill("pat-a", "", "duplicates")
+	markFirstPatient(r)
+	r.key("x", "b")
+	r.fill("", "duplicates")
 	r.key("enter", "c")
 	r.fake.FailWithReason(nopacsv1connect.CorrectionServiceDeleteBatchProcedure, fault.Precondition, "a retention rule keeps pat-a", fault.ReasonRetentionMinimum, 0)
 	r.typeText("t000")
@@ -176,8 +207,10 @@ func TestBatchRefusalAtTheConfirmationShowsItsReasonCode(t *testing.T) {
 }
 
 // TestBatchJobKeysFollowTheRole guards the keys of a batch job: an operator
-// pauses and lists its targets but does not resume, an admin resumes, a masked key
-// does not, and a server that refuses a masked key's resume says why.
+// lists its targets and is offered no resume, which is the admin's, so a paused
+// job offers an operator nothing to pause; an admin resumes it with the key that
+// pauses it; a masked key does not; and a server that refuses a masked key's
+// resume says why.
 func TestBatchJobKeysFollowTheRole(t *testing.T) {
 	setup := func(f *fakeserver.Server) {
 		addTenants(f, 1)
@@ -192,16 +225,16 @@ func TestBatchJobKeysFollowTheRole(t *testing.T) {
 	}
 	r := openKeyTenant(t, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_OPERATOR}}, setup)
 	open(r)
-	r.expect("targets", "pause")
+	r.expect("targets")
 	r.refuse("resume")
 
 	r = openKeyTenant(t, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_ADMIN}}, setup)
 	open(r)
-	r.expect("targets", "pause", "resume")
+	r.expect("targets", "resume")
 
 	r = openKeyTenant(t, []keyGrant{{role: v1.Role_ROLE_ADMIN}}, maskedKeySetup(setup))
 	open(r)
-	r.expect("pause")
+	r.expect("targets")
 	r.refuse("resume")
 
 	// A server refuses a masked key's resume though the screen offered it.
@@ -209,6 +242,6 @@ func TestBatchJobKeysFollowTheRole(t *testing.T) {
 	r.fake.SetCallerMasked(true)
 	r.key("enter", "enter", "w", "enter")
 	r.expect("Job job_8")
-	r.key("u")
+	r.key("p")
 	r.expect("job resume: a masked key may not delete in bulk; a person does")
 }

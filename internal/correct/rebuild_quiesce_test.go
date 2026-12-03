@@ -13,7 +13,6 @@ import (
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/record"
-	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/rebuild"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -40,7 +39,7 @@ func (s *readHook) Read(ctx context.Context, key string, off, n int64) (io.ReadC
 func (r *rig) createReplace(t *testing.T) tenant.Job {
 	t.Helper()
 	j, err := r.p.CreateJob(r.ctx, tenant.NewJob{ID: fmt.Sprintf("job%08d", r.seq.Add(1)), Kind: tenant.JobRebuild,
-		Rebuild: &tenant.RebuildJob{Mode: tenant.RebuildReplace}, Created: time.Now()}, r.audit(), nil)
+		Rebuild: &tenant.RebuildJob{Mode: tenant.RebuildReplace, Scratch: r.scratch()}, Created: time.Now()}, r.audit(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +96,11 @@ func (r *rig) runRebuildWith(t *testing.T, j tenant.Job, st blob.Store, drain fu
 // (Idle, which waits for background work alone, does), and returns once
 // the request has let it go.
 func TestQuiesceWaitsForARequestInFlight(t *testing.T) {
-	r := newRig(t, false)
+	onBoth(t, testQuiesceWaitsForARequestInFlight)
+}
+
+func testQuiesceWaitsForARequestInFlight(t *testing.T, pg bool) {
+	r := newRig(t, pg)
 	es := r.engines(time.Hour, 24*time.Hour, nil)
 	_, release, err := es.Use(r.ctx, "lab", r.p.(tenant.Store))
 	if err != nil {
@@ -124,8 +127,12 @@ func TestQuiesceWaitsForARequestInFlight(t *testing.T) {
 // flight on the engine of a database since opened anew: Quiesce waits for
 // it too, not only for the requests of the engine now current.
 func TestQuiesceWaitsForARequestOnAReplacedEngine(t *testing.T) {
-	r := newRig(t, false)
-	again, err := (driver.SQLiteTenants{DataDir: r.dataDir}).Open(r.ctx, rigTenantID, "lab", "")
+	onBoth(t, testQuiesceWaitsForARequestOnAReplacedEngine)
+}
+
+func testQuiesceWaitsForARequestOnAReplacedEngine(t *testing.T, pg bool) {
+	r := newRig(t, pg)
+	again, err := r.reopen()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,8 +167,10 @@ func TestQuiesceWaitsForARequestOnAReplacedEngine(t *testing.T) {
 // end, abandoned, before the build reads a series, so the build reads its
 // records abandoned and the study it never deleted is still in the
 // catalog after the activation.
-func TestReplaceWaitsForADeleteInFlight(t *testing.T) {
-	r := newRig(t, false)
+func TestReplaceWaitsForADeleteInFlight(t *testing.T) { onBoth(t, testReplaceWaitsForADeleteInFlight) }
+
+func testReplaceWaitsForADeleteInFlight(t *testing.T, pg bool) {
+	r := newRig(t, pg)
 	r.archive(crashFiles...)
 	seriesList := r.seriesList()
 	s := seriesList[0]
@@ -240,7 +249,11 @@ func TestReplaceWaitsForADeleteInFlight(t *testing.T) {
 // build reads torn, the series is in the catalog whole after the activation,
 // and the delete, still committed, is purged once the rebuild has ended.
 func TestReplaceRefusesAPurgeDuringItsBuild(t *testing.T) {
-	r := newRig(t, false)
+	onBoth(t, testReplaceRefusesAPurgeDuringItsBuild)
+}
+
+func testReplaceRefusesAPurgeDuringItsBuild(t *testing.T, pg bool) {
+	r := newRig(t, pg)
 	r.archive(crashFiles...)
 	o := r.seriesWith(2)
 	in := r.held(pathOf(o))[0]
@@ -287,8 +300,10 @@ func TestReplaceRefusesAPurgeDuringItsBuild(t *testing.T) {
 // or running: it neither recovers nor abandons nor purges, so it writes no
 // correction record and removes nothing the build reads; once the rebuild
 // has ended the next pass takes up what it left.
-func TestEnginesPassWaitsForARebuild(t *testing.T) {
-	r := newRig(t, false)
+func TestEnginesPassWaitsForARebuild(t *testing.T) { onBoth(t, testEnginesPassWaitsForARebuild) }
+
+func testEnginesPassWaitsForARebuild(t *testing.T, pg bool) {
+	r := newRig(t, pg)
 	r.archive(studyFiles...)
 	left := r.engine()
 	left.SetCrashAt(crashAt("prepared"))
@@ -317,8 +332,10 @@ func TestEnginesPassWaitsForARebuild(t *testing.T) {
 // rebuild is queued: it does not run, and does not hold the work lock, so
 // a rebuild's drain is not held behind it; once the rebuild has ended it
 // runs.
-func TestBackgroundWorkWaitsForARebuild(t *testing.T) {
-	r := newRig(t, false)
+func TestBackgroundWorkWaitsForARebuild(t *testing.T) { onBoth(t, testBackgroundWorkWaitsForARebuild) }
+
+func testBackgroundWorkWaitsForARebuild(t *testing.T, pg bool) {
+	r := newRig(t, pg)
 	es := r.engines(20*time.Millisecond, 24*time.Hour, nil)
 	j := r.createReplace(t)
 	ran := make(chan struct{})

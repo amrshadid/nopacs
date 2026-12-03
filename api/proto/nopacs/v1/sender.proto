@@ -626,7 +626,8 @@ enum SenderFault {
   SENDER_FAULT_UNSPECIFIED = 0;
 
   // The peer could not be reached in time: the name did not resolve, no
-  // connection, or no answer within the sender's timeouts.
+  // route to it, or no answer within the sender's timeouts. A host that
+  // answered with a refusal is SENDER_FAULT_CONNECTION_REFUSED instead.
   SENDER_FAULT_UNREACHABLE = 1;
 
   // The host resolved to an address the installation's sender.destinations
@@ -654,6 +655,14 @@ enum SenderFault {
   // 5xx, a redirect, 404 (the URL names no DICOMweb service) or a body that
   // is not what PS3.18 10.5.3 describes.
   SENDER_FAULT_WRONG_ANSWER = 6;
+
+  // The host is up and refused the connection (a TCP reset): nothing
+  // accepts connections at that address and port, as when the peer's
+  // service is stopped or the port is wrong. It is told from
+  // SENDER_FAULT_UNREACHABLE, a host that did not answer at all, since a
+  // refusal is mended at the peer and an unreachable host by looking at the
+  // network.
+  SENDER_FAULT_CONNECTION_REFUSED = 7;
 }
 
 // SenderHealth is whether a sender reaches its peer now, and why not.

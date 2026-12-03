@@ -92,7 +92,7 @@ func TestDeleteTenantNeedsTheNameTyped(t *testing.T) {
 // being typed, and keep their meaning elsewhere.
 func TestFormsTakeLettersAsText(t *testing.T) {
 	r := newRig(t, 80, 24, nil)
-	r.key("2", "n")
+	r.key("2", "a")
 	r.typeText("q?")
 	r.expect("q?")
 	if r.quit {

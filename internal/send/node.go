@@ -107,11 +107,14 @@ func (s *Supervisor) NodeHTTP(ctx context.Context, tenantName string, n tenant.N
 // anything was said on it (the host did not resolve, no address
 // sender.destinations allows, a TLS handshake or certificate that failed),
 // and false for any other error. The phrase names a fact, never the cause's
-// own words, so it may be answered and logged.
-func ConnectPhrase(err error) (string, bool) {
+// own words, so it may be answered and logged. It also returns the fault the
+// failure is, so a caller can tell a connection that was not made (a try
+// again may mend it) from a destination the installation's rules refuse or a
+// TLS failure (it does not mend by itself).
+func ConnectPhrase(err error) (string, tenant.SenderFault, bool) {
 	var ce *connectError
 	if errors.As(err, &ce) {
-		return ce.detail, true
+		return ce.detail, ce.fault, true
 	}
-	return "", false
+	return "", "", false
 }

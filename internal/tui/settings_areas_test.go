@@ -30,9 +30,11 @@ func TestTenantSettingsInAreas(t *testing.T) {
 		r.key("backspace", "backspace", "backspace")
 		r.typeText("80%")
 		r.key("enter")
+		r.expect("Nothing is changed yet", "now 90%", "then 80%")
+		r.key("enter")
 		r.expect("set quota.warn on tenant t000", "80%", "the tenant's own")
-		r.key("u")
-		r.expect("Unset quota.warn")
+		r.key("d")
+		r.expect("Remove the value of quota.warn")
 		r.typeText("quota.warn")
 		r.key("enter")
 		r.expect("quota.warn unset on tenant t000")
@@ -60,6 +62,8 @@ func TestSettingsFormsFollowTheServer(t *testing.T) {
 	r.key("enter")
 	r.expect("Change receiver.allow-as-received", "true", "false")
 	r.key("right", "enter")
+	r.expect("Nothing is changed yet", "then true")
+	r.key("enter")
 	r.expect("set receiver.allow-as-received on tenant t000", "true (the tenant's own)")
 	if got := r.calls("ListSettings"); got != 0 {
 		t.Errorf("the areas read the plain list %d times; the definitions answer it", got)
@@ -74,9 +78,11 @@ func TestSettingsFormsFollowTheServer(t *testing.T) {
 	r.key("backspace", "backspace", "backspace")
 	r.typeText("30d")
 	r.key("enter")
+	r.expect("Nothing is changed yet", "then 30d")
+	r.key("enter")
 	r.expect("30d (installation)")
-	r.key("u")
-	r.expect("Unset key.default-lifetime", "the built-in default applies again")
+	r.key("d")
+	r.expect("Remove the value of key.default-lifetime", "the built-in default applies again")
 }
 
 // selectSetting moves the cursor of the areas screen down to the setting named

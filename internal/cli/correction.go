@@ -108,7 +108,7 @@ func (a *app) correctionDetails(c *v1.Correction) []output.Pair {
 		{Label: "State", Value: enumWord(c.GetState().String(), correctionStatePrefix)},
 		{Label: "Target", Value: targetText(c.GetTarget())},
 		{Label: "Reason", Value: output.Clean(c.GetReason())},
-		{Label: "Made by", Value: output.Dash(c.GetCreatedByKeyId())},
+		{Label: "Made by", Value: output.Maker(c.GetCreatedByKeyId())},
 		{Label: "Made", Value: a.when(c.GetCreateTime())},
 		{Label: "Committed", Value: a.whenOr(c.GetCommitTime(), "-")},
 		{Label: "Purge after", Value: a.whenOr(c.GetPurgeTime(), "-")},
@@ -186,6 +186,22 @@ func (a *app) correctionOut(msg proto.Message, c *v1.Correction, say string) err
 	})
 }
 
+// abandonedError returns the error of a correction the server abandoned, nil
+// for any other state: it carries the server's sentence, which names the
+// attribute and the profile's rule for an edit the de-identification check
+// refused, and ends the command with exit 5 (a precondition the data did not
+// meet). what names the correction ("edit 01jd...").
+func abandonedError(what string, c *v1.Correction) error {
+	if c.GetState() != v1.CorrectionState_CORRECTION_STATE_ABANDONED {
+		return nil
+	}
+	why := output.Clean(c.GetStateReason())
+	if why == "" {
+		why = "the server recorded no reason"
+	}
+	return fault.New(fault.Precondition, what+" was abandoned and changed nothing: "+why)
+}
+
 // waitCorrection asks for a correction until cond holds or ctx ends.
 func waitCorrection(ctx context.Context, c *client.Client, cmd *cobra.Command, tenant, id string, cond func(*v1.Correction) bool) (*v1.GetCorrectionResponse, error) {
 	for {
@@ -254,7 +270,10 @@ switched or abandoned. "correction undo" stops a relabel still copying.`,
 			}
 			say := fmt.Sprintf("relabel %s of %s to %s is %s", res.GetCorrection().GetId(), targetText(target), output.Clean(to),
 				enumWord(res.GetCorrection().GetState().String(), correctionStatePrefix))
-			return a.correctionOut(res, res.GetCorrection(), say)
+			if err := a.correctionOut(res, res.GetCorrection(), say); err != nil {
+				return err
+			}
+			return abandonedError("relabel "+res.GetCorrection().GetId(), res.GetCorrection())
 		}),
 	}
 	cmd.Flags().StringVar(&to, "label", "", "the new label (required)")
@@ -298,7 +317,10 @@ back is another replace from the old file.`,
 				return err
 			}
 			say := fmt.Sprintf("replace %s is %s", res.GetCorrection().GetId(), enumWord(res.GetCorrection().GetState().String(), correctionStatePrefix))
-			return a.correctionOut(res, res.GetCorrection(), say)
+			if err := a.correctionOut(res, res.GetCorrection(), say); err != nil {
+				return err
+			}
+			return abandonedError("replace "+res.GetCorrection().GetId(), res.GetCorrection())
 		}),
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the correction (required)")

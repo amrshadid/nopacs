@@ -27,7 +27,7 @@ func addIdempotencyKeyFlagWithAlias(cmd *cobra.Command, to *string) {
 // so the change is made only on the resource as it was read and is refused
 // (exit 5) when another change came in between.
 func addIfMatchFlag(cmd *cobra.Command, to *string) {
-	cmd.Flags().StringVar(to, "if-match", "", "the etag a read printed (show, or list --json): change only that version, refused (exit 5) when another change came since")
+	cmd.Flags().StringVar(to, "if-match", "", "the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since")
 }
 
 // flagText returns the value of cmd's string flag name, "" when cmd has no

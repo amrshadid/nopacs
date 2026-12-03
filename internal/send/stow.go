@@ -219,7 +219,7 @@ func transportFailure(err error) *connectError {
 	if phrase, ok := tlsFailure(err); ok {
 		return &connectError{fault: tenant.SenderFaultTLSFailed, detail: phrase, err: err}
 	}
-	return &connectError{fault: tenant.SenderFaultUnreachable, detail: phraseUnreachable, err: err}
+	return noConnection(err)
 }
 
 // statusFailure returns the connectError of an HTTP answer that says the

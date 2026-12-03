@@ -33,8 +33,11 @@ func TestWebhookCommands(t *testing.T) {
 	}
 	show := r.run("webhook", "show", "lab1", "platform")
 	if show.code != 0 || strings.Contains(show.stdout, first) || !strings.Contains(show.stdout, "study-settled") ||
-		!strings.Contains(show.stdout, "active") || !strings.Contains(show.stdout, "cursor-0") {
+		!strings.Contains(show.stdout, "active") || strings.Contains(show.stdout, "cursor-0") {
 		t.Errorf("webhook show: %+v", show)
+	}
+	if loud := r.run("webhook", "show", "lab1", "platform", "--verbose"); !strings.Contains(loud.stdout, "Place in the feed:") || !strings.Contains(loud.stdout, "cursor-0") {
+		t.Errorf("webhook show --verbose: %+v", loud)
 	}
 	list := r.run("webhook", "list", "lab1")
 	if list.code != 0 || !strings.Contains(list.stdout, "NAME") || strings.Index(list.stdout, "other") > strings.Index(list.stdout, "platform") ||
@@ -57,7 +60,7 @@ func TestWebhookCommands(t *testing.T) {
 	if res := r.run("webhook", "pause", "lab1", "platform"); res.code != 0 || !strings.Contains(res.stdout, "paused (requested)") {
 		t.Errorf("webhook pause: %+v", res)
 	}
-	if res := r.run("webhook", "resume", "lab1", "platform", "--from-now"); res.code != 0 || !strings.Contains(res.stdout, "active") ||
+	if res := r.run("webhook", "resume", "lab1", "platform", "--from-now", "--verbose"); res.code != 0 || !strings.Contains(res.stdout, "active") ||
 		!strings.Contains(res.stdout, "cursor-now") {
 		t.Errorf("webhook resume --from-now: %+v", res)
 	}

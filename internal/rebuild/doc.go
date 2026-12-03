@@ -26,8 +26,10 @@
 //     a delete prepared, undone or abandoned there hides nothing, whatever
 //     its record says, and a record with no row is read as its verified
 //     record says, by the rule a restore adopts it by
-//     (record.Correction.Alone). Each delete applied is tallied unresolved
-//     (tenant.TallyUnresolvedCorrection). A relabel's record hides the tree its state
+//     (record.Correction.Alone). A delete applied is tallied unresolved
+//     (tenant.TallyUnresolvedCorrection) unless a row confirms it: with a
+//     Config.Decide the tenant's database is asked, so only a record no row
+//     answers counts; without one every delete applied counts. A relabel's record hides the tree its state
 //     says is not the archive's (the old labels once published, the new
 //     ones before), so the two trees a relabel leaves during its grace are
 //     never both cataloged;

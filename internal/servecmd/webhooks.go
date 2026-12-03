@@ -128,5 +128,5 @@ func apiTestResult(res webhook.TestResult, err error) (api.WebhookTestResult, er
 	if err != nil {
 		return api.WebhookTestResult{}, err
 	}
-	return api.WebhookTestResult{ID: res.ID, Code: res.Code, Phrase: res.Phrase, Delivered: res.Delivered, Duration: res.Duration}, nil
+	return api.WebhookTestResult{ID: res.ID, Code: res.Code, Phrase: res.Phrase, Delivered: res.Delivered, Unreachable: res.Unreachable, Refused: res.Refused, Unreadable: res.Unreadable, Duration: res.Duration}, nil
 }

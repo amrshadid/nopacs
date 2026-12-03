@@ -89,7 +89,7 @@ type Config struct {
 	// labels the catalog has.
 	Published func(ctx context.Context, c tenant.Correction)
 	// Judge judges each new revision an edit would write, before it is
-	// written (ProfileJudge): the check after an edit. Nil refuses every
+	// written (ProfileJudge): the de-identification check of an edit. Nil refuses every
 	// edit: one is never archived unjudged.
 	Judge EditJudge
 }

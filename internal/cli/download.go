@@ -28,8 +28,8 @@ func (a *app) newDownload() *cobra.Command {
 The set is any mix of: references after the tenant (a patient, one study of
 it, one series, or one instance of a series by its id), a file of references
 (--refs-file, one per line, - for standard input), the series a filter selects
-(--modality, --description-prefix, --receiver, --archived-since,
---archived-until: the filters of catalog series, over the whole tenant), or,
+(--modality, --description-prefix, --receiver, --since,
+--until: the filters of catalog series, over the whole tenant), or,
 to resume, the set a --selection file from an earlier run holds. A file that
 two references name is fetched once.
 
@@ -85,7 +85,7 @@ standard output. Needs the reader role on the tenant.`,
   nopacs dataset download lab1 pat-3f9a pat-77b1 --exclude pat-3f9a/stu-81c2 --out ./out --plan
   nopacs dataset download lab1 pat-3f9a/stu-81c2/ser-07d4/1.2.840.113619.2.55.3.7 --out ./out --quiet
   nopacs dataset download lab1 --refs-file series.txt --out ./out --parallel 8 --selection ./out.selection.json
-  nopacs dataset download lab1 --modality MR --archived-since 30d --out ./mr --limit-rate 50MiB
+  nopacs dataset download lab1 --modality MR --since 30d --out ./mr --limit-rate 50MiB
   nopacs dataset download lab1 pat-3f9a --out ./bag --layout bagit --progress json`,
 		Args: rangeArgs(1, 100000),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -158,7 +158,7 @@ standard output. Needs the reader role on the tenant.`,
 	_ = cmd.RegisterFlagCompletionFunc("progress", cobra.FixedCompletions([]string{"auto", "text", "json", "none"}, cobra.ShellCompDirectiveNoFileComp))
 	set.add(cmd)
 	_ = cmd.MarkFlagRequired("out")
-	a.renameFlags(cmd, "to", "out")
+	a.renameFlags(cmd, "to", "out", "archived-since", "since", "archived-until", "until")
 	return cmd
 }
 
@@ -222,7 +222,7 @@ func (a *app) downloadResult(tenant, dir, selection, layout string, r *download.
 		if a.opts.json {
 			return output.JSONValue(w, downloadJSON{Tenant: tenant, Directory: dir, Files: r.Files, Bytes: r.Bytes, Skipped: r.Skipped, Resumed: r.Resumed, Total: r.Total, Failed: failed, Selection: selection, Layout: layout, Seconds: roundSeconds(r.Elapsed), Plan: planDoc(r.Plan)})
 		}
-		_, err := fmt.Fprintf(w, "downloaded %d files (%s) to %s; %d already complete; %d failed", r.Files, output.Human(r.Bytes), output.Clean(dir), r.Skipped, len(failed))
+		_, err := fmt.Fprintf(w, "downloaded %s (%s) to %s; %d already complete; %d failed", nounCount(r.Files, "file", "files"), output.Human(r.Bytes), output.Clean(dir), r.Skipped, len(failed))
 		if r.Bag != "" {
 			_, err = fmt.Fprint(w, "; BagIt bag written")
 		}

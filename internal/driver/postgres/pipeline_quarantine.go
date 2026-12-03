@@ -174,6 +174,9 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 		if err := sqlkit.CheckImportFences(ctx, sendingTx{tx: tx}, sqlkit.HeldArrivals(batch)); err != nil {
 			return err
 		}
+		if err := shareReceivers(ctx, tx, receivers...); err != nil {
+			return err
+		}
 		if len(receptions) > 0 {
 			rows, err := tx.Query(ctx, `SELECT id FROM receptions WHERE id = ANY($1::text[]) ORDER BY id FOR NO KEY UPDATE`, receptions)
 			locked, err := collect(rows, err, func(row scanner) (string, error) {

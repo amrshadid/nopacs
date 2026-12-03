@@ -49,7 +49,7 @@ func SenderHealth(h *v1.SenderHealth) string {
 		if h.GetFault() != v1.SenderFault_SENDER_FAULT_UNSPECIFIED {
 			reason += ", " + SenderFault(h.GetFault())
 		}
-		if h.GetDetail() != "" {
+		if h.GetDetail() != "" && reason != "disabled" {
 			reason += ": " + h.GetDetail()
 		}
 		return "down (" + reason + ")"

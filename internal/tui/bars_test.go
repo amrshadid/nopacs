@@ -87,7 +87,7 @@ func TestStatusDrawsBarsBesideNumbers(t *testing.T) {
 				{Step: v1.ReceptionStep_RECEPTION_STEP_ARCHIVED, Receptions: 1}}})
 		f.SetStorageStatus("lab1", "main", func(s *v1.StorageStatus) { s.UsedBytes, s.CapacityBytes = 70<<30, 100<<30 })
 	})
-	r.key("enter", "enter", "t")
+	r.key("enter", "enter", "S")
 	r.expect("─ Holds ", "Arriving now, receptions by step", "receiving ██████████ 4", "archived  ███░░░░░░░ 1",
 		"─ Space ", "███████░░░ 70%", "70.0 GiB of 100.0 GiB", "Instances  12,345", "$ nopacs tenant status lab1")
 }

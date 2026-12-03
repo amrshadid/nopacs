@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -10,10 +11,41 @@ import (
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
+// commandShown is the command of the command line the screen on top shows in
+// its hint line, whole: at 80 columns the line itself is cut.
+func commandShown(r *rig) string {
+	r.t.Helper()
+	cm, ok := r.m.top().(commander)
+	if !ok {
+		r.t.Fatalf("the screen on top, %T, shows no command", r.m.top())
+	}
+	return cm.command(r.m.c)
+}
+
+// wantCommand fails the test unless the screen on top shows exactly the command.
+func wantCommand(r *rig, want string) {
+	r.t.Helper()
+	if got := commandShown(r); got != want {
+		r.t.Errorf("the command shown is %q, want %q", got, want)
+	}
+}
+
 // correctionSetup is a tenant with a storage, a committed delete and a
 // relabel still copying, and a finding.
 func correctionSetup(f *fakeserver.Server) {
 	addTenants(f, 1)
+	correctionRows(f)
+}
+
+// correctionCatalogSetup is correctionSetup over a tenant with a catalog, so a
+// target is picked from patients that exist.
+func correctionCatalogSetup(f *fakeserver.Server) {
+	catalogSetup(f)
+	correctionRows(f)
+}
+
+// correctionRows gives the tenant its storage and its corrections.
+func correctionRows(f *fakeserver.Server) {
 	f.CreateStorage("t000", &v1.Storage{Name: "main"})
 	f.AddCorrection("t000", &v1.Correction{Id: "cor_1", Kind: v1.CorrectionKind_CORRECTION_KIND_DELETE, State: v1.CorrectionState_CORRECTION_STATE_COMMITTED,
 		Target: &v1.CorrectionTarget{PatientLabel: "pat-1"}, Reason: "consent withdrawn", Counts: &v1.CorrectionCounts{Instances: 4, Bytes: 4096},
@@ -46,98 +78,137 @@ func TestCorrectionsListAndDetail(t *testing.T) {
 // data deleted. An override of retention needs its reason.
 func TestDeleteShowsItsPreviewAndNeedsTheTargetTyped(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
-		r := newRig(t, w, h, correctionSetup)
-		r.key("enter", "enter", "x", "n")
+		r := newRig(t, w, h, correctionCatalogSetup)
+		r.key("enter", "enter", "x", "d")
 		r.expect("Delete data in t000", "Nothing is deleted until you")
+		wantCommand(r, "nopacs correction delete t000 PATIENT[/STUDY[/SERIES]] --reason TEXT --preview")
 		deletes := r.calls("Delete")
-		// A target and no reason: refused before anything is sent.
-		r.typeText("pat-9/stu-1")
-		r.key("enter", "enter", "enter", "enter", "enter")
+		// A target picked from the catalog and no reason: refused before anything is sent.
+		r.key("enter", "right", "enter")
+		r.expect("pat-a/stu-1")
+		wantCommand(r, "nopacs correction delete t000 pat-a/stu-1 --reason TEXT --preview")
+		r.submit()
 		r.expect("say why the data is deleted")
 		// An override without its reason.
-		r.key("up", "up", "up", "up")
-		r.key("tab", "tab")
-		r.typeText("wrong patient")
-		r.key("tab", "right", "enter", "enter")
+		r.put(lblReason, "wrong patient")
+		r.pick(lblOverride, "yes")
+		r.submit()
 		r.expect("say why the retention rule is lifted")
+		wantCommand(r, "nopacs correction delete t000 pat-a/stu-1 --reason TEXT --override-retention --override-reason TEXT --preview")
 		if r.calls("Delete") != deletes {
 			t.Fatalf("a preview was asked for with a form that was refused")
 		}
-		r.typeText("consent withdrawn in writing")
-		r.key("enter")
-		r.expect("Delete pat-9/stu-1", "─ Delete ")
+		r.put(lblOverrideWhy, "consent withdrawn in writing")
+		r.submit()
+		r.expect("Delete pat-a/stu-1", "─ Delete ")
 		r.expectWhole("─ Per storage ", "─ Confirm ", "overridden: consent withdrawn")
 		r.expectRow("Removes", "1 patients, 1")
 		r.expectRow("On main", "removed (directory)")
 		r.expectRow("Retention", "overridden:")
-		r.expectRow("Confirm token", "fake.pat-9/stu-1")
+		r.expectRow("Confirm token", "fake.pat-a/stu-1")
+		wantCommand(r, "nopacs correction delete t000 pat-a/stu-1 --reason TEXT --override-retention --override-reason TEXT --preview")
 		if got := r.calls("Delete"); got != deletes+1 {
 			t.Fatalf("Delete was called %d times for the preview", got-deletes)
 		}
 
 		r.key("c")
-		r.expect("Delete pat-9/stu-1", "This hides 1 instances from every read")
+		r.expect("Delete pat-a/stu-1", "This hides 1 instances from every read")
+		wantCommand(r, "nopacs correction delete t000 pat-a/stu-1 --reason TEXT --override-retention --override-reason TEXT --yes")
 		r.key("enter")
-		r.expect("not done: type pat-9/stu-1 exactly")
-		r.typeText("pat-9")
+		r.expect("not done: type pat-a/stu-1 exactly")
+		r.typeText("pat-a")
 		r.key("enter")
 		if r.calls("Delete") != deletes+1 {
 			t.Fatalf("a delete was sent with the target half typed")
 		}
 		r.key("ctrl+u")
-		r.typeText("pat-9/stu-1")
+		r.typeText("pat-a/stu-1")
 		r.key("enter")
 		if r.calls("Delete") != deletes+2 {
 			t.Fatalf("the delete was not sent")
 		}
-		r.expect("Corrections of t000", "deleted pat-9/stu-1: correction")
+		r.expect("Corrections of t000", "deleted pat-a/stu-1: correction")
 		if cs := r.fake.Corrections("t000"); len(cs) != 3 || !cs[2].GetOverrideRetention() || cs[2].GetOverrideReason() != "consent withdrawn in writing" {
 			t.Errorf("the correction: %v", cs)
 		}
 	})
 }
 
-// TestRelabelReplaceUndoPurgeNeedTheirTypedConfirmation guards the other
-// changes of data: relabel and replace ask for what they act on to be typed
-// again, undo and purge for the correction's id, and none sends anything with
-// the word wrong.
-func TestRelabelReplaceUndoPurgeNeedTheirTypedConfirmation(t *testing.T) {
-	r := newRig(t, 120, 30, correctionSetup)
+// TestDeleteTargetCanBeAnInstance guards that the one target picker walks down
+// to an instance, which the command names by its flag.
+func TestDeleteTargetCanBeAnInstance(t *testing.T) {
+	r := newRig(t, 120, 40, correctionCatalogSetup)
+	r.key("enter", "enter", "x", "d", "enter", "right", "right", "right")
+	r.expect("Pick an instance of t000")
+	r.key("enter")
+	f := r.formOnTop()
+	if got := strings.Split(f.valueOf(lblCorrTarget), "/"); len(got) != 4 || got[0] != "pat-a" || got[2] != "ser-1" {
+		t.Fatalf("the target picked is %q, want patient/study/series/instance", f.valueOf(lblCorrTarget))
+	}
+	if got := commandShown(r); !strings.Contains(got, " --instance 1.2.3.") {
+		t.Fatalf("the command shown, %q, does not name the instance", got)
+	}
+	r.put(lblReason, "bad frame")
+	r.submit()
+	req, _ := r.fake.LastRequest("/nopacs.v1.CorrectionService/Delete").(*v1.DeleteRequest)
+	if req.GetTarget().GetInstanceId() == "" || req.GetTarget().GetSeriesLabel() != "ser-1" || !req.GetValidateOnly() {
+		t.Fatalf("the preview asked for: %v", req)
+	}
+}
+
+// TestRelabelShowsItsBeforeAndAfterAndReplaceNeedsTheFilePicked guards the other
+// changes of data: a relabel shows the label before and after and what is
+// under it, counted from the catalog, before anything is sent, then asks for
+// the target typed again; a replace picks the held file from the quarantine,
+// and asks for its id typed again; undo and purge ask for the correction's id; none
+// sends anything with the word wrong, and every form shows its command.
+func TestRelabelShowsItsBeforeAndAfterAndReplaceNeedsTheFilePicked(t *testing.T) {
+	r := newRig(t, 120, 40, func(f *fakeserver.Server) {
+		correctionCatalogSetup(f)
+		f.AddQuarantined("t000", &v1.QuarantinedFile{Id: "q_41Ab", Reason: v1.QuarantineReason_QUARANTINE_REASON_NOT_DICOM,
+			State: v1.QuarantineState_QUARANTINE_STATE_HELD, Receiver: "scanner1", SizeBytes: 4096, ContentKept: true, QuarantineTime: timestamp(-1)}, "")
+	})
 	r.key("enter", "enter", "x")
 
-	// Relabel: the target typed again.
+	// Relabel: picked, previewed, then the target typed again.
 	r.key("l")
 	r.expect("Relabel data in t000", "undo stops a relabel still copying")
+	wantCommand(r, "nopacs correction relabel t000 PATIENT[/STUDY[/SERIES]] --label LABEL --reason TEXT")
 	relabels := r.calls("Relabel")
-	r.typeText("pat-5")
-	r.key("tab")
-	r.typeText("pat-6")
-	r.key("tab")
-	r.typeText("wrong label")
-	r.key("tab")
+	r.key("enter", "enter")
+	r.put(lblNewLabel, "pat-z")
+	r.put(lblReason, "wrong label")
+	wantCommand(r, "nopacs correction relabel t000 pat-a --label pat-z --reason TEXT")
+	r.submit()
+	r.expect("Relabel pat-a as pat-z", "BEFORE", "AFTER", "pat-a", "pat-z", "counted by this program from the catalog")
+	r.expectRow("Instances", "2")
+	if r.calls("Relabel") != relabels {
+		t.Fatalf("a relabel was sent by its preview")
+	}
+	r.key("c")
+	r.expect("Relabel pat-a")
 	r.typeText("pat-")
 	r.key("enter")
-	r.expect("not done: type pat-5 again, exactly, to go ahead")
+	r.expect("not done: type pat-a exactly")
 	if r.calls("Relabel") != relabels {
 		t.Fatalf("a relabel was sent with the confirmation wrong")
 	}
-	r.typeText("5")
+	r.typeText("a")
 	r.key("enter")
 	if r.calls("Relabel") != relabels+1 {
 		t.Fatalf("the relabel was not sent")
 	}
 	r.expect("Corrections of t000", "relabel 01jd")
 
-	// Replace: the file id typed again.
+	// Replace: the file picked, its id typed again.
 	r.key("m")
 	r.expect("Replace an instance in t000")
+	r.expect("Quarantined file", "q_41Ab")
 	replaces := r.calls("Replace")
-	r.typeText("q_41Ab")
-	r.key("tab")
-	r.typeText("corrected file sent again")
-	r.key("tab")
-	r.typeText("q_41")
-	r.key("enter")
+	wantCommand(r, "nopacs correction replace t000 q_41Ab --reason TEXT")
+	r.put(lblReason, "corrected file sent again")
+	r.put(lblTypeID, "q_41")
+	r.submit()
 	r.expect("not done: type q_41Ab again, exactly, to go ahead")
 	if r.calls("Replace") != replaces {
 		t.Fatalf("a replace was sent with the confirmation wrong")
@@ -147,12 +218,12 @@ func TestRelabelReplaceUndoPurgeNeedTheirTypedConfirmation(t *testing.T) {
 	if r.calls("Replace") != replaces+1 {
 		t.Fatalf("the replace was not sent")
 	}
-	r.key("esc")
 
 	// Undo and purge of the first correction: the id typed.
 	r.key("down", "down")
 	r.key("u")
 	r.expect("Undo correction")
+	wantCommand(r, "nopacs correction undo t000 cor_2 --reason TEXT")
 	undos := r.calls("UndoCorrection")
 	r.key("enter", "enter")
 	r.expect("not done: type")
@@ -164,6 +235,7 @@ func TestRelabelReplaceUndoPurgeNeedTheirTypedConfirmation(t *testing.T) {
 	}
 	r.key("esc", "p")
 	r.expect("Purge correction", "Once a purge has started nothing is undone")
+	wantCommand(r, "nopacs correction purge t000 cor_2 --yes")
 	purges := r.calls("PurgeCorrection")
 	r.key("enter")
 	r.expect("not done: type")
@@ -238,9 +310,8 @@ func TestProfilesRoutesAndTheSealVerify(t *testing.T) {
 	r.key("enter", "enter", "p")
 	r.expect("Profiles of t000", "research", "1")
 	r.key("enter")
-	r.expect("Profile research")
-	r.expectRow("Latest", "version 1")
-	r.key("esc", "esc", "r", "enter", "u")
+	r.expect("Profile research of t000", "VERSION", "IN FORCE", "nowhere")
+	r.key("esc", "esc", "r", "enter", "r")
 	r.expect("Routes of scanner1", "lab-a", "lab-b", "every study")
 	r.key("esc", "esc", "esc", "v")
 	r.expect("Audit seal of tenant t000")

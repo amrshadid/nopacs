@@ -110,7 +110,7 @@ with its offset. It is a forecast from the rules and the catalog as they stand.`
 			if err != nil {
 				return err
 			}
-			return listOut(a, "studies", studies, more, func() error {
+			return listOutAs(a, "studies", "no studies are due", studies, more, func() error {
 				return a.write(func(w io.Writer) error { return output.Table(w, a.style(), dueHeader, a.dueRows(studies)) })
 			})
 		}),
@@ -146,13 +146,13 @@ used answers the job it made, so it may be sent again.
 server's own bound applies too). --wait follows the job as "job watch" does.
 
 --study, given once per study, disposes of exactly those of the rule's due
-studies (PATIENT/STUDY by labels, or a study's id) and no other. A study
+studies (PATIENT/STUDY by labels such as pat-3f9a/stu-81c2, or a study's id) and no other. A study
 named that is not due under the rule, or that a hold covers, refuses the whole
 command. The confirmation names the same studies as its preview: the token
 binds them.`,
 		Example: `  nopacs retention dispose lab1 --rule seven-years --reason "retention period over" --preview
   nopacs retention dispose lab1 --rule seven-years --reason "retention period over" --confirm dp1_8Hk2mQ4x --wait
-  nopacs retention dispose lab1 --rule seven-years --reason "withdrawn" --study P001/visit1 --preview`,
+  nopacs retention dispose lab1 --rule seven-years --reason "withdrawn" --study pat-3f9a/stu-81c2 --preview`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if preview == (confirm != "") {
@@ -200,7 +200,7 @@ binds them.`,
 		}),
 	}
 	fl := cmd.Flags()
-	fl.StringArrayVar(&studies, "study", nil, "dispose of exactly this due study of the rule, PATIENT/STUDY or its id; give once per study")
+	fl.StringArrayVar(&studies, "study", nil, "dispose of exactly this due study of the rule, as pat-3f9a/stu-81c2 (PATIENT/STUDY) or its id; give once per study")
 	fl.StringVar(&rule, "rule", "", "the name of the rule whose due studies to delete (required)")
 	fl.StringVar(&reason, "reason", "", "why, in your own words, kept with every delete (required)")
 	fl.BoolVar(&preview, "preview", false, "list what would be deleted and show the confirm token; delete nothing")

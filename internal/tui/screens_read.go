@@ -13,14 +13,13 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/download"
 	"github.com/amrshadid/nopacs/internal/cli/output"
-	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // downloadAction is the key that downloads what a list row or a series stands
 // for: ref says the patient, then the study and series when they apply.
 func downloadAction(tenant string, ref func(any) []string) action {
-	return action{key: "d", help: "download", needsRow: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
+	return action{key: "D", help: "download", needsRow: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 		return push(newDownloadForm(c, tenant, ref(r)), nil)
 	}}
 }
@@ -64,7 +63,7 @@ func newSeriesDetail(c *ctx, tenant string, s *v1.Series) screen {
 			ns, cmd := newHeaderList(c, tenant, s)
 			return push(ns, cmd)
 		}},
-		{key: "d", help: "download", group: "Data out", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		{key: "D", help: "download", group: "Data out", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			s, _ := ref.(*v1.Series)
 			return push(newDownloadForm(c, tenant, []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel()}), nil)
 		}},
@@ -82,9 +81,15 @@ func newSeriesDetail(c *ctx, tenant string, s *v1.Series) screen {
 }
 
 // newInstanceHeader makes the screen of one instance's header: one line per
-// attribute, in tag order, as the DICOM JSON model carries them.
-func newInstanceHeader(c *ctx, in *v1.InstanceMetadata) screen {
-	return detailScreen{base: base{c.newID()}, heading: "Header of " + clean(in.GetInstanceId()), ref: in, panels: headerPanels}
+// attribute, in tag order, as the DICOM JSON model carries them. It reads the
+// instance itself, not the series' page of headers it was opened from, so the
+// header shown is the one the archive holds for that instance now.
+func newInstanceHeader(c *ctx, tenant string, s *v1.Series, instance string) (screen, tea.Cmd) {
+	d := detailScreen{base: base{c.newID()}, heading: "Header of " + clean(instance), ref: &v1.InstanceMetadata{InstanceId: instance}, panels: headerPanels,
+		crumbText: "header", topic: topicCatalog,
+		cmd: "nopacs series show " + clean(tenant) + " " + clean(s.GetPatientLabel()) + "/" + clean(s.GetStudyLabel()) + "/" + clean(s.GetLabel()) + " --metadata"}
+	d.refetch = func(c *ctx, id int, _ any) tea.Cmd { return getInstanceMetadata(c, id, tenant, s, instance) }
+	return fetched(d, nil)
 }
 
 // maxHeaderValue is the longest value drawn for one attribute; a longer one
@@ -174,65 +179,15 @@ func attributeText(raw json.RawMessage) string {
 	return out
 }
 
-// newDownloadForm asks for the directory to download into and starts the
-// download on the screen that replaces it.
-func newDownloadForm(c *ctx, tenant string, ref []string) screen {
-	target := strings.Join(ref, "/")
-	others := othersMarked(c, tenant, target)
-	fields := []formField{{label: "Directory", hint: "where the files go; made when missing", in: field{}.set("./nopacs-download")}}
-	if others > 0 {
-		fields = append(fields, markedChoice(others, "downloaded one after the other"))
-	}
-	f := formScreen{
-		base:    base{c.newID()},
-		heading: "Download " + clean(target),
-		intro: []string{
-			"The files are written to <directory>/<patient>/<study>/<series>/<instance>.dcm, each checked against its SHA-256 as it arrives.",
-			"They hold what the sender sent, identifying data included. Running it again continues where it stopped.",
-		},
-		fields: fields,
-		verb:   "download",
-		cmd:    "nopacs dataset download " + clean(tenant) + " " + clean(target) + " --out DIR",
-		topic:  topicDownload,
-	}
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		dir := f.value(0)
-		if dir == "" {
-			return nil, fault.New(fault.Invalid, "say which directory to download into")
-		}
-		refs := [][]string{ref}
-		if f.index(lblMarkedToo) >= 0 && markedWanted(f) {
-			for _, m := range c.marked.marked(tenant) {
-				if m != target {
-					refs = append(refs, strings.Split(m, "/"))
-				}
-			}
-		}
-		for _, r := range refs {
-			for _, p := range r {
-				if err := label.Check(p); err != nil {
-					return nil, fault.New(fault.Invalid, "not a label: "+p)
-				}
-			}
-		}
-		s, cmd := newDownloadMany(c, tenant, refs, dir)
-		return func() tea.Msg { return replaceMsg{s: s, cmd: cmd} }, nil
-	}
-	return f
-}
-
 // downloadScreen shows a download as it runs: how many files are whole, how
 // many were already, how many bytes came, and the file being written; and how
 // it ended. The download is a call the screen follows, so leaving the screen
 // stops it and keeps the files that are whole.
 type downloadScreen struct {
 	base
-	tenant string
-	ref    []string
-	// more are the targets after the first, which the marked rows added.
-	more [][]string
-	dir  string
-	st   *dlState
+	set downloadSet
+	dir string
+	st  *dlState
 	// failed collects the files removed for not matching, as they happen.
 	failed *failedFiles
 	done   bool
@@ -261,11 +216,11 @@ func (f *failedFiles) all() []string {
 	return append([]string(nil), f.list...)
 }
 
-// newDownloadMany makes the screen and starts the download of one target or
-// more, one after the other into the same directory.
-func newDownloadMany(c *ctx, tenant string, refs [][]string, dir string) (screen, tea.Cmd) {
-	s := downloadScreen{base: base{c.newID()}, tenant: tenant, ref: refs[0], more: refs[1:], dir: dir, st: &dlState{}, failed: &failedFiles{}}
-	cmd := runDownload(c, s.id, tenant, refs, dir, s.st, s.failed.add)
+// newDownloadRun makes the screen and starts the download of a set into a
+// directory, after the plan was seen.
+func newDownloadRun(c *ctx, set downloadSet, dir string) (screen, tea.Cmd) {
+	s := downloadScreen{base: base{c.newID()}, set: set, dir: dir, st: &dlState{}, failed: &failedFiles{}}
+	cmd := runDownload(c, s.id, set, dir, s.st, s.failed.add)
 	if c.refresh > 0 {
 		cmd = tea.Batch(cmd, tea.Tick(downloadTick, func(time.Time) tea.Msg { return tickMsg{to: s.id} }))
 	}
@@ -292,13 +247,10 @@ func (s downloadScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 }
 
 // title names the screen.
-func (s downloadScreen) title(*ctx) string {
-	t := "Download " + clean(strings.Join(s.ref, "/"))
-	if n := len(s.more); n > 0 {
-		t += " and " + plural(n, "more target")
-	}
-	return t
-}
+func (s downloadScreen) title(*ctx) string { return downloadTitle(s.set) }
+
+// command is the command of the command line that does the same download.
+func (s downloadScreen) command(*ctx) string { return downloadCommand(s.set, s.dir, false, true) }
 
 // helpTopic is the download's help page.
 func (downloadScreen) helpTopic() topic { return topicDownload }
@@ -336,7 +288,7 @@ func (s downloadScreen) keys() []keyHelp {
 func (s downloadScreen) view(c *ctx) []string {
 	p := s.st.get()
 	lines := []string{
-		c.st.bold("Tenant:") + " " + clean(s.tenant),
+		c.st.bold("Tenant:") + " " + clean(s.set.tenant),
 		c.st.bold("Into:") + "   " + clean(s.dir),
 	}
 	files, skipped, bytes := p.Files, p.Skipped, p.Bytes

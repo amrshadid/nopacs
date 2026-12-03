@@ -119,8 +119,10 @@ func (a *app) newSeriesShow() *cobra.Command {
 storage and the SHA-256 of its manifest.
 
 --metadata also shows the header of every instance of the series, a page at a
-time, in the DICOM JSON model (PS3.18 Annex F) with bulk data referred to by
-URI. --instance ID shows the header of that one instance alone (the id as
+time, as a table of each attribute's keyword, tag, VR and value, with the
+transfer syntax by name (a sequence shows how many items it has; --json has
+the whole header in the DICOM JSON model, PS3.18 Annex F, with bulk data
+referred to by URI). --instance ID shows the header of that one instance alone (the id as
 "catalog series" and "dataset download" name it), with or without --metadata. An
 instance whose header is longer than 1 MiB, or whose file is in the deflated
 transfer syntax, is marked as such. With --json each header is a JSON object
@@ -234,18 +236,31 @@ included.`,
 						if p := profileOf(in); p != "" {
 							made = ", de-identified by " + output.Clean(p)
 						}
-						if _, err := fmt.Fprintf(w, "\nInstance %s (transfer syntax %s%s)\n", output.Clean(in.GetInstanceId()), output.Clean(output.Dash(in.GetTransferSyntaxUid())), made); err != nil {
+						if _, err := fmt.Fprintf(w, "\nInstance %s (transfer syntax %s%s)\n", output.Clean(in.GetInstanceId()), output.Clean(transferSyntaxName(in.GetTransferSyntaxUid())), made); err != nil {
 							return err
 						}
-						text := in.GetDicomJson()
-						switch {
-						case in.GetJsonTooLarge():
-							text = "(header not shown: longer than 1 MiB)"
-						case in.GetBulkDataOmitted():
-							text += "\n(bulk data left out: the file is in the deflated transfer syntax; download the file)"
+						if in.GetJsonTooLarge() {
+							if _, err := fmt.Fprintln(w, "(header not shown: longer than 1 MiB)"); err != nil {
+								return err
+							}
+							continue
 						}
-						if _, err := fmt.Fprintln(w, output.Clean(text)); err != nil {
+						if rows, err := headerRows(in.GetDicomJson()); err != nil {
+							// Not the DICOM JSON model: shown as the server sent it.
+							if _, err := fmt.Fprintln(w, output.Clean(in.GetDicomJson())); err != nil {
+								return err
+							}
+						} else if len(rows) == 0 {
+							if _, err := fmt.Fprintln(w, "(the header holds no attributes)"); err != nil {
+								return err
+							}
+						} else if err := output.Table(w, a.style(), []string{"KEYWORD", "TAG", "VR", "VALUE"}, rows); err != nil {
 							return err
+						}
+						if in.GetBulkDataOmitted() {
+							if _, err := fmt.Fprintln(w, "(bulk data left out: the file is in the deflated transfer syntax; download the file)"); err != nil {
+								return err
+							}
 						}
 					}
 					return nil
@@ -253,7 +268,7 @@ included.`,
 			})
 		}),
 	}
-	cmd.Flags().BoolVar(&metadata, "metadata", false, "also show the DICOM header of every instance of the series, as JSON")
+	cmd.Flags().BoolVar(&metadata, "metadata", false, "also show the DICOM header of every instance of the series, as a table of keyword, tag, VR and value (--json has the DICOM JSON)")
 	cmd.Flags().StringVar(&instance, "instance", "", "show the DICOM header of this one instance of the series, by its id")
 	return cmd
 }

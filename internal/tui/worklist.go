@@ -244,6 +244,9 @@ func newWorklist(c *ctx, tenant string) (screen, tea.Cmd) {
 			return func() tea.Msg { return deliverMsg{to: id, msg: wlFilterMsg{}} }
 		}},
 		{key: "a", help: "schedule", need: v1.Role_ROLE_WRITER, do: func(c *ctx, _ screen, _ any) tea.Cmd {
+			return newStepFieldsFlow(c, tenant)
+		}},
+		{key: "J", help: "schedule from DICOM JSON", need: v1.Role_ROLE_WRITER, do: func(c *ctx, _ screen, _ any) tea.Cmd {
 			return push(newStepForm(c, tenant, nil), nil)
 		}},
 	}, stepActions(tenant, true)...)
@@ -425,7 +428,7 @@ func stepDocRows(c *ctx) int {
 // newStepForm asks for a step's DICOM JSON, pasted or typed, or a file that
 // holds it, then makes the step (old nil) or replaces old's attributes whole.
 func newStepForm(c *ctx, tenantName string, old *v1.WorklistStep) formScreen {
-	heading, verb, cmd := "Schedule a step in "+clean(tenantName), "schedule", "nopacs worklist create "+clean(tenantName)+" --file STEP.json"
+	heading, verb, cmd := "Schedule a step in "+clean(tenantName)+" from DICOM JSON", "schedule", "nopacs worklist create "+clean(tenantName)+" --file STEP.json"
 	intro := []string{
 		"A step is the attributes of PS3.4 Table K.6-1 as DICOM JSON (PS3.18 F.2): Patient's Name, Patient ID, Requested Procedure ID, and one Scheduled Procedure Step Sequence item with the Modality, the Scheduled Station AE Titles, the start date and time and the SPS ID.",
 		"These are a patient's values, kept sealed and answered to the modality and to an operator only. One with no Study Instance UID is given one.",

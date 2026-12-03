@@ -120,6 +120,6 @@ what the fetched file must hash to. Needs the reader role on the tenant.`,
 		}),
 	}
 	cmd.Flags().StringVar(&instance, "instance", "", "make the link of this instance only")
-	cmd.Flags().StringVar(&lifetime, "lifetime", "", "how long the links live, such as 5m (at most the tenant's download.link-lifetime)")
+	cmd.Flags().StringVar(&lifetime, "lifetime", "", "how long the links live: a number and s, m, h, d or w, such as 5m (at most the tenant's download.link-lifetime)")
 	return cmd
 }

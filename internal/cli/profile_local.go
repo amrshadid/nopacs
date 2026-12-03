@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"strconv"
-	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -53,11 +52,11 @@ func (a *app) readLocalProfile(from string) (localProfile, error) {
 		return localProfile{}, fault.Wrap(fault.Invalid, err, "cannot read --document "+from)
 	}
 	var out localProfile
-	doc, derr := profile.ParseDocument(b)
+	doc, derr := parseDocument(b)
 	if derr != nil {
 		var exported v1.GetProfileVersionResponse
 		if protojson.Unmarshal(withoutSchemaVersion(b), &exported) != nil || exported.GetVersion().GetDocument() == nil {
-			return localProfile{}, fault.Wrap(fault.Invalid, derr, strings.TrimPrefix(derr.Error(), "profile: ")+
+			return localProfile{}, fault.Wrap(fault.Invalid, derr, documentProblem(b, derr)+
 				" (in --document "+from+", which is neither a document nor a version's export)")
 		}
 		v := exported.GetVersion()

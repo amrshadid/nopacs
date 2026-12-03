@@ -16,6 +16,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // A script that stands a platform up (tenants, storages, receivers, senders,
@@ -27,9 +28,15 @@ import (
 // goes on; anything else is still exit 8, naming the fields that differ, so
 // a script never mistakes another configuration for its own.
 
-// addExistsOK registers --exists-ok on a create.
-func addExistsOK(cmd *cobra.Command, on *bool) {
-	cmd.Flags().BoolVar(on, "exists-ok", false, "when the name is taken by one made with the same values (every value this command sets, its defaults included; secrets, which the server never answers, are not compared: a tenant's database address or a storage's or sender's credential), answer it and exit 0; when any differs, exit 8 naming the fields")
+// addExistsOK registers --exists-ok on a create. secret names, for the kind
+// the command makes, the value the server never answers and so is not
+// compared; "" for a kind that holds none.
+func addExistsOK(cmd *cobra.Command, on *bool, secret string) {
+	note := ""
+	if secret != "" {
+		note = "; " + secret + ", which the server never answers, is not compared"
+	}
+	cmd.Flags().BoolVar(on, "exists-ok", false, "when the name is taken by one made with the same values (every value this command sets, its defaults included"+note+"), answer it and exit 0; when any differs, exit 8 naming the fields")
 }
 
 // existsOK turns a create refused because its name is taken into the
@@ -55,10 +62,55 @@ func existsOK[R any, M proto.Message](ctx context.Context, cmd *cobra.Command, r
 		return zero, errors.Join(err, gerr)
 	}
 	if diff := differs(withDefaults(asked).ProtoReflect(), have.ProtoReflect(), ""); len(diff) > 0 {
-		sort.Strings(diff)
-		return zero, fault.New(fault.Conflict, fmt.Sprintf("%s: already exists with other values: %s", what(cmd), strings.Join(diff, ", ")))
+		return zero, fault.New(fault.Conflict, fmt.Sprintf("%s: already exists with other values: %s", what(cmd), strings.Join(flagNames(cmd, diff), ", ")))
 	}
 	return found, nil
+}
+
+// flagOfField names the flag of a field whose name is not its flag's.
+var flagOfField = map[string]string{"capacity_bytes": "capacity", "event_types": "type"}
+
+// flagNames words the fields that differ as the flags a person gave: a field
+// whose name (or whose path joined with hyphens) is one of the command's flags
+// is written as that flag, "--quiet-period" for quiet_period, and any other
+// stays as the contract names it. The list is sorted.
+func flagNames(cmd *cobra.Command, fields []string) []string {
+	out := make([]string, 0, len(fields))
+	for _, f := range fields {
+		parts := strings.Split(f, ".")
+		name := f
+		for _, try := range []string{flagOfField[parts[len(parts)-1]], parts[len(parts)-1], strings.Join(parts, "-")} {
+			if try == "" {
+				continue
+			}
+			try = strings.ReplaceAll(try, "_", "-")
+			if cmd.Flags().Lookup(try) != nil {
+				name = "--" + try
+				break
+			}
+		}
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// existsFirst is existsOK for a create whose server checks something before it
+// reads the name (a storage's directory must be empty), so a rerun over a
+// filled directory is refused for that and never reaches "the name is taken".
+// It reads the thing that holds the name first: found, it is compared with what
+// was asked (the same is the answer, another is a conflict naming the fields);
+// not there, or not readable, the create goes on and answers as it would
+// without the flag. done is true when the answer is the thing found.
+func existsFirst[R any, M proto.Message](ctx context.Context, cmd *cobra.Command, asked proto.Message, get func(context.Context) (R, M, error)) (res R, done bool, err error) {
+	found, have, gerr := get(ctx)
+	if gerr != nil {
+		return res, false, nil
+	}
+	if diff := differs(withDefaults(asked).ProtoReflect(), have.ProtoReflect(), ""); len(diff) > 0 {
+		return res, false, fault.New(fault.Conflict, fmt.Sprintf("%s: already exists with other values: %s", what(cmd), strings.Join(flagNames(cmd, diff), ", ")))
+	}
+	return found, true, nil
 }
 
 // differs lists every field of asked whose value the thing found does not
@@ -143,9 +195,12 @@ var serverChooses = map[protoreflect.FullName]bool{
 
 // withDefaults returns a copy of what a create asked for with the
 // contract's defaults filled in where it leaves a field unset, as the
-// server fills and stores them (each default is the one the field's
-// documentation in the contract names), so a create run again with the
-// same flags compares equal to what the first one made.
+// server fills and stores them, so a create run again with the same flags
+// compares equal to what the first one made. A default the tenant package
+// names (a receiver's quiet period, a sender's timeouts) is read from that
+// package, the table the server fills from too, so a new value there changes
+// both sides at once; only a default the server keeps in its own code is
+// written here.
 func withDefaults(asked proto.Message) proto.Message {
 	m := proto.Clone(asked)
 	dur := func(d **durationpb.Duration, v time.Duration) {
@@ -155,29 +210,34 @@ func withDefaults(asked proto.Message) proto.Message {
 	}
 	switch x := m.(type) {
 	case *v1.Receiver:
-		dur(&x.QuietPeriod, time.Minute)
-		dur(&x.MaxOpenTime, time.Hour)
+		dur(&x.QuietPeriod, tenant.DefaultQuietPeriod)
+		dur(&x.MaxOpenTime, tenant.DefaultMaxOpenTime)
 		if x.MaxFileBytes == 0 {
-			x.MaxFileBytes = 1 << 32
+			x.MaxFileBytes = tenant.DefaultMaxFileBytes
 		}
 		if x.Deidentification == nil {
 			x.Deidentification = &v1.Receiver_AsReceived{AsReceived: &v1.AsReceived{}}
 		}
 		if s := x.GetStow(); s != nil && s.MaxRequestBytes == 0 {
-			s.MaxRequestBytes = 1 << 34
+			s.MaxRequestBytes = tenant.DefaultMaxRequestBytes
 		}
 	case *v1.Sender:
 		if x.MaxAssociations == 0 {
-			x.MaxAssociations = 2
+			x.MaxAssociations = tenant.DefaultSenderAssociations
 		}
-		dur(&x.ConnectTimeout, 30*time.Second)
-		dur(&x.ResponseTimeout, 5*time.Minute)
+		dur(&x.ConnectTimeout, tenant.DefaultConnectTimeout)
+		dur(&x.ResponseTimeout, tenant.DefaultResponseTimeout)
+		if d := x.GetDimse(); d != nil {
+			d.Host = strings.ToLower(d.Host)
+			d.CalledAeTitle = strings.Trim(d.CalledAeTitle, " ")
+			d.CallingAeTitle = strings.Trim(d.CallingAeTitle, " ")
+		}
 		if s := x.GetStow(); s != nil {
 			if s.MaxInstancesPerRequest == 0 {
-				s.MaxInstancesPerRequest = 64
+				s.MaxInstancesPerRequest = tenant.DefaultStowInstances
 			}
 			if s.MaxRequestBytes == 0 {
-				s.MaxRequestBytes = 1 << 28
+				s.MaxRequestBytes = tenant.DefaultStowRequest
 			}
 		}
 	case *v1.CreateWebhookRequest:
@@ -189,11 +249,15 @@ func withDefaults(asked proto.Message) proto.Message {
 		}
 	case *v1.Node:
 		if x.MaxAssociations == 0 {
-			x.MaxAssociations = 2
+			x.MaxAssociations = tenant.DefaultNodeAssociations
 		}
-		dur(&x.ConnectTimeout, 30*time.Second)
-		dur(&x.ResponseTimeout, 5*time.Minute)
+		dur(&x.ConnectTimeout, tenant.DefaultConnectTimeout)
+		dur(&x.ResponseTimeout, tenant.DefaultResponseTimeout)
 		if d := x.GetDimse(); d != nil {
+			d.Host = strings.ToLower(d.Host)
+			d.CalledAeTitle = strings.Trim(d.CalledAeTitle, " ")
+			d.CallingAeTitle = strings.Trim(d.CallingAeTitle, " ")
+			d.StoreAeTitle = strings.Trim(d.StoreAeTitle, " ")
 			if d.Model == v1.NodeModel_NODE_MODEL_UNSPECIFIED {
 				d.Model = v1.NodeModel_NODE_MODEL_STUDY_ROOT
 			}
@@ -204,6 +268,28 @@ func withDefaults(asked proto.Message) proto.Message {
 	case *v1.Storage:
 		if x.Tier == v1.StorageTier_STORAGE_TIER_UNSPECIFIED {
 			x.Tier = v1.StorageTier_STORAGE_TIER_ONLINE
+		}
+		if s3 := x.GetS3(); s3 != nil {
+			// The store keeps the endpoint in its one spelling, answers
+			// purge_versions always, and the recall fields only for the
+			// archive tier (zero days meaning the default, no tier meaning
+			// the standard one).
+			if e, err := tenant.NormalizeEndpoint(s3.Endpoint); err == nil {
+				s3.Endpoint = e
+			}
+			if s3.PurgeVersions == nil {
+				s3.PurgeVersions = proto.Bool(true)
+			}
+			if x.Tier == v1.StorageTier_STORAGE_TIER_ARCHIVE {
+				if s3.RecallDays == 0 {
+					s3.RecallDays = tenant.DefaultRecallDays
+				}
+				if s3.RecallTier == v1.S3RecallTier_S3_RECALL_TIER_UNSPECIFIED {
+					s3.RecallTier = v1.S3RecallTier_S3_RECALL_TIER_STANDARD
+				}
+			} else {
+				s3.RecallDays, s3.RecallTier = 0, v1.S3RecallTier_S3_RECALL_TIER_UNSPECIFIED
+			}
 		}
 	case *v1.RetentionRule:
 		if x.Action == v1.RetentionAction_RETENTION_ACTION_UNSPECIFIED {

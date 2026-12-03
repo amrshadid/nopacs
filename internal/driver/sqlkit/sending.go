@@ -102,6 +102,13 @@ type SendingDialect struct {
 	// SYSTEM VALUE" for an identity column always generated), or "": an
 	// undone delete puts its rows back with the ids they had.
 	Overriding string
+	// Overwrite is a statement, taking a job's id, that overwrites the bytes
+	// of a retrieve job's sealed selection in place, or "" where a changed
+	// row's old bytes cannot be reached that way: SQLite frees the old
+	// bytes to a page it keeps, and writing over them first leaves nothing
+	// of them in the log either way; Postgres keeps the dead row version
+	// until VACUUM whatever is written.
+	Overwrite string
 }
 
 // Sending is tenant.Sending on a SQL database: the driver gives its host and

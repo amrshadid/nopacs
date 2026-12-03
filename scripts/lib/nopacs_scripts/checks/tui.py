@@ -6,8 +6,8 @@ the in-process fake server (internal/testkit/cmd/ptyserve), presses keys, reads 
 program draws, quits, and asserts what the terminal was left in. It uses only
 the standard library, so it runs wherever python3 does.
 
-The screen is read through a small terminal emulator in this file (class
-Screen): Bubble Tea redraws by differences, so a word that changed can be split
+The screen is read through a small terminal emulator (class Screen in
+nopacs_scripts.ptyterm): Bubble Tea redraws by differences, so a word that changed can be split
 by cursor movements in the raw bytes and is whole only on the screen.
 
 It shows, on the built binary and not on a test double:
@@ -21,6 +21,11 @@ It shows, on the built binary and not on a test double:
     the calls the server really answered);
   * a batch delete form shows its preview and deletes nothing until the tenant's
     name is typed;
+  * the arrows and enter alone walk from home to a series, through a tenant
+    and its catalog;
+  * "/" opens the bar, which offers a place by the words typed, and an
+    action, without asking the server; enter lands on the place with the
+    path through its tenant, and esc goes back to the tenant;
   * with output that is not a terminal, or with any argument, it does not open:
     the usage line and exit status 2, as before.
 
@@ -29,175 +34,16 @@ Linux and macOS only: Windows has no pty module.
 """
 
 import argparse
-import fcntl
 import os
 import pty
-import re
-import select
 import signal
-import struct
 import subprocess
-import termios
 import time
 
+from nopacs_scripts.ptyterm import ENTER_ALT, Study
 from nopacs_scripts.report import Failure
 
-ENTER_ALT = b"\x1b[?1049h"
-LEAVE_ALT = b"\x1b[?1049l"
-SHOW_CURSOR = b"\x1b[?25h"
-
-# The escape sequences of a terminal's output, removed so text can be looked
-# for in what the program drew. Cursor movement is dropped, so words on
-# different lines are not told apart by position; the checks look for words.
-ANSI = re.compile(rb"\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Za-z0-9]|\x1b[=>]")
-
 failures = []
-
-
-class Screen:
-    """A small terminal emulator: what the program drew, as a person sees it.
-
-    Bubble Tea redraws by differences (it moves the cursor, writes only the
-    cells that changed, and may use insert mode), so the stream of bytes does
-    not hold a frame's text in one piece. This applies the sequences the
-    renderer uses to a grid of cells, so a check can read the screen. It
-    handles what the program emits (cursor movement, erase, insert and delete,
-    repeat, insert mode, carriage return and line feed) and ignores colors,
-    modes and anything else.
-    """
-
-    def __init__(self, cols, rows):
-        self.resize(cols, rows)
-        self.pending = b""
-
-    def resize(self, cols, rows):
-        """Clear the screen for a new size; the program redraws on a resize."""
-        self.cols, self.rows = cols, rows
-        self.grid = [[" "] * cols for _ in range(rows)]
-        self.r = self.c = 0
-        self.insert = False
-        self.last = " "
-
-    def text(self):
-        """The screen's rows, without trailing spaces, one per line."""
-        return "\n".join("".join(row).rstrip() for row in self.grid)
-
-    def put(self, ch):
-        row = self.grid[self.r]
-        if self.insert:
-            row.insert(self.c, ch)
-            del row[self.cols:]
-        else:
-            row[self.c] = ch
-        self.last = ch
-        self.c = min(self.c + 1, self.cols - 1)
-
-    def feed(self, data):
-        """Apply bytes the program wrote."""
-        data = self.pending + data
-        self.pending = b""
-        text = data.decode("utf-8", "ignore")
-        # An escape sequence or a character cut at the end waits for more.
-        cut = text.rfind("\x1b")
-        if cut >= 0 and not re.match(r"\x1b(\[[0-9;?<>=]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[^\[\]])", text[cut:]):
-            self.pending = text[cut:].encode()
-            text = text[:cut]
-        i = 0
-        while i < len(text):
-            ch = text[i]
-            if ch == "\x1b":
-                m = re.match(r"\x1b\[([0-9;?<>=]*)([ -/]*)([@-~])", text[i:])
-                if m:
-                    self.csi(m.group(1), m.group(2), m.group(3))
-                    i += m.end()
-                    continue
-                m = re.match(r"\x1b\][^\x07\x1b]*(\x07|\x1b\\)", text[i:])
-                if m:
-                    i += m.end()
-                    continue
-                i += 2  # ESC and one more character: a charset or a keypad mode
-                continue
-            i += 1
-            if ch == "\r":
-                self.c = 0
-            elif ch == "\n":
-                self.r = min(self.r + 1, self.rows - 1)
-            elif ch == "\b":
-                self.c = max(self.c - 1, 0)
-            elif ch == "\t":
-                self.c = min((self.c // 8 + 1) * 8, self.cols - 1)
-            elif ch >= " ":
-                self.put(ch)
-
-    def csi(self, params, _inter, final):
-        """Apply one control sequence."""
-        if params and params[0] in "?<>=":
-            return
-        nums = [int(x) if x else 0 for x in params.split(";")] if params else []
-        n = nums[0] if nums and nums[0] else 1
-        row = self.grid[self.r]
-        if final in "Hf":
-            r = (nums[0] if nums and nums[0] else 1) - 1
-            c = (nums[1] if len(nums) > 1 and nums[1] else 1) - 1
-            self.r, self.c = min(r, self.rows - 1), min(c, self.cols - 1)
-        elif final == "A":
-            self.r = max(self.r - n, 0)
-        elif final in "Be":
-            self.r = min(self.r + n, self.rows - 1)
-        elif final in "Ca":
-            self.c = min(self.c + n, self.cols - 1)
-        elif final == "D":
-            self.c = max(self.c - n, 0)
-        elif final == "E":
-            self.r, self.c = min(self.r + n, self.rows - 1), 0
-        elif final == "F":
-            self.r, self.c = max(self.r - n, 0), 0
-        elif final in "G`":
-            self.c = min(n - 1, self.cols - 1)
-        elif final == "d":
-            self.r = min(n - 1, self.rows - 1)
-        elif final == "J":
-            mode = nums[0] if nums else 0
-            if mode == 0:
-                row[self.c:] = [" "] * (self.cols - self.c)
-                for k in range(self.r + 1, self.rows):
-                    self.grid[k] = [" "] * self.cols
-            elif mode == 1:
-                row[: self.c + 1] = [" "] * (self.c + 1)
-                for k in range(self.r):
-                    self.grid[k] = [" "] * self.cols
-            else:
-                self.grid = [[" "] * self.cols for _ in range(self.rows)]
-        elif final == "K":
-            mode = nums[0] if nums else 0
-            if mode == 0:
-                row[self.c:] = [" "] * (self.cols - self.c)
-            elif mode == 1:
-                row[: self.c + 1] = [" "] * (self.c + 1)
-            else:
-                self.grid[self.r] = [" "] * self.cols
-        elif final == "@":
-            row[self.c:self.c] = [" "] * n
-            del row[self.cols:]
-        elif final == "P":
-            del row[self.c:self.c + n]
-            row.extend([" "] * (self.cols - len(row)))
-        elif final == "X":
-            for k in range(self.c, min(self.c + n, self.cols)):
-                row[k] = " "
-        elif final == "L":
-            for _ in range(n):
-                self.grid.insert(self.r, [" "] * self.cols)
-                del self.grid[self.rows:]
-        elif final == "M":
-            for _ in range(n):
-                del self.grid[self.r]
-                self.grid.append([" "] * self.cols)
-        elif final == "b":
-            for _ in range(n):
-                self.put(self.last)
-        elif final in "hl" and params == "4":
-            self.insert = final == "h"
 
 
 def check(ok, what):
@@ -207,89 +53,10 @@ def check(ok, what):
         failures.append(what)
 
 
-def text_of(raw):
-    """What a person would read in raw terminal output."""
-    return ANSI.sub(b"", raw).decode("utf-8", "replace")
-
-
-class Study:
-    """The binary running on a pseudo-terminal of a given size."""
-
-    def __init__(self, binary, datadir, cols=80, rows=24, env_extra=None):
-        master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
-        env = dict(os.environ)
-        env.pop("NO_COLOR", None)
-        env.update({"TERM": "xterm-256color", "NOPACS_DATA_DIR": datadir})
-        env.update(env_extra or {})
-        self.proc = subprocess.Popen(
-            [binary], stdin=slave, stdout=slave, stderr=slave, env=env,
-            start_new_session=True, close_fds=True,
-            preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0),
-        )
-        os.close(slave)
-        self.master = master
-        self.raw = b""
-        self.screen = Screen(cols, rows)
-
-    def read(self, timeout=0.2):
-        """Read what is available for up to timeout seconds."""
-        end = time.time() + timeout
-        while time.time() < end:
-            ready, _, _ = select.select([self.master], [], [], max(end - time.time(), 0))
-            if not ready:
-                break
-            try:
-                chunk = os.read(self.master, 65536)
-            except OSError:
-                break
-            if not chunk:
-                break
-            self.raw += chunk
-            self.screen.feed(chunk)
-
-    def wait_for(self, text, timeout=20.0):
-        """Read until the screen shows text; False when it never does."""
-        end = time.time() + timeout
-        while time.time() < end:
-            self.read(0.1)
-            if text in self.screen.text():
-                return True
-            if self.proc.poll() is not None:
-                self.read(0.2)
-                return text in self.screen.text()
-        return False
-
-    def resize(self, cols, rows):
-        """Resize the terminal and tell the program."""
-        fcntl.ioctl(self.master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
-        self.screen.resize(cols, rows)
-        os.kill(self.proc.pid, signal.SIGWINCH)
-
-    def press(self, keys):
-        """Type keys, as bytes, into the terminal."""
-        os.write(self.master, keys if isinstance(keys, bytes) else keys.encode())
-
-    def finish(self, timeout=20.0):
-        """Wait for the program to end; returns its status, or None on a hang."""
-        end = time.time() + timeout
-        while time.time() < end:
-            self.read(0.1)
-            code = self.proc.poll()
-            if code is not None:
-                self.read(0.3)
-                os.close(self.master)
-                return code
-        self.proc.kill()
-        self.proc.wait()
-        os.close(self.master)
-        return None
-
-    def restored(self):
-        """True when the terminal was left as found: the alternate screen
-        entered and then left last, and the cursor shown after the last enter."""
-        i, j = self.raw.rfind(ENTER_ALT), self.raw.rfind(LEAVE_ALT)
-        return i >= 0 and j > i and SHOW_CURSOR in self.raw[i:]
+def line_reads(line, first, last):
+    """Whether a screen line, borders and padding aside, begins with first and ends with last."""
+    words = line.strip().rstrip("│").strip()
+    return words.startswith(first) and words.endswith(last)
 
 
 def helper_stats(helper):
@@ -324,7 +91,11 @@ def scenario_quit(binary, helper_path):
         s = Study(binary, datadir)
         check(s.wait_for("local operator"), "the header says who is connected")
         check(s.wait_for("Audit log"), "the menu is drawn")
-        check(s.wait_for("nopacs | local operator (user 501) | "), "the header line reads whole on the screen")
+        # The frame's second line holds the screen's title at the left and who
+        # is connected at the right; read whole off the emulated screen, it
+        # proves the redraw by differences put every cell where it belongs.
+        check(any(line_reads(l, "Home", "local operator (user 501)") for l in s.screen.text().splitlines()),
+              "the header line reads whole on the screen")
         s.press("1")
         check(s.wait_for("t000"), "the tenant list is drawn after a key")
         check("connection refused" in s.screen.text(), "a tenant that is not ready shows its reason")
@@ -413,14 +184,19 @@ def scenario_batch_delete_preview(binary, helper_path):
         check(s.wait_for("t000"), "the tenant list is drawn")
         s.press("\r")
         check(s.wait_for("Tenant t000"), "the tenant's screen is drawn")
-        s.press("x")
-        check(s.wait_for("Corrections of t000"), "the corrections are listed")
+        s.press("c")
+        check(s.wait_for("Patients of t000"), "the catalog is listed")
+        s.press(" ")
+        check(s.wait_for("[x]"), "space marks the patient")
+        s.press("V")
+        check(s.wait_for("Selection of t000"), "V shows the selection")
         s.press("b")
-        check(s.wait_for("Delete a batch in t000"), "the batch form is drawn")
-        s.press("pat-a/stu-1/ser-1\t\tduplicates of an earlier import\r")
+        check(s.wait_for("Delete a batch in t000"), "the batch form is drawn, its targets the selection")
+        s.press("\tduplicates of an earlier import\r")
         check(s.wait_for("Confirm token"), "the preview shows the token the batch must carry")
         text = s.screen.text()
-        check("pat-a/stu-1/ser-1" in text and "Targets:" in text and "fake-batch." in text, "the preview names the target and its totals")
+        check("pat-a" in text and any(line_reads(l, "│ Targets", "1") for l in text.splitlines())
+              and "fake-batch." in text, "the preview names the target and its totals")
         stats = helper_stats(helper)
         check(stats.get("DeleteBatch") == 1, "one call was made, the preview (got %r)" % stats.get("DeleteBatch"))
         s.press("c")
@@ -433,6 +209,65 @@ def scenario_batch_delete_preview(binary, helper_path):
         code = s.finish()
         check(code == 0, "ctrl+c ends the program with status 0 (got %r)" % code)
         check(s.restored(), "the alternate screen was left and the cursor shown")
+    finally:
+        stop_helper(helper)
+
+
+def scenario_walk_by_arrows(binary, helper_path):
+    print("-- walk to a series by arrows and enter only")
+    helper, datadir = start_helper(helper_path)
+    try:
+        s = Study(binary, datadir, cols=120, rows=40)
+        check(s.wait_for("Audit log"), "the program is up")
+        s.press("\r")
+        check(s.wait_for("t000"), "enter on home opens the selected place, the tenants")
+        s.press("\r")
+        check(s.wait_for("Tenant t000") and s.wait_for("› c catalog"), "enter opens the tenant, its catalog selected")
+        s.press("\x1b[B")
+        check(s.wait_for("› N nodes"), "down moves the selection to the next place")
+        s.press("\x1b[A")
+        check(s.wait_for("› c catalog"), "up moves it back")
+        s.press("\r")
+        check(s.wait_for("Patients of t000") and s.wait_for("pat-a"), "enter opens the catalog")
+        s.press("\r")
+        check(s.wait_for("Studies of pat-a") and s.wait_for("stu-1"), "enter opens the patient's studies")
+        s.press("\r")
+        check(s.wait_for("Series of pat-a/stu-1") and s.wait_for("ser-1"), "enter opens the study's series")
+        s.press("\r")
+        check(s.wait_for("Instances of ser-1"), "enter opens the series")
+        first = s.screen.text().splitlines()[0]
+        check("t000" in first and "Tenants" in first, "the path names the tenant the walk went through: %r" % first)
+        s.press("q")
+        check(s.finish() == 0, "q ends the program")
+    finally:
+        stop_helper(helper)
+
+
+def scenario_jump_with_bar(binary, helper_path):
+    print("-- jump to a place with the bar")
+    helper, datadir = start_helper(helper_path)
+    try:
+        s = Study(binary, datadir, cols=120, rows=40)
+        check(s.wait_for("Audit log"), "the program is up")
+        s.read(0.3)
+        before = helper_stats(helper)
+        s.press("/")
+        s.press("t000 sto")
+        check(s.wait_for("Storages of t000"), "the bar offers the storages of t000 for \"t000 sto\"")
+        check(s.wait_for("add storage to t000"), "the bar offers the action that adds a storage")
+        # Typing matches names already known; it asks the server nothing.
+        after = helper_stats(helper)
+        asked = {k: v - before.get(k, 0) for k, v in after.items() if v != before.get(k, 0)}
+        check(not asked, "typing in the bar asked nothing new: %r" % asked)
+        s.press("\r")
+        check(s.wait_for("Storages of t000"), "enter goes to the storages")
+        s.read(0.3)
+        first = s.screen.text().splitlines()[0]
+        check("Tenants › t000 › storages" in first.replace("Storages", "storages"), "the path goes through the tenant: %r" % first)
+        s.press("\x1b")
+        check(s.wait_for("Tenant t000"), "esc goes back to the tenant, not to where the bar was opened")
+        s.press("q")
+        check(s.finish() == 0, "q ends the program")
     finally:
         stop_helper(helper)
 
@@ -483,6 +318,8 @@ def main(argv):
     scenario_paging(args.binary, args.helper)
     scenario_small_and_resize(args.binary, args.helper)
     scenario_batch_delete_preview(args.binary, args.helper)
+    scenario_walk_by_arrows(args.binary, args.helper)
+    scenario_jump_with_bar(args.binary, args.helper)
     scenario_not_a_terminal(args.binary, args.helper)
 
     if failures:

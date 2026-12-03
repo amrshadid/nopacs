@@ -95,8 +95,8 @@ func (a *app) ruleDetails(r *v1.RetentionRule) []output.Pair {
 		{Label: "Studies due now", Value: strconv.FormatInt(r.GetStudiesDue(), 10)},
 		{Label: "Created", Value: a.when(r.GetCreateTime())},
 		{Label: "Changed", Value: a.when(r.GetUpdateTime())},
-		{Label: "Etag", Value: output.Dash(r.GetEtag())},
 	}
+	pairs = append(pairs, a.verboseOnly("Etag", r.GetEtag())...)
 	if r.GetNoticeUntil() != nil {
 		pairs = append(pairs, output.Pair{Label: "Change held back until", Value: a.when(r.GetNoticeUntil())})
 	}
@@ -177,7 +177,7 @@ whose due time it would move.`,
 	f.add(cmd)
 	addRuleTestOnly(cmd, &testOnly)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
-	addExistsOK(cmd, &existsOk)
+	addExistsOK(cmd, &existsOk, "")
 	return cmd
 }
 

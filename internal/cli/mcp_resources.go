@@ -22,8 +22,8 @@ const mcpConditions = "# The condition language of a NoPACs search\n\n" +
 	"Modality == \"MR\" and SliceThickness < 1.5\n" +
 	"Modality in (\"CT\", \"MR\") and SeriesDescription contains \"t1\"\n" +
 	"has series (Modality == \"CT\")                       (at level study)\n" +
-	"study.date last 30 days\n" +
-	"StudyTime between 09:00:00 and 10:00:00\n" +
+	"study.date last 30 days                             (at level study)\n" +
+	"StudyTime between 09:00:00 and 10:00:00             (at level study)\n" +
 	"```\n\n" +
 	"## Comparisons\n\n" +
 	"A leaf compares a field with a value:\n\n" +

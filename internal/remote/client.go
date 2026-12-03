@@ -32,9 +32,12 @@ type Config struct {
 	// from its sealed form only when a request needs it; nil for none.
 	Credential func(ctx context.Context) (string, error)
 	// Phrase returns the fixed phrase of a connection that failed before
-	// anything was said on it (send.ConnectPhrase), and false for another
-	// error; nil knows none.
-	Phrase func(error) (string, bool)
+	// anything was said on it (send.ConnectPhrase) and the fault it is, and
+	// false for another error; nil knows none. Only a connection that was
+	// not made (unreachable, refused) is a node that could not be reached: a
+	// destination the installation's rules refuse and a failed TLS handshake
+	// are refusals.
+	Phrase func(error) (string, tenant.SenderFault, bool)
 	// Log receives a line for each failure, never a value of a match; nil
 	// discards.
 	Log *slog.Logger
@@ -92,7 +95,11 @@ type NodeError struct {
 	Phrase      string
 	Status      int
 	Unreachable bool
-	err         error
+	// Refused is set when the installation's rules (sender.destinations)
+	// do not allow the node's address: nothing was sent, and no retry
+	// helps until a person changes the node or the setting.
+	Refused bool
+	err     error
 }
 
 // Error says the phrase and the status.
@@ -136,13 +143,15 @@ func AsFault(err error) error {
 // unreachable returns the NodeError of a connection that failed, with the
 // fixed phrase the dialer gave when it gave one.
 func (c *Client) unreachable(err error) *NodeError {
-	phrase := PhraseUnreachable
+	phrase, unreachable, refused := PhraseUnreachable, true, false
 	if c.cfg.Phrase != nil {
-		if p, ok := c.cfg.Phrase(err); ok {
+		if p, f, ok := c.cfg.Phrase(err); ok {
 			phrase = p
+			unreachable = f == tenant.SenderFaultUnreachable || f == tenant.SenderFaultConnectionRefused
+			refused = f == tenant.SenderFaultAddressNotAllowed
 		}
 	}
-	return &NodeError{Phrase: phrase, Unreachable: true, err: err}
+	return &NodeError{Phrase: phrase, Unreachable: unreachable, Refused: refused, err: err}
 }
 
 // Attribute is one attribute of a match, as the node answered it: an

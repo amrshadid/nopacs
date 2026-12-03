@@ -23,10 +23,10 @@ func TestWebhookOnAFHIRServerMarkedAllowIdentified(t *testing.T) {
 		r.pick(lblHookBody, "FHIR ImagingStudy, on a FHIR server")
 		r.pick(lblHookIdent, "yes")
 		r.expectWhole("never typed into a screen")
-		if got := r.formOnTop().command(r.m.c); !strings.HasSuffix(got, "--fhir-server --allow-identified") {
+		if got := r.formOnTop().command(r.m.c); !strings.HasSuffix(got, "--fhir-server --allow-identified --test-only") {
 			t.Errorf("the command shown is %q", got)
 		}
-		r.submit()
+		r.testAndAdd()
 		var req v1.CreateWebhookRequest
 		lastRequest(t, r, "CreateWebhook", &req)
 		if req.GetFormat() != v1.WebhookFormat_WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY || req.GetMode() != v1.WebhookMode_WEBHOOK_MODE_FHIR_SERVER ||
@@ -42,7 +42,7 @@ func TestWebhookOnAFHIRServerMarkedAllowIdentified(t *testing.T) {
 func TestWebhookMarkFollowsTheCaller(t *testing.T) {
 	r := newKeyRig(t, 120, 40, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, addPeers)
 	r.key("enter", "enter", "W", "a")
-	r.expect("New webhook in lab1", lblHookBody)
+	r.expect("Add a webhook to lab1", lblHookBody)
 	r.refuseWhole(lblHookIdent)
 
 	r = newKeyRig(t, 120, 40, []keyGrant{{role: v1.Role_ROLE_ADMIN}}, addPeers)
@@ -64,13 +64,13 @@ func TestWebhookChangeOfBody(t *testing.T) {
 	if _, err := r.m.c.client.Webhooks.CreateWebhook(t.Context(), &v1.CreateWebhookRequest{Tenant: "lab1", Name: "hook", Url: "https://h.example/in"}); err != nil {
 		t.Fatal(err)
 	}
-	r.key("1", "enter", "W", "c")
+	r.key("1", "enter", "W", "e")
 	r.expect("Change webhook hook", "--credential-file FILE),", "never typed here", "$ nopacs webhook update lab1 hook")
 	r.submit()
 	r.expect("nothing changed")
 	r.pick(lblHookBody, "FHIR ImagingStudy, on a FHIR server")
-	r.submit()
-	r.expect("webhook hook changed: format, mode; it delivers FHIR ImagingStudy, on a FHIR server")
+	r.testAndAdd()
+	r.expect("webhook hook saved; undo: nopacs webhook update lab1 hook with the values it had")
 	var req v1.UpdateWebhookRequest
 	lastRequest(t, r, "UpdateWebhook", &req)
 	if got := strings.Join(req.GetUpdateMask().GetPaths(), ","); got != "format,mode" || req.GetWebhook().GetMode() != v1.WebhookMode_WEBHOOK_MODE_FHIR_SERVER {
@@ -81,7 +81,7 @@ func TestWebhookChangeOfBody(t *testing.T) {
 		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"credential"}}}); err != nil {
 		t.Fatal(err)
 	}
-	r.key("ctrl+r", "c")
+	r.key("ctrl+r", "e")
 	n := r.calls("UpdateWebhook")
 	r.replace(lblHookURL, "https://elsewhere.example/fhir")
 	r.submit()

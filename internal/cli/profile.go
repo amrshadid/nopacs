@@ -42,7 +42,7 @@ Every command but bases takes the tenant first. create and edit need the admin
 role on the tenant; bases needs only a key the server knows; the others need the
 operator role (a trial run answers the values of the files it is given, and can
 read held files). Every command takes --json.`,
-		a.newProfileCreate(), a.newProfileEdit(), a.newProfileGet(), a.newProfileList(), a.newProfileBases(), a.newProfileVersions(), a.newProfileExport(),
+		a.newProfileCreate(), a.newProfileEdit(), a.newProfileGet(), hiddenAs(a.newProfileGet(), "get"), a.newProfileList(), a.newProfileBases(), a.newProfileVersions(), a.newProfileExport(),
 		a.newProfileValidate(), a.newProfileDescribe(), a.newProfileTry(), a.newProfileExplain(), a.newProfileDiff(), a.newProfileLookup())
 }
 
@@ -72,9 +72,9 @@ func (a *app) readDocument(from string) (*v1.ProfileDocument, error) {
 	if err != nil {
 		return nil, fault.Wrap(fault.Invalid, err, "cannot read --document "+from)
 	}
-	doc, err := profile.ParseDocument(b)
+	doc, err := parseDocument(b)
 	if err != nil {
-		return nil, fault.Wrap(fault.Invalid, err, strings.TrimPrefix(err.Error(), "profile: ")+" (in --document "+from+")")
+		return nil, fault.Wrap(fault.Invalid, err, documentProblem(b, err)+" (in --document "+from+")")
 	}
 	return doc, nil
 }
@@ -110,7 +110,7 @@ func problemsTable(w io.Writer, a *app, ps []*v1.ProfileProblem) error {
 		if p.GetRuleName() != "" {
 			where += " (" + p.GetRuleName() + ")"
 		}
-		rows = append(rows, []string{where, output.Dash(p.GetField()), p.GetCode(), output.Clean(p.GetMessage())})
+		rows = append(rows, []string{where, output.Dash(p.GetField()), p.GetCode(), nameTagsIn(output.Clean(p.GetMessage()))})
 	}
 	return output.Table(w, a.style(), []string{"WHERE", "FIELD", "CODE", "MESSAGE"}, rows)
 }
@@ -122,7 +122,7 @@ func (a *app) versionDetails(w io.Writer, v *v1.ProfileVersion) error {
 		{Label: "Version", Value: strconv.Itoa(int(v.GetVersion()))},
 		{Label: "Checksum", Value: v.GetChecksum()},
 		{Label: "Created", Value: a.when(v.GetCreateTime())},
-		{Label: "Created by key", Value: output.Dash(v.GetCreatedByKeyId())},
+		{Label: "Created by key", Value: output.Maker(v.GetCreatedByKeyId())},
 		{Label: "Note", Value: output.Dash(output.Clean(v.GetNote()))},
 	}
 	if v.GetTermsWithheld() {
@@ -221,7 +221,7 @@ refused as it would be without the flag (exit 5 past N).
 	cmd.Flags().StringVar(&note, "note", "", "why this version is made, at most 1024 bytes")
 	cmd.Flags().IntVar(&expect, "expect-latest", 0, "store only when the profile's latest version is this one (0: the profile does not exist yet)")
 	cmd.Flags().BoolVar(&full, "full", false, "answer the expanded form too (with --json)")
-	addExistsOK(cmd, &existsOk)
+	addExistsOK(cmd, &existsOk, "")
 	return cmd
 }
 
@@ -260,18 +260,18 @@ func (a *app) withProblems(err error) error {
 	return err
 }
 
-// newProfileGet builds "profile get".
+// newProfileGet builds "profile show"; hiddenAs makes its earlier name, get.
 func (a *app) newProfileGet() *cobra.Command {
 	var full bool
 	cmd := &cobra.Command{
-		Use:   "get <tenant> <name>[@<version>] [--full]",
+		Use:   "show <tenant> <name>[@<version>] [--full]",
 		Short: "Show one version of a profile",
 		Long: `Show one version of a profile: its checksum, when and by which key it was made,
 its note, its bases and how many rules it has. Without @VERSION, the latest.
 With --json the document is in the answer, and with --full the expanded form
 too.`,
-		Example: `  nopacs profile get lab1 research
-  nopacs profile get lab1 research@2 --json --full`,
+		Example: `  nopacs profile show lab1 research
+  nopacs profile show lab1 research@2 --json --full`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			ref, err := parseVersionArg(args[1])
@@ -383,7 +383,7 @@ func (a *app) newProfileVersions() *cobra.Command {
 					if len(sum) > 12 {
 						sum = sum[:12]
 					}
-					rows = append(rows, []string{strconv.Itoa(int(v.GetVersion())), a.when(v.GetCreateTime()), output.Dash(v.GetCreatedByKeyId()), sum, output.Dash(output.Clean(v.GetNote()))})
+					rows = append(rows, []string{strconv.Itoa(int(v.GetVersion())), a.when(v.GetCreateTime()), output.Maker(v.GetCreatedByKeyId()), sum, output.Dash(output.Clean(v.GetNote()))})
 				}
 				return a.write(func(w io.Writer) error {
 					return output.Table(w, a.style(), []string{"VERSION", "CREATED", "KEY", "CHECKSUM", "NOTE"}, rows)
@@ -398,17 +398,34 @@ func (a *app) newProfileVersions() *cobra.Command {
 // newProfileExport builds "profile export".
 func (a *app) newProfileExport() *cobra.Command {
 	var to string
+	var example bool
 	cmd := &cobra.Command{
-		Use:   "export <tenant> <name>[@<version>] [--out FILE]",
-		Short: "Write a version's document in its file form",
+		Use:   "export (<tenant> <name>[@<version>] | --example) [--out FILE]",
+		Short: "Write a version's document in its file form, or a template to start one from",
 		Long: `Write the document of a version as it was given, in its file form (indented
 JSON), to standard output or to --out. Given back to "profile create" under any
 name, on a server of the same language edition, it expands to the same
-checksum. With --json the answer is the version, document included.`,
+checksum. With --json the answer is the version, document included.
+
+--example writes a template to start a document from, with no tenant or name:
+the basic profile as its base, no rules, and comments (a line from // to its end;
+the command line reads documents with comments, and the server never sees
+them) that say what a rule holds and show one. The fields of a rule are in
+docs/use/profiles.md.`,
 		Example: `  nopacs profile export lab1 research --out research.json
-  nopacs profile export lab1 research@2`,
-		Args: exactArgs(2),
+  nopacs profile export lab1 research@2
+  nopacs profile export --example --out research.json`,
+		Args: rangeArgs(0, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			if example {
+				if len(args) > 0 || a.opts.json {
+					return fault.New(fault.Invalid, "--example takes no tenant or name and writes the template as text, not --json")
+				}
+				return a.writeDocumentText(to, profileExample(nil))
+			}
+			if len(args) != 2 {
+				return fault.New(fault.Invalid, fmt.Sprintf("wrong number of arguments (want 2, got %d); usage: %s", len(args), cmd.UseLine()))
+			}
 			ref, err := parseVersionArg(args[1])
 			if err != nil {
 				return err
@@ -429,18 +446,25 @@ checksum. With --json the answer is the version, document included.`,
 			if err != nil {
 				return fault.Wrap(fault.Internal, err, "writing the document: "+err.Error())
 			}
-			if to == "" {
-				return a.write(func(w io.Writer) error { _, err := w.Write(text); return err })
-			}
-			if err := os.WriteFile(to, text, 0o600); err != nil {
-				return fault.Wrap(fault.Invalid, err, "cannot write --out "+to)
-			}
-			return nil
+			return a.writeDocumentText(to, text)
 		}),
 	}
 	cmd.Flags().StringVar(&to, "out", "", "the file to write; standard output when not given")
+	cmd.Flags().BoolVar(&example, "example", false, "write a commented template to start a document from, instead of a version's document")
 	a.renameFlags(cmd, "to", "out")
 	return cmd
+}
+
+// writeDocumentText writes a document's text to a file, or to standard output
+// when no file is named.
+func (a *app) writeDocumentText(to string, text []byte) error {
+	if to == "" {
+		return a.write(func(w io.Writer) error { _, err := w.Write(text); return err })
+	}
+	if err := os.WriteFile(to, text, 0o600); err != nil {
+		return fault.Wrap(fault.Invalid, err, "cannot write --out "+to)
+	}
+	return nil
 }
 
 // newProfileValidate builds "profile validate".

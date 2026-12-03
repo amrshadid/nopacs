@@ -23,8 +23,8 @@ func TestQuarantineDecideAllShown(t *testing.T) {
 		}
 	})
 	r.key("enter", "enter", "h")
-	r.expect("Quarantine of t000", "q1", "q2", "a decide all shown")
-	r.key("a")
+	r.expect("Quarantine of t000", "q1", "q2", "D decide all shown")
+	r.key("D")
 	r.expect("Decide every held file of t000", "decides nothing until you confirm")
 	r.key("enter", "enter")
 	if r.calls("DecideQuarantinedFiles") != 1 {
@@ -32,8 +32,8 @@ func TestQuarantineDecideAllShown(t *testing.T) {
 	}
 	var preview v1.DecideQuarantinedFilesRequest
 	lastRequest(t, r, "DecideQuarantinedFiles", &preview)
-	if !preview.GetValidateOnly() || preview.GetFilter().GetTenant() != "t000" || preview.GetFilter().GetState() != v1.QuarantineState_QUARANTINE_STATE_HELD {
-		t.Errorf("the preview asked %v, want the list's filter (held files of t000), validate only", &preview)
+	if !preview.GetValidateOnly() || preview.GetTenant() != "t000" || preview.GetFilter().GetTenant() != "" || preview.GetFilter().GetState() != v1.QuarantineState_QUARANTINE_STATE_UNSPECIFIED {
+		t.Errorf("the preview asked %v, want the tenant on the request, a filter that leaves tenant and state empty, validate only", &preview)
 	}
 	r.expect("release 2 held files", "exactly those counted now")
 	r.typeText("t001")
@@ -50,7 +50,7 @@ func TestQuarantineDecideAllShown(t *testing.T) {
 	r.expect("released 2 of 2 held files")
 	var confirm v1.DecideQuarantinedFilesRequest
 	lastRequest(t, r, "DecideQuarantinedFiles", &confirm)
-	if confirm.GetValidateOnly() || confirm.GetConfirm() == "" || confirm.GetFilter().GetState() != v1.QuarantineState_QUARANTINE_STATE_HELD {
+	if confirm.GetValidateOnly() || confirm.GetConfirm() == "" || confirm.GetFilter().GetTenant() != "" {
 		t.Errorf("the confirm asked %v, want the preview's token and the same filter", &confirm)
 	}
 }
@@ -62,7 +62,7 @@ func TestQuarantineDecideRefusedUnderATypedFilter(t *testing.T) {
 	r := newRig(t, 120, 30, addLab)
 	r.key("1", "enter", "h", "/")
 	r.typeText("q-0001")
-	r.key("enter", "a")
+	r.key("enter", "D")
 	r.expect("clear the / filter first")
 	if _, ok := r.m.top().(listScreen); !ok {
 		t.Errorf("the decision form opened under a typed filter: %T", r.m.top())

@@ -42,6 +42,16 @@ type formField struct {
 	// broken where a line is full: a document typed or pasted whole, which a
 	// line would show a sliver of.
 	lines int
+	// pick, when set, makes the field a picker (picker.go): enter opens the
+	// list of choices over the form; descs say what each choice is.
+	pick  *pickerOpts
+	descs []string
+	// open, when set, makes enter open a screen of its own over the form for
+	// this field (a set of event types in groups): the marks are set only by
+	// that screen's answer, a fieldMarksMsg, never in place. noneText is
+	// what the field says while nothing is marked.
+	open     func(c *ctx, f formScreen, field int) tea.Cmd
+	noneText string
 }
 
 // linesField is a text field of several lines that keeps its line breaks,
@@ -106,7 +116,7 @@ func (fld formField) chosenWords() []string {
 func (fld formField) chosenText() string {
 	ws := fld.chosenWords()
 	if len(ws) == 0 {
-		return "none chosen"
+		return orWords(fld.noneText, "none chosen")
 	}
 	return itoa(int64(len(ws))) + " chosen: " + strings.Join(ws, ", ")
 }
@@ -155,6 +165,16 @@ type formScreen struct {
 	// topic is the form's help page; empty takes the feature of the screen it
 	// was opened from.
 	topic topic
+	// changed, when set, is the form's reaction to a picker field's new
+	// value: a field fitted to the setting picked.
+	changed func(c *ctx, f formScreen, i int) (formScreen, tea.Cmd)
+	// armed says the last field was just picked, so the next enter sends
+	// the form rather than opening the list again.
+	armed bool
+	// typed, when set, judges the form after each key typed into a text field
+	// and answers the line to show under the form, empty for none: a value
+	// checked as it is written, such as a period.
+	typed func(f formScreen) string
 }
 
 // helpTopic is the form's help page.
@@ -174,7 +194,10 @@ func (f formScreen) value(i int) string {
 	if fld.multi {
 		return strings.Join(fld.chosenWords(), ",")
 	}
-	if len(fld.choices) > 0 {
+	if fld.pick != nil || len(fld.choices) > 0 {
+		if fld.sel < 0 || fld.sel >= len(fld.choices) {
+			return ""
+		}
 		return fld.choices[fld.sel]
 	}
 	return strings.TrimSpace(fld.in.value())
@@ -220,8 +243,20 @@ func (f formScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		}
 	case canceledMsg:
 		f.busy = false
+	case openOverMsg:
+		f.busy = false
+		return f, msg.open
+	case pickedMsg:
+		return f.applyPick(c, msg)
+	case pickReadMsg:
+		return f.applyRead(msg), nil
+	case fieldMarksMsg:
+		return f.applyMarks(c, msg)
 	case tea.PasteMsg:
 		f.fields = append([]formField{}, f.fields...)
+		if fld := f.fields[f.focus]; fld.pick != nil {
+			return f, f.openPicker(c, msg.Content)
+		}
 		if len(f.fields[f.focus].choices) == 0 && !f.fields[f.focus].empty {
 			f.fields[f.focus].in, _ = f.fields[f.focus].in.update(msg)
 		}
@@ -237,6 +272,23 @@ func (f formScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	// copy its own before changing one.
 	f.fields = append([]formField{}, f.fields...)
 	cur := &f.fields[f.focus]
+	if cur.pick != nil {
+		if s, cmd, ok := f.pickerKey(c, k); ok {
+			return s, cmd
+		}
+	}
+	if cur.open != nil {
+		switch k.String() {
+		case "enter":
+			if !f.armed {
+				f.armed = false
+				return f, cur.open(c, f, f.focus)
+			}
+		case "left", "right", "space", "h", "l":
+			return f, nil
+		}
+	}
+	f.armed = false
 	if k.String() == "ctrl+j" && cur.in.keepLines {
 		// A field of several lines takes a line break where enter would
 		// move on.
@@ -279,14 +331,19 @@ func (f formScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 			cur.sel = (cur.sel + len(cur.choices) - 1) % len(cur.choices)
 		case "right", "l", "space":
 			cur.sel = (cur.sel + 1) % len(cur.choices)
+		default:
+			return f, nil
 		}
-		return f, nil
+		return f.afterChange(c, f.focus)
 	}
 	if cur.empty {
 		return f, nil
 	}
 	cur.in, _ = cur.in.update(k)
 	f.msg = ""
+	if f.typed != nil {
+		f.msg = f.typed(f)
+	}
 	return f, nil
 }
 
@@ -336,7 +393,11 @@ func (f formScreen) keys() []keyHelp {
 		verb = "ok"
 	}
 	ks := []keyHelp{{"tab", "next field"}, {"enter", verb}, {"esc", "cancel"}}
-	if f.focus < len(f.fields) && f.fields[f.focus].in.keepLines {
+	if f.focus < len(f.fields) && f.fields[f.focus].pick != nil {
+		if !f.armed {
+			ks[1].what = "open the list"
+		}
+	} else if f.focus < len(f.fields) && f.fields[f.focus].in.keepLines {
 		ks = append([]keyHelp{{"ctrl+j", "new line"}}, ks...)
 	} else if f.focus < len(f.fields) && f.fields[f.focus].multi {
 		ks = append([]keyHelp{{"left/right", "move"}, {"space", "mark"}}, ks...)
@@ -399,7 +460,9 @@ func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, a
 			lines = append(lines, f.hintLines(c, fld, i == f.focus, allHints, labelW, avail)...)
 			continue
 		}
-		if fld.multi {
+		if fld.pick != nil {
+			text = pickerText(fld, avail)
+		} else if fld.multi {
 			text = trunc(clean(fld.chosenText()), max(avail, 1))
 			if i == f.focus {
 				options = f.multiOptions(fld, avail)
@@ -525,53 +588,9 @@ func (f formScreen) view(c *ctx) []string {
 
 // cursorAt puts the cursor in the field being typed in.
 func (f formScreen) cursorAt(c *ctx) (int, int, bool) {
-	if len(f.fields[f.focus].choices) > 0 {
+	if fld := f.fields[f.focus]; len(fld.choices) > 0 || fld.pick != nil {
 		return 0, 0, false
 	}
 	_, x, y := f.layoutLines(c)
 	return x, y, true
-}
-
-// choiceLine joins the words of a choice into at most avail cells. When they
-// do not fit, it shows the run of them that holds the one picked, with an arrow
-// at the end where more are out of sight, so the line never runs past the
-// screen and the pick is always in view.
-func choiceLine(parts []string, sel, avail int) string {
-	all := strings.Join(parts, " ")
-	if width(all) <= avail {
-		return all
-	}
-	for start := 0; start <= sel; start++ {
-		var b strings.Builder
-		end := start
-		for end < len(parts) {
-			next := parts[end]
-			if end > start {
-				next = " " + next
-			}
-			arrows := 0
-			if start > 0 {
-				arrows += 2
-			}
-			if end+1 < len(parts) {
-				arrows += 2
-			}
-			if width(b.String())+width(next)+arrows > avail {
-				break
-			}
-			b.WriteString(next)
-			end++
-		}
-		if end > sel {
-			out := b.String()
-			if start > 0 {
-				out = "‹ " + out
-			}
-			if end < len(parts) {
-				out += " ›"
-			}
-			return out
-		}
-	}
-	return trunc(parts[sel], avail)
 }

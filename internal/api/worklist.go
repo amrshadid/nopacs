@@ -327,8 +327,19 @@ func (s worklistService) ListSteps(ctx context.Context, req *v1.ListStepsRequest
 			return nil, c.failIn(d, st, invalid("status", "is one of the contract's step statuses"))
 		}
 	}
-	items, next, err := p.ListWorklistSteps(ctx, status, page)
-	if err != nil {
+	var items []tenant.WorklistStep
+	next := ""
+	if uid := req.GetStudyInstanceUid(); uid != "" {
+		if err := tenant.ValidateStudyUID(uid); err != nil {
+			return nil, c.failIn(d, st, fieldOf("study_instance_uid", err))
+		}
+		if req.GetPageToken() != "" {
+			return nil, c.failIn(d, st, invalid("page_token", "is empty with study_instance_uid"))
+		}
+		if items, err = c.stepsOfStudy(ctx, d, p, req.GetTenant(), uid, status); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+	} else if items, next, err = p.ListWorklistSteps(ctx, status, page); err != nil {
 		return nil, c.failIn(d, st, listError(err, page.Cursor))
 	}
 	counts, err := p.WorklistCounts(ctx)

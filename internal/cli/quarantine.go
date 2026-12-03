@@ -61,7 +61,7 @@ func (a *app) quarantineDetails(f *v1.QuarantinedFile) []output.Pair {
 		output.Pair{Label: "Calling AE title", Value: output.Dash(cl.GetCallingAeTitle())},
 		output.Pair{Label: "Called AE title", Value: output.Dash(cl.GetCalledAeTitle())},
 		output.Pair{Label: "Address", Value: output.Dash(cl.GetAddress())},
-		output.Pair{Label: "Size", Value: strconv.FormatInt(f.GetSizeBytes(), 10) + " bytes"},
+		output.Pair{Label: "Size", Value: output.Human(f.GetSizeBytes())},
 		output.Pair{Label: "SHA-256", Value: output.Dash(f.GetSha256())})
 	if f.GetKeptSha256() != "" {
 		pairs = append(pairs, output.Pair{Label: "Kept SHA-256", Value: f.GetKeptSha256()})
@@ -151,7 +151,7 @@ the audit log as present, not as their value.`,
 			if err != nil {
 				return err
 			}
-			return listOut(a, "files", files, more, func() error {
+			return listOutAs(a, "files", "no files are held", files, more, func() error {
 				rows := make([][]string, 0, len(files))
 				for _, f := range files {
 					rows = append(rows, []string{

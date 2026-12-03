@@ -39,6 +39,10 @@ const (
 	// StatusAvailable is the status of a study whose files the archive
 	// holds and serves (FHIR 4.0.1 ImagingStudyStatus).
 	StatusAvailable = "available"
+	// StatusEnteredInError is the status of a study the archive no longer
+	// holds, which a platform that cannot delete is told (FHIR 4.0.1
+	// ImagingStudyStatus).
+	StatusEnteredInError = "entered-in-error"
 	// OtherModality is the code a series of no modality in the catalog is
 	// written with: ImagingStudy.series.modality is required (1..1), and
 	// DICOM's "OT" (Other, PS3.3 C.7.3.1.1.1) says nothing more than that.
@@ -262,6 +266,26 @@ func ImagingStudy(s Study, withInstances bool) ([]byte, error) {
 		}
 		r.Series = append(r.Series, out)
 	}
+	return json.Marshal(r)
+}
+
+// Removed returns the ImagingStudy of a study the archive no longer holds, as
+// a notification: the identifiers it was sent with and the status
+// entered-in-error, with no series or instance. The patient is the study's
+// label at the removal.
+func Removed(s Study) ([]byte, error) {
+	if s.Tenant == "" || s.PatientLabel == "" || s.StudyLabel == "" {
+		return nil, errNoStudy
+	}
+	r := imagingStudy{
+		ResourceType: "ImagingStudy",
+		Status:       StatusEnteredInError,
+		Subject:      reference{Type: "Patient", Identifier: identifier{System: LabelSystem(s.Tenant, "patient"), Value: s.PatientLabel}},
+	}
+	if s.StudyID != "" {
+		r.Identifier = append(r.Identifier, identifier{Use: "usual", System: IDSystem(s.Tenant), Value: s.StudyID})
+	}
+	r.Identifier = append(r.Identifier, identifier{Use: "secondary", System: LabelSystem(s.Tenant, "study"), Value: s.PatientLabel + "/" + s.StudyLabel})
 	return json.Marshal(r)
 }
 

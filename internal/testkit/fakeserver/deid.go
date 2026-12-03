@@ -25,6 +25,8 @@ type deid struct {
 	// templates are the pixel templates by key, addTemplates the requests that added them.
 	templates    map[string]*v1.PixelTemplate
 	addTemplates []*v1.CreatePixelTemplatesRequest
+	// updateTemplates are the requests that changed a template.
+	updateTemplates []*v1.UpdatePixelTemplateRequest
 }
 
 // deidHandler is the fake's DeidService.

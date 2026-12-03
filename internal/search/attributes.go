@@ -42,7 +42,7 @@ type Attribute struct {
 // The order is part of the table: a column added is added at the end.
 var attributes = []Attribute{
 	{Keyword: "Modality", Type: query.TypeText, Folded: true, Description: "The kind of equipment that made the series, as a DICOM code.", Example: "MR"},
-	{Keyword: "SeriesDescription", Type: query.TypeText, Folded: true, Trigram: true, Description: "The free text the operator gave the series' Series Instance UID.", Example: "T1 axial"},
+	{Keyword: "SeriesDescription", Type: query.TypeText, Folded: true, Trigram: true, Description: "The free text the operator gave the series (its Series Description).", Example: "T1 axial"},
 	{Keyword: "SeriesNumber", Type: query.TypeNumber, Description: "The number that tells a study's series apart.", Example: "3"},
 	{Keyword: "ProtocolName", Type: query.TypeText, Folded: true, Trigram: true, Description: "The name of the acquisition protocol.", Example: "t1_mprage_sag"},
 	{Keyword: "StudyDescription", Type: query.TypeText, Folded: true, Trigram: true, Description: "The free text describing the whole study.", Example: "Brain without contrast"},

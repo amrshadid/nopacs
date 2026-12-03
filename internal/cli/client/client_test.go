@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -481,5 +482,32 @@ func TestHealthSendsNoKey(t *testing.T) {
 	defer k.Close()
 	if _, err := listTenants(k); fault.KindOf(err) != fault.Unauthenticated {
 		t.Errorf("a call without a key: %v, want unauthenticated", err)
+	}
+}
+
+// TestLongDataDirNamesTheCause guards the message for a data directory whose
+// socket path no system accepts: it names the path, its length and the
+// remedy, not the "invalid argument" a connect would give.
+func TestLongDataDirNamesTheCause(t *testing.T) {
+	_, err := client.New(client.Config{DataDir: "/" + strings.Repeat("d", 120)})
+	if err == nil || !strings.Contains(err.Error(), "a system accepts; use a data directory with a shorter path") {
+		t.Fatalf("a long data directory: %v", err)
+	}
+}
+
+// TestCutStreamIsUnavailable guards how a stream that ended inside a message
+// is classed: the connection was cut, which a retry may mend (unavailable,
+// exit 9), not an internal error of the protocol (exit 1) that a script gives
+// up on. A download once failed so under a loaded machine, though the next
+// attempt would have read the file.
+func TestCutStreamIsUnavailable(t *testing.T) {
+	c, err := client.New(client.Config{DataDir: "/x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapped := connect.Errorf(connect.CodeInternal, "protocol error: incomplete envelope: %s", io.ErrUnexpectedEOF).WithCause(io.ErrUnexpectedEOF)
+	got := c.StreamError(context.Background(), "download", wrapped)
+	if fault.KindOf(got) != fault.Unavailable || !strings.Contains(got.Error(), "ended before the answer was whole") {
+		t.Errorf("a cut stream: kind %v, %v", fault.KindOf(got), got)
 	}
 }

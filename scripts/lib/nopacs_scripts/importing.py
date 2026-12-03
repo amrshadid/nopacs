@@ -99,12 +99,12 @@ def build_xnat(model, root, corpus, mapping):
     description of an XNAT archive's folders; nothing here is XNAT's code."""
     ct, mr, rle, jpg = (os.path.join(corpus, n) for n in ("CT_small.dcm", "MR_small.dcm", "MR_small_RLE.dcm", "JPEG-lossy.dcm"))
 
-    def series(project, study, series, files, name, pid, study):
+    def series(project, folder, scan, files, name, pid, study):
         sd = generate_uid()
-        label = ("%s_%s" % (project, mapping[(project, study)]), "%s_%s" % (project, study), series)
+        label = ("%s_%s" % (project, mapping[(project, folder)]), "%s_%s" % (project, folder), scan)
         out = []
         for i, src in enumerate(files):
-            rel = "%s/arc001/%s/SCANS/%s/DICOM/%05d.dcm" % (project, study, series, i)
+            rel = "%s/arc001/%s/SCANS/%s/DICOM/%05d.dcm" % (project, folder, scan, i)
             sop = write(model, src, os.path.join(root, rel), study, sd, name, pid, i + 1, labels=label)
             model.add(project, rel, "hand")
             out.append((rel, sop))
@@ -353,9 +353,9 @@ def diff(before, after):
 
 # Each held instance with its labels and where its bytes are on the storage:
 # a row keeps its key only when it is not the layout's key of its series and UID.
-HELD = """SELECT i.sop_instance_uid AS uid, s.study_uid AS study, s.subject_label AS patient, s.study_label AS study,
+HELD = """SELECT i.sop_instance_uid AS uid, s.study_uid AS study_uid, s.patient_label AS patient, s.study_label AS study,
     s.label AS series,
-    CASE WHEN i.storage_key = '' THEN 'data/' || s.subject_label || '/' || s.study_label || '/' || s.label || '/'
+    CASE WHEN i.storage_key = '' THEN 'data/' || s.patient_label || '/' || s.study_label || '/' || s.label || '/'
         || i.sop_instance_uid || '.dcm' ELSE i.storage_key END AS storage_key,
     i.byte_offset AS byte_offset, i.byte_length AS byte_length
     FROM instances AS i JOIN series AS s ON s.id = i.series_id"""
@@ -369,7 +369,7 @@ def archived(db_path, storage_root):
         with open(os.path.join(storage_root, r["storage_key"]), "rb") as f:
             f.seek(r["byte_offset"])
             data = f.read(r["byte_length"]) if r["byte_length"] else f.read()
-        out[r["uid"]] = (data, r["patient"], r["study"], r["series"], r["study"])
+        out[r["uid"]] = (data, r["patient"], r["study"], r["series"], r["study_uid"])
     return out
 
 

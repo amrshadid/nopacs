@@ -92,7 +92,7 @@ func (f *storageFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.StringVar(&f.recallTier, "recall-tier", "", "s3, archive tier: how fast the store brings an object back: standard, bulk or expedited")
 	_ = cmd.RegisterFlagCompletionFunc("recall-tier", cobra.FixedCompletions(recallTierNames, cobra.ShellCompDirectiveNoFileComp))
 	fl.BoolVar(&f.encrypted, "encrypted-at-rest-declared", false, "dir: state that the volume under the directory encrypts what it holds at rest; the status shows it as declared, never as checked")
-	addTestOnly(cmd, &f.testOnly, "run the write, read, compare and remove test on the storage as it would be")
+	addTestOnly(cmd, &f.testOnly, "run the write, read, compare and remove test on the storage as it would be", true)
 }
 
 // storageTierNames and recallTierNames are what a person may type for the
@@ -301,18 +301,31 @@ written to and how much room it has.`,
 				return err
 			}
 			defer closeClient()
+			getStorage := func(ctx context.Context) (*v1.CreateStorageResponse, *v1.Storage, error) {
+				got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetStorageResponse, error) {
+					return c.Storages.GetStorage(ctx, &v1.GetStorageRequest{Tenant: args[0], Name: args[1]})
+				})
+				return &v1.CreateStorageResponse{Storage: got.GetStorage()}, got.GetStorage(), err
+			}
+			// With --exists-ok the storage is read before the create: the
+			// server refuses a directory that holds files before it looks at
+			// the name, so a rerun over a storage in use would otherwise fail.
+			if existsOk && !f.testOnly {
+				found, done, err := existsFirst(ctx, cmd, st, getStorage)
+				if err != nil {
+					return err
+				}
+				if done {
+					return messageOut(a, found, func(w io.Writer) error { return a.storageDetails(w, found.GetStorage()) })
+				}
+			}
 			// The request holds the secret; only the response, which never
 			// does, is printed.
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateStorageResponse, error) {
 				return c.Storages.CreateStorage(ctx, &v1.CreateStorageRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Storage: st, ValidateOnly: f.testOnly})
 			})
 			if !f.testOnly {
-				res, err = existsOK(ctx, cmd, res, err, existsOk, st, func(ctx context.Context) (*v1.CreateStorageResponse, *v1.Storage, error) {
-					got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetStorageResponse, error) {
-						return c.Storages.GetStorage(ctx, &v1.GetStorageRequest{Tenant: args[0], Name: args[1]})
-					})
-					return &v1.CreateStorageResponse{Storage: got.GetStorage()}, got.GetStorage(), err
-				})
+				res, err = existsOK(ctx, cmd, res, err, existsOk, st, getStorage)
 			}
 			if err != nil {
 				return err
@@ -325,7 +338,7 @@ written to and how much room it has.`,
 	}
 	f.add(cmd, false)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
-	addExistsOK(cmd, &existsOk)
+	addExistsOK(cmd, &existsOk, "the secret access key")
 	return cmd
 }
 
@@ -389,8 +402,8 @@ func (a *app) storageDetails(w io.Writer, st *v1.Storage) error {
 		output.Pair{Label: "Switch generation", Value: strconv.FormatInt(st.GetSwitchGeneration(), 10)},
 		output.Pair{Label: "Capacity", Value: capacityText(st.GetCapacityBytes())},
 		output.Pair{Label: "Created", Value: a.when(st.GetCreateTime())},
-		output.Pair{Label: "Updated", Value: a.when(st.GetUpdateTime())},
-		output.Pair{Label: "Etag", Value: output.Dash(st.GetEtag())})
+		output.Pair{Label: "Updated", Value: a.when(st.GetUpdateTime())})
+	pairs = append(pairs, a.verboseOnly("Etag", st.GetEtag())...)
 	return output.Details(w, a.style(), pairs)
 }
 
@@ -666,7 +679,8 @@ SHA-256 with what was written, removes it, and reports each step. The test never
 touches data, and repeating it leaves the storage as it was.
 
 A storage that fails a step is a result, not an error: the table says which step
-failed and why, and the command exits 1 so a script sees it. A step after a failed
+failed and why, and the command exits 9 when the storage could not be reached and 1
+otherwise, so a script sees it. A step after a failed
 one is skipped, except the removal.`,
 		Example: `  nopacs storage test lab1 main`,
 		Args:    exactArgs(2),
@@ -686,7 +700,7 @@ one is skipped, except the removal.`,
 				return err
 			}
 			if !res.GetPassed() {
-				return fault.New(fault.Internal, fmt.Sprintf("storage %s of tenant %s failed its test", output.Clean(args[1]), output.Clean(args[0])))
+				return testFailure(storageCause(res), fmt.Sprintf("storage %s of tenant %s failed its test", output.Clean(args[1]), output.Clean(args[0])))
 			}
 			return nil
 		}),

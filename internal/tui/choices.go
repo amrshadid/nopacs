@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -32,10 +33,69 @@ type choiceWant struct {
 	// AE titles) and its receivers of type job, the two a node lands files
 	// through.
 	nodes, receiverKinds bool
+	// tenantsFor, when not zero, asks for the tenants on which the caller
+	// holds at least this role: every tenant for a caller with the role on
+	// the installation, else the tenants its own grants name, so a picker
+	// never offers a tenant the server would refuse the caller.
+	tenantsFor v1.Role
+	// allKeys asks for every key of the installation that is not revoked,
+	// with its holder and expiry; only an admin on the installation may list
+	// them, and any other caller is offered none and types an id.
+	allKeys bool
+	// settingDefs asks for the definitions of every setting, read for the
+	// tenant (or the installation when the tenant is empty).
+	settingDefs bool
+	// ruleSets, retentionRules, holds and webhooks ask for the tenant's
+	// rule sets, retention rules, active holds and webhooks.
+	ruleSets, retentionRules, holds, webhooks bool
+	// s3Endpoints asks for the endpoints the installation's
+	// storage.s3-endpoints lists, which an S3 storage may name; a caller who
+	// may not read the setting is offered none and types the endpoint.
+	s3Endpoints bool
+	// heldFiles, when set, asks for the tenant's held files that match it.
+	heldFiles *heldFilter
+	// acc and loc are the caller's access, which tenantsFor follows, and the
+	// zone dates are shown in; withChoices fills them.
+	acc *access
+	loc *time.Location
 }
+
+// heldFilter narrows the held files a picker offers: by cause, or by the
+// device that made them.
+type heldFilter struct{ cause, manufacturer, model, station string }
+
+// pickKind names a kind of thing a picker offers.
+type pickKind int
+
+// The kinds of things a picker offers, each read by choiceWant.
+const (
+	pickTenant pickKind = iota
+	pickKey
+	pickStorage
+	pickReceiver
+	pickSender
+	pickNode
+	pickProfile
+	pickRuleSet
+	pickRetentionRule
+	pickHold
+	pickHeldFile
+	pickWebhook
+	pickSetting
+)
 
 // choiceSet is what the server answered for a choiceWant.
 type choiceSet struct {
+	// picks are the choices of each kind with what each is, for a picker;
+	// cut says a kind's list stopped at choiceMost and the server has more.
+	picks map[pickKind][]pickItem
+	cut   map[pickKind]bool
+	// defs are the settings' definitions, by name.
+	defs []*v1.SettingDefinition
+	// storageList and receiverList are the tenant's storages and receivers
+	// as read, for a picker that offers only some of them.
+	storageList  []*v1.Storage
+	receiverList []*v1.Receiver
 	// storages are the tenant's primary storages of the online tier: the
 	// only ones a receiver or a release may name, since nothing is archived
 	// to a replica or to the archive tier first.
@@ -61,6 +121,9 @@ type choiceSet struct {
 	// dirRoots are the names of the installation's directory roots
 	// (storage.directory-roots), under which a directory storage lives.
 	dirRoots []string
+	// endpoints are the S3 endpoints the installation lists
+	// (storage.s3-endpoints), each with whether it allows private addresses.
+	endpoints []pickItem
 	// importReceivers are the tenant's import receivers, each with the name
 	// of the root its jobs read.
 	importReceivers []importChoice
@@ -68,8 +131,14 @@ type choiceSet struct {
 	// each holder's name, for a field that lists keys. Empty when the caller
 	// may not list them: the form then takes ids typed.
 	tenantKeys []keyChoice
-	// nodes are the tenant's nodes, by name.
-	nodes []nodeChoice
+	// nodes are the tenant's nodes, by name; nodeList and senderList are the
+	// nodes and senders as read, which a change opens on as they are now.
+	nodes      []nodeChoice
+	nodeList   []*v1.Node
+	senderList []*v1.Sender
+	// webhookList are the webhooks as read, which a change opens on as they
+	// are now, with their etags.
+	webhookList []*v1.Webhook
 	// dimseReceivers are the tenant's DIMSE receivers, by name, each with its
 	// AE title, which a C-MOVE names as its destination; jobReceivers are its
 	// receivers of type job.
@@ -99,7 +168,7 @@ type choicesMsg struct{ set choiceSet }
 // readChoices reads the lists want names, following each list's pages up to
 // choicePages.
 func readChoices(ctx context.Context, cl *client.Client, tenant string, want choiceWant) (choiceSet, error) {
-	var set choiceSet
+	set := choiceSet{picks: map[pickKind][]pickItem{}, cut: map[pickKind]bool{}}
 	if want.storages {
 		token := ""
 		for range choicePages {
@@ -110,6 +179,8 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 				return set, err
 			}
 			for _, st := range res.GetStorages() {
+				set.storageList = append(set.storageList, st)
+				set.picks[pickStorage] = append(set.picks[pickStorage], storagePick(st))
 				if st.GetReplicaOf() == "" && st.GetTier() != v1.StorageTier_STORAGE_TIER_ARCHIVE {
 					set.storages = append(set.storages, st.GetName())
 				}
@@ -129,7 +200,9 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 				return set, err
 			}
 			for _, s := range res.GetSenders() {
+				set.senderList = append(set.senderList, s)
 				set.senders = append(set.senders, s.GetName())
+				set.picks[pickSender] = append(set.picks[pickSender], senderPick(s))
 				if s.GetDimse() != nil {
 					set.dimseSenders = append(set.dimseSenders, s.GetName())
 					if set.senderAETs == nil {
@@ -154,6 +227,7 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 			}
 			for _, p := range res.GetProfiles() {
 				set.profiles = append(set.profiles, p.GetName()+"@"+strconv.Itoa(int(p.GetLatestVersion())))
+				set.picks[pickProfile] = append(set.picks[pickProfile], pickItem{word: p.GetName(), desc: "latest version " + strconv.Itoa(int(p.GetLatestVersion()))})
 			}
 			if token = res.GetNextPageToken(); token == "" {
 				break
@@ -170,7 +244,9 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 				return set, err
 			}
 			for _, n := range res.GetNodes() {
+				set.nodeList = append(set.nodeList, n)
 				set.nodes = append(set.nodes, nodeChoice{name: n.GetName(), web: n.GetDicomweb() != nil})
+				set.picks[pickNode] = append(set.picks[pickNode], nodePick(n))
 			}
 			if token = res.GetNextPageToken(); token == "" {
 				break
@@ -187,6 +263,8 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 				return set, err
 			}
 			for _, r := range res.GetReceivers() {
+				set.receiverList = append(set.receiverList, r)
+				set.picks[pickReceiver] = append(set.picks[pickReceiver], receiverPick(r))
 				// A job receiver takes only what the archive's own transfers
 				// hand it; nobody chooses it for a file.
 				if r.GetJob() == nil {
@@ -222,6 +300,7 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 			for _, k := range res.GetKeys() {
 				if k.GetRevokeTime() == nil {
 					set.tenantKeys = append(set.tenantKeys, keyChoice{id: k.GetId(), holder: k.GetHolder()})
+					set.picks[pickKey] = append(set.picks[pickKey], keyPick(k, want.loc))
 				}
 			}
 			if token = res.GetNextPageToken(); token == "" {
@@ -263,6 +342,9 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 			}
 		}
 	}
+	if err := readMoreChoices(ctx, cl, tenant, want, &set); err != nil {
+		return set, err
+	}
 	return set, nil
 }
 
@@ -276,13 +358,23 @@ type loadScreen struct {
 	cmd     string
 	failed  string
 	build   func(c *ctx, set choiceSet) screen
+	// buildThen, when set, is used in place of build for a form that must
+	// start a read of its own once it is on screen (a dependent picker).
+	buildThen func(c *ctx, set choiceSet) (screen, tea.Cmd)
 }
 
 // withChoices opens a loader that reads want for a tenant, then replaces itself
 // with the form build makes from what was read.
 func withChoices(c *ctx, tenant, heading, command string, want choiceWant, build func(c *ctx, set choiceSet) screen) tea.Cmd {
-	l := loadScreen{base: base{c.newID()}, heading: heading, cmd: command, build: build}
+	return withChoicesThen(c, tenant, heading, command, want, build, nil)
+}
+
+// withChoicesThen is withChoices for a build that also returns a command to
+// run when its screen opens; with then set, build is not used.
+func withChoicesThen(c *ctx, tenant, heading, command string, want choiceWant, build func(c *ctx, set choiceSet) screen, then func(c *ctx, set choiceSet) (screen, tea.Cmd)) tea.Cmd {
+	l := loadScreen{base: base{c.newID()}, heading: heading, cmd: command, build: build, buildThen: then}
 	cl := c.client
+	want.acc, want.loc = c.acc, c.loc
 	call := c.call(l.id, func(ctx context.Context) tea.Msg {
 		set, err := readChoices(ctx, cl, tenant, want)
 		if err != nil {
@@ -297,6 +389,10 @@ func withChoices(c *ctx, tenant, heading, command string, want choiceWant, build
 func (l loadScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	switch msg := msg.(type) {
 	case choicesMsg:
+		if l.buildThen != nil {
+			next, cmd := l.buildThen(c, msg.set)
+			return l, func() tea.Msg { return replaceMsg{s: next, cmd: cmd} }
+		}
 		next := l.build(c, msg.set)
 		return l, func() tea.Msg { return replaceMsg{s: next} }
 	case failMsg:
@@ -333,13 +429,3 @@ func (loadScreen) editing() bool { return false }
 
 // helpTopic is empty: the loader explains the screen it was opened from.
 func (loadScreen) helpTopic() topic { return "" }
-
-// choiceIndex is the index of want among choices, or 0 when it is not one.
-func choiceIndex(choices []string, want string) int {
-	for i, ch := range choices {
-		if ch == want {
-			return i
-		}
-	}
-	return 0
-}

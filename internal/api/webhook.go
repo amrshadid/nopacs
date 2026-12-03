@@ -225,7 +225,7 @@ func (c *core) testCandidateWebhook(ctx context.Context, tenantName string, w te
 		return nil, err
 	}
 	return &v1.TestWebhookResponse{Delivered: res.Delivered, Code: int32(res.Code), Phrase: res.Phrase, //nolint:gosec // G115: an HTTP status is below 1000.
-		Duration: durationpb.New(res.Duration), WebhookId: res.ID}, nil
+		Duration: durationpb.New(res.Duration), WebhookId: res.ID, Unreachable: res.Unreachable}, nil
 }
 
 // GetWebhook answers one webhook of a tenant, never its secret.
@@ -626,7 +626,17 @@ func (s webhookService) TestWebhook(ctx context.Context, req *v1.TestWebhookRequ
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	if res.Refused {
+		// The installation's rules do not allow the delivery: a state that
+		// forbids the test, not an endpoint that did not answer.
+		return nil, c.failIn(d, st, fault.New(fault.Precondition, res.Phrase))
+	}
+	if res.Unreadable {
+		// The server could not read its own setting: its fault, which
+		// changing the webhook does not mend and a try again may.
+		return nil, c.failIn(d, st, fault.New(fault.Unavailable, res.Phrase))
+	}
 	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: map[string]string{detailDelivered: strconv.FormatBool(res.Delivered)}})
 	return &v1.TestWebhookResponse{Delivered: res.Delivered, Code: int32(res.Code), Phrase: res.Phrase, //nolint:gosec // G115: an HTTP status is below 1000.
-		Duration: durationpb.New(res.Duration), WebhookId: res.ID}, nil
+		Duration: durationpb.New(res.Duration), WebhookId: res.ID, Unreachable: res.Unreachable}, nil
 }

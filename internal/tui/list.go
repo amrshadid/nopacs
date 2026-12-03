@@ -31,16 +31,6 @@ type column struct {
 	min, max int
 }
 
-// rightAligned says whether a column holds numbers, which are aligned to the
-// right edge as a number is read: the columns that count or measure.
-func rightAligned(name string) bool {
-	switch name {
-	case "STUDIES", "SERIES", "INSTANCES", "PATIENTS", "SIZE", "BYTES", "NUMBER", "HELD", "FILES", "PORT", "RECEIVED", "ARCHIVED FILES", "EXPECTED", "DUPLICATE", "QUARANTINED", "MISSING":
-		return true
-	}
-	return false
-}
-
 // toned says whether a column holds states, whose leading word is colored by
 // its meaning (the word is always there, color is never the only signal).
 func toned(name string) bool {
@@ -51,14 +41,11 @@ func toned(name string) bool {
 	return false
 }
 
-// fitCell cuts and pads a cell to exactly n cells, to the right edge when the
-// column is aligned right.
-func fitCell(s string, n int, right bool) string {
-	s = trunc(s, n)
-	if right {
-		return strings.Repeat(" ", max(n-width(s), 0)) + s
-	}
-	return padRight(s, n)
+// fitCell cuts and pads a cell to exactly n cells. Every cell starts at the
+// left of its column, numbers included: a table is read by where each column
+// starts, and one alignment keeps a number beside the text it belongs to.
+func fitCell(s string, n int) string {
+	return padRight(trunc(s, n), n)
 }
 
 // row is one row of a list: the text of each cell, already cleaned, and the
@@ -114,9 +101,9 @@ type listScreen struct {
 	cursor     int
 	top        int
 
-	filter    string
-	filtering bool
-	input     field
+	// filter narrows the rows loaded to those holding it, as the bar's text
+	// is typed over the list.
+	filter string
 
 	// params is what fetch needs to ask for this list: a scope, a filter. It
 	// is state, so changing it is a message and a test can read it.
@@ -164,6 +151,9 @@ type listScreen struct {
 	// seek is a name the list selects when the rows next come: the row a
 	// change just made, found by any cell that holds it whole.
 	seek string
+	// seekOpen opens the row seek finds, as enter would: a jump of the bar to
+	// one thing by its name.
+	seekOpen bool
 	// ticking says the refresh timer is armed: its chain of ticks is one, kept
 	// going by each tick, so a list never has two.
 	ticking bool
@@ -176,6 +166,9 @@ type listScreen struct {
 	// noPane keeps a list without a pane of its own from showing the
 	// selected row's cells under the table.
 	noPane bool
+	// mark, when set, gives the sign drawn before a row's first cell: how the
+	// row stands in the selection. Empty draws nothing.
+	mark func(c *ctx, r row) string
 	// onMsg handles a message only this list knows, such as a new audit filter.
 	onMsg   func(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool)
 	actions []action
@@ -304,11 +297,7 @@ func (l listScreen) footer(c *ctx) string {
 	}
 	pos := "row " + num(int64(min(l.cursor+1, max(n, 1)))) + " of " + total
 	var left string
-	switch {
-	case l.filtering:
-		left, _ = l.input.render(c.w - 2)
-		left = "/ " + left
-	case l.filter != "":
+	if l.filter != "" {
 		left = c.st.faint("filter: " + trunc(clean(l.filter), max(c.w-width(pos)-16, 4)) + " (esc clears)")
 	}
 	if left == "" || width(left)+2+width(pos) > c.w {
@@ -374,9 +363,6 @@ func (l listScreen) more(c *ctx) (listScreen, tea.Cmd) {
 // key applies a key press.
 func (l listScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	name := k.String()
-	if l.filtering {
-		return l.filterKey(c, k)
-	}
 	switch name {
 	case "up", "k":
 		return l.move(c, -1)
@@ -390,9 +376,10 @@ func (l listScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		return l.move(c, -len(l.rows))
 	case "end":
 		return l.move(c, len(l.rows))
-	case "/":
-		l.filtering = true
-		l.input = field{}.set(l.filter)
+	case "tab":
+		if acts := l.rowActions(); len(acts) > 0 {
+			return l, push(newRowMenu(c, l, acts), nil)
+		}
 		return l, nil
 	case "esc":
 		if l.filter != "" {
@@ -423,34 +410,31 @@ func (l listScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	return l, nil
 }
 
-// filterKey applies a key press while the filter is being typed: the rows are
-// narrowed as each key arrives.
-func (l listScreen) filterKey(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
-	switch k.String() {
-	case "enter":
-		l.filtering = false
-		return l, nil
-	case "esc":
-		l.filtering, l.filter, l.cursor, l.top = false, "", 0, 0
-		return l, nil
-	case "up":
-		return l.move(c, -1)
-	case "down":
-		return l.move(c, 1)
+// rowActions are the list's actions the menu over its row offers: those that
+// need no row always, those that do when a row is selected.
+func (l listScreen) rowActions() []action {
+	_, has := l.selected()
+	var out []action
+	for _, a := range l.actions {
+		if !a.needsRow || has {
+			out = append(out, a)
+		}
 	}
-	l.input, _ = l.input.update(k)
-	l.filter, l.cursor, l.top = l.input.value(), 0, 0
-	return l, nil
+	return out
 }
 
-// editing is true while the filter is being typed.
-func (l listScreen) editing() bool { return l.filtering }
+// filters says the screen is a list, whose rows the bar narrows as it is
+// typed.
+func (l listScreen) filters() bool { return true }
+
+// currentFilter is the filter in force, which esc on the bar puts back.
+func (l listScreen) currentFilter() string { return l.filter }
+
+// editing is false: the bar takes the text typed over a list.
+func (l listScreen) editing() bool { return false }
 
 // keys lists the keys of the list.
 func (l listScreen) keys() []keyHelp {
-	if l.filtering {
-		return []keyHelp{{"enter", "keep"}, {"esc", "clear"}}
-	}
 	ks := []keyHelp{{"up/down", "move"}}
 	if l.open != nil {
 		what := l.openWhat
@@ -459,9 +443,14 @@ func (l listScreen) keys() []keyHelp {
 		}
 		ks = append(ks, keyHelp{"enter", what})
 	}
+	// Over a list the bar's first offer filters the rows as they are typed,
+	// so "/" is named for what it does here first.
 	ks = append(ks, keyHelp{"/", "filter"})
 	for _, a := range l.actions {
 		ks = append(ks, keyHelp{a.key, a.help})
+	}
+	if len(l.actions) > 0 {
+		ks = append(ks, keyHelp{"tab", "actions"})
 	}
 	return append(ks, keyHelp{"esc", "back"})
 }
